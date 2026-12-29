@@ -1,9 +1,10 @@
 # Plan — the stats system: the store, token usage and the Stats page (card#16028, card#16029, card#16030)
 
-**Status:** a proposal, revised after three rounds of independent design review and the operator's
-three rulings of 2026-12-29 (§ 16). The reviews and what became of each finding are in the comments
-of card#16028. Nothing here is built. Two rows of ratified documents are
-amended in the same change as this file, because the request reverses them: `FLEET-STATE.md` § 1.2
+**Status:** designed over four rounds of independent review and the operator's three rulings of
+2026-12-29 (§ 16). The reviews and what became of each finding are in the comments of card#16028.
+**Built: row 1 of § 12** — the store, the collection job, the purge's clamp and the health fields.
+Nothing else here is. Two rows of ratified documents were amended with the first version of this
+file, because the request reverses them: `FLEET-STATE.md` § 1.2
 (*Historical analytics beyond the retention window*) and `FLOOR.md` § 1.2 (*Historical views,
 charts, trends*). Every other amendment is carried by the pull request that builds the thing (§ 14).
 
@@ -130,7 +131,9 @@ was wrong or blind, the stats are wrong or blind in the same way.
 the job pairs nothing and re-implements none of the fold. And a bucket is **final as soon as time has
 passed it**: nothing received later changes an earlier bucket. That is what makes the collection
 simple and the purge invariant short (§ 5.3), and it is why a scheduled run, a first fill and a
-repair of the same stretch give the same rows.
+repair of the same stretch give the same rows while the fold keeps up. The counts are read from
+`events`, which the ingest writes, so a fold that is behind loses none of them; what it does lose is
+stated in § 13.
 *What it means in practice, stated:*
 
 - **A helper that runs past 60 minutes without a stop event reads as gone from the 60-minute
@@ -144,7 +147,9 @@ repair of the same stretch give the same rows.
   reads *away*, as the floor showed it. An agent that really worked eight hours while disconnected
   shows eight hours away and one marked bucket of counts.
 - **A stalled fold is recorded as the state it froze**, for as long as the floor showed that state,
-  and the changes the fold makes when it recovers are recorded at the time it makes them.
+  and the changes the fold makes when it recovers are recorded at the time it makes them. A helper
+  that starts meanwhile is counted in *helpers started* when its report arrives, and its time is not
+  (§ 13).
 
 *Rejected — bucket by when the agent says it happened* (`event_time`, corrected by the batch's
 measured skew). It places delayed work exactly. It also means any bucket of the last eight days can
@@ -214,14 +219,14 @@ five-minute boundary. Time columns are milliseconds inside the bucket.
 | `blocked_ms` | time | rendered `blocked` (waiting on a person) | same |
 | `stalled_ms` | time | rendered `stalled` (stuck on an API error) | same |
 | `helper_ms` | time, may exceed the bucket | each helper's time on the floor (§ 5.2) inside the bucket **and inside the agent's present time**, added | `calls` where `is_dispatch` |
-| `helpers_started` | count | helpers opened in the bucket | `calls.opened_received_at` |
+| `helpers_started` | count | helpers started in the bucket | `events`, kind `subagent.spawn`, which the reporter sends with every dispatch |
 | `turns` | count | turns started | `events`, kind `turn.start` |
 | `turns_errored` | count | turns that ended on an API error | `events`, kind `turn.end`, `end_reason = api_error` |
 | `tool_calls` | count | tool calls started, by the agent and its helpers | `events`, kind `tool.start` |
 | `tool_calls_failed` | count | tool calls that ended `failed` | `events`, kind `tool.end`, `outcome = failed` |
 | `asks` | count | times the agent asked for a person | `events`, kind `attention.request` |
 | `asks_answered` | count | asks a person answered in the bucket: `attention.resolved` whose `resolution` is `granted`, `denied` or `human_input`. An ask that ended with its session, or that the server closed itself, is not an answer and is not counted (the server's own resolutions write no event: `app/Fold/Projector.php`, `resolveRequests()`) | `events`, kind `attention.resolved` |
-| `ask_wait_ms` | time, may exceed the bucket | the summed `waited_ms` of the asks counted in `asks_answered` | same event's `waited_ms` |
+| `ask_wait_ms` | time, may exceed the bucket | the summed `waited_ms` of the asks counted in `asks_answered`; a value that is not a whole number of at most ten digits (115 days) adds nothing | same event's `waited_ms` |
 | `compactions` | count | compactions started | `events`, kind `compaction.start` |
 | `sessions_started` | count | sessions started | `events`, kind `session.start` |
 | `late_events` | count | events whose batch was sent more than five minutes after the event (`batches.sent_at − events.event_time`, two times on one clock) | `events` joined to `batches` |
@@ -234,10 +239,11 @@ away or reporting off (`stale`, `offline`, `disabled`), or this server was recei
 fleet's charts draw the time agents were present and **no fleet-wide *away* band**: sizing one needs
 a count of the agents that should have been there at each moment, which the store does not hold.
 
-**Every column is a four-byte unsigned integer.** The store runs in strict mode
+**Every column is a four-byte unsigned integer, except `ask_wait_ms`, which is eight.** The store runs in strict mode
 (`config/database.php`, `'strict' => true`), where a value over a column's range fails the insert.
 A two-byte count holds 65,535, and one arrival bucket after a few days' backlog can pass that, which
-would stop the collection on every run.
+would stop the collection on every run. `ask_wait_ms` adds up the agents' own figures, which the
+ingest does not check, and four bytes hold 49 days of them.
 
 **Present time — the transitions, and one condition.** A state lasts from one transition's `at` to
 the next; rows with an equal `at` are taken in `id` order. One condition applies on top, to state
@@ -260,6 +266,9 @@ off*, which is not a present state: it reads *away*.
 `stats_coverage_5m (bucket_start, collected_ms)` holds, for each bucket, how much of it was collected
 (§ 5.4); it is one row a bucket for the whole fleet.
 
+A breakdown's label is compared byte for byte (`utf8mb4_bin`). Under the store's own collation two
+model labels that differ only in case would be one key, and the second insert would fail.
+
 **Privacy.** These tables hold counts and durations and nothing else: no title, command, path,
 descriptor, prompt length or session id. The agent is its `seat_ref`.
 
@@ -271,7 +280,7 @@ additive columns, `n` (a count) and `ms` (a time).
 | `dim` | `label` | `n` | `ms` | In the first build |
 |---|---|---|---|---|
 | `error` | the turn's `api_error_type` (`rate_limit`, `overloaded`, … — the enum of `EVENT-SCHEMA.md` § 6.4) | turns ended on it | — | yes |
-| `helper_type` | `subagent_type` from `subagent.spawn` (≤ 32 bytes, `^[A-Za-z0-9_-]+$`) | helpers started | their open time | yes |
+| `helper_type` | `subagent_type` (≤ 32 bytes, `^[A-Za-z0-9_-]+$`); one off that format has no label | helpers started, from the `subagent.spawn` event | their time on the floor, from `calls` | yes |
 | `model` | `model_label` from `context.sample` (≤ 48 bytes, already sanitized at the reporter) | samples | — | yes |
 | `tool` | a tool **family** (below) | calls started | the summed `duration_ms` of calls that ended | later (§ 8) |
 
@@ -317,32 +326,35 @@ one plan row for each five-minute table, on `bucket_start`, on a boundary of its
 `feed_outbox` has, `app/Sweep/Purge.php`, `boundaryFor()`), and an `orderColumns()` entry for each,
 without which the purge throws on a plan table it has no order for.
 
+`stats_coverage_5m` (a row a bucket for the whole fleet, ~4 MB a year) and `stats_gaps` are kept for good
+with the hourly rows, whose charts divide by what was collected.
+
 Hourly rows are final before their five-minute rows go: an hour is written with its last
 five-minute bucket and never again except by § 5.5's repair, which refuses a stretch whose
 five-minute rows have been purged.
 
 ### 4.7 Sizing
 
-Modelled, not measured: no such table exists yet, and the builder measures the real row cost on a
-copy with 200,000 rows, the way § 6.8 of `FLEET-STATE.md` measured its indexes.
+Measured on 2026-12-28 on MariaDB 11.8.6, from `information_schema.TABLES` after the first fill of an
+invented fleet: 12 agents reporting without a break for 14 days (§ 5.6 describes it).
 
-- A `stats_5m` row: a 5-byte time, a 4-byte agent, seven 4-byte times and ten 4-byte counts —
-  77 bytes of columns, about 20 bytes of InnoDB row header, and page fill. **About 140 bytes** is
-  used below.
-- A day has 288 five-minute buckets and 24 hours. An agent present all day writes every row.
+- A `stats_5m` row is 120 bytes and a `stats_1h` row 113. A `stats_dim_5m` row is 66 and a
+  `stats_dim_1h` row 97, on pages filled less because each run inserts few.
+- A day has 288 five-minute buckets and 24 hours. An agent present all day writes every row. The
+  fixture has eight labels, seen at about 2.5 a bucket and four an hour.
 
 | | Rows per agent-day | Bytes per agent-day | Per agent, kept 90 days | Per agent-year, kept for good |
 |---|---|---|---|---|
-| `stats_5m` | 288 | ~40 KB | ~3.6 MB | — |
-| `stats_1h` | 24 | ~3.4 KB | — | ~1.2 MB |
-| `stats_dim_5m` (an estimate: three labels a bucket at ~70 bytes) | ~860 | ~60 KB | ~5.4 MB | — |
-| `stats_dim_1h` (about six labels an hour) | ~144 | ~10 KB | — | ~3.7 MB |
+| `stats_5m` | 288 | ~35 KB | ~3.1 MB | — |
+| `stats_1h` | 24 | ~2.7 KB | — | ~1.0 MB |
+| `stats_dim_5m` | ~710 | ~47 KB | ~4.2 MB | — |
+| `stats_dim_1h` | ~97 | ~9.4 KB | — | ~3.4 MB |
 
 | Fleet | Five-minute tables, steady state at 90 days | Hourly tables, growth per year |
 |---|---|---|
-| 4 agents | ~36 MB | ~20 MB |
-| 12 agents | ~0.11 GB | ~59 MB |
-| 50 agents | ~0.45 GB | ~245 MB |
+| 4 agents | ~29 MB | ~18 MB |
+| 12 agents | ~88 MB | ~53 MB |
+| 50 agents | ~0.37 GB | ~0.22 GB |
 
 For comparison, the existing store is about 225 MB an agent for its 14 days (`FLEET-STATE.md` § 6.8).
 
@@ -373,8 +385,8 @@ transaction commits (also when the run had nothing to collect). A run:
    over several runs and no run is long.
    **With no position yet, the stretch starts at the oldest `events.received_at` still held**,
    rounded down to a bucket. So the first fill needs no hand-run step: the scheduled job walks the
-   14 days held at 24 hours of history an hour, and is level in about 14 hours of arithmetic; the
-   real run time is unmeasured (§ 5.6).
+   14 days held at 24 hours of history an hour, and is level in about 14 hours
+   (§ 5.6).
 2. **Reads the stretch's sources** once each. The job reads what the fold and the sweep have
    written and does not wait for either: a stalled fold is recorded as the floor showed it
    (§ 4.1.2).
@@ -387,15 +399,20 @@ transaction commits (also when the run had nothing to collect). A run:
      it falls** (no state is counted before a row whose `from` is null, the marker
      `mezzanine:rebuild` writes), else — the agent has **no transition held at all**, because it has
      not changed state in the 14 days — `seat_state.render_state`, which has held throughout;
-   - `calls` where `is_dispatch` and the call overlaps the range: still open, or closed at or after
-     the range's start. The open ones are found by `ix_orphan`, which leads with `closed_at`. The
-     closed ones need **one new index, `calls (is_dispatch, closed_received_at)`**, built online like
-     `ix_step` (measured at 19 s and ~36 bytes a row on 450,000 rows, `FLEET-STATE.md` § 6.8). Its
-     reason: no existing index finds a call by when the server saw it close, and without
+   - `calls` where `is_dispatch` and the call overlaps the range: still open, or closed after
+     the range's start, both found through **one new index, `calls (is_dispatch,
+     closed_received_at)`**, built online like `ix_step` (measured at ~26 bytes a row on 504,000 rows,
+     `FLEET-STATE.md` § 6.8). Its reason: no existing index finds a call by when the server saw it close, and without
      `is_dispatch` leading it the read would walk every ordinary tool call closed since the range's
-     start — on a first fill, days of them.
+     start — on a first fill, days of them;
+   - for those helpers, their agents' `offline_quiesce` transitions since the oldest of them opened.
+   Every read is a plain `SELECT` before the writing transaction opens. An `INSERT … SELECT` over
+   `events` or `calls` would lock rows the ingest and the fold need.
 3. **Writes** each bucket's rows, its `stats_coverage_5m` row, and each touched hour's rows, and
    moves `stats_collected_through`, **in one transaction**.
+
+One run works at a time, held by a database lock (`GET_LOCK`, named for the database), so a repair or a
+skip typed by a person waits for a scheduled run instead of racing it.
 
 **A bucket's rows are replaced, never added to.** The run deletes the bucket's rows and inserts the
 computed ones, so computing a bucket twice gives the same rows. That is what makes a crash between
@@ -408,40 +425,42 @@ double-count: a re-sent event is refused by the unique key before it is an `even
 (`uq_dedup`).
 
 **A helper's time is its time on the floor.** A helper counts from its call's `opened_received_at`
-to **the earlier of its `closed_received_at` and its `orphan_due_at`**, inside its agent's present
-time (§ 4.3). `orphan_due_at` is the server's ceiling: 60 minutes after the call opened, written
+to **the earliest of its `closed_received_at`, its `orphan_due_at`, and its agent's first
+`offline_quiesce` transition at or after the open**, inside its agent's present time (§ 4.3). An open
+call has no close and most calls no such transition; a missing one is left out of the comparison
+(in SQL, `LEAST()` with a null argument is null). A call whose open never arrived has no
+`opened_received_at` and was never on the floor. `orphan_due_at` is the server's ceiling: 60 minutes after the call opened, written
 once (`Projector.php:657`, `:829`, `ORPHAN_DISPATCH_MS`) and renewed by nothing — a helper's
 activity reports do not — and the sweep closes a still-open helper at its next pass after it
 (`Sweep::orphanCloses()`). So a helper that runs three hours counts for one: the floor dropped it at
 60 minutes (card#16106). When its real stop arrives the fold moves `closed_received_at` to the real
 time (the round-3 review traced that path), and the count does not move, because the ceiling bounds
-it. That one `LEAST()` is why every path agrees:
+it. The third bound is the server's other early close: when an agent has sent nothing for 15 minutes
+the sweep closes its helpers and writes an `offline_quiesce` transition (`Sweep::quiesce()`). A stop
+that arrives after the agent returns moves `closed_received_at` past it, and the transition stays
+where it was. Those bounds are why every path agrees:
 
 - a scheduled run, a first fill and a repair read the same hour for a long helper;
 - a helper whose stop was lost counts to its ceiling, which is when the floor dropped it;
 - `mezzanine:rebuild` needs no rule of its own. It deletes and replays an agent's `calls`
   (`RebuildCommand.php`, `reset()`), the replay gives each call its original received time and
   ceiling (both come from the event's `received_at`), and a helper it leaves open until rebuild time
-  still counts only to its ceiling. The transition rows already written are not deleted.
-
-*What the ceiling does not bound:* a helper the server closed **early** because its agent had gone
-quiet (`Sweep::quiesce()`), whose stop arrives after the agent returns. Buckets collected before the
-stop arrived have no helper after the early close; a bucket collected afterwards — the next run's,
-or a repair's — counts it up to the stop or the ceiling. A rebuild forgets the early close as well,
-with the same effect on a later repair. The difference is under an hour a helper, and is stated in
-§ 13.
+  still counts only to its ceiling. The transition rows already written are not deleted, the
+  `offline_quiesce` ones included;
+- a helper the server closed early reads the same before and after its real stop arrives.
 
 ### 5.3 The purge must not outrun the job
 
 **The invariant:** *no row derived from or replayed with `events` is purged while
 `stats_collected_through` is at or before the server time that row was received or closed at.*
-Because a bucket is final once collected, that is all the job needs from the purge.
+Because a bucket is final once collected, all the job needs besides is what a run reads from before
+its stretch: at most 60 minutes, the dispatch ceiling (§ 5.2).
 
-**What enforces it:** `App\Sweep\Purge::boundaryFor()` returns, for **every event-derived plan
+**What enforces it:** `App\Sweep\Purge::deletable()` takes, for **every event-derived plan
 table together** — `events`, `intern_species`, `batches`, `sessions`, `calls`,
 `attention_requests`, `seat_state_transitions` — the earlier of the retention boundary and
-`stats_collected_through`. They move together because `Purge::PLAN`'s own docblock requires it: a
-closed fact purged before the log it came from makes `mezzanine:rebuild` give a different answer
+60 minutes before `stats_collected_through`. It is one instant for all of them. They move together
+because `Purge::PLAN`'s own docblock requires it: a closed fact purged before the log it came from makes `mezzanine:rebuild` give a different answer
 from the live fold, and `intern_species` must outlast the events that can replay its call. Clamping
 only the tables the job reads would hold `events` back while `sessions` and `attention_requests`
 kept purging, and a rebuild in that state would recreate them wrongly. `feed_outbox`,
@@ -449,7 +468,7 @@ kept purging, and a rebuild in that state would recreate them wrongly. `feed_out
 
 `calls` gets one more condition, because its retention column is `closed_at`, which is the agent's
 clock, and the position is the server's: a `calls` row is deleted only if `closed_received_at` is
-also before the position.
+also before that instant.
 
 While the job is healthy the position is minutes old and the retention boundary, 14 days back,
 always wins, so nothing changes. The clamp applies only once the position exists; a host that has
@@ -460,13 +479,13 @@ looks for two weeks. Without the clamp the purge deletes the only copy of that h
 can bring it back. With it the store grows instead, and the history is collected when the job is
 fixed.
 
-**That growth must be reported.** `purge_backlog_rows` is counted against the same `boundaryFor()`
-the delete uses (`Purge::pass()`), so clamping that function would also hide the held rows from the
-counter; and the size alarm `FLEET-STATE.md` § 6.7 names, `store_size_alarm`, exists nowhere in the
-code. So:
+**That growth must be reported.** Counting `purge_backlog_rows` over the rows the delete may take
+would hide the held ones; and the size alarm `FLEET-STATE.md` § 6.7 names, `store_size_alarm`, exists
+nowhere in the code. So:
 
 - the backlog is counted against the **unclamped** retention boundary: rows held back by the clamp
-  are backlog, and `purge_backlog_rows` rises with them;
+  are backlog, and `purge_backlog_rows` rises with them (during a first fill too, for the hours it
+  takes);
 - the fleet health object says when the job has stopped (§ 5.4), on the floors and the lobby, where
   people already look.
 
@@ -478,7 +497,7 @@ turns a visible fault into a permanent hole on day 15.
 `stats_gaps (from_at, to_at, reason)`. The time is rounded down to a bucket boundary and refused if
 it is past `now − 60 s`. The purge is released, and the stretch reads on the page as *not collected*
 (§ 5.4) and never as zero. A later repair of the whole stretch (§ 5.5) deletes the gap row; a repair
-of part of it shortens the row.
+of part of it leaves the rest, as one row or, from its middle, two.
 
 ### 5.4 A dead job is loud, and "not collected" is never drawn as zero
 
@@ -509,8 +528,9 @@ Both pages say it, each through the function it already uses:
 
 - **the floors:** `healthLine()` (`public/js/floor/status-strip.js`, called by
   `floor/floor-page.js`) gains one problem row for `stalled`: *Stats collection has stopped (last
-  run 14:05). The Stats page's charts end there, and old reports are being kept until it resumes.*
-  `not_started` is a notice;
+  run 14:05:03). No history has been recorded since, and old reports are being kept until it resumes.*
+  `not_started` is a notice, *Live · stats collection has not started*. The lobby's health line is the
+  same function and says the same;
 - **the lobby:** its readings are built by `indicators()` (`public/js/lobby/lobby-model.js`), a
   plain list of `key`, `label`, `member`, `value` and `detail`. It gains one row of the `sweep`
   row's shape: `fleet.stats`, with the last run as its detail.
@@ -532,28 +552,35 @@ The Stats page shows its own problem line above the charts when `collected.throu
 *What it cannot do:* anything before the oldest held event. History starts there.
 
 **Repair.** `mezzanine:stats --from=<time> --to=<time>` recomputes a stretch with the same code as a
-scheduled run, a day at a time, each day one transaction. `--to` is capped at `now − 60 s`, so a
-bucket still being received is never stored as collected. It refuses a stretch older than the oldest
-source row still held.
+scheduled run, a day at a time, each day one transaction. Both ends widen outward to bucket
+boundaries, and `--to` is cut at the collected position, which is never later than `now − 60 s`, so a
+bucket still being received is never stored as collected. It refuses a stretch that starts before the
+oldest source row still held. The purge runs all day, so the bucket that `now − 14 days` falls in may
+be part-gone: the earliest repairable bucket is the first one that starts after that instant.
 
 What repair is for: a collector defect, once fixed, inside the 14 days; and filling a `--skip-to`
-gap. It reads the same stored rows a scheduled run read, so it gives the same answer (but for the
-early close of § 5.2). It corrects the collector, never the floor.
+gap. It reads the same stored rows a scheduled run read, so it gives the same answer (but for a
+helper's time while the fold was behind, § 13). It corrects the collector, never the floor.
 
 ### 5.6 Cost per run
 
-Derived, not measured; the builder reports the measured figures in the pull request, on the sandbox,
-before the schedule line merges.
+Measured on 2026-12-28 on MariaDB 11.8.6, on a private database on a busy host (load average about 62).
+The fixture was invented and written by SQL: 12 agents reporting without a break for 14 days,
+1,797,120 events (~10,700 an agent-day, against the wire's ceiling of 18,356), 967,680 batches,
+504,000 calls of which 10,080 are helpers, and 237,960 transitions.
 
-- **A scheduled run** reads five minutes of events. At the wire's ceiling of 18,356 events an
-  agent-day (`EVENT-SCHEMA.md` § 6.0) that is about 64 rows an agent, about 770 for twelve agents,
-  through one index range; plus a few transition and helper rows; and it writes at most one row an
-  agent in each of two tables, and their labels. The expectation is tens of milliseconds of database
-  time. A PHP process start every five minutes is the larger cost, and it is already paid every
-  minute by `schedule:run`.
-- **The first fill** reads every held event once, two hours of history a run: at the ceiling about
-  21,000 event rows a run for twelve agents. About 14 hours is the arithmetic of 24 buckets a run;
-  how long each run really takes on a backlog is unmeasured.
+| | Median | p90 | Longest |
+|---|---|---|---|
+| A scheduled run, five minutes of history | 32 ms | 36 ms | 48 ms |
+| A run of the first fill, two hours of history | 398 ms | 453 ms | 679 ms |
+
+- **A scheduled run** is a PHP process of 0.3–0.4 s in all, about 0.2 s of it processor time. It
+  writes at most one row an agent, and that agent's labels.
+- **The first fill** took 171 runs and 68 s of work in total, at a peak of 31 MB of memory. At one run
+  every five minutes that is about 14 hours on the clock. It wrote 48,396 `stats_5m`, 4,044
+  `stats_1h`, 118,650 `stats_dim_5m`, 16,338 `stats_dim_1h` and 4,101 `stats_coverage_5m` rows.
+- **A repair of one day** took 5.5 s.
+- **The new `calls` index** took 0.64 s to build on the 504,000 rows.
 - **None of it runs on an agent's machine.**
 
 ---
@@ -1058,7 +1085,7 @@ Each new check is seen failing once on a planted defect before it is trusted.
 | A state that lasts across empty buckets is counted in each | an agent set `working` once, then silent for an hour: twelve buckets of 300,000 ms | read only transitions inside the range |
 | A helper open across three buckets is split by overlap | one dispatch call, 12 minutes | count the whole duration in the opening bucket |
 | An hour equals its twelve buckets | sum and compare, every additive column | roll up before the last bucket is written |
-| The purge waits for the job | set `collected_through` to ten days ago with 20-day-old source rows; a purge pass deletes nothing received after the position | drop the clamp |
+| The purge waits for the job | set `collected_through` to ten days ago with 20-day-old source rows; a purge pass deletes nothing received after 60 minutes before the position | drop the clamp |
 | The purge is unchanged while the job is healthy, and on a host that never ran it | the existing `PurgeTest`, plus a case with no position row | apply the clamp when the row is absent |
 | *Not collected* is never zero | a response over a gap gives its buckets `collected_ms: 0` and no value | return zeros |
 | The newest bucket is partial, not wrong | on the 2nd of a month, the month bucket's `collected_ms` is about two days and the page model's average divides by it | divide by `ms` |
@@ -1066,12 +1093,14 @@ Each new check is seen failing once on a planted defect before it is trusted.
 | A stuck fold holds the collection back not at all | hold one agent's fold for an hour: `stats_collected_through` keeps moving, and that agent's rows hold the state it froze in | wait for the fold |
 | Present time that is no named state is *unsure*, not *away* | an agent rendered `unknown` for an hour with heartbeats arriving: `seen_ms` is the hour, the four named columns are zero, and the page model's *unsure* band is the hour | leave `unknown` out of `seen_ms` |
 | A helper counts to its ceiling and no further, by every path | a dispatch call the sweep closes at 60 minutes, its stop sent at three hours **by the reporter's own stop event** (not a hand-written `tombstone_ref`): `helper_ms` over the three hours is one hour after the scheduled runs, after a repair of the stretch, and after `mezzanine:rebuild` and a second repair | end the helper at `closed_received_at` alone |
+| A helper the server closed early counts to that close, by every path | an agent with a helper open goes silent for 15 minutes and the sweep closes the helper; the agent returns and sends the helper's stop: `helper_ms` is the same after the scheduled runs, after a repair, and after `mezzanine:rebuild` and a second repair | leave the `offline_quiesce` bound out |
+| A fold that is behind loses no helper from the count | a helper starts and is collected before the fold has read it: `helpers_started` and its `helper_type` count are one, in the bucket its report arrived in | count from `calls` |
 | An agent quiet at the start of a fill gets its real state | an agent whose first held transition is a day after the stretch: its state is that row's `from_render_state` | fall back to the current state |
 | An agent that has not changed state in 14 days keeps its state | an agent with heartbeats arriving and no transition held: its time is counted in `seat_state.render_state` | count nothing |
 | A held-back purge is counted | the position ten days old with 20-day-old rows: `purge_backlog_rows` counts them, and `fleet.stats` is `stalled` | count the backlog against the clamped boundary |
-| The event-derived tables purge together | same set-up: no row of `sessions`, `attention_requests` or `intern_species` newer than the position is deleted, and no `calls` row whose `closed_received_at` is after it | clamp only the tables the job reads |
+| The event-derived tables purge together | same set-up: no row of `sessions`, `attention_requests` or `intern_species` newer than that instant is deleted, and no `calls` row whose `closed_received_at` is after it | clamp only the tables the job reads |
 | A count cannot stop the collection | one bucket holding 70,000 late events is written | a two-byte column |
-| A stopped job is said in words | `collected_through` 20 minutes old: the page model yields the problem line with the time | a threshold of a day |
+| A stopped job is said in words | the last finished run 20 minutes old: the health line (PR 1) and the page model (PR 3) yield the problem line with the time | a threshold of a day |
 | A limit bites | a `5m` request for 8 days is `422` naming the limit | no limit |
 | Stats are not readable with a feed token, nor before the second factor | the three refusals of `AT-D2-19`'s shape against `/api/stats/series` | put the route in the `fleet.read` group |
 | (card#16029) Tokens and cost are an operator's only | a signed-in non-operator asks for a usage measure: `403`, and the page model gives it no tokens panel or tile | admit the measure for every account |
@@ -1122,7 +1151,7 @@ and one stylesheet; each adds its rules in a block of its own.
 |---|---|
 | The job double-counts after a crash | replace-not-add, and § 11's first row |
 | A server outage is recorded as hours of work, by agents or helpers | present time needs a batch in the last 300 s (§ 4.3), for state and helper time alike |
-| A scheduled run, a first fill and a repair disagree about a long helper | the ceiling bounds the count on every path (§ 5.2), and § 11's row runs all three |
+| A scheduled run, a first fill and a repair disagree about a long helper | the ceiling and the early close bound the count on every path (§ 5.2), and § 11's two rows run all three |
 | The newest bucket reads low or blank | `collected_ms` (§ 5.4, § 9.2) |
 | The purge deletes uncollected history, or a rebuild meets half-purged tables | § 5.3's clamp over every event-derived table, and its checks |
 | The held-back store grows unseen | the unclamped backlog count and `fleet.stats` (§ 5.3, § 5.4) |
@@ -1145,8 +1174,16 @@ and one stylesheet; each adds its rules in a block of its own.
 - **With the sweep stopped and this server up**, no *gone quiet* transition is written, and the
   stats still read a silent agent as away after five minutes. What the floor draws in that fault
   was not read for this plan.
-- **A helper the server closed early whose stop arrives later** is counted differently by a bucket
-  collected before the stop and one collected after it (§ 5.2), by under an hour.
+- **A helper that starts while the fold is behind** (a stuck agent, or a long `mezzanine:rebuild`) is
+  counted in *helpers started* on time, from its event. Its time is read from `calls`, so a bucket
+  collected before the fold wrote the call has none of it, as the floor showed none. A later repair of
+  the stretch adds it. In the same way a stop the fold has not read yet leaves the helper counting
+  until it does, to its ceiling at most.
+- **A helper whose `subagent.spawn` was lost** has its time counted and is not in *helpers started*.
+- **A silent agent's helpers stop counting up to 10 minutes before the floor drops them.** Present time
+  ends 300 s after the last batch, when the floor turns the agent to *gone quiet*; its calls stay open
+  until the sweep closes them at 900 s. If its reports resume between the two, the helper counts again
+  from there.
 - **Under `delta`, a lost usage request is lost and a retried one may count twice** (§ 7.5).
   Neither is measured.
 - **After a token rotation, a running session's usage is refused for up to 29 minutes** if the old
@@ -1170,8 +1207,8 @@ and one stylesheet; each adds its rules in a block of its own.
 | `FLOOR.md` § 1.2, *Historical views, charts, trends* | narrowed to the floor and the lobby; the Stats page is pointed at | **this change** |
 | `FLEET-STATE.md` § 1.2, same row | its sentence "**Nothing of it is built**" becomes false when the store ships, and is rewritten to say what is | PR 1 |
 | `FLOOR.md` § 1.2, same row | "which is not built" becomes false when the page ships | PR 3 |
-| `FLEET-STATE.md` § 2.1 | a row for `mezzanine:stats` | PR 1 |
-| `FLEET-STATE.md` § 8.2.4, `FLOOR.md` § 4.1 and § 5.3 | the health object's two `stats` fields; the lobby's reading and the floors' health-line row for them | PR 1 |
+| `FLEET-STATE.md` § 2.1, § 2.2 | a row for `mezzanine:stats`, and one for its failure | PR 1 |
+| `FLEET-STATE.md` § 7.2, § 8.2.1, § 8.2.2, § 8.2.4; `FLOOR.md` § 4.1, § 4.2, § 5.3, § 5.5 | the health object's two `stats` fields, the worked snapshot's size with them, and what makes `purge_backlog_rows` rise; the lobby's reading and the floors' health-line row, dot and notice for them | PR 1 |
 | `FLEET-STATE.md` § 6.4 | the DDL of the new tables and the new `calls` index | PR 1 (PR 7 for `stats_usage_*`) |
 | `FLEET-STATE.md` § 6.7 | retention rows for the stats tables; the purge's clamp as a fourth line of the retention chain; the backlog's unclamped count | PR 1 |
 | `FLEET-STATE.md` § 6.8, § 12 | the measured row costs; every new number | PR 1 |
@@ -1214,7 +1251,7 @@ the dispatching seat, not edited here.
 
 - **What a figure means: what the dashboard showed at the time**, with no correction afterwards
   (§ 4.1.2).
-- **D1 — retention: five-minute detail for 90 days, hourly totals for good** (§ 4.6; about 0.11 GB
+- **D1 — retention: five-minute detail for 90 days, hourly totals for good** (§ 4.6; about 90 MB
   steady for 12 agents, § 4.7).
 - **D2 — access: every signed-in account opens Stats now; the tokens panel and the cost tile are
   for operators only when they ship** (§ 9.1, § 10.2).
@@ -1330,23 +1367,20 @@ once on this change (a link to this file before it existed) and pass with it.
 
 - **Nothing was measured on a seat.** Every harness fact in § 7.1 is DOCS-CITED or UNVERIFIED as
   marked, and the OpenTelemetry row was read through a summarising fetch of half the page.
-- **No query was run and no table was built.** § 4.7's row sizes, § 5.6's run cost and § 9.3's row
-  counts are arithmetic. The seat count was not read (§ 3).
+- **§ 9.3's row counts are arithmetic**, and the seat count was not read (§ 3). § 4.7's and § 5.6's
+  figures were measured when the store was built, on an invented fleet and on no real one.
 - **That added health fields move no `feed_version`** is the design review's reading of
   `FLEET-STATE.md` § 8.1; this plan did not re-read it.
 - **How the harness's exporter behaves under `delta`**: whether it retries, what a retry carries,
   how large a body is (§ 7.5). Nothing about it is measured.
 - **That the harness calls the headers helper for the metrics exporter**, and what the helper costs
   (§ 7.5): DOCS-CITED, from the first half of the vendor page. M3 and M4(c) measure both.
-- **That a stop arriving after a server-side close moves `closed_received_at`** is the round-3
-  review's trace, not re-read here. The ceiling rule of § 5.2 holds either way.
 - **That the sweep writes the *gone quiet* transition within one pass of 300 s** was read from
   `Derivation::link()` and the sweep's pass, not run.
 - **Whether the product has an operator check a route can use** for D2's tokens-and-cost gate; the
   admin console has one, and it was not read.
-- **How fast a real backlog drains** through the scheduled first fill.
-- **That `JSON_VALUE` over `events.data` uses the plans assumed** on MariaDB, where `JSON` is
-  `LONGTEXT`.
+- **How fast a real backlog drains** through the scheduled first fill: only the invented one of § 5.6
+  was.
 - **The chart libraries' loaded sizes.** The figures in § 10.7 are the registry's package sizes.
 - **The mockup** was written as self-contained, network-free HTML and was not opened in a browser.
 - **No PHP suite, browser tool or reporter selftest was run**, by instruction: the host is loaded.

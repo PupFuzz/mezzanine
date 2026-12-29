@@ -108,11 +108,11 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
             ->setTimezone(new \DateTimeZone('Asia/Kolkata'))->format('H:i:s'), $model['stamp']);
         $this->assertSame('membership as of 17:30:03', $model['stamp']);
 
-        // § 4.1 row 6 / § 5.3 — three indicators plus ingest recency, each naming one member and
+        // § 4.1 row 6 / § 5.3 — four indicators plus ingest recency, each naming one member and
         // NEVER ONE AGGREGATE (D2 § 8.2.4: "the wire keeps them apart").
-        $this->assertSame(['store', 'derivation', 'sweep', 'ingest'], array_column($model['indicators'], 'key'));
+        $this->assertSame(['store', 'derivation', 'sweep', 'stats', 'ingest'], array_column($model['indicators'], 'key'));
         $this->assertSame(
-            ['fleet.db', 'fleet.fold', 'fleet.sweep', 'fleet.ingest_last_receipt_at'],
+            ['fleet.db', 'fleet.fold', 'fleet.sweep', 'fleet.stats', 'fleet.ingest_last_receipt_at'],
             array_column($model['indicators'], 'member'),
             'an indicator stopped naming exactly one D2 member, which is where an aggregate starts',
         );

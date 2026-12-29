@@ -136,7 +136,7 @@ console.log(JSON.stringify({
         word: text('floor-health-word'),
         problems: lines('floor-problems'),
         problem_writes: page.get('floor-problems').children.map((line) => written.get(line)),
-        tones: Object.fromEntries(['pill', 'feed', 'store', 'derivation', 'sweep']
+        tones: Object.fromEntries(['pill', 'feed', 'store', 'derivation', 'sweep', 'stats']
             .map((key) => [key, page.get(key === 'pill' ? 'floor-health-pill' : `floor-${key}`).dataset.tone])),
         last_read: text('floor-last-read'),
         discrepancy: text('floor-discrepancy'),

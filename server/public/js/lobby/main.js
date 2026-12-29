@@ -356,7 +356,7 @@ const cab = ridePage({
 });
 
 /** The placeholders that say the page is WAITING — for the stream, or for the fleet snapshot it brings. */
-const WAITING = ['lobby-counts', 'lobby-stamp', 'lobby-feed', 'lobby-resyncs', 'lobby-totals', 'lobby-store', 'lobby-derivation', 'lobby-sweep', 'lobby-ingest'];
+const WAITING = ['lobby-counts', 'lobby-stamp', 'lobby-feed', 'lobby-resyncs', 'lobby-totals', 'lobby-store', 'lobby-derivation', 'lobby-sweep', 'lobby-stats', 'lobby-ingest'];
 
 /**
  * ⛔ A LOBBY THAT CANNOT START SAYS SO, AND NEVER WAITS (card#12319). The screen — its camera included — is built

@@ -15,6 +15,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -395,6 +397,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -929,6 +933,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -1185,6 +1191,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -1565,6 +1573,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -2099,6 +2109,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -2222,6 +2234,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -2722,6 +2736,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -3199,6 +3215,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -3685,6 +3703,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -4171,6 +4191,8 @@
                 "fold": "lagging",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117000,
                 "seats_total": 6,
@@ -4746,6 +4768,8 @@
                 "fold": "lagging",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117000,
                 "seats_total": 6,
@@ -5321,6 +5345,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -5772,6 +5798,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -6496,6 +6524,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -7000,6 +7030,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -7421,6 +7453,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -7439,6 +7473,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -7457,6 +7493,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -7559,6 +7597,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -7980,6 +8020,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -7998,6 +8040,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -8016,6 +8060,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -8114,7 +8160,7 @@
             "body": {
               "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
-              "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 },
+              "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "stats": "ok", "stats_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 },
               "installs": [
                 {
                   "install_id": "aimla",
@@ -8470,7 +8516,7 @@
             "feed_version": 4,
             "t": "feed.heartbeat",
             "server_time": "2026-08-23T14:23:15.000Z",
-            "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 }
+            "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "stats": "ok", "stats_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 }
           }
         },
         {
@@ -8479,7 +8525,7 @@
             "feed_version": 4,
             "t": "feed.heartbeat",
             "server_time": "2026-08-23T14:23:19.000Z",
-            "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 }
+            "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "stats": "ok", "stats_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 }
           }
         },
         {
@@ -8488,7 +8534,7 @@
             "feed_version": 4,
             "t": "feed.heartbeat",
             "server_time": "2026-08-23T14:23:23.300Z",
-            "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 }
+            "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "stats": "ok", "stats_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 }
           }
         }
       ],
@@ -8548,7 +8594,7 @@
             "body": {
               "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
-              "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 },
+              "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "stats": "ok", "stats_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 },
               "installs": [
                 {
                   "install_id": "aimla",
@@ -8868,7 +8914,7 @@
             "body": {
               "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
-              "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 },
+              "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "stats": "ok", "stats_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 },
               "installs": [
                 {
                   "install_id": "aimla",
@@ -9232,7 +9278,7 @@
             "body": {
               "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
-              "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 },
+              "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "stats": "ok", "stats_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 },
               "installs": [
                 {
                   "install_id": "aimla",
@@ -9533,7 +9579,7 @@
             "body": {
               "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
-              "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 },
+              "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "stats": "ok", "stats_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 },
               "installs": [
                 {
                   "install_id": "aimla",
@@ -9790,7 +9836,7 @@
             "feed_version": 4,
             "t": "feed.heartbeat",
             "server_time": "2026-08-23T14:23:15.000Z",
-            "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 }
+            "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "stats": "ok", "stats_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 }
           }
         },
         {
@@ -9799,7 +9845,7 @@
             "feed_version": 4,
             "t": "feed.heartbeat",
             "server_time": "2026-08-23T14:23:19.000Z",
-            "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 }
+            "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "stats": "ok", "stats_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 }
           }
         },
         {
@@ -9808,7 +9854,7 @@
             "feed_version": 4,
             "t": "feed.heartbeat",
             "server_time": "2026-08-23T14:23:30.000Z",
-            "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 }
+            "fleet": { "db": "ok", "fold": "ok", "sweep": "ok", "sweep_last_run_at": "2026-08-23T14:23:08.002Z", "stats": "ok", "stats_last_run_at": "2026-08-23T14:23:08.002Z", "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z", "max_fold_lag_ms": 117, "seats_total": 4, "seats_live": 4 }
           }
         }
       ],

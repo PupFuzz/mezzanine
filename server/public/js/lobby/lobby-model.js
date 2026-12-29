@@ -34,8 +34,8 @@
  *                                AT-D3-15) — worded here, decided and rendered by
  *                                `lobby-screen.js` over `FleetClient#discrepancyState()`
  *   membership stamp ........... the last full snapshot's `server_time` (§ 2.3, § 5.5)
- *   store / derivation / sweep . `fleet.db`, `fleet.fold`, `fleet.sweep`,
- *                                `fleet.sweep_last_run_at`, `fleet.ingest_last_receipt_at`
+ *   store / derivation / sweep . `fleet.db`, `fleet.fold`, `fleet.sweep`, `fleet.sweep_last_run_at`,
+ *   / stats / ingest             `fleet.stats`, `fleet.stats_last_run_at`, `fleet.ingest_last_receipt_at`
  *
  * ⛔ `fleet.max_fold_lag_ms` IS NOT RENDERED HERE. It has a published form elsewhere — § 2.4's
  * fleet-banner figure, whose home is § 7.4's status strip on the FLOOR — and a second rendering
@@ -673,15 +673,15 @@ export function membershipStamp(serverTime) {
 }
 
 /**
- * § 4.1 row 6 / § 5.3: "three separate indicators, NEVER ONE AGGREGATE" —
- * D2 § 8.2.4: "no aggregate rolls three health facts into one… D3 may compose a banner from these
- * three; the wire keeps them apart."
+ * § 4.1 row 6 / § 5.3: "separate indicators, NEVER ONE AGGREGATE" —
+ * D2 § 8.2.4: "no aggregate rolls three health facts into one… D3 may compose a banner from these;
+ * the wire keeps them apart."
  *
- * So this returns a LIST of three, plus § 5.3's own fourth rendered element (ingest recency),
+ * So this returns a LIST of four, plus § 5.3's own fifth rendered element (ingest recency),
  * each with its own key and its own value. There is no combined verdict anywhere in this module,
  * and the caller has none to render: the shape is what keeps the rule.
  *
- * ⛔ EVERY VALUE IS THE WIRE'S RAW STRING. `db`, `fold` and `sweep` are D2 enums; D3's § 5.4
+ * ⛔ EVERY VALUE IS THE WIRE'S RAW STRING. `db`, `fold`, `sweep` and `stats` are D2 enums; D3's § 5.4
  * membership rule names six sets and none of them is one of these, so this client publishes no
  * vocabulary for them and maps nothing. Rendering the raw value verbatim is what makes a member
  * D2 adds tomorrow legible today, and — the property that matters — makes it IMPOSSIBLE for an
@@ -724,6 +724,13 @@ export function indicators(fleet) {
             // is the fact, and hiding it unless `stalled` would make the indicator's own evidence
             // conditional on the indicator's verdict.
             detail: `last run ${clockTime(health.sweep_last_run_at) ?? NOT_REPORTED}`,
+        },
+        {
+            key: 'stats',
+            label: 'stats',
+            member: 'fleet.stats',
+            value: typeof health.stats === 'string' ? health.stats : NOT_REPORTED,
+            detail: `last run ${clockTime(health.stats_last_run_at) ?? NOT_REPORTED}`,
         },
         {
             key: 'ingest',

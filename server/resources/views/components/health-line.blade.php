@@ -1,7 +1,7 @@
 {{--
     THE HEALTH LINE (`docs/design/FLOOR.md` § 5.5) in the header of the lobby and of both floor routes, included with the
     page's id prefix (`lobby`, `floor`). The pill says in one line whether the page's picture can be trusted and opens, with
-    no script, the readings it is drawn from — the THREE SEPARATE INDICATORS among them, never one aggregate (D2 § 8.2.4).
+    no script, the readings it is drawn from — the SEPARATE INDICATORS among them, never one aggregate (D2 § 8.2.4).
     `public/js/floor/health-paint.js` writes it; it is empty and hidden until the page has a line to put in it, so a page
     that could not start shows no pill.
 
@@ -27,6 +27,7 @@
             <div><dt>Database</dt><dd id="{{ $prefix }}-store">store: waiting for the fleet snapshot</dd></div>
             <div><dt>State calculation</dt><dd id="{{ $prefix }}-derivation">derivation: waiting for the fleet snapshot</dd></div>
             <div><dt>Idle-agent check</dt><dd id="{{ $prefix }}-sweep">sweep: waiting for the fleet snapshot</dd></div>
+            <div><dt>Stats collection</dt><dd id="{{ $prefix }}-stats">stats: waiting for the fleet snapshot</dd></div>
             <div><dt>Last report from any agent</dt><dd id="{{ $prefix }}-ingest">ingest: waiting for the fleet snapshot</dd></div>
             {{ $slot }}
         </dl>
