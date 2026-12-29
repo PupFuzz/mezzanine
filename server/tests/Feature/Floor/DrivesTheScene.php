@@ -64,6 +64,33 @@ trait DrivesTheScene
     }
 
     /**
+     * The shipped default's last scene with every live seat stuck on its account, so each of their desks stands a padlock.
+     *
+     * @param  list<string>  $failed  the assets the painter reports failed
+     * @return array<string, mixed>
+     */
+    protected function stuckScene(?string $dir = null, array $failed = []): array
+    {
+        $run = 'scene_default';
+        $fixture = $this->fixture($run);
+
+        return $this->sceneOf($run, $dir, [
+            'http' => $this->stuckOnTheAccount($fixture['http']),
+            'floor' => [...$fixture['floor'], 'asset_failures' => $failed === [] ? [] : [['at_ms' => 50, 'assets' => $failed]]],
+        ]);
+    }
+
+    /** What a run's `http` serves, every live seat of it stuck on its account. */
+    private function stuckOnTheAccount(array $node): array
+    {
+        if (isset($node['seat_id'], $node['render_state']) && $node['link_state'] === 'live') {
+            $node = [...$node, 'render_state' => 'stalled', 'activity_state' => 'stalled', 'api_error_type' => 'billing_error', 'blocked_since' => null, 'unknown_reason' => null];
+        }
+
+        return array_map(fn (mixed $v): mixed => is_array($v) ? $this->stuckOnTheAccount($v) : $v, $node);
+    }
+
+    /**
      * The last scene each run drew, as the probes over the floor screen's scenes take them: `run`, the render's index `i`
      * and its `scene`.
      *

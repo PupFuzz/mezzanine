@@ -458,14 +458,13 @@ face.
 ### 4.4 The 2-D floor
 
 - `deskRects()` (`floor/desk-layout.js:439`) gains one rect, `act-prop`: **26 × 26 px with its left edge at
-  x = 75**, standing on the desk's slab. Computed for this plan from `deskRects()` over the shipped furniture
-  box (440 × 276): `desk-props` spans x 6 to 74 and the monitor's frame x 102 to 198, so the free gap is
-  28 px. Re-print:
+  x = 75**, its foot 8 px down the desk's top (y 158 to 184), where the mug
+  stands. Computed for this plan from `deskRects()` over the shipped furniture box (440 × 276): `desk-props`
+  spans x 6 to 74 and the monitor's frame x 102 to 198, so the free gap is 28 px. Re-print:
   `node -e "Promise.all([import('./server/public/js/floor/desk-layout.js'),import('./resources/characters/index.js'),import('./resources/floor/furniture-box.js')]).then(([L,C,B])=>{const r=L.deskRects(B.FURNITURE_BOX,{w:C.SCENE_W,h:C.SCENE_H});for(const k of ['desk-props','monitor-frame','desk-sprite','character'])console.log(k,JSON.stringify(r[k]))})"`.
   The character's rect (x 44 to 112) covers that gap, so the prop is drawn **in front of** the sitter's lower
-  body; whether it hides anything that matters there is seen only on a real floor. **Not measured:** that no
-  theme's desk art already puts ink in the gap; the builder checks both shipped themes and AT-D3-20
-  (`SeatFurnitureNeverOverlapsTest`) before fixing the numbers.
+  body. Seen with the padlock in it, over a fixture floor in both shipped themes: neither theme's desk props or monitor reach the gap,
+  and the prop covers the sitter's paws and, on the lowest faces, the mouth.
 - The scene emits one element of kind `act-prop` per desk that draws a prop; the painter draws it as two
   `<image>` elements and steps them on **the one 250 ms interval it already runs** for held loops
   (`floor/painter.js`, the `setInterval` in `paint()`) — the same list, no new timer. In row 14 the element
@@ -1804,7 +1803,7 @@ errors), `act-rate.mjs` against a stand-in server.
   ([§ 12](#12-what-could-falsify-this-and-what-is-not-defended)).
 - How often an own tool is present on real seats beyond the first sample's twenty minutes (229 of 1335).
 - That `AskUserQuestion` raises the permission notification on current builds.
-- That no theme's desk art has ink in the act slot; the in-tray's rect.
+- The in-tray's rect.
 - Frame time and paint time with sixteen working desks, in either renderer; the 3-D label cull and draw-call
   budget with one more label a desk.
 - Which `§ 11` acceptance test assumes every held episode names a seat (the pet's row).

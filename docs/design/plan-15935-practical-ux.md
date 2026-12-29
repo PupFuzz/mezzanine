@@ -700,8 +700,8 @@ F11), and *there is no retirement block*.
 Desktop: the card stands where the panel does, docked right inside the stage, 440 px wide, the
 window's height less 24 px, scrolling inside. The picture is 92 × 100 px. With the roster docked
 beside the floor, the card covers the roster's column rather than the floor. Phone: a sheet from the
-bottom, at most 60 % of the window's height: one of 85 % would cover the whole of § 10's drawing, and no
-desk could be brought into view above it.
+bottom, at most 60 % of the window's height: one of 85 % would leave about 127 px of § 10's drawing
+on a phone 844 px high, a thin strip to bring a desk into; 60 % leaves 338.
 
 ### 6.5 Data
 
@@ -957,8 +957,9 @@ that cannot work (§ 14).
 
 ### 8.3 Layout
 
-Header 56 px, wrapping to a second row under 600 px. Nav items are 34 px pills; under 700 px they
-show icons with their names as accessible names. The account menu is 270 px wide, right-aligned.
+Header 56 px, wrapping to a second row where its parts do not fit on one. Nav items are 34 px pills; under
+700 px they keep their words and stand 44 px high on a row of their own under the rest of the header. The
+account menu is 270 px wide, right-aligned.
 
 ### 8.4 Data, accessibility, performance
 

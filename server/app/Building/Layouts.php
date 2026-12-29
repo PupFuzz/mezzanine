@@ -153,6 +153,22 @@ final class Layouts
     }
 
     /**
+     * The current layout and null, or null and the reader's reason when it refuses the stored document
+     * (docs/design/FLOOR.md § 9 F17) — for a console page that lists what it can without the layout and says why
+     * the rest is missing.
+     *
+     * @return array{BuildingLayout, null}|array{null, string}
+     */
+    public static function layoutOrRefusal(): array
+    {
+        try {
+            return [self::layout(), null];
+        } catch (InvalidBuildingLayout $e) {
+            return [null, $e->getMessage()];
+        }
+    }
+
+    /**
      * § 6.11's serialisation: one transaction, with the `building_layout` current row locked
      * FIRST. Every write to the authored building store — the layout's and every room map's —
      * goes through here.

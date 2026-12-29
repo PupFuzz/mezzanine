@@ -342,7 +342,8 @@ export function startFloorPage(document, window, { renderer, route }) {
     function covered() {
         const room = stage.getBoundingClientRect();
         const card = el('floor-panel').getBoundingClientRect();
-        const [right, bottom] = [room.right - card.left, room.bottom - card.top];
+        // A short sheet can stand wholly below the drawing, and covers none of it.
+        const [right, bottom] = [room.right - card.left, Math.max(0, room.bottom - card.top)];
 
         return room.width - right >= room.height - bottom ? { right } : { bottom };
     }

@@ -1,18 +1,19 @@
 /**
- * The probe `Tests\Feature\Floor\ADeskPropIsDrawnTest` reads a desk's pennant through (`docs/design/FLOOR.md` § 5.1's *the
- * pennant*, § 6.2 A7): the shipped desk model, layout, painter and 3-D labels over a stand-in page, with the shipped
+ * The probe `Tests\Feature\Floor\ADeskPropIsDrawnTest` reads a desk's props through (`docs/design/FLOOR.md` § 5.1's *the
+ * pennant* and *the padlock*, § 6.2 A7): the shipped desk model, layout, painter and 3-D labels over a stand-in page, with the shipped
  * drawings (`resources/floor/acts.js`) and the shipped character tree.
  *
- * For each case — one waiting seat, and what the page says of it — it states what the desk model and layout answer, and what
- * each floor shows of the pennant over two seconds of its loop:
- * - `model`: whether the model says the seat asks, and the layout's prop elements;
- * - `two_d`: the frames the 2-D painter's `<image>` showed, one a tick, as indices into the drawing (`null`: no image);
+ * For each case — one waiting or stuck seat, and what the page says of it — it states what the layout answers, and what each
+ * floor shows of its prop over two seconds of a loop:
+ * - `props` and `elements`: the layout's prop elements, and all of them;
+ * - `two_d`: the frames the 2-D painter's `<image>` showed, one a tick, as indices into the prop's drawing (`null`: no image);
  * - `three_d`: the frames the 3-D label showed at each quarter second, and the wait it asked for each time;
  * - `failed`: every asset each floor reported, by floor.
  *
  * ⚠ WHAT IT DOES NOT SEE: the pictures themselves, and where the label lands on the screen.
  *
- * argv: `--js <tree>` (default: the shipped tree). stdout: `{ cases: { <case>: … }, drawings }`.
+ * argv: `--js <tree>` (default: the shipped tree). stdout: `{ cases: { <case>: … }, types, drawings }`: `types` every published
+ * `api_error_type`, each with a case of its own, and `drawings` each prop's documents by its name.
  */
 
 import { readFileSync } from 'node:fs';
@@ -66,6 +67,7 @@ globalThis.setInterval = (fn) => { tick = fn; return 1; };
 globalThis.clearInterval = () => { tick = null; };
 
 const { deskModel } = await mod('desk/desk-render.js');
+const { API_ERROR_PHRASE } = await mod('desk/state-words.js');
 const { deskAgeReadout } = await mod('wire/age-readout.js');
 const { placeDesk } = await mod('floor/scene.js');
 const { createPainter } = await mod('floor/painter.js');
@@ -79,7 +81,7 @@ const props = await art('floor/acts.js');
 const { measurer, seats } = JSON.parse(readFileSync(join(HERE, 'desk-leaves', 'fx-desk-leaves-planted.json'), 'utf8'));
 const seat = { ...seats[0].seat, render_state: 'blocked', activity_state: 'blocked', link_state: 'live', unknown_reason: null, api_error_type: null, badges: [], blocked_since: '2026-08-23T14:23:00.000Z' };
 const TICKS = 8;
-const drawings = props.ACT_PROPS.pennant.frames.map((_, i) => props.propDocument(props.ACT_PROPS.pennant, i));
+const drawings = Object.fromEntries(Object.entries(props.ACT_PROPS).map(([name, drawing]) => [name, drawing.frames.map((_, i) => props.propDocument(drawing, i))]));
 
 /** A desk of `seat` as the scene places it; `away` as the desk whose character is on the floor. */
 async function placed(over, facts, options, { away = false, placeholder = false } = {}) {
@@ -88,14 +90,14 @@ async function placed(over, facts, options, { away = false, placeholder = false 
     const { awayDesk } = await mod('floor/in-flight.js');
     const ctx = { box: FURNITURE_BOX, measure: harnessMeasurer(measurer), character: { w: 18, h: 32 }, crest: characters.crestTop, headClear: characters.headClear, theme: 'studio', placeholder, failed: new Set() };
 
-    return { model, desk: placeDesk(away ? awayDesk(model) : model, seat.seat_id, seat.install_id, null, { x: 0, y: 0 }, ctx, { overflow: false, slot: null, object_id: null }) };
+    return placeDesk(away ? awayDesk(model) : model, seat.seat_id, seat.install_id, null, { x: 0, y: 0 }, ctx, { overflow: false, slot: null, object_id: null });
 }
 
 /** Every image a painted tree holds, by its class. */
 const images = (node, cls) => [...(node.name === 'image' && node.getAttribute('class') === cls ? [node] : []), ...node.children.flatMap((c) => images(c, cls))];
 
-/** The frame an image shows, read off the document in its URI. */
-const shown = (uri) => drawings.indexOf(decodeURIComponent(String(uri).replace(/^data:image\/svg\+xml[^,]*,/, '')));
+/** The frame of the desk's own prop an image shows, read off the document in its URI. */
+const shown = (desk, uri) => drawings[desk.elements.find((e) => e.kind === 'prop').prop].indexOf(decodeURIComponent(String(uri).replace(/^data:image\/svg\+xml[^,]*,/, '')));
 
 function painted(desk, tree, failed) {
     host.children = [];
@@ -112,7 +114,7 @@ function painted(desk, tree, failed) {
             tick?.();
         }
 
-        return image === undefined ? null : shown(image.getAttribute('href'));
+        return image === undefined ? null : shown(desk, image.getAttribute('href'));
     });
 }
 
@@ -134,11 +136,13 @@ function labelled(desk, tree, failed) {
         const wait = labels.step(i * 250 + 10);
         const element = container.children.find((e) => e.dataset.kind === 'prop');
 
-        return { frame: element === undefined || element.childElementCount === 0 ? null : shown(element.children[Number(element.dataset.frame)].src), wait, hidden: element?.getAttribute('aria-hidden') ?? null };
+        return { frame: element === undefined || element.childElementCount === 0 ? null : shown(desk, element.children[Number(element.dataset.frame)].src), wait, hidden: element?.getAttribute('aria-hidden') ?? null };
     });
 }
 
 const loaded = { characters, props };
+const stuck = (type) => ({ render_state: 'stalled', activity_state: 'stalled', blocked_since: null, api_error_type: type });
+const types = Object.keys(API_ERROR_PHRASE);
 const CASES = {
     seated: [{}, {}, {}, {}, loaded],
     away: [{}, {}, {}, { away: true }, loaded],
@@ -152,15 +156,26 @@ const CASES = {
     'no such body': [{ character: { species: 'nobody-draws-this' } }, {}, {}, {}, loaded],
     'no characters': [{}, {}, {}, {}, { characters: null, props }],
     'no drawings': [{}, {}, {}, {}, { characters, props: null }],
+    ...Object.fromEntries(types.map((type) => [`stuck: ${type}`, [stuck(type), {}, {}, {}, loaded]])),
+    'stuck: no type': [stuck(null), {}, {}, {}, loaded],
+    'stuck: a type unknown here': [stuck('teapot'), {}, {}, {}, loaded],
+    'locked, away': [stuck('billing_error'), {}, {}, { away: true }, loaded],
+    'locked, reduced': [stuck('billing_error'), {}, { reduce: true }, {}, loaded],
+    'locked, lagged': [{ ...stuck('billing_error'), badges: ['fold_lag'] }, {}, {}, {}, loaded],
+    'locked, no furniture': [stuck('billing_error'), {}, {}, { placeholder: true }, loaded],
+    'locked, no characters': [stuck('billing_error'), {}, {}, {}, { characters: null, props }],
+    'locked, no drawings': [stuck('billing_error'), {}, {}, {}, { characters, props: null }],
+    'locked, unconfirmed': [stuck('billing_error'), { missing: true }, {}, {}, loaded],
+    // gone quiet over a stall: the wire keeps the activity and its error under the state that hides them
+    'locked, stale': [{ ...stuck('billing_error'), render_state: 'stale', link_state: 'stale' }, {}, {}, {}, loaded],
 };
 const cases = {};
 
 for (const [name, [over, facts, options, place, tree]] of Object.entries(CASES)) {
-    const { model, desk } = await placed(over, facts, options, place);
+    const desk = await placed(over, facts, options, place);
     const failed = { two_d: [], three_d: [] };
 
     cases[name] = {
-        asking: model.asking,
         props: desk.elements.filter((e) => e.kind === 'prop'),
         elements: desk.elements,
         two_d: painted(desk, tree, failed.two_d),
@@ -169,4 +184,4 @@ for (const [name, [over, facts, options, place, tree]] of Object.entries(CASES))
     };
 }
 
-process.stdout.write(JSON.stringify({ cases, drawings }));
+process.stdout.write(JSON.stringify({ cases, types, drawings }));

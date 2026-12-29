@@ -43,7 +43,8 @@ class TheDeskIsReLaidTest extends TestCase
     private const TABLE_KINDS = [
         'the character' => 'character', 'the chair' => 'chair', 'the desk' => 'desk-sprite',
         "the monitor's frame" => 'monitor-frame', 'the screen' => 'monitor', "the screen's text" => 'monitor-text',
-        'the desk props' => 'desk-props', 'the side table' => 'side-table', 'the pennant' => 'prop',
+        'the desk props' => 'desk-props', 'the side table' => 'side-table', 'the pennant' => 'pennant',
+        'the padlock' => 'padlock',
     ];
 
     // ── GREEN ─────────────────────────────────────────────────────────────────────────────────────
@@ -53,6 +54,14 @@ class TheDeskIsReLaidTest extends TestCase
         foreach ([self::SHIPPED, self::CAP] as $run) {
             $this->assertSame([], $this->tableDefects($this->sceneOf($run)), "[{$run}] the table leg");
         }
+
+        $this->assertSame([], $this->tableDefects($this->stuckScene(), 'padlock'), 'the table leg over desks stuck on their account');
+    }
+
+    /** @return list<array<string, mixed>> a desk's elements of a kind, a prop's kind read as its drawing's name */
+    private function drawnAs(array $desk, string $kind): array
+    {
+        return array_values(array_filter($desk['elements'], static fn (array $e): bool => ($e['prop'] ?? $e['kind']) === $kind));
     }
 
     public function test_green_the_paint_order_leg(): void
@@ -123,8 +132,11 @@ class TheDeskIsReLaidTest extends TestCase
         return $rows;
     }
 
-    /** @return list<string> */
-    private function tableDefects(array $scene): array
+    /**
+     * @param  string  $prop  the prop the scene's desks stand
+     * @return list<string>
+     */
+    private function tableDefects(array $scene, string $prop = 'pennant'): array
     {
         $defects = [];
         $table = $this->table();
@@ -144,7 +156,7 @@ class TheDeskIsReLaidTest extends TestCase
             }
 
             foreach (self::TABLE_KINDS as $name => $kind) {
-                foreach ($this->elementsOf($desk, $kind) as $e) {
+                foreach ($this->drawnAs($desk, $kind) as $e) {
                     $seen[$kind] = true;
                     [$x, $y, $w, $h] = $table[$name];
                     $got = [$e['x'] - $b['x'], $e['y'] - $b['y'], $kind === 'monitor-text' ? null : $e['w'], $kind === 'monitor-text' ? null : $e['h']];
@@ -182,7 +194,7 @@ class TheDeskIsReLaidTest extends TestCase
             }
         }
 
-        foreach (['character', 'chair', 'side-table', 'monitor-frame', 'prop'] as $kind) {
+        foreach (['character', 'chair', 'side-table', 'monitor-frame', $prop] as $kind) {
             if (! isset($seen[$kind])) {
                 $defects[] = "no desk drew a `{$kind}` — the table leg read nothing for it";
             }

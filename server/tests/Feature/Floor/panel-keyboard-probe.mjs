@@ -366,6 +366,7 @@ const STEPS = {
     'a notice takes 35 px': () => sized({ chrome: height.chrome + 35 }),
     'the notice goes': () => sized({ chrome: height.chrome - 35 }),
     "the window is a phone's": () => onPhone({ w: 390, h: 844, stage: 464, panel: { left: 0, top: 338, right: 390, bottom: 844 } }),
+    "the window is a phone's, its card a short one": () => onPhone({ w: 390, h: 844, stage: 464, panel: { left: 0, top: 640, right: 390, bottom: 844 } }),
     "the window is a phone's on its side": () => onPhone({ w: 844, h: 390, stage: 320, panel: { left: 388, top: 109, right: 828, bottom: 382 } }),
     'the window is 35 px lower': () => sized({ window: height.window - 35 }),
     'the window is 35 px taller': () => sized({ window: height.window + 35 }),
