@@ -9,7 +9,8 @@
 
 import { arrange } from '../wire/arrange.js';
 import { sayIn } from '../wire/page-element.js';
-import { svgShape } from '../wire/svg-shape.js';
+import { chartCanvas } from './stats-canvas.js';
+import { WAITING } from './stats-held.js';
 import { countWords, tableRows } from './stats-model.js';
 import { chartScale, timeTicks, valueTicks } from './stats-scale.js';
 
@@ -121,11 +122,15 @@ function workedShapes(buckets, scale, foot) {
     return shapes;
 }
 
-/** A dust sheet over what was not collected, with as many of its words as fit it. `dust` is its drawing's own hatching. */
-export function sheetShapes({ from, to, words, short }, scale, area, dust = 'stats-dust') {
+/**
+ * A dust sheet over what was not collected, or a bare one over what is still being fetched, with as many of its words as
+ * fit it. `dust` is its drawing's own hatching.
+ */
+export function sheetShapes({ why, from, to, words, short }, scale, area, dust = 'stats-dust') {
     const width = (to - from) * scale.band;
     const said = [words, short].find((text) => text.length * LETTER_WIDTH < width - 12);
-    const sheet = { el: 'rect', attrs: { class: 'stats-sheet', x: f(scale.left(from)), y: area.top, width: f(width), height: area.height, rx: Math.min(8, f(width / 2)), fill: `url(#${dust})` } };
+    const dress = why === WAITING ? { class: 'stats-sheet-waiting' } : { class: 'stats-sheet', fill: `url(#${dust})` };
+    const sheet = { el: 'rect', attrs: { ...dress, x: f(scale.left(from)), y: area.top, width: f(width), height: area.height, rx: Math.min(8, f(width / 2)) } };
 
     return said === undefined ? [sheet] : [sheet, {
         el: 'text',
@@ -148,9 +153,9 @@ export const hatch = (id) => ({
     }],
 });
 
-/** The times under a plot whose foot is at `foot`. */
-export function timeShapes({ buckets, step }, scale, foot) {
-    return timeTicks(buckets, step, LABEL_WIDTH / scale.band).map((i) => ({
+/** The times under a plot whose foot is at `foot`, of the buckets whose middle is in view. */
+export function timeShapes({ buckets, step, number }, scale, foot) {
+    return timeTicks(buckets, step, LABEL_WIDTH / scale.band, number).filter((i) => scale.at(scale.middle(i)) !== null).map((i) => ({
         el: 'text', attrs: { x: f(scale.middle(i)), y: foot + 18, 'text-anchor': 'middle' }, text: buckets[i].label,
     }));
 }
@@ -170,14 +175,23 @@ export function axisShapes(chart, ticks, scale, area, words = countWords) {
 export function layout(chart, { width, height }, ticks = valueTicks(chart.most)) {
     const area = { left: ROOM.left, top: ROOM.top, width: Math.max(1, width - ROOM.left - ROOM.right), height: height - ROOM.top - ROOM.bottom };
 
-    return { area, ticks, scale: chartScale(chart.buckets.length, ticks.at(-1), area) };
+    return { area, ticks, scale: chartScale(chart.shown ?? chart.buckets.length, ticks.at(-1), area, chart.lead) };
+}
+
+/** The marks of a chart whose first or last bucket is only partly in view, cut off at the plot's sides. */
+function cutShapes(marks, { left, width }, height) {
+    return [
+        { el: 'defs', attrs: {}, children: [{ el: 'clipPath', attrs: { id: 'stats-cut' }, children: [{ el: 'rect', attrs: { x: left, y: 0, width, height } }] }] },
+        { el: 'g', attrs: { 'clip-path': 'url(#stats-cut)' }, children: marks },
+    ];
 }
 
 /**
  * The main chart as shapes, back to front: the rules, the agents that worked as pale bars, the dust sheets, and the two
  * lines — agents working solid over a soft fill, helpers dotted, so that neither is told by its colour alone.
  *
- * @param {object} chart `stats-model.js`'s `mainChart()`
+ * @param {object} chart `stats-model.js`'s `mainChart()`; one being moved also says how many buckets it shows (`shown`), how
+ *        far into its own the first of them is (`lead`), and that one's number
  * @param {{width: number, height: number}} size the drawing's, in CSS pixels
  * @returns {Array<object>} `wire/svg-shape.js`'s shapes
  */
@@ -185,47 +199,40 @@ export function chartShapes(chart, size) {
     const { area, ticks, scale } = layout(chart, size);
     const foot = area.top + area.height;
     const working = lineOf(chart.buckets, 'working', scale);
-
-    return [
-        hatch('stats-dust'),
-        ...axisShapes(chart, ticks, scale, area),
+    const marks = [
         ...workedShapes(chart.buckets, scale, foot),
         ...chart.sheets.flatMap((sheet) => sheetShapes(sheet, scale, area)),
         ...fillShapes(working, foot),
         ...lineShapes(lineOf(chart.buckets, 'helpers', scale), 'helpers'),
         ...lineShapes(working, 'working'),
     ];
+    const whole = (chart.lead ?? 0) === 0 && (chart.shown ?? chart.buckets.length) === chart.buckets.length;
+
+    return [hatch('stats-dust'), ...axisShapes(chart, ticks, scale, area), ...(whole ? marks : cutShapes(marks, area, size.height))];
 }
 
+/** A band of a scale as the box a ring goes round, from `top` down. */
+export const bandBox = (scale, top, height) => (i) => ({ x: f(scale.left(i)), y: top, width: f(scale.band), height });
+
 /**
- * The painter of one chart's `<svg>`. `paint(chart, size)` draws a chart; `mark(i)` rings a bucket, or none for `null`;
- * `at(x)` is the bucket at a distance across the drawing.
+ * The painter of the main chart's `<svg>`. `paint(chart, size)` draws a chart; `mark(i)` rings a bucket, or none for `null`;
+ * `at(x)` is the bucket at a distance across the drawing, `share(x)` how much of the plot's width that is, and `middle(i)`
+ * how far across a bucket's middle stands. `follow` is the canvas's own.
  */
 export function chartPainter(svg) {
-    const doc = svg.ownerDocument;
-    const ring = svgShape(doc, { el: 'rect', attrs: { class: 'stats-ring', rx: 6, visibility: 'hidden' } });
+    const canvas = chartCanvas(svg);
     let held = null;
 
     return {
         paint(chart, size) {
             held = layout(chart, size);
-            svg.setAttribute('viewBox', `0 0 ${size.width} ${size.height}`);
-            svg.setAttribute('height', String(size.height));
-            svg.setAttribute('aria-label', chart.name);
-            svg.replaceChildren(...chartShapes(chart, size).map((shape) => svgShape(doc, shape)), ring);
+            canvas.draw({ ...size, name: chart.name, shapes: chartShapes(chart, size) });
         },
-        mark(i) {
-            ring.setAttribute('visibility', i === null ? 'hidden' : 'visible');
-
-            if (i !== null) {
-                const { scale, area } = held;
-
-                for (const [name, value] of Object.entries({ x: f(scale.left(i)), y: area.top - 4, width: f(scale.band), height: area.height + 4 })) {
-                    ring.setAttribute(name, String(value));
-                }
-            }
-        },
+        mark: (i) => canvas.mark(i === null ? null : bandBox(held.scale, held.area.top - 4, held.area.height + 4)(i)),
+        follow: canvas.follow,
         at: (x) => held?.scale.at(x) ?? null,
+        share: (x) => held.scale.share(x),
+        middle: (i) => held.scale.middle(i),
     };
 }
 
@@ -248,6 +255,15 @@ export function paintRows(body, rows) {
 /** The main chart's buckets and figures as its table's rows. Where there are no figures the note says why. */
 export function paintTable(body, chart) {
     paintRows(body, tableRows(chart).map(({ when, figures, note }) => [when, ...(figures ?? ['—', '—', '—']), note]));
+}
+
+/** An agent's picture into its `<img>`. One with no picture keeps the face's place, so the names stay in line. */
+export function wearFace(face, picture) {
+    face.classList.toggle('blank', picture === null);
+
+    if (picture !== null && face.src !== picture) {
+        face.src = picture;
+    }
 }
 
 /**
@@ -278,16 +294,10 @@ export function agentList(list, choose) {
     return (rows, pictureOf) => {
         const items = rows.map((row) => {
             const { item, tick, face, name } = held.get(row.key) ?? held.set(row.key, made(row.key)).get(row.key);
-            const picture = pictureOf(row);
 
             tick.checked = row.chosen;
             sayIn(name, row.name);
-            // An agent with no picture keeps the face's place, so the names stay in line.
-            face.classList.toggle('blank', picture === null);
-
-            if (picture !== null && face.src !== picture) {
-                face.src = picture;
-            }
+            wearFace(face, pictureOf(row));
 
             return item;
         });

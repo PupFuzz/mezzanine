@@ -85,10 +85,10 @@ const LATE = 'reports arrived late — the counts include earlier work';
 const countedBuckets = ({ buckets }, sums) => buckets.map((bucket, i) => (sums.late_events[i] > 0 ? { ...bucket, note: [bucket.note, LATE].filter(Boolean).join(' · ') } : bucket));
 
 /** One panel over the main chart's buckets. `none` is what stands in its place with nothing to draw, which the main chart's sheet explains. */
-function panel({ covered, step, buckets, sheets }, title, { none = null, ...more }) {
+function panel({ covered, step, number, buckets, sheets }, title, { none = null, ...more }) {
     const collected = buckets.some(({ absent }) => absent === null);
 
-    return { title, name: `${title}, ${covered}`, step, buckets, sheets, none: collected ? none : NOT_COLLECTED, ...more };
+    return { title, name: `${title}, ${covered}`, step, number, buckets, sheets, none: collected ? none : NOT_COLLECTED, ...more };
 }
 
 /** Whether a choice of agents is one agent: an observer's one entry for the retired agents may stand for several. */

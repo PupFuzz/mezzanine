@@ -8,8 +8,9 @@
 
 import { sayIn } from '../wire/page-element.js';
 import { svgShape } from '../wire/svg-shape.js';
+import { chartCanvas } from './stats-canvas.js';
 import { chartScale } from './stats-scale.js';
-import { axisShapes, f, hatch, layout, paintRows, sheetShapes, timeShapes } from './stats-view.js';
+import { axisShapes, bandBox, f, hatch, layout, paintRows, sheetShapes, timeShapes } from './stats-view.js';
 
 const STACK_HEIGHT = 210;
 
@@ -36,9 +37,6 @@ export const STATE_FILLS = {
 
 /** The room between two bars, a bar's round corners, and its outline, at this width of band: narrow bars stand side by side. */
 const barOf = ({ band }) => (band < 8 ? { gap: 0, rx: 0, outline: 0 } : { gap: Math.min(3, band * 0.12), rx: f(Math.min(4, band / 4)), outline: 1 });
-
-/** A ring round a band, the whole height of the drawing's bars. */
-const bandBox = (scale, top, height) => (i) => ({ x: f(scale.left(i)), y: top, width: f(scale.band), height });
 
 /** One stacked bar a bucket, the lanes from the foot up in the order the legend lists them. */
 export function stackDrawing(chart, width) {
@@ -181,7 +179,6 @@ function cardParts(box, title) {
     ];
     const retry = Object.assign(make('button'), { type: 'button', textContent: 'retry' });
     const svg = svgShape(doc, { el: 'svg', attrs: { class: 'stats-chart', role: 'img' } });
-    const ring = svgShape(doc, { el: 'rect', attrs: { class: 'stats-ring', rx: 6 } });
     const scroll = make('div', 'stats-table-box');
 
     trouble.setAttribute('role', 'status');
@@ -195,7 +192,7 @@ function cardParts(box, title) {
     [trouble, retry, drawn].forEach((node) => { node.hidden = true; });
     box.append(section);
 
-    return { said, trouble, retry, drawn, reading, legend, plot, sheet, svg, ring };
+    return { said, trouble, retry, drawn, reading, legend, plot, sheet, svg };
 }
 
 /**
@@ -209,7 +206,8 @@ function cardParts(box, title) {
  *        what its models are drawn, read out and written down by
  */
 export function chartPanel(box, window, title, { draw, readout, table }) {
-    const { said, trouble, retry, drawn, reading, legend, plot, sheet, svg, ring } = cardParts(box, title);
+    const { said, trouble, retry, drawn, reading, legend, plot, sheet, svg } = cardParts(box, title);
+    const canvas = chartCanvas(svg);
     let chart = null;
     let drawing = null;
     let again = null;
@@ -218,11 +216,7 @@ export function chartPanel(box, window, title, { draw, readout, table }) {
 
     function readOut() {
         sayIn(reading, readout(chart, pointed));
-        ring.setAttribute('visibility', pointed === null ? 'hidden' : 'visible');
-
-        for (const [name, value] of Object.entries(pointed === null ? {} : drawing.box(pointed))) {
-            ring.setAttribute(name, String(value));
-        }
+        canvas.mark(pointed === null ? null : drawing.box(pointed));
     }
 
     function redraw() {
@@ -233,27 +227,16 @@ export function chartPanel(box, window, title, { draw, readout, table }) {
         const width = plot.clientWidth;
 
         drawing = draw(chart, width);
-        svg.setAttribute('viewBox', `0 0 ${width} ${drawing.height}`);
-        svg.setAttribute('height', String(drawing.height));
-        svg.setAttribute('aria-label', chart.name);
-        svg.replaceChildren(...drawing.shapes.map((shape) => svgShape(box.ownerDocument, shape)), ring);
+        canvas.draw({ width, height: drawing.height, name: chart.name, shapes: drawing.shapes });
         readOut();
     }
 
-    function point(event) {
-        const { left, top } = svg.getBoundingClientRect();
-        const at = event === null ? null : drawing.at(event.clientX - left, event.clientY - top);
-
+    canvas.follow((x, y) => drawing.at(x, y), (at) => {
         if (at !== pointed) {
             pointed = at;
             readOut();
         }
-    }
-
-    svg.addEventListener('pointermove', point);
-    svg.addEventListener('pointerdown', point);
-    // A finger leaves the moment it lifts, and what it tapped is still being read.
-    svg.addEventListener('pointerleave', ({ pointerType }) => (pointerType === 'touch' ? undefined : point(null)));
+    });
     retry.addEventListener('click', () => again());
     new window.ResizeObserver(redraw).observe(plot);
 

@@ -93,6 +93,23 @@ class TheStatsMeasuresTest extends TestCase
         $this->assertCount(1, array_filter($shapes, fn (array $s): bool => ($s['attrs']['class'] ?? '') === 'stats-sheet'));
     }
 
+    public function test_the_time_labels_stand_on_the_main_charts_buckets_after_it_was_panned(): void
+    {
+        $day = 24 * self::HOUR_MS;
+        $answer = ['step' => '1d'] + $this->answer(array_map(fn (int $d): array => [sprintf('2026-12-%02dT00:00:00.000Z', $d), $day, $day, $day, 0, 1, $day], range(15, 26)));
+        $answer['buckets'] = array_map(fn (array $b): array => $b + ['label_date' => substr($b['start'], 0, 10)], $answer['buckets']);
+        $labels = function (?string $modules = null) use ($answer): array {
+            // A bucket after the first one held, as a pan leaves the window.
+            $panned = ['number' => 1] + $this->probe(['chart' => ['mainChart', $answer, ['filtered' => false]]])['chart'];
+            $out = $this->probe(['charts' => ['totalCharts', $panned, $answer, null], 'main' => ['chartShapes', $panned, ['width' => 248, 'height' => 280]], 'stack' => ['stackDrawing', ['$' => 'charts', 'at' => 'states'], 248]], $modules);
+
+            return array_map(fn (array $shapes): array => array_column(array_filter($shapes, fn (array $s): bool => ($s['attrs']['text-anchor'] ?? '') === 'middle'), 'text'), [$out['main'], $out['stack']['shapes']]);
+        };
+
+        $this->assertSame([['18 Dec', '22 Dec', '26 Dec'], ['18 Dec', '22 Dec', '26 Dec']], $labels());
+        $this->assertNotSame(...[...$labels($this->mutatedModules(['stats-measures.js', 'step, number, buckets, sheets, none', 'step, buckets, sheets, none'])), 'CONTROL: labels on other buckets than the main chart\'s went unseen']);
+    }
+
     // ── the tiles and the panels ─────────────────────────────────────────────────────────────
 
     public function test_the_tiles_are_the_ranges_own_figures(): void
