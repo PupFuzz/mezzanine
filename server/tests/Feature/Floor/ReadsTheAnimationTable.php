@@ -307,12 +307,19 @@ trait ReadsTheAnimationTable
     /**
      * The row § 6.2 predicts for the HOLD an entered row belongs to — the side table's when the row is
      * the side-table row, else the desk's own (`heldRowFor()`) — so a predicate written for one hold per
-     * seat reads each of a desk's two holds against its own condition (card#12448).
+     * seat reads each of a desk's two holds against its own condition (card#12448). The room row is predicted for a
+     * seat of the room whose state its cell names.
      *
      * @param  array<string, mixed>  $seat
      */
     protected function predictedRowFor(array $seat, string $enteredId, ?string $md = null): ?string
     {
+        [$room, $needing] = $this->documentRoomRow($md) ?? [null, []];
+
+        if ($enteredId === $room) {
+            return in_array($seat['render_state'], $needing, true) ? $enteredId : null;
+        }
+
         foreach (['snack', 'restroom'] as $stem) {
             if ($enteredId === $this->documentBreakRow($stem, $md)) {
                 return $this->breakHalvesFor($stem, $seat, $md) !== [] ? $enteredId : null;
@@ -320,6 +327,29 @@ trait ReadsTheAnimationTable
         }
 
         return $enteredId === $this->documentSideTableRow($md) ? $this->sideTableRowFor($seat, $md) : $this->heldRowFor($seat, $md);
+    }
+
+    /**
+     * The object an entered `held` row names: the one of `$seats` in the row's room at its `cause`'s `state_version` — the
+     * row's own seat, or for the room row, which alone names no seat, any seat of the room.
+     *
+     * @param  array<string, mixed>  $row
+     * @param  iterable<array<string, mixed>>  $seats
+     * @return array<string, mixed>|null
+     */
+    protected function objectNamedBy(array $row, iterable $seats): ?array
+    {
+        $this->assertSame($row['animation_id'] === ($this->documentRoomRow()[0] ?? null), $row['seat_id'] === null,
+            "{$row['animation_id']}'s row names ".json_encode($row['seat_id']).' — § 6.2\'s room row names no seat, and every other held row does');
+
+        foreach ($seats as $seat) {
+            if ($seat['install_id'] === $row['install_id'] && $seat['state_version'] === $row['cause']
+                && in_array($row['seat_id'], [null, $seat['seat_id']], true)) {
+                return $seat;
+            }
+        }
+
+        return null;
     }
 
     /**
