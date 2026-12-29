@@ -55,7 +55,7 @@ import { SEAT_CLOCK, derivationLagLine, pictureLagLine, seatClock } from '../wir
 import { isAsking, isStuck } from '../wire/needs-person.js';
 import { deskDrawsCharacter, taskBubble } from './task-bubble.js';
 import { DESK, THINKING, isThinking } from './desk-poses.js';
-import { isHelperCall, workAct } from './work-act.js';
+import { PICTURE_OF_ACT, isHelperCall, workAct } from './work-act.js';
 import {
     ACCOUNT_ERRORS, API_ERROR_PHRASE, DASH, GLANCE_LINE, GLANCE_NEVER_REPORTED, GLANCE_STATE, LABEL, UNKNOWN_REASON, UNRECOGNISED,
     apiErrorLine, blockedLine, chipOf, glanceReason, hourMinute, needsYouLine,
@@ -406,6 +406,7 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
     // § 6.9: what the character is seen doing. One that has asked its user something sits still, because motion would say
     // *busy* over an agent that is waiting.
     const act = character ? workAct(seat) : null;
+    const picture = act === null ? desk : PICTURE_OF_ACT[act];
     const held = heldId === null ? null : heldRendering(heldId, permitted && act !== 'question', options.reduce === true);
     const table = sideTable(seat, facts.slots ?? null);
 
@@ -425,8 +426,8 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
         // § 5.1's padlock: the seat is stuck on its account, whether or not its character is at the desk.
         account_stuck: !unconfirmed && isStuck(seat) && ACCOUNT_ERRORS.includes(seat.api_error_type),
         act,
-        pose: desk.pose,
-        glyph: recognised ? desk.glyph : `${UNRECOGNISED}: ${state}`,
+        pose: picture.pose,
+        glyph: recognised ? picture.glyph : `${UNRECOGNISED}: ${state}`,
         lighting: desk.lighting,
         label_line: label,
         // The chip's word and the label line as the desk draws them (`chipOf`, `deskLabel`): no raw member.

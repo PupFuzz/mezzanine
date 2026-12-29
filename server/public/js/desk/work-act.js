@@ -7,7 +7,7 @@
  * open that waits on helpers acts out the waiting (`delegate`), whatever the helpers are running.
  */
 
-import { isThinking } from './desk-poses.js';
+import { DESK, THINKING, isThinking } from './desk-poses.js';
 
 /** The act of every tool § 5.1's phrase table names, by its `tool_name` — the bubble's own list (`./task-bubble.js`'s `STEP_PHRASES`). */
 export const ACT_OF_TOOL = Object.freeze({
@@ -34,6 +34,25 @@ const DISPATCH = Object.freeze(['Agent', 'Task']);
 
 /** The acts with nothing on the desk: the character's pose is the whole of them. */
 const BARE_ACTS = Object.freeze(['think', 'work']);
+
+const pictured = ({ pose }, glyph) => Object.freeze({ pose, glyph });
+const TYPING = pictured(DESK.working, DESK.working.glyph);
+const READING = pictured(DESK.working, 'reading');
+
+/** The pose and the glyph each act is drawn in: the character tree draws its face from the two (`expressionOf()`). */
+export const PICTURE_OF_ACT = Object.freeze({
+    think: pictured(THINKING, THINKING.glyph),
+    write: TYPING,
+    read: READING,
+    search: READING,
+    browse: READING,
+    run: TYPING,
+    plan: READING,
+    question: pictured(DESK.working, 'asking'),
+    [ANY_OTHER_ACT]: TYPING,
+    delegate: pictured(DESK.working, 'watching'),
+    work: TYPING,
+});
 
 /** Whether an open call is a helper's and not the agent's own: either label the wire sends for one is enough (§ 5.6). */
 export function isHelperCall(action) {
