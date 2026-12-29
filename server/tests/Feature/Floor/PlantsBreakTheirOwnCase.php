@@ -25,6 +25,22 @@ trait PlantsBreakTheirOwnCase
     }
 
     /**
+     * The answers that are not the expected ones, by case, of a probe that answers every case by its name.
+     *
+     * @param  array<string, mixed>  $expected
+     * @param  array<string, mixed>  $said
+     * @return array<string, string>
+     */
+    private function wrongAnswers(array $expected, array $said): array
+    {
+        $this->assertSame(array_keys($expected), array_keys($said), 'the probe ran other cases than the ones expected');
+
+        $wrong = array_filter($said, static fn (mixed $answer, string $name): bool => $answer !== $expected[$name], ARRAY_FILTER_USE_BOTH);
+
+        return array_map(static fn (mixed $answer): string => (string) json_encode($answer, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $wrong);
+    }
+
+    /**
      * `picture()` answering *live* from the last stream message, whether or not a floor has been read.
      *
      * @return list<string>
