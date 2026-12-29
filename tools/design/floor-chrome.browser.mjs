@@ -225,7 +225,7 @@ function page(view) {
 
 /** The Stats page with its own scripts, its addresses those of this tool's server. */
 const statsPage = () => execFileSync('php', [join(HERE, 'render-floor-view.php'), 'stats'], { encoding: 'utf8' })
-  .replace(/https?:(\\?\/){2}localhost(:\d+)?/g, '')
+  .replace(/https?:(\\?\/){2}[a-z0-9.-]+(:\d+)?/gi, '')
   .replace('</body>', `${STATS_READY}</body>`);
 
 /**
