@@ -3784,6 +3784,7 @@ it carries the same fact.
 | **A24** | `edge` | `laptop` — an intern's laptop fades in or out over the laptop fade | side table | `subagents[].activity_state` | a delta whose `changed[]` contains `subagents` and in which an element present on both sides changes its `activity_state` (card#12451). A delta that only flips an element's state gains and loses no `call_id`, so it fires this row and never A10. The fade is [§ 12](#12-every-number-and-where-it-comes-from)'s *Laptop fade*, from the opacity the laptop has reached — an interrupted fade reverses from there — and two flips one render applies are one fade from where the first began, none where it ends where it began (the *Interns ride the elevator too* block, item 19) | at the laptop's new opacity | the laptop is simply present or absent | no intern changed between working and idle |
 | **A25** | `held` | `snack` — every one to two hours, at a second seeded from the walker's key and its previous break, a character gets up from its desk or its stool, walks its routed path to the floor's snack corner, stands at the table of its own height for a seeded dwell — reaching for its break's seeded cup of coffee or donut, holding it, lifting it in turn to sip or to take a bite, and setting the cup down or finishing the donut — and walks back — a busy one with a food thought in a bubble over its head, and a return thought in it on its way back; two idle ones at one corner's tables at the same time facing each other, a small speech mark passing between them — and walks home at once, from where it stands, when a delivered change takes it out of its work or its rest; between breaks it draws nothing of its own, and the character at its desk or on its stool stands | floor, desk, side table | `render_state`, `subagents[].activity_state` | `render_state ∈ {"idle", "working"}` for the seat, under the derived episode key `<seat key>~snack`; an element of `subagents[]` the desk draws reads `activity_state ∈ {"idle", "working"}` for its interns, under `<seat key>~snack-interns` — [§ 6.6](#66-the-snack-corner-and-the-snack-break--a25-card12749-card12785) owns the row (card#12749; the operator's ruling of 2026-11-02 on card#12785, *"I want all agents and subagents to be able to go at random even work working"*, which widened the ruling of the same morning, *"A, idle only"*). It draws MOTION while the desk's treatment permits it and the desk is not drawn dark, exactly as A23 does, and a trip STARTS only while the strip's feed status reads *live* and the floor's maps place a table of the walker's height it can route to; otherwise the row is drawn without its trip and the log row is unchanged (the walk note's item 7, one row over). The food thought is this row's drawing, on its walker, while the walker's held state is `working` (§ 6.6 item 4) | when the field is neither — the seat `blocked`, `stalled`, `unknown`, `catching_up` or without a character; for the interns, when no element the desk draws is `idle` or `working` | no trip: the character stays at its desk or on its stool in its held pose | the seat, or every intern the desk draws, is neither idle nor working now — a blocked or degraded character never leaves its desk for a snack |
 | **A26** | `held` | `restroom` — every one to five hours, at a second seeded from the walker's key and its previous restroom break, a character gets up from its desk or its stool, walks its routed path to the floor's restroom door with *Taking a restroom break* in a bubble over its head, waits its turn beside the door, clear of the lane in front of it, if the door is held, and walks to the door once the one inside has come out and walked clear of that lane, stands at the threshold as the leaf opens, is covered as it closes — the slider's field turning occupied — stays inside for a seeded dwell, comes out as the leaf opens again, the field vacant, and walks back, the leaf closing behind it — and walks home at once, from where it is, coming out first if it is inside, when a delivered change takes it out of its work or its rest; between breaks it draws nothing of its own, and the door stands closed and vacant | floor, desk, side table, the restroom door | `render_state`, `subagents[].activity_state` | `render_state ∈ {"idle", "working"}` for the seat, under the derived episode key `<seat key>~restroom`; an element of `subagents[]` the desk draws reads `activity_state ∈ {"idle", "working"}` for its interns, under `<seat key>~restroom-interns` — the values A25 is held by since card#12785, one list in code — [§ 6.7](#67-the-restroom-door-and-the-restroom-break--a26-card12786) owns the row (card#12786; the operator's request of 2026-11-02, *"Agents and subagents should randomly go to the restroom between 1-5 hours since their last restroom break"*). It draws MOTION while the desk's treatment permits it and the desk is not drawn dark, exactly as A25 does, and a trip STARTS only while the strip's feed status reads *live* and the floor's maps place a door it can route to; otherwise the row is drawn without its trip and the log row is unchanged. The leaf's motion and the slider's field are this row's drawing, the painter's at the scene's rects, never the theme's (§ 6.7 item 2) | when the field is neither — the seat `blocked`, `stalled`, `unknown`, `catching_up` or without a character; for the interns, when no element the desk draws is `idle` or `working` | no trip: the character stays at its desk or on its stool in its held pose, the leaf closed, the field vacant | the seat, or every intern the desk draws, is neither idle nor working now — a blocked or degraded character never leaves its desk for the restroom |
+| **A29** | `held` | `pet` — the small dog in the room's basket sits up, its ears up and a small exclamation mark beside its head, and faces the desk of the seat that has needed a person longest, one that is waiting before one that is stuck; it lies curled and still the rest of the time | the room's `pet-bed` | `render_state`, `blocked_since`, `activity.last_received_at` | one seat of the room or more needs a person: its `render_state ∈ {"blocked", "stalled"}` and the page has not lost it to failed reads ([§ 2.3](#23-membership-a-seat-or-an-install-the-client-does-not-hold) row 5). Held by the room and not by one seat, so its episode is keyed `<install_id>~pet` and its log row carries no `seat_id`; `FIRED_BY` `room`. [§ 6.8](#68-the-pet--a29) owns the row | when no seat of the room does | identical | no agent in this room is known to need a person, or the room's map places no `pet-bed` |
 
 **A5, A11 and A12 on the 2D floor are drawn at their end state.** The 2D floor logs the three rows and
 paints the desk with the new tool, badge or context figure at once; it does not draw the cross-fade, the
@@ -6153,6 +6154,45 @@ MECHANIZED limit); and that spots 1 and on fall where this section measured them
 8. **§ 8's interns paragraph, § 10.4's nook sentence and the § 12 G-scenery row** — each keeps card#12785's and
    card#12787's sentences beside this card's.
 
+### 6.8 The pet — A29
+
+A small dog in a basket, which a room's map may place, sits up when an agent in that room needs a person and faces the
+desk to go to. It is a pointer to the raised hand, the pennant and the roster, and never the only sign of a wait.
+
+**1. The piece.** `pet-bed` is a standing kind ([§ 10.6](#106-themes--a-floors-design-and-the-house-theme) item 6), a tile of
+56 × 64 px. It is an obstacle to a walker as every standing piece is. No character species is a dog, the dog is drawn smaller
+than an intern, and it has no z's, so it is never read as an agent asleep. **A room whose map places no `pet-bed` has no
+pet**, and the floor finds no place for one. The shipped default map places none.
+
+**2. Two still drawings.** At rest the dog lies curled in its bed. While a seat of its room needs a person it sits up, ears up,
+with a small exclamation mark in the colour of the raised hand's (`--state-blocked`). Neither drawing moves, breathes or
+fades into the other, and the dog never leaves the bed; a resting dog that breathed would be motion on an element a § 6.2
+row draws ([§ 6.3](#63-forbidden-forms-named-so-they-cannot-be-written-in-good-faith)'s third test) with no fact behind it.
+The reduced form is therefore the same drawing.
+
+**3. Whom it faces.** The first of the room's seats in the order the header's list and the roster are in
+(`wire/needs-person.js`'s `needingPerson()`): a waiting seat before a stuck one, then the one that began first. On the 2-D
+floor it looks to the side of the bed that seat's desk is on; on the 3-D floor its bed turns to the desk
+(`floor/pet.js`'s `withPets()`). A seat on the overflow bench is faced where it is drawn.
+
+**4. It belongs to a room.** The condition is read over the seats whose `install_id` is the room's, so on a floor of several
+rooms each pet watches its own. A bed in the hallway belongs to no room, and its dog rests.
+
+**5. The episode.** A room has one, `<install_id>~pet`, held by the seat the pet faces. It goes on when the pet turns to another
+seat: the row is entered once and left once, however many waits it covered. Its rows name the room's `install_id`, and a
+`null` `seat_id`. The `entered` row's `cause` is the `state_version` of the seat faced; the `left` row's is
+[§ 11](#11-acceptance-tests)'s precedence asked of the seat last faced, where an object that moves it to another room is (2a)'s. A stilled floor does not end it, since nothing on
+it moves. The log records the room's condition whether or not its map places a bed, as A25's row is written with no table to
+walk to.
+
+**6. What a theme is told.** The picture's name (`pose`: `rest` or `watch`) and its side (`facing`), and never why. The scene
+decides both.
+
+Held by `Tests\Feature\Floor\ThePetFacesWhoeverNeedsAPersonTest`: the order, the turn, the hand-over and the exit causes over the
+shipped modules, and the drawn piece over a map that places a bed and one that does not (its own runs, beside the other
+fixtures, under `fixtures/fx-pet.json`). That the dog reads as a dog is the
+eye's.
+
 ---
 
 ## 7. Degradation — how a degraded seat is unmistakable
@@ -7333,7 +7373,7 @@ kinds, and `bookcase`, `plant`, `floor-lamp`, `armchair`, `cushion`, `book-pile`
 `snack-table-low` (card#12749's snack corner, [§ 6.6](#66-the-snack-corner-and-the-snack-break--a25-card12749-card12785)), and
 from Appendix B row 35 on `restroom-door` (card#12786, [§ 6.7](#67-the-restroom-door-and-the-restroom-break--a26-card12786)), and
 from Appendix B row 38 on the office pieces `water-cooler`, `filing-cabinet`, `copier`, `coat-rack`, `whiteboard`,
-`aquarium`, `bean-bag` and `globe` (card#12844), the standing ones — and
+`aquarium`, `bean-bag` and `globe` (card#12844), and the pet's `pet-bed` ([§ 6.8](#68-the-pet--a29)), the standing ones — and
 whose every image is an authoring MARKER for Tiled, a plain labelled outline the floor never draws: the floor
 draws a placed tile by its kind, in its floor's theme ([§ 10.6](#106-themes--a-floors-design-and-the-house-theme)
 item 6). Each marker carries the `docs/ATTRIBUTION.md` row Gate 1 requires. ⚠ **Until row 22 the floor's
@@ -8736,7 +8776,8 @@ theme draws INTO and never moves.
    **keyed on the document's inputs** — a map re-save changes a plane's grid, slots and runs without changing
    its asset id, so a cache keyed on the asset id would draw the old room — so no file under `resources/` carries a `data:` URI ([§ 10.1](#101-the-manifest-and-the-two-gates)
    clause 2) and whatever a document draws past its rect is cut at the rect. Beyond the side table's seat count, a theme's
-   documents take no input about a seat's state, which is what keeps them from carrying one.
+   documents take no input about a seat's state, which is what keeps them from carrying one — save the `pet-bed`'s, which
+   is asked for one of two pictures by name and is told no more ([§ 6.8](#68-the-pet--a29) item 6).
 3. ⛔ **What a theme NEVER draws — every element that carries a fact or a [§ 6.2](#62-the-animation-table--the-closed-set)
    motion stays the painter's, from the scene's data, in the sheet's tokens, on every theme:** the window's
    glazing and its sky (A17); the clock's hands and its *unset* treatment (A17); the elevator's two leaves
@@ -8754,7 +8795,8 @@ theme draws INTO and never moves.
    ([§ 2.4](#24-the-clock-and-every-age-on-the-page)'s one rendered form per fact), and a theme's string of lights is lit
    alike at every hour. **The sunlight under the windows is the painter's, driven by A17's phase, on every theme and
    both floors:** by day alone, each pane throws a faint slanted patch 150 px deep on the floor ([§ 12](#12-every-number-and-where-it-comes-from)'s
-   *Floor sunlight*), over the grid's plane and the desks' rugs and under everything standing on them, stopping at a wall. **A theme changes how the
+   *Floor sunlight*), over the grid's plane and the desks' rugs and under everything standing on them, stopping at a wall. **One picture of a theme's does say something:** the `pet-bed`'s dog, sitting up with its mark, is
+   A29's drawing, and it is the scene that asks for it ([§ 6.8](#68-the-pet--a29)). **A theme changes how the
    room looks, never where a fact is drawn or what it says.**
 4. **What every theme shares, and no theme may move:** the furniture box and `deskRects()` (every theme
    draws into the same rects, so a map valid under one is valid under all and the box-based re-validation of
@@ -8794,13 +8836,13 @@ theme draws INTO and never moves.
      restroom's `restroom-door` (card#12786, [§ 6.7](#67-the-restroom-door-and-the-restroom-break--a26-card12786) item 2), and from row 38 on
      the office pieces an author may place on any floor (card#12844): `water-cooler`, `filing-cabinet` (a low and a tall
      tile), `copier`, `coat-rack`, `whiteboard`, `aquarium`, `bean-bag` and `globe` — scenery and nothing else, which no
-     trip visits and no § 6.2 row moves. Each is drawn at its tile's cell rect, bottom-aligned as every image tile is
+     trip visits and no § 6.2 row moves; and the pet's `pet-bed` ([§ 6.8](#68-the-pet--a29)), whose two pictures are A29's. Each is drawn at its tile's cell rect, bottom-aligned as every image tile is
      (`mapTiles()`), sized by the TILE — the tileset may carry one kind at several sizes, a low and a tall
      bookcase — and drawn in tile order, so the row-major y-sort of § 10.4 item 3 stands. A floor lamp's
      tile carries `decoration: lamp` as the kit's lamps did, and [§ 6.3](#63-forbidden-forms-named-so-they-cannot-be-written-in-good-faith)'s
      glow inside its tile stands unchanged.
 
-   **Tiled's flip flags are ignored** (card#11277): a cell's horizontal, vertical and diagonal flip bits are stripped from its GID and never read, so every placed tile — plane or standing — draws unrotated and unmirrored in its kind's theme art. The 3-D floor alone turns and stands a standing piece by the wall its tile touches, its back to that wall (§ 12's *Wall standing*; `plan-13033-stage2-3d-floor.md` § 15.3); the 2-D floor still draws every tile unrotated.
+   **Tiled's flip flags are ignored** (card#11277): a cell's horizontal, vertical and diagonal flip bits are stripped from its GID and never read, so every placed tile — plane or standing — draws unrotated and unmirrored in its kind's theme art. The 3-D floor alone turns and stands a standing piece by the wall its tile touches, its back to that wall (§ 12's *Wall standing*; `plan-13033-stage2-3d-floor.md` § 15.3), except the pet's round bed, which it turns to the desk the pet faces ([§ 6.8](#68-the-pet--a29) item 3); the 2-D floor still draws every tile unrotated.
 
    **There is no floor kind**: the floor of every grid — a room's and a hallway's — is its plane document, so
    nothing an author paints is needed for a floor to be there. ⇒ **A map drawn under one theme is drawn under
@@ -8953,6 +8995,7 @@ foot, inside the piece's own rect.
 | `aquarium` (`PALETTE.aquarium`) | card#12844: a wooden stand with two doors, and on it a glass tank under a dark lid with no lamp in it: teal water, sand and pebbles, four fronds of weed, three small round fish and a few bubbles — all drawn still; no light shines from it. In 3-D (`pieces-3d.js`, card#13756) the water is see-through and the three fish, each an oval body and a tail, swim slowly back and forth inside it ([§ 6.3](#63-forbidden-forms-named-so-they-cannot-be-written-in-good-faith)'s amended amplitude bound; still under reduced motion) | stand `#a8714a`; lid and frame `#5b6b70`; water `#7fc1cc`; sand `#e8d3a6`; weed `#6f9a52`; fish `#e98a4f`, `#f2c14e`, `#d97f8f`; pebbles `#c98b8f`, `#a5b58e`, `#e9d8c4` | drift leg; eye |
 | `bean-bag` (`PALETTE['bean-bag']`) | card#12844: a soft slouched bean bag with a dent where someone last sat and a stitched seam over its top, its colour seeded per cell | `#c98b8f`, `#6f9a9a`, `#d9a54a` or `#8fa66b` | drift leg; eye |
 | `globe` (`PALETTE.globe`) | card#12844: a tilted blue globe of soft, made-up green lands — no real map — on a brass half-meridian and bracket, over a turned wooden pedestal on a round foot | sea `#6f9fc4`; land `#8fb36b`; meridian `#d4a34f`; wood `#8a5a3a` | drift leg; eye |
+| `pet-bed` (`PALETTE['pet-bed']`) | a round wicker basket with a green cushion, and in it a small tan dog with brown ears, a cream muzzle and a red collar, curled up or sitting up with its mark ([§ 6.8](#68-the-pet--a29)) | basket `#c48d5c`, cushion `#8fa66b`, coat `#d9a066`, ears `#8a5a3a`, muzzle `#fff3e0`, nose and eyes `#3a2420`, collar `#c8553d`, mark `#f0b455` | drift leg; eye |
 
 **What the house picture does NOT carry over from the prototype, each named so nobody reads it as an
 oversight:** the **sky's hills and clouds** — the glazing is A17's sky and nothing else: its gradient and, at
@@ -9030,6 +9073,7 @@ put the dimmed `disabled` chip within the bound of `idle`, and `tools/design/sta
 | `aquarium` (`PALETTE.aquarium`) | card#12844's aquarium: a glass tank on a painted two-door cabinet, its water, sand, three strands of weed, a shell and two still fish; no light, no bubbles, nothing moves | cabinet `#f2efe6`; water `#a9d3e3`; sand `#e8d6ae`; weed `#6b9a5a`; shell `#f6d6c8`; fish `#f19a4a` and `#f2cf6b`; glass `#dceff4` | drift leg; eye |
 | `bean-bag` (`PALETTE['bean-bag']`) | card#12844's bean bag: a slouched bean bag, its colour seeded per cell, with a small gingham patch | `#e9877a`, `#8fc1b5`, `#f2cf6b` or `#c9a2d9`; patch `#fbf8f1` checked `#6f93b5` | drift leg; eye |
 | `globe` (`PALETTE.globe`) | card#12844's globe: a globe of soft blue seas and sage lands — the lands seeded per cell — in a brass meridian on a turned wooden stand | wood `#cfa874`, sea `#9cc3d9`, land `#a9c48e`, meridian `#d9b46a` | drift leg; eye |
+| `pet-bed` (`PALETTE['pet-bed']`) | the pet's bed: a pale willow basket with a coral gingham liner folded over its rim and a teal cushion, and in it a small cream dog with brown ears and a blue collar, curled up or sitting up with its mark ([§ 6.8](#68-the-pet--a29)) | basket `#e8dcc3`, liner `#fbf8f1` checked `#e9877a`, cushion `#8fc1b5`, coat `#f4ead8`, ears `#b98253`, muzzle `#fffdf6`, nose and eyes `#4a352c`, collar `#6f93b5`, mark `#f0b455` | drift leg; eye |
 
 **What the cottage carries over from the house theme unchanged, each named so nobody reads it as a choice made
 twice:** the geometry every theme shares (item 4) — the furniture rects, the band's, the call plates', the restroom
@@ -9579,7 +9623,8 @@ condition, the stilled floor and reduced motion. Reduced motion is fixed for the
 ([§ 6.4](#64-reduced-motion-is-a-first-class-rendering-not-a-degradation), which owns that
 invariant), and so is a stilled floor once it is stilled
 ([§ 9](#9-failure-paths-and-their-observables) F6's recovery, which owns that invariant). The
-precedence applies to desk episodes.
+precedence applies to desk episodes, and to a room's
+[A29](#62-the-animation-table--the-closed-set), asked of the seat the pet last faced.
 [A18](#62-the-animation-table--the-closed-set)'s exit `cause` is its `thread_ref`, or the literal
 `stilled` where the floor stills a line still drawn (the paragraph on an A18 line and the stilled
 floor, below).
@@ -9665,6 +9710,10 @@ half replays `fx-membership` with the animation log collected, and that fixture'
 `feed.heartbeat` — so a conformant client writes an A14 row (and now an A17 row) into a log that had
 nothing to say what two of their fields carry. That test's own GREEN is scoped to
 [A1](#62-the-animation-table--the-closed-set) and is unaffected by them.
+
+**[A29](#62-the-animation-table--the-closed-set) belongs to a room, so its rows carry the room's `install_id` and a `null`
+`seat_id`.** They are a `held` row's in every other field, and each `cause` is read off the seat the pet faces
+([§ 6.8](#68-the-pet--a29) item 5).
 
 **The three coordination rows belong to no seat either, and what they carry was stated here as a
 FORWARD CONTRACT one step before anything wrote one — and card#7341 step 7 is the consumer that
@@ -9814,7 +9863,8 @@ observable before both exist, so the test is **re-gated** rather than split furt
   [Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 31 on, and not before — **A25** beside
   `aimla-impl-2`'s A6 under its `<seat key>~snack` key ([§ 6.6](#66-the-snack-corner-and-the-snack-break--a25-card12749-card12785),
   card#12749), and — from row 32 on (card#12785) — beside the A3 of `aimla-pm` and of `aimla-impl-1` under theirs, and
-  under `aimla-pm`'s `~snack-interns` for its working intern, none for the blocked `aimla-review`, and no other —
+  under `aimla-pm`'s `~snack-interns` for its working intern, none for the blocked `aimla-review`; and, for that seat, the room `aimla`'s one
+  [A29](#62-the-animation-table--the-closed-set) row, which carries no `seat_id` ([§ 6.8](#68-the-pet--a29)); and no other —
   each with that seat's `state_version` as its cause and each opening a **distinct** `episode_id`, no
   id repeated. The control is two-sided on purpose: without it a log-writing bug that recorded nothing
   would pass the GREEN, and a client that fired arrivals on the snapshot would pass it too.
@@ -9861,6 +9911,8 @@ observable before both exist, so the test is **re-gated** rather than split furt
   there — (2b)'s answer, which the ruling asks after (3) — reds. The previous render's conditions are not
   on the log, so the predicate is evaluated from the harness's per-render records, which the probe
   writes ([Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 15 (c)).
+  An A29 row names no seat, so the predicate does not reach it, and its exits are
+  `ThePetFacesWhoeverNeedsAPersonTest`'s ([§ 6.8](#68-the-pet--a29)).
   [A18](#62-the-animation-table--the-closed-set) is outside it: its exit `cause` is its `thread_ref`,
   or `stilled` for a line the floor stills (§ 11's paragraph on an A18 line and the stilled floor),
   which [AT-D3-8](#at-d3-8-a-refusal-is-never-an-empty-office) holds. **The pairing is over `episode_id`, not over `(animation_id, install_id, seat_id)`:** every
@@ -11694,6 +11746,9 @@ and AT-D3-19's test and `TheFloorDrawsItsFrameTest` holding the failure leg's sc
   `PALETTE` key), and every colour in `PALETTE` is in the table — both directions, a theme with no table a red;
   every colour a theme's module writes is a `PALETTE` colour or one of the paint rules' three (`RULES`), so a
   colour drawn and stated nowhere reds too; and the themes' shared module (`paint.js`) writes no colour at all.
+- **GREEN — the theme half, the pet's pictures ([§ 6.8](#68-the-pet--a29)):** in every theme the pet's bed carries the mark's
+  colour where the pet is asked to sit up and not where it is asked to rest, and the pet sitting up is drawn differently
+  for each side it is asked to face. The population draws the bed in each of these.
 - **GREEN — the theme half, the furniture-size leg (card#12845):** every theme's `chair`, `desk`, `monitorFrame`,
   `deskProps` and `sideTable` documents are drawn at their own size in the rects `deskRects()` lays at the furniture
   box — each fits its rect and meets it in one dimension, so the painter's `meet` scales it by 1 — because each theme
@@ -13258,7 +13313,8 @@ review can reverse it deliberately rather than discover it later.
 | 131 | **Decided and built 2026-12-28 — card#15935, the operator's ruling (option A of the two drawn): the floor directory stands beside the lobby's room, as tall as its plaques, the page scrolls and nothing in the directory does, and the board takes the building line; under 900 px of window the page is one column, the line, the room, then the plaques. It reverses card#13519's ruling that the directory stays on the board in smaller text, and amends decisions 67, 68 and 72. With it a plaque speaks the glance words and a floor where an agent needs a person carries a ring** ([§ 4.1](#41-the-lobby--the-building-summary)) | **(B)** the directory kept on the board, with its text and its inner scroll — the card#13519 arrangement, in which a building of more than about two floors is read through a frame, and at a laptop's window in text under the page's size | picking a floor is what the lobby is for, and a list in the page's own text and scroll is read at a glance, searched by the browser, and reached by a finger, a wheel and the keyboard with no rule to learn | the room is drawn smaller, so its board's text is under the page's size on most laptops; a long building makes a long page, with the room at its top |
 | 132 | **Decided and built 2026-12-28 — card#15935: in a window under 700 px the agent card is a sheet from the window's foot, at most three fifths of its height, and a press on a roster card scrolls the page back to the drawing and brings the desk into view above the sheet** ([§ 4.2](#42-the-floor), [§ 4.5](#45-the-viewport-rule-and-the-camera)) | **(A)** a sheet of up to 85 % of the height — over a drawing of 55 % it leaves about 127 px of it on a phone 844 px high, where three fifths leaves 338, so a desk brought over it stands in a thin strip; **(B)** the card inside the drawing's box, as before — a third of a phone's window for the whole card, and the desk behind it; **(C)** a page of its own for the agent — a second view to keep true, which [§ 4.5](#45-the-viewport-rule-and-the-camera)'s ruling does not have | a card opened from the list is read together with its desk at every width, by one rule; a desk pressed in the drawing stays where it is, and the sheet opens over the drawing's foot | the sheet shows less of the card before it scrolls inside; the page's scroll moves under the viewer's press, and goes back to the pressed card on a close |
 | 133 | **Decided and built 2026-12-28 — card#15935: a desk stalled on an account error stands a padlock, on both floors, and no other stall does** ([§ 5.1](#51-the-desk)'s *the padlock*, [§ 7.6](#76-the-three-remaining-member-sets-published-so-membership-is-testable)) | **(A)** head in hands and the error's words alone — the words are read at one desk's distance, and nothing says that a prompt will not help; **(B)** a sign for the other errors too, a rain cloud meaning *wait, it passes* — a stall does not pass, so a viewer would wait for an agent that needs a prompt; **(C)** the pennant's corner on the 3-D floor — the facts plaque covers it in the entry view | who can end the stop is what a viewer needs next, and for these four it is whoever keeps the account | the grouping is a judgement about a published table, and an error the harness adds later stands no padlock until it is listed; the padlock covers part of the sitter |
-| 134 | **Decided and built 2026-12-28 — card#15935: a chime and a browser notification for an agent that starts to need a person, both off until turned on in each browser, keyed on who needs a person and not on a message, the notification naming the agent, the tier and the floor alone** ([§ 5.8](#58-the-person-alert)) | **(A)** an alert keyed to the stream's deltas — silent for every wait that began while the page was cut off; **(B)** the command or the task title in the notification — read by anyone who can see the lock screen; **(C)** a service worker, which could notify with no page open — a second program with a life of its own to keep true to the page | the one case an alert exists for, a page nobody is looking at, is covered with what the page already knows | the browser must have a page of Mezzanine open; most phones' browsers show no notification from a page, and the bell says so |
+| 134 | **Decided and built 2026-12-29 — card#15935: a room's map may place a small dog in a basket, which sits up and faces the desk of whoever has needed a person longest** ([§ 6.8](#68-the-pet--a29)) | **(A)** a cat — read as an agent, since the characters have cats; **(B)** a dog that breathes at rest — a claim with nothing behind it; **(C)** one pet for the floor — a floor is several rooms, and the row belongs to the one whose seats it reads; **(D)** a bed on the shipped default map — where it stands is an author's choice and has not been made | the look of the room should say where to go. Withdraw it by taking the tile off the map |
+| 135 | **Decided and built 2026-12-28 — card#15935: a chime and a browser notification for an agent that starts to need a person, both off until turned on in each browser, keyed on who needs a person and not on a message, the notification naming the agent, the tier and the floor alone** ([§ 5.8](#58-the-person-alert)) | **(A)** an alert keyed to the stream's deltas — silent for every wait that began while the page was cut off; **(B)** the command or the task title in the notification — read by anyone who can see the lock screen; **(C)** a service worker, which could notify with no page open — a second program with a life of its own to keep true to the page | the one case an alert exists for, a page nobody is looking at, is covered with what the page already knows | the browser must have a page of Mezzanine open; most phones' browsers show no notification from a page, and the bell says so |
 
 ---
 
@@ -15026,7 +15082,8 @@ snapshot, from D2) is a prerequisite for everything from step 3 onward.
 | 82 | card#15488 — built 2026-12-23: **the thought bubble says what the agent is working on, on both floors** ([§ 5.1](#51-the-desk)'s headline, phrase and prefix tables and its four slots; [§ 13](#13-decisions-taken-revisable-at-review) row 122) — `desk/task-bubble.js`'s `taskBubble()`, `headlineLines()`; `floor/scene.js`'s `placeBubbles()` and `floor/painter.js`, the lines under the headline one each; `floor3d/floor-labels.js` and `.floor3d-bubble`, the same lines on the 3-D plaque, its headline one line over three; `desk/desk-list.js`; the drill-down's *latest step* row ([§ 5.2](#52-the-drill-down)) | `Tests\Feature\Desk\DeskDrawsTheThoughtBubbleTest` — each row of the tables, red under each planted defect; `TheBubbleSpeaksTheDocumentsStepPhrasesTest` — the phrase table both directions; `Tests\Feature\Floor\TheThoughtBubbleWrapsToThreeLinesTest` — the four slots; `floor3d.browser.mjs`'s `labels` row — the plaque's lines |
 | 83 | card#15935 — built 2026-12-28: **the pennant on a waiting desk, on both floors** ([§ 5.1](#51-the-desk)'s *the pennant*; [§ 13](#13-decisions-taken-revisable-at-review) row 130) — `resources/floor/acts.js`, the desk props' drawings; `desk/desk-render.js`'s `asking`; `floor/desk-layout.js`'s `pennant` rect and the element kind `prop`; `floor/painter.js`'s `propArt()`, one `<image>` stepped with the character's; `floor/floor-world.js`'s `prop` label, drawn and stepped by `floor3d/floor-labels.js` | `Tests\Feature\Floor\AnAwayDeskDrawsNoActTest` — the pennant over an empty chair for a walk home and a walk in, red when it is taken from the held rendering; `ADeskPropIsDrawnTest` — its frames on each floor, its rect clear of every other element, its colour the sheet's, red under each planted defect; `TheDeskIsReLaidTest`'s table leg — its rect |
 | 84 | card#15935 — built 2026-12-28: **the padlock on a desk stuck on its account, on both floors** ([§ 5.1](#51-the-desk)'s *the padlock*; [§ 13](#13-decisions-taken-revisable-at-review) row 133) — `resources/floor/acts.js`'s `padlock`; `desk/state-words.js`'s `ACCOUNT_ERRORS`; `desk/desk-render.js`'s `account_stuck`; `floor/desk-layout.js`'s `act-prop` rect; `floor/floor-world.js`'s `prop` label, over its prop's own place along the desk | `Tests\Feature\Floor\ADeskPropIsDrawnTest` — every published `api_error_type`, § 7.6's account errors drawing it and the rest nothing, on each floor, still, clear of every fact, its colour the sheet's, red under each planted defect; `AnAwayDeskDrawsNoActTest` — over an empty chair while a stuck seat's walker comes in; `TheDeskIsReLaidTest`'s table leg — its rect |
-| 85 | card#15935 — built 2026-12-28: **the person alert** ([§ 5.8](#58-the-person-alert); [§ 13](#13-decisions-taken-revisable-at-review) row 134) — `wire/person-alert.js`, its trigger, its sound, its notification and its bell; `wire/live-page.js`, which hands it the browser's own; `floor/attention.js`'s `floor` on each entry; `partials/attention.blade.php`'s mount | `Tests\Feature\Floor\ThePersonAlertTest` — each case of the trigger, the tabs and the degraded states, red under each planted defect, the mount on every live page and both floor routes telling it; `Tests\Feature\Lobby\TheLobbyStartsBeforeItsRoomIsDrawnTest` — the lobby telling it; `tools/design/floor-chrome.browser.mjs`'s **alert** — the bell and its card inside the window at every width |
+| 85 | card#15935 — built 2026-12-29: **the pet, A29** ([§ 6.8](#68-the-pet--a29); [§ 13](#13-decisions-taken-revisable-at-review) row 134) — `wire/animation-set.js`'s `roomPets()` and the room's hold; `floor/pet.js`; `resources/floor/themes/pet.js` and each theme's basket; the `pet-bed` tile of `floor-plane.tsx`; the house theme's `pet-bed` part list | `Tests\Feature\Floor\ThePetFacesWhoeverNeedsAPersonTest` — § 6.8's order, turn, hand-over and exits, and the drawn piece with a bed and without; `tools/floor-themes/selftest.mjs`'s and `tools/floor-models/selftest.mjs`'s pet legs — the mark on the pose that sits up and not on the other |
+| 86 | card#15935 — built 2026-12-28: **the person alert** ([§ 5.8](#58-the-person-alert); [§ 13](#13-decisions-taken-revisable-at-review) row 135) — `wire/person-alert.js`, its trigger, its sound, its notification and its bell; `wire/live-page.js`, which hands it the browser's own; `floor/attention.js`'s `floor` on each entry; `partials/attention.blade.php`'s mount | `Tests\Feature\Floor\ThePersonAlertTest` — each case of the trigger, the tabs and the degraded states, red under each planted defect, the mount on every live page and both floor routes telling it; `Tests\Feature\Lobby\TheLobbyStartsBeforeItsRoomIsDrawnTest` — the lobby telling it; `tools/design/floor-chrome.browser.mjs`'s **alert** — the bell and its card inside the window at every width |
 
 **Three of these are hard requirements before anything downstream may treat this floor as honest:**
 **AT-D3-1** (no animation without its event — the operator's principle, made into a test),
