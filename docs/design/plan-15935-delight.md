@@ -675,11 +675,11 @@ is three small additions, in the order they are worth building, and one refusal.
    - **At rest it does not move.** It lies curled in its bed, one drawing. Once a `§ 6.2` row draws the pet,
      any motion on it is claim-bearing by `§ 6.3`'s vocabulary test, so a resting *breathing* loop would be a
      claim with nothing behind it. There is none.
-   - **While any confirmed seat on the floor needs a person (`needsPerson`), it sits up, ears up, facing that
+   - **While any confirmed seat of its room needs a person (`needsPerson`), it sits up, ears up, facing that
      desk, with a small `!`** — one more drawing, held for as long as the condition holds. With several, it
      faces a waiting seat before a stuck one, and the earliest `blocked_since` among the waiting, the order
-     the roster uses. It never leaves the bed. Its reduced form is the same drawing. Absence means nobody on
-     this floor needs a person.
+     the roster uses. It never leaves the bed. Its reduced form is the same drawing. Absence means nobody in
+     this room needs a person.
    - **A29 belongs to a room, not to a seat**, and that is new: `held()` keys every episode by a seat, and
      the side table's by `<seat key>~interns` (`wire/animation-set.js`, the `HOLDS` table and the comment on
      the side table's key). A29's episode is keyed `<install_id>~pet`, its condition is computed over the
@@ -1282,7 +1282,7 @@ pull request is open second rebases; the practical plan's § 14 holds the table 
 
 | # | Pull request | Needs | Against the practical half |
 |---|---|---|---|
-| 1 | **The work acts on the 2-D floor** — built (`FLOOR.md` Appendix B row 87): the act table (`desk/work-act.js`), the model's `act`, `awayDesk()`, the prop dwell, the props in `resources/floor/acts.js`, the act slot, `swapProps()`, `FLOOR.md § 6.9`, the tests of [§ 4.9](#49-tests-documents-and-proof) but the pennant's and the burst's. Every act draws today's `working` face | the product owner's answer of 2026-12-29 | the practical half's *readable desks* and agent card, both merged |
+| 1 | **The work acts on the 2-D floor** — built (`FLOOR.md` Appendix B row 90): the act table (`desk/work-act.js`), the model's `act`, `awayDesk()`, the prop dwell, the props in `resources/floor/acts.js`, the act slot, `swapProps()`, `FLOOR.md § 6.9`, the tests of [§ 4.9](#49-tests-documents-and-proof) but the pennant's and the burst's. Every act draws today's `working` face | the product owner's answer of 2026-12-29 | the practical half's *readable desks* and agent card, both merged |
 | 2 | The two faces, `reading` and `watching`, and selftest 7b's population; `question` changes from the `working` face to `neutral` | 1 | parallel: character generator files only |
 | 3 | The acts on the 3-D floor: poses, clips, the prop label, and the body of the 3-D drawing's `swapProps()` | 1 | touches `floor3d/floor-labels.js`, which *readable desks* changed: written on it |
 | 4 | The pennant, both floors, on the away desk too | `wire/needs-person.js`, which is merged; its rect ([§ 4.6](#46-the-waiting-signal)) accepted by AT-D3-20 in both themes. **Not pull request 1** (below) | touches `desk/desk-render.js`, `floor/desk-layout.js`, `floor3d/floor-labels.js`: written on *readable desks*. That plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases |
@@ -1327,7 +1327,7 @@ has one (the burst on decision 5, the alert's text on decision 10).
 > `§ 4.9`: the agent's own tool when it has one, and the folder whenever it waits on helpers, with no helper prop (the
 > product owner's answer of 2026-12-29).
 
-Built as pull request 1. `FLOOR.md § 6.9` states what stands, AT-D3-40 what holds it, and Appendix B row 87 where it is.
+Built as pull request 1. `FLOOR.md § 6.9` states what stands, AT-D3-40 what holds it, and Appendix B row 90 where it is.
 
 ### Brief 2 — the person alert
 

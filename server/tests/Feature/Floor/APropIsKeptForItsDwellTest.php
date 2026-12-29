@@ -163,7 +163,10 @@ class APropIsKeptForItsDwellTest extends TestCase
         $this->assertContains(['search', true], array_column($this->stood($this->floorRun('acts-in-one-dwell', $none), self::PM), 1));
 
         // the act that came first after the kept one is the one swapped in, not the newest
-        $oldest = $this->mutatedModules([$dwell, 'standing.want = want;', 'standing.want = standing.want === standing.prop ? want : standing.want;']);
+        $oldest = $this->mutatedModules(
+            [$dwell, 'standing.want = want;', 'standing.want = standing.want === standing.prop ? want : standing.want;'],
+            [$dwell, 'kept: prop !== want }', 'kept: true }'],
+        );
         $this->assertSame([[5000, [self::PM => 'search']]], $this->swaps($this->floorRun('acts-in-one-dwell', $oldest)));
 
         // the kept prop moves on
