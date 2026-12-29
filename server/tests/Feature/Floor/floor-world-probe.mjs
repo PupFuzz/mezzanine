@@ -126,10 +126,10 @@ const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
 const EPS = 1e-6;
 const near = (a, b) => Math.abs(a - b) < EPS;
 const legs = { frame: [], desks: [], facing: [], parts: [], interns: [], seating: [], steps: [], pieces: [], standing: [], walls: [], walkers: [], lattice: [], labels: [], beside: [], status: [], doors: [], restroom: [], effects: [], birds: [], cab: [], screens: [] };
-const printed = { scenes: scenes.length, desks: 0, parts: 0, interns: 0, couches: 0, seated: {}, steps: 0, stepSamples: 0, pieces: 0, standing: {}, standingRows: 0, shrunk: {}, sideDoorPieces: 0, sideDoors: 0, backDoors: 0, lintels: 0, thresholds: 0, walls: { edge: 0, partition: 0 }, walkers: 0, sampled: 0, labels: {}, props: { desk: {}, placeholder: {} }, beside: {}, runs: {}, doorSpans: 0, restroomDoors: 0, birds: 0, rings: 0, deskRows: 0, cabs: 0, cabSamples: 0, cabShown: { shown: 0, hidden: 0 }, offCabSamples: 0, screens: 0 };
+const printed = { scenes: scenes.length, desks: 0, parts: 0, interns: 0, couches: 0, seated: {}, steps: 0, stepSamples: 0, pieces: 0, standing: {}, standingRows: 0, shrunk: {}, sideDoorPieces: 0, sideDoors: 0, backDoors: 0, lintels: 0, thresholds: 0, walls: { edge: 0, partition: 0 }, walkers: 0, sampled: 0, labels: {}, props: { desk: {}, placeholder: {} }, acts: {}, beside: {}, runs: {}, doorSpans: 0, restroomDoors: 0, birds: 0, rings: 0, deskRows: 0, cabs: 0, cabSamples: 0, cabShown: { shown: 0, hidden: 0 }, offCabSamples: 0, screens: 0 };
 const WORLD_MEMBERS = ['band', 'daylight', 'desks', 'doors', 'effects', 'extent', 'labels', 'pieces', 'planes', 'restroom_doors', 'rugs', 'slab', 'walkers', 'walls'];
-/** The labels one desk may carry, in their one order, at most one of each: a prop's kind is its drawing's name, every level of the in-tray one kind. */
-const LABEL_ORDER = ['name', 'status', 'chip', 'facts', 'bubble', 'pennant', 'padlock', 'in-tray'];
+/** The labels one desk may carry, in their one order, at most one of each: a prop's kind is its drawing's name, every level of the in-tray one kind and every work act's prop another. */
+const LABEL_ORDER = ['name', 'status', 'chip', 'facts', 'bubble', 'pennant', 'padlock', 'act', 'in-tray'];
 /** Whether a label is the in-tray's, at whatever level: the one prop that stands on the floor. */
 const onFloor = (l) => l.kind === 'prop' && l.prop?.startsWith('tray-') === true;
 /** The labels that stand beside their sitter, on the viewer's right, rather than centred on their desk, each with the
@@ -506,7 +506,7 @@ for (const { run, i, scene } of scenes) {
 
         // ── the labels: the painter's strings, in the one order, at the 2-D offset above the foot ──
         const own = world.labels.filter((l) => l.key === d.key);
-        const order = own.map((l) => (onFloor(l) ? 'in-tray' : l.prop ?? l.kind));
+        const order = own.map((l) => (onFloor(l) ? 'in-tray' : l.member === 'act' ? 'act' : l.prop ?? l.kind));
         const want = LABEL_ORDER.filter((kind) => order.includes(kind));
 
         if (JSON.stringify(order) !== JSON.stringify(want)) {
@@ -525,6 +525,16 @@ for (const { run, i, scene } of scenes) {
             if (BESIDE.includes(l.kind)) {
                 besideDefects(l, d, w, character, world.slab, X, Z).forEach((defect) => legs.beside.push(`${at} ${defect}`));
                 printed.beside[l.kind] = (printed.beside[l.kind] ?? 0) + 1;
+            } else if (l.member === 'act') {
+                // a work act's prop goes with its character: on its line, reaching left as far as the character's frame does,
+                // standing on the desk's top by the corner of its foot nearer it
+                const [slabTop, beside] = [w.slab.top * W.UNIT, character === undefined ? 0 : -character.w / 2];
+
+                printed.acts[l.prop ?? 'none'] = (printed.acts[l.prop ?? 'none'] ?? 0) + 1;
+
+                if (!near(l.anchor.x, d.anchor_x) || (w.sitter !== null && !near(Z(l.anchor.depth), w.sitter.at.z)) || !near(l.anchor.height, slabTop) || !near(l.anchor.beside, beside) || l.anchor.pin?.x !== 1 || l.anchor.pin?.y !== 1) {
+                    legs.labels.push(`${at} ${d.key}'s act (${l.prop}) stands at ${JSON.stringify(l.anchor)}, not beside its sitter at its desk's top`);
+                }
             } else if (l.anchor.depth !== d.depth_y || l.anchor.beside !== null || l.anchor.pin?.x !== 0.5 || l.anchor.pin?.y !== (onFloor(l) ? 1 : 0.5)) {
                 legs.labels.push(`${at} ${d.key}'s ${l.kind} label stands at depth ${l.anchor.depth}${l.anchor.beside === null ? '' : `, ${l.anchor.beside} px beside`} by ${JSON.stringify(l.anchor.pin)}, not ${onFloor(l) ? 'by its foot' : 'centred'} at its desk's ${d.depth_y}`);
             }
@@ -545,9 +555,9 @@ for (const { run, i, scene } of scenes) {
         }
 
         // a prop at the desk is one label of the painter's drawing and motion, over its own place along the desk, the desk's right corner at most,
-        // at the monitor's height — or, for the in-tray, on the floor; at a desk drawn as its placeholder too;
-        // a work act's is the 2-D floor's alone (§ 6.9)
-        const drawnProps = d.elements.filter((e) => e.kind === 'prop' && e.member !== 'act');
+        // at the monitor's height — or, for the in-tray, on the floor; at a desk drawn as its placeholder too; a work
+        // act's (§ 6.9) stands by its sitter, above
+        const drawnProps = d.elements.filter((e) => e.kind === 'prop');
         const propLabels = own.filter((l) => l.kind === 'prop');
 
         if (JSON.stringify(propLabels.map((l) => [l.prop, l.asset, l.animation])) !== JSON.stringify(drawnProps.map((e) => [e.prop, e.asset, e.animation]))) {
@@ -558,7 +568,7 @@ for (const { run, i, scene } of scenes) {
             const e = drawnProps[n];
 
             // more labels than drawings is the count's defect, above
-            if (e === undefined) {
+            if (e === undefined || l.member === 'act') {
                 return;
             }
 

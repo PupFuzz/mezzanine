@@ -35,22 +35,26 @@ const DISPATCH = Object.freeze(['Agent', 'Task']);
 /** The acts with nothing on the desk: the character's pose is the whole of them. */
 const BARE_ACTS = Object.freeze(['think', 'work']);
 
-const pictured = ({ pose }, glyph) => Object.freeze({ pose, glyph });
-const TYPING = pictured(DESK.working, DESK.working.glyph);
-const READING = pictured(DESK.working, 'reading');
+const pictured = ({ pose }, glyph, clip) => Object.freeze({ pose, glyph, clip });
+const TYPING = pictured(DESK.working, DESK.working.glyph, 'work');
+const reading = (clip) => pictured(DESK.working, 'reading', clip);
 
-/** The pose and the glyph each act is drawn in: the character tree draws its face from the two (`expressionOf()`). */
+/**
+ * How each act is drawn. On the 2-D floor, its pose and glyph: the character tree draws the face from the two
+ * (`expressionOf()`). On the 3-D floor, its `clip`: the poses the body steps through (`resources/characters/creatures-3d.js`'s
+ * `CLIPS`).
+ */
 export const PICTURE_OF_ACT = Object.freeze({
-    think: pictured(THINKING, THINKING.glyph),
+    think: pictured(THINKING, THINKING.glyph, 'think'),
     write: TYPING,
-    read: READING,
-    search: READING,
-    browse: READING,
+    read: reading('read'),
+    search: reading('search'),
+    browse: reading('consult'),
     run: TYPING,
-    plan: READING,
-    question: pictured(DESK.working, 'asking'),
+    plan: reading('consult'),
+    question: pictured(DESK.working, 'asking', 'present'),
     [ANY_OTHER_ACT]: TYPING,
-    delegate: pictured(DESK.working, 'watching'),
+    delegate: pictured(DESK.working, 'watching', 'delegate'),
     work: TYPING,
 });
 

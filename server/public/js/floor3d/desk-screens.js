@@ -167,7 +167,7 @@ export function deskScreens({ document, room, colours, art }) {
 
         for (const s of screens.values()) {
             const held = s.desk.sitter?.animation ?? null;
-            const state = held?.animation_id === 'A15' ? heldAt(characters, { key: s.desk.key, pose: 'present', held }, since) : null;
+            const state = held?.animation_id === 'A15' ? heldAt(characters, { key: s.desk.key, pose: 'present', held, act: null }, since) : null;
             const replay = state === null ? undefined : state.screen.frame;
             const sig = JSON.stringify([s.desk.screen.lit, s.desk.screen.text, replay ?? 'none']);
 
