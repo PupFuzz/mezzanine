@@ -37,6 +37,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { browser, findChrome } from './headless-chromium.mjs';
+import { BURST_MS, BURST_SAMPLER, burstDefects } from './burst-read.mjs';
 import { fixtureRun } from './fixture-run.mjs';
 import { StaleAnchor, serve } from './served-pages.mjs';
 
@@ -1863,6 +1864,36 @@ const ROWS = {
         await seenFrom('raised eye');
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts: { cab: colours, stray } };
+      } finally { p.close(); }
+    },
+  },
+
+  burst: {
+    what: 'a finished turn bursts over its desk in one label: its confetti flies out in loop frames, a repaint leaves it the same element, and it is gone after two seconds',
+    base: { run: later('turn_ends'), media: [] },
+    plants: [
+      ['a label rebuilt at every paint', { plant: [P('js/floor3d/floor-labels.js', 'label.prop ?? label.effect?.cause ?? null', 'label.prop ?? label.effect?.elapsed_ms ?? null')] }],
+      ['no flight', { plant: [P('css/mezzanine.css', 'animation-name: burst-fly;', 'animation-name: none;')] }],
+      ['a burst over the next desk', { plant: [P('js/floor/floor-world.js', 'anchor: Object.freeze({ x: plan.x + plan.w / 2, depth', 'anchor: Object.freeze({ x: plan.x + plan.w * 2.5, depth')] }],
+    ],
+    async run(chrome, c) {
+      const p = await open(chrome, c, { kit: false });
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const out = (c.plant ?? []).length > 0 ? null : argOf('--out');
+        const box = (kind) => `(() => { const e = document.querySelector('#floor3d-labels .floor3d-${kind}[data-key="aimla-impl-1"]'); if (e === null) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, shown: e.style.display !== 'none' }; })()`;
+        if (out !== null) await closeUp(p, 'aimla-impl-1', 3);
+        await p.ev(BURST_SAMPLER('#floor3d-labels'));
+        for (let t = 0; t < 800 && !(await p.ev('window.__burst.samples.some((x) => x.flown > 20)')); t++) await sleep(25);
+        const [burst, name] = [await p.ev(box('burst')), await p.ev(box('name'))];
+        if (out !== null) writeFileSync(join(out, 'floor3d-burst.png'), await p.shot());
+        await sleep(BURST_MS + 500);
+        const [d, facts] = burstDefects(await p.ev('window.__burst.samples'), (await p.ev('window.__ride.delivered'))[0]);
+        if (facts.elements > 1) d.push(`the burst is ${facts.elements} elements, not one`);
+        if (burst !== null && (!burst.shown || Math.abs(burst.x - name.x) > burst.w)) d.push(`the burst stands at x ${Math.round(burst.x)}, not over its desk, whose name stands at ${Math.round(name.x)}`);
+        if (await p.ev(box('burst')) !== null) d.push('it is still in the page after its end');
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        return { defects: d, facts: { ...facts, burst, name } };
       } finally { p.close(); }
     },
   },

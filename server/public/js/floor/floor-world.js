@@ -419,7 +419,8 @@ export function elevatorLeaf(spans) {
  * The rows the 3-D floor draws off the walkers, by what draws them: a bird's flight (A19, A22), A20's ring, and the
  * desk's own (A5's screen, A11's badge, A24's laptop). Every other non-walker row — A12's gauge and A14's pulse
  * (the card's and the strip's), A13's removal and A16's move (the next render's desk), A17's room tick (the band's
- * picture) — has no 3-D drawing of its own, as it has none on the 2-D floor's drawing but those.
+ * picture) — has no 3-D drawing of its own, as it has none on the 2-D floor's drawing but those. A27's burst is a label
+ * (`floorWorld()`'s `labels`).
  */
 export const BIRD_ROWS = Object.freeze(['A19', 'A22']);
 export const DESK_ROWS = Object.freeze(['A5', 'A11', 'A24']);
@@ -626,6 +627,17 @@ export function floorWorld(scene) {
 
         if (d.bubble !== null) {
             labels.push(Object.freeze({ key: d.key, kind: 'bubble', anchor: beside(PIN.stand), model: d.bubble }));
+        }
+
+        // The burst over a desk whose turn has just ended (§ 6.2 A27), one a turn: over the middle of its slab, clear of what
+        // stands beside its sitter.
+        for (const fx of scene.effects.filter((e) => e.animation_id === 'A27' && keyOf(e) === d.key)) {
+            labels.push(Object.freeze({
+                key: d.key,
+                kind: 'burst',
+                effect: fx,
+                anchor: Object.freeze({ x: plan.x + plan.w / 2, depth: d.depth_y, height: MONITOR_TOP / SCALE, beside: null, pin: PIN.centre }),
+            }));
         }
 
         // What stands at the desk because of its seat, over its own place along the desk — the desk's corner for one drawn past

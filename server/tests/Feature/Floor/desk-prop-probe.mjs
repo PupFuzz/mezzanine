@@ -17,10 +17,9 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { Node } from './fake-svg-node.mjs';
+import { Element, openLabels } from './fake-label-page.mjs';
 import { harnessMeasurer } from '../Support/harness-measurer.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -30,39 +29,9 @@ const JS = args.includes('--js') ? args[args.indexOf('--js') + 1] : join(REPO, '
 const mod = (p) => import(pathToFileURL(join(JS, p)).href);
 const art = (p) => import(pathToFileURL(join(REPO, 'resources', p)).href);
 
-registerHooks({
-    resolve: (specifier, context, next) => (specifier === 'three'
-        ? { url: pathToFileURL(join(JS, 'vendor', 'three', 'three.module.js')).href, shortCircuit: true }
-        : next(specifier, context)),
-});
-
-/** The label layer's element: `Node`, and what `floor3d/floor-labels.js` and `CSS2DObject` touch beside it. */
-class Element extends Node {
-    get ownerDocument() { return page; }
-
-    get childElementCount() { return this.children.length; }
-
-    get firstElementChild() { return this.children[0] ?? null; }
-
-    toggleAttribute(name, on) { if (on) this.setAttribute(name, ''); else delete this.attrs[name]; }
-
-    addEventListener() {}
-
-    remove() { if (this.parentNode !== null) { this.parentNode.children = this.parentNode.children.filter((c) => c !== this); } }
-}
-
-const host = new Node('div');
-const page = {
-    activeElement: null,
-    defaultView: { Element },
-    getElementById: (id) => (id === 'floor-drawing' ? host : null),
-    createElementNS: (ns, name) => new Node(name),
-    createElement: (name) => new Element(name),
-};
+const { host } = openLabels(JS);
 let tick = null;
 
-globalThis.document = page;
-globalThis.CSS = { escape: (s) => s };
 globalThis.setInterval = (fn) => { tick = fn; return 1; };
 globalThis.clearInterval = () => { tick = null; };
 
