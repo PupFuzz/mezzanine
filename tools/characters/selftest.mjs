@@ -451,6 +451,43 @@ check(walkBad.length === 0, `every species draws three distinct walk phases${wal
 const anySeat = roster[0];
 check(C.walkFrames(anySeat.seat_id)[0] === C.standingFrame(anySeat.seat_id), "the walk's phase 0 is the standing frame");
 
+// ---- 7a. the turned eyes (FLOOR.md § 6.6 item 4's chat) ----
+section('7a. the turned eyes: the standing and the chibi frame with the eyes, and nothing else, turned each of the eight ways, for every species and eye style');
+{
+  const EYE_GROUP = /<g data-part="eyes">(.*?)(?=<g data-part="(?:brows|mouth)">)/g;
+  // the drawing without its eyes: their clips are numbered with every other, so the ids and the defs are left out
+  const rest = (doc) => doc.replace(EYE_GROUP, '').replace(/<defs>.*?<\/defs>/s, '').replace(/url\(#[^)]*\)/g, '');
+  // where the eyes' light is: the mean centre of their glints
+  const light = (doc) => {
+    const at = [...[...doc.matchAll(EYE_GROUP)].at(-1)[1].matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)"/g)].map((m) => [+m[1], +m[2]]);
+    return [0, 1].map((i) => at.reduce((s, p) => s + p[i], 0) / at.length);
+  };
+  const bad = [], styles = new Set();
+  let read = 0;
+  for (const sp of KEYS) {
+    const seen = new Set();
+    for (let i = 0; i < 200; i++) {
+      const key = `gaze/${sp}/${i}`, eyes = C.recipe(key, sp).eyes;
+      if (seen.has(eyes)) continue;
+      seen.add(eyes); styles.add(eyes);
+      for (const chibi of [false, true]) {
+        const plain = chibi ? C.chibiFrame(key, sp) : C.standingFrame(key, sp);
+        const looks = Array.from({ length: C.GAZES }, (_, gaze) => C.gazeFrame(key, sp, gaze, chibi));
+        read += looks.length;
+        const who = `${sp} ${eyes}${chibi ? ' chibi' : ''}`;
+        if (new Set([plain, ...looks]).size !== C.GAZES + 1) bad.push(`${who}: two gazes are one drawing`);
+        if (looks.some((doc) => rest(doc) !== rest(plain))) bad.push(`${who}: more than the eyes changes`);
+        const at = looks.map(light);
+        if (!(at[0][0] > at[2][0] && at[2][0] > at[4][0] && at[2][1] > at[0][1] && at[0][1] > at[6][1])) bad.push(`${who}: the eyes do not go right, down, left and up at gazes 0, 2, 4 and 6`);
+      }
+    }
+  }
+  check(styles.size === new Set(C.EYES).size, `every eye style is read (${[...styles].join(', ')})`);
+  check(read > 0 && bad.length === 0, `${read} turned drawings each turn the eyes their own way and change nothing else${bad.length ? ` — not: ${bad.slice(0, 6).join('; ')}` : ''}`);
+  const ways = [[9, 0], [5, 5], [0, 9], [-5, 5], [-9, 0], [-5, -5], [0, -9], [5, -5]].map(([x, y]) => C.gazeToward({ x, y }));
+  check(ways.join() === '0,1,2,3,4,5,6,7' && C.gazeToward({ x: 90, y: -8 }) === 0, `a step's gaze is the nearest eighth of a turn, clockwise from the right (${ways.join(' ')})`);
+}
+
 // ---- 7b. the sleeper (card#12159; § 10.4's frame contract item 4) — what a pose draws ----
 // The painter's half, and the sleeper's own legs over every species, are server/tests/Feature/Floor/sleeper-probe.mjs.
 section("7b. a desk's pose frames: { frames, loopFrom } — the sleeper's still and loop for asleep, the marker's for a marked pose, the walk in its expression for every other");
