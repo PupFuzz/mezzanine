@@ -1,5 +1,5 @@
 /**
- * THE LOBBY's NOTICE BOARD, PAINTED — `docs/design/FLOOR.md` § 4.1: a list of the notes `lobby-model.js`'s `boardNotes()`
+ * THE LOBBY's NOTICE BOARD, PAINTED — `docs/design/FLOOR.md` § 4.1: a list of the notes `headlines.js`'s `boardNotes()`
  * decided. Where its box stands is `directory.js`'s `dockingEntry()`'s, and the cork behind it `building-scene.js`'s.
  */
 

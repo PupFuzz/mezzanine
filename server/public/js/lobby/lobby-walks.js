@@ -90,7 +90,8 @@ export class LobbyWalks {
 
     /**
      * Starts a walker — or answers `false`, starting none, while `LOBBY_WALKERS.most` are crossing. It sets off at once, or
-     * later by what keeps it `door_gap` frames from every other walker at the doorway.
+     * later by what keeps it `door_gap` frames from every other walker at the doorway. A seat already crossing gets a second
+     * walker, one for each delta.
      *
      * @param {{seat_id: string, floor: string|null, species: *, way: 'arrive'|'depart'}} walker
      * @param {number} now
@@ -121,8 +122,9 @@ export class LobbyWalks {
 
     /**
      * Every walker that has set off, as it stands at `now` and in the order they are drawn (the farthest first), how far open
-     * the walks hold the elevator's leaves, and whether anyone is crossing or about to (`crossing`). `x`, `y` are its feet in scene px, `scale` its size there against the room's near edge, and
-     * `step` the loop frame its walk is in, 0 while it stands.
+     * the walks hold the elevator's leaves, and whether anyone is crossing or about to (`crossing`). `x`, `y` are its feet
+     * in scene px, `scale` its size there against the room's near edge, and `step` the loop frame its walk is in, 0 while
+     * it stands.
      *
      * @returns {{walkers: Array<{id: number, seat_id: string, floor: string|null, species: *, way: string, x: number, y: number, scale: number, step: number, in_cab: boolean}>, leaves: number, crossing: boolean}}
      */
