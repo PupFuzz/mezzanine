@@ -50,7 +50,7 @@
 import { BUBBLE_PAD, FONT, FONT_NAME, FONT_SCREEN, FRAME_UNITS_PER_PX, STOOL_GLYPH, TYPE_ROLES, walkerCharacter } from './desk-layout.js';
 import { SKY_PAINT } from './floor-layout.js';
 import { SUNLIGHT, skyMarks } from './window-light.js';
-import { ELEVATOR_DOOR, leafLevel, thoughtAt } from './scene.js';
+import { ELEVATOR_DOOR, headsIn, leafLevel, thoughtAt } from './scene.js';
 import { snackAct } from './snack-act.js';
 import { cabSpan, cabStep, floorStackOrder, pointAt } from './route.js';
 import { BIRD_LIFT, HOP_SCALE, arcPath, birdShapes, birdhouseShapes, envelopeShapes, legShapes, ringShapes, standingLegShapes, stillNotes } from './bird.js';
@@ -1149,8 +1149,8 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
             const laptop = seatLeg === null ? null : characterFrames(who.key, asset, who.species, null, 'laptop');
 
             if (seatLeg !== null && laptop !== null) {
-                const to = fx.leg_kind === 'arrive' ? (fx.held_activity === 'idle' ? 0 : seatLeg.laptop_to) : seatLeg.laptop_to;
-                const glide = (fx.leg_kind === 'arrive' ? segments[segments.length - 1] : segments[0]).glide;
+                const to = headsIn(fx) && fx.held_activity === 'idle' ? 0 : seatLeg.laptop_to;
+                const glide = (headsIn(fx) ? segments[segments.length - 1] : segments[0]).glide;
                 const over = image(glide, laptop.uris[0], -fx.frame.w / 2, -fx.frame.h, fx.frame.w, fx.frame.h, asset, { class: 'intern fx-laptop', preserveAspectRatio: MEET });
 
                 laptopOver(over, seatLeg.laptop_from, to, seatLeg.frames, I, elapsed - seatLeg.start * I);

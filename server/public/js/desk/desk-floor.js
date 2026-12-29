@@ -129,8 +129,11 @@ export class DeskFloor {
      * The journal describes the same instant the seats do: what the protocol just handled, and what
      * it holds having handled it. The 1 s tick calls `view()` and drains nothing — a tick is not an
      * apply (§ 2.5).
+     *
+     * @param {Map<string, Map<string, number>>} walkingOut seat key → `call_id → slot`, the interns walking out on this
+     *        screen going into the render and the slot each left (`floor/in-flight.js`'s `walkingOut()`)
      */
-    renderWith(journal) {
+    renderWith(journal, walkingOut = new Map()) {
         this.#held = this.#source.seats;
 
         // § 9 F6: once any read returned 401 the floor beneath the prompt is still, and dimmed.
@@ -146,7 +149,7 @@ export class DeskFloor {
 
         this.#recordUnrecognised();
 
-        const { interns, flips } = this.#internMoves(journal);
+        const { interns, flips } = this.#internMoves(journal, walkingOut);
         const offset = this.#source.clockOffsetMs;
         const browserNow = this.#clock.now();
         const readouts = floorAgeReadouts(this.#held, offset, browserNow);
@@ -171,13 +174,18 @@ export class DeskFloor {
      * input for A10's walks (items 13–16, 19). A non-delta entry applied for a seat REBUILDS its map; a seat with no map
      * yet is rebuilt from what is held; a seat no longer held drops its map. The tick never reaches this.
      *
+     * A slot is KEPT for the intern that left it while its walk out is on screen (`walkingOut`), and one that a delta of
+     * this journal emptied until the journal's end — its walk out starts in this render, so no earlier one holds it.
+     *
      * `flips` is A24's input (card#12451): per such delta, the interns present on both sides whose `activity_state`
      * changed, each with the state it left and the one it took — `{ key, cause, calls: [{ call_id, from, to }] }` — which
      * the scene fades the laptop of, from where it was to where the delta left it.
      */
-    #internMoves(journal) {
+    #internMoves(journal, walkingOut) {
         const moves = [];
         const flips = [];
+        const kept = new Map([...walkingOut].map(([key, slots]) => [key, new Map(slots)]));
+        const keptOf = (key) => kept.get(key) ?? kept.set(key, new Map()).get(key);
 
         for (const entry of journal) {
             if (entry.outcome !== 'applied' || typeof entry.seat_id !== 'string') {
@@ -196,10 +204,11 @@ export class DeskFloor {
                 continue;
             }
 
-            const prev = this.#slots.get(key) ?? rebuildSlots(entry.before);
-            const moved = advanceSlots(prev, entry.before, entry.after);
+            const prev = this.#slots.get(key) ?? rebuildSlots(entry.before, keptOf(key));
+            const moved = advanceSlots(prev, entry.before, entry.after, keptOf(key));
 
             this.#slots.set(key, moved.slots);
+            moved.lost.forEach((s) => keptOf(key).set(s.call_id, s.slot));
 
             if (moved.gained.length > 0 || moved.lost.length > 0) {
                 moves.push(Object.freeze({ key, cause: entry.state_version, gained: moved.gained, lost: moved.lost, exact: moved.exact }));
@@ -222,7 +231,7 @@ export class DeskFloor {
 
         for (const [key, seat] of this.#held) {
             if (!this.#slots.has(key)) {
-                this.#slots.set(key, rebuildSlots(seat));
+                this.#slots.set(key, rebuildSlots(seat, keptOf(key)));
             }
         }
 

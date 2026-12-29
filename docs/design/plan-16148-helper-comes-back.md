@@ -1,6 +1,7 @@
 # Plan — a helper the server took off the floor comes back at its next command (card#16148)
 
-**Status:** a design, not built. It designs the answer the product owner gave on 2026-12-29 to
+**Status:** pull request 1, the floor, is built (`FLOOR.md` Appendix B row 97); pull request 2, the
+server, is not. It designs the answer the product owner gave on 2026-12-29 to
 Question A of [`plan-16106-helper-ceiling.md`](plan-16106-helper-ceiling.md) § 11 (option
 `come-back`, recorded on card#16106, comment 24562), and the answer of the same day to *which stool
 does a returning helper take* (option `Old stool`, card#16148 comment 24621). Revised twice after
@@ -8,6 +9,10 @@ independent design reviews. The first judged the mechanism sound and found two c
 version had not enumerated. The second found that a return to a different stool cannot be drawn;
 the operator's second answer removes that return. [§ 15](#15-what-the-reviews-changed) lists what
 became of each finding.
+
+The build of the floor corrected [§ 5](#5-the-floor), [§ 7](#7-tests-and-proof) and
+[§ 11](#11-product-questions) where a design review of the merged text (card#16148 comment 24639) or
+the build itself found them unclear or wrong; [§ 15](#15-what-the-reviews-changed) lists each.
 
 **Scope:** one card, two pull requests: the floor first, then the server
 ([§ 12](#12-the-build)). One new table. No reporter change, no wire field, no `schema_version` move.
@@ -629,9 +634,13 @@ another stool, and the floor cannot draw a walk from one stool to another
   left (`shape()`, `public/js/floor/walks.js:561-581`). The stool stops being kept when that walk is
   no longer held: it ended in the cab, or a clause of the holder cancelled it.
 - **K2. Inside one render, a stool that a delta of that render emptied is kept until the render's
-  end.** Its walk out starts in that render, so no earlier render holds it. Where no walk out is
+  end**, the delta being applied included: where one delta loses a helper and gains another, the
+  newcomer finds the lost one's stool kept. Its walk out starts in that render, so no earlier render holds it. Where no walk out is
   then drawn for it (the cap, reduced motion, no route: `walks.js:548`), the stool is free from the
   next render on.
+- **Kept, everywhere below, means kept and not occupied:** the stools K1 and K2 name, less those the
+  slot map has given to a helper (K4). It holds for a helper's *own* kept stool as for the *lowest*
+  kept one, so no two helpers are ever on one stool.
 - **K3. A helper the array gains takes its own kept stool where it has one.** Any other gained
   helper takes the lowest stool that is neither occupied nor kept, so a helper that arrives while
   another is walking out sits one stool along and the stool between them stays empty. That hole is
@@ -648,7 +657,9 @@ K1 follows the screen of one viewer, so it is held where the walks are held and 
 map; the map stays a pure function of what it is given ([§ 5.3](#53-what-changes-in-the-code)).
 
 **What follows from K1 to K5, and is the whole reason for them: a helper that the array gains
-while its walk out is held is gained into the stool that walk left, except after K4.** So the turn
+while its walk out is held is gained into the stool that walk left, except after K4.** Where one
+delta gains several, those with a kept stool of their own are seated first and the rest after them,
+oldest first, so a newcomer never takes a stool from a helper returning with it. So the turn
 back is always a walk to the walker's own stool, which is the one walk home the floor can draw.
 
 **The net of a render.** One render can apply several deltas (`wire/live-page.js` coalesces a
@@ -700,11 +711,14 @@ the same stool:
   `internSeat()` finds the seat by the walker's anchor, and every couch is solid to it otherwise,
   `blockedFor()` at `:313-348`), so no route starts on another stool. The turn back asks for a
   route from where the walker stands to its own stool (`homeFrom()`, `walks.js:823-827`), and where
-  it stands is one of four kinds of place. *On its stool* (its laptop fading, or waiting its turn
+  it stands is one of five kinds of place. *On its stool* (its laptop fading, or waiting its turn
   at the call plates, which it does at the point it set off from, `walks.js:246`): the turn answers
   `seated` and no route is asked (`walks.js:836-838`). *On the step between its stool and the cell
   in front of it:* both ends are on the step and the route is the step (`route.js:574-578`). *In
   the cab:* the route is an arrival's, from the threshold (`turnInCab()`, `walks.js:857-884`).
+  *On the way from a trip*, where the walk out began at the snack corner or on a restroom visit: from
+  the snack corner it is on open floor, as below; while it is still coming out of the restroom door
+  it finishes coming out and turns there (`turnRound()`'s `inside` case).
   *Anywhere else* (walking, at a call plate, at its waiting spot, at the door): the route starts
   from the cell under its feet, which the walk out crossed as open floor, and ends in front of its
   own stool.
@@ -746,11 +760,11 @@ says so.
 |---|---|---|---|---|---|---|
 | N1 | nothing | G | there | arrives by the elevator at the lowest stool neither occupied nor kept, and sits; its laptop fades in | the same, at the lowest free stool | any return after the walk out has ended; every spawn |
 | N2 | nothing | G L | gone | the doors open on it in the cab and close (item 19) | the same | a return with its stop in the same tick, after the walk out has ended: up to 6 of the 20 |
-| N3 | walk out, still on its stool: its laptop fading, or waiting its turn at the call plates | G | there | no walk. It stays seated on that stool, the walk out is cancelled, and its laptop fades back in from the opacity it had reached | the walker vanishes. Today a returning helper takes the lowest free stool. Where that is the stool it left, a second walker steps out of the elevator: the arrival replaces the held walk (`in-flight.js:240`, `:291`) and `internArrival()` always starts in the cab (`walks.js:622-640`). Where it is another stool, no second walker comes: the holder cancels the held walk for its moved anchor (`in-flight.js:281`), admits no walk for a key it cancelled (`:370`), and the helper is on the other stool at once | a return while the laptop is still fading, or while another walker is at the plates |
+| N3 | walk out, still on its stool: its laptop fading, or waiting its turn at the call plates | G | there | no walk. It stays seated on that stool, the walk out is cancelled, and its laptop fades back in from the opacity it had reached: a fade shaped like A24's, which the holder keeps apart from walks, with no A24 row in the log | the walker vanishes. Today a returning helper takes the lowest free stool. Where that is the stool it left, a second walker steps out of the elevator: the arrival replaces the held walk (`in-flight.js:240`, `:291`) and `internArrival()` always starts in the cab (`walks.js:622-640`). Where it is another stool, no second walker comes: the holder cancels the held walk for its moved anchor (`in-flight.js:281`), admits no walk for a key it cancelled (`:370`), and the helper is on the other stool at once | a return while the laptop is still fading, or while another walker is at the plates |
 | N4 | walk out, walking | G | there | it turns where it is and walks back to the stool it left | as N3 | at least 5 of the 20 |
 | N5 | walk out, at a call plate or waiting at the elevator (at its waiting spot, or at the door) | G | there | it leaves the queue and walks back to the stool it left; leaves that had begun to open finish opening and close behind nobody | as N3 | a return while the helper stands at the elevator; how long after the drop that is was not measured |
 | N6 | walk out, in the cab | G | there | leaves open: it steps out and walks back to the stool it left. Leaves closing or shut: the ride completes, they open again and it steps out (`turnInCab()`, `walks.js:857-884`) | as N3 | a return as the walk out ends |
-| N7 | walk out, at any of N3 to N6 | G L | gone | **nothing new: the walk out goes on exactly as it was**, with its place in the queue and its timing, and its stool stays kept | the gain's arrival and the loss's departure are both drawn for one key. If the scene pairs them as item 19 (`scene.js:1178-1195`), `internBlink()` reads `legs[0].at` of the arrival (`walks.js:685`), and a turned walk's first leg is a `walk` leg with points and no `at` (`public/js/floor/walk-parts.js:68-72`). If it does not pair them, the loss finds the old walk out in `interns.in_flight`, takes it for no arrival (`walks.js:661`) and starts a second departure from the stool: the walker vanishes from the floor and reappears seated | a return with its stop in the same tick, inside the walk out: 2 of the 20, and a third if a walk out lasts 41 s |
+| N7 | walk out, at any of N3 to N6 | G L | gone | **nothing new: the walk out goes on exactly as it was**, with its place in the queue and its timing, and its stool stays kept | the gain's arrival and the loss's departure are both drawn for one key. Run, the code pairs them as item 19: a blink replaces the held walk, so the walker vanishes from the floor and the cab opens and closes on it. Of a walk that was already turned, read only: if the scene pairs them as item 19 (`scene.js:1178-1195`), `internBlink()` reads `legs[0].at` of the arrival (`walks.js:685`), and a turned walk's first leg is a `walk` leg with points and no `at` (`public/js/floor/walk-parts.js:68-72`). If it does not pair them, the loss finds the old walk out in `interns.in_flight`, takes it for no arrival (`walks.js:661`) and starts a second departure from the stool: the walker vanishes from the floor and reappears seated | a return with its stop in the same tick, inside the walk out: 2 of the 20, and a third if a walk out lasts 41 s |
 | N8 | a walk out that is itself a turn-round (item 16's) | G | there | as N4 to N6 by where it is: a turn reads the pose only (`walks.js:747-748`), and the stool that walk was heading for is the one kept | as N3 | none: the loss that turned an arriving helper round was its stop, and a stopped helper is not gained again |
 | N9 | any | G L G | there | as the same row with G | two or three effects for one key | none: the L between is a stop, which no G follows, or a second guess inside one tick of a return |
 
@@ -773,8 +787,8 @@ gains that is not A:
 | # | The side table | Edges | What is drawn | Today | Reach |
 |---|---|---|---|---|---|
 | X0 | a stool is neither occupied nor kept | G of C | C arrives by the elevator at the lowest such stool. A's stool stays empty and kept | C takes the lowest free stool, which is A's where A's is the lowest | an agent that sends a new helper within the walk out of one that left |
-| X1 | every stool is occupied or kept (K4) | G of C | C arrives by the elevator at the lowest kept stool. The walk out of the helper it was kept for goes on, and that stool is no longer kept | the same | an agent with eight helpers out that replaces one as it stops. Ordinary at that size: `FLOOR.md` § 6.2 item 14 already counts sixteen helpers at one elevator |
-| X2 | A's stool was taken by X1 | G of A, with its walk out still held | **no walk.** The walk out is cancelled and A is on the lowest stool K3 or K4 gives it at once, as the cap draws a helper | the walker vanishes and A is seated at once, or a second walker arrives (N3's cell) | X1, with A dropped on a guess and not stopped, and A's return inside the same walk out, at a count of 8 or fewer. That needs another helper to have left in those seconds, or all eight to have been dropped by one quiescence with a ninth dispatched before they returned |
+| X1 | every stool is occupied or kept: the two together reach eight (K4) | G of C | C arrives by the elevator at the lowest kept stool. The walk out of the helper it was kept for goes on, and that stool is no longer kept | the same | an agent with eight helpers out that replaces one as it stops; or one with fewer, such as five that stop together and five more sent within their walk out, where three find a stool nobody left and two take a kept one. Ordinary at that size: `FLOOR.md` § 6.2 item 14 already counts sixteen helpers at one elevator |
+| X2 | A's stool was taken by X1 | G of A, with its walk out still held | **no walk.** The walk out is cancelled and A is on the lowest stool K3 or K4 gives it at once, as the cap draws a helper. At a full table that stool is usually **another walker's** kept stool, whose helper is then displaced in turn: one newcomer can displace a chain of returning helpers, each seated with no walk | the walker vanishes and A is seated at once, or a second walker arrives (N3's cell) | X1, with A dropped on a guess and not stopped, and A's return inside the same walk out, at a count of 8 or fewer. That needs another helper to have left in those seconds, or all eight to have been dropped by one quiescence with a ninth dispatched before they returned |
 
 X2 is the one case in which a helper whose walk out is on screen does not walk back to the stool
 it left, because another helper is sitting on it. It is listed with the seat defaults in
@@ -790,7 +804,7 @@ started, and `internWalks()` draws nothing for the row (`walks.js:548`, item 15)
 | O1 | nothing, or a trip | L | the stool empties with no walker; it is kept to the end of the render (K2) and no longer | the same; the stool is free at once | a ninth helper pushes the oldest out of the array |
 | O2 | nothing | G | the stool fills with no walker, at the lowest stool neither occupied nor kept | the same, at the lowest free stool | a stop among nine lets the hidden one back in; a return that makes nine |
 | O3 | walk in | L | the arrival is cancelled, with no turn (item 15) | the same | item 15's own case |
-| O4 | walk out, begun by a loss inside the cap | G | **no turn.** The walk out is cancelled and the helper is on a stool at once. It is never the stool it left: a count of nine means eight others are out, so X1 has given that stool away, and the helper takes the one the reduction emptied in the same delta | the same: the anchor clause cancels the walk | a helper of an agent with eight out is dropped, a new one is sent inside its walk out (X1), and its return makes nine. The array may also leave the returned helper out, and then nothing changes for it |
+| O4 | walk out, begun by a loss inside the cap | G | **no turn.** The walk out is cancelled and the helper is on a stool at once. In the route given here X1 has given its stool away, and it takes the one the reduction emptied in the same delta; the anchor clause cancels the walk. On the stool it left, the clause of N3 cancels it | the same: the anchor clause cancels the walk | a helper of an agent with eight out is dropped, a new one is sent inside its walk out (X1), and its return makes nine. The array may also leave the returned helper out, and then nothing changes for it |
 | O5 | walk out | G L, or L alone for another helper | nothing new; the walk out goes on | the same | — |
 
 **A render with a non-delta entry for the agent:**
@@ -815,7 +829,9 @@ correct them; they have fixtures of their own ([§ 7](#7-tests-and-proof)).
   (`intern-slots.js:35-37`, `:49-79`) gain one parameter, the seat's kept stools as
   `call_id → slot`, and share one choice of stool: a helper's own kept stool; else the lowest that
   is neither occupied nor kept; else the lowest kept (K3, K4, K5). They stay pure functions over
-  plain data. `advanceSlots()` still frees a lost helper's stool in the map it returns: a kept
+  plain data. The kept stools they are given are the held walks' and the
+  earlier deltas'; each less what the map occupies, and `advanceSlots()` adds the ones its own delta
+  empties (K2). `advanceSlots()` still frees a lost helper's stool in the map it returns: a kept
   stool is not an entry of the map, so a kept stool is never drawn occupied.
 - **`DeskFloor` hands them in.** `#internMoves()` (`public/js/desk/desk-floor.js:178-229`) is given
   the walks out the screen holds, by seat, and for each seat adds the stools that earlier deltas of
@@ -829,13 +845,18 @@ correct them; they have fixtures of their own ([§ 7](#7-tests-and-proof)).
   it (N2) and is drawn as it is today.
 - **`internArrival()` turns a held walk out**, by `turnRound()` with `to: 'desk'`, the primitive an
   agent's own character uses since card#12466 (`walks.js:750-755`, `:833-850`), as
-  `internDeparture()` reaches `to: 'elevator'` (`walks.js:661-672`). It turns only where the stool
-  the helper was gained into is the walk's own `slot`; where it is not (X2), it draws no walk. A
+  `internDeparture()` reaches `to: 'elevator'` (`walks.js:661-672`). Where the
+  stool the helper was gained into is not the walk's own `slot` (X2), the holder admits no walk: it
+  cancels the walk out for its moved anchor. A
   turn at the stool it is already on answers `seated` and draws no walk (`walks.js:836-838`); the
-  laptop then fades back by a `seat` leg alone, as an arrival's last leg raises it
-  (`walks.js:635-637`), from the opacity the walk out's own `seat` leg had reached
-  (`walks.js:658-659`). `laptopAt()` reports no opacity for a walk out today (`in-flight.js:1164`)
-  and must report that leg's.
+  laptop then fades back by the effect A24 draws a laptop with (`laptopFade()`), on the seated
+  helper, from the opacity the walk out's own `seat` leg had reached (`walks.js:658-659`). The
+  holder keeps such a fade apart from walks, so the helper is seated and no walk is held for it. The
+  fade is the A10 row's drawing: no A24 row is logged, because no `activity_state` flipped.
+  `laptopAt()` reports no opacity for a walk out before this change (`in-flight.js:1164`) and reports
+  that leg's after it, so a loss during the fade starts from where the fade had got to. The 3-D
+  floor reads the ends of a `seat` leg's fade off the leg and not as nought and one
+  (`floor3d/body-paint.js`).
 - **A walk's direction is read from the walk, not from `leg_kind === 'arrive'`.** A helper turned
   back to its stool is a walk in whose `leg_kind` is `turn`, and every reader that asks *is this
   an arrival* must answer yes for it: held through a non-delta entry's rules, cancelled when its
@@ -845,12 +866,16 @@ correct them; they have fixtures of their own ([§ 7](#7-tests-and-proof)).
   floor's `floor3d/body-paint.js:342`. `turnRound()` already reads only the walker's pose and the
   direction asked for, so a turn of a turn needs nothing new (`walks.js:747-748`). The same read
   says which held walks are walks out, for K1.
+- **A walk carries where it is heading** (`heading`, `stool` or `elevator`), read through one
+  function; `leg_kind` keeps naming the shape, so a turned walk is still a `turn`. A blink in the cab
+  heads for the elevator.
 - **The holder cancels a walk out whose helper the render's arrays hold again and which no walk of
   that render replaced**: one clause beside card#12993's at `in-flight.js:274-285`, reading
   `ctx.interns` and `replaced`, which the holder already has. It is the cancel of N3 and D1, where
   the helper is back on the stool the walk left. X2 and O4 are cancelled by the anchor clause as
   it stands (`:281`). A turn (N4 to N6) replaces the walk out and so is not cancelled by it; N7
-  and D2 leave the helper out of the arrays and so are not touched by it.
+  and D2 leave the helper out of the arrays and so are not touched by it. A walk the render does not
+  admit, because a non-delta entry for the seat is in it, replaces nothing.
 
 **What was removed from the second version.** The walk between two stools, its three fixtures, the
 split of N3, T2, T5 and T7 by stool, and the seat default that sent a returning helper to the
@@ -880,13 +905,12 @@ roster's long-call flag reads `longest_open_call`, which is the returned helper 
 agent's oldest open call, at its age since its first open. That is the operator's answer to
 Question C (`keep-flag`, card#16106 comment 24562): the flag lasts as long as the helper does.
 
-**This section was designed from reading the code and `FLOOR.md`, and from the one headless run
-§ 5.1 reports.** No browser was run and no fixture was driven. The builder of pull request 1
-confirms each *Today* cell of N3, N7, T2, T3, T4, O4 and D1 in a fixture before changing anything,
-and reports any that is not as stated. N7's cell names two outcomes because which one the code
-reaches depends on the `leg_kind` the turned walk is given, which is the builder's choice; both are
-wrong. Whether the 3-D floor seats its helpers from the same slot map was not read
-([§ 14](#14-what-was-validated-and-what-was-not)).
+**The *Today* cells of N3, N7, T2, T3, O4 and D1 were run** by the builder of pull request 1: § 7's fixtures
+replayed through the floor's code as it stood before the build. Each is as stated but N7's, which now
+says what was seen. T4's cannot be seen there: the code as it stood never turns a walk back, so there
+is no turned walk to lose. The other *Today* cells are read and not run. The 3-D floor draws the same
+effects and the same desk model as the 2-D one (`floor/floor-world.js`), so it seats its helpers from
+the same slot map.
 
 ## 6. Every reader and writer of the affected columns
 
@@ -964,17 +988,18 @@ and is rewritten with S5; none was found by this plan, which read the list and n
 | `AHelperStays…Test::test_a_rebuild_gives_a_helper_that_worked_again_the_ceiling_it_left_at` | the rebuilt ceiling equals the unrenewed live one | S1 with S6 |
 | `StatsCollectionTest::test_a_helper_that_works_again_after_its_ceiling_counts_to_the_ceiling_by_every_path` and `::test_a_helper_that_works_on_after_an_early_close_counts_to_that_close_by_every_path` | 70 minutes; 420 s, with the rebuilt ceiling later than the live one | S8's first two cases; the rebuilt ceiling equals the live one |
 
-**Floor (pull request 1)**, in `Tests\Feature\Floor\AnInternRidesTheElevatorTest` and its fixtures,
-which hold item 16's and item 19's cases today. One fixture for each combination of
+**Floor (pull request 1)**, in `Tests\Feature\Floor\AnInternThatReturnsTurnsBackToItsStoolTest` over
+the runs of `fx-helper-returns` (`tools/design/gen-fx-helper-returns.mjs`); item 16's and item 19's
+cases stay in `AnInternRidesTheElevatorTest`. One fixture for each combination of
 [§ 5.2](#52-every-combination) that has a route and is not drawn as today:
 
 | # | Row of § 5.2 | The fixture | What it asserts | The planted defect |
 |---|---|---|---|---|
-| F1a | N3 | a delta loses the helper; a second render gains it while its laptop is still fading | the helper's slot is the one it left, no walk is held for it after the second render, it is drawn seated on that stool, and its laptop's opacity rises from the value it had reached with no jump | make `internArrival()` always start in the cab: a walk is held that starts in the cab |
+| F1a | N3 | a delta loses the helper; a second render gains it while its laptop is still fading | the helper's slot is the one it left, no walk is held for it after the second render, it is drawn seated on that stool, and one fade is held whose opacity rises from the value it had reached, on both floors; lost again half-way, its laptop fades out from where it is | make `internArrival()` always start in the cab: a walk is held that starts in the cab. Hard-code the 3-D fade's ends: the laptop starts from 1 |
 | F1b | N4, on the route of review round 2 | helpers A and B on slots 0 and 1 are lost in one delta, as a quiescence loses them; while both walk out, a render gains B alone, and a later render gains A | B's slot is 1 and A's is 0. One walk is held for B throughout, its points are continuous with where the walk out was at the gaining render's instant, and it ends at slot 1's foot; the same for A at slot 0's | free a lost helper's stool at once, as today: B is gained into slot 0, the holder cancels its walk and it jumps there. Remove the turn from `internArrival()`: the held walk restarts in the cab and the continuity assertion fails |
 | F1c | N5 | the gain lands while the helper waits at its spot by the elevator, with a second walker queued behind it | as F1b for one helper, and the helper is no longer in the elevator's queue: the walker behind it boards as if it had never waited | admit the turned walk beside the walk out and not in its place: the queue still holds a place for the helper |
 | F1d | N6 | the gain lands in the cab, once with the leaves open and once with them closing | as F1b from the threshold; with the leaves closing they shut, open again, and the helper steps out | turn in the cab as on the floor: a walk starts from inside shut leaves |
-| F1e | N4, from every point of a walk out | headless, on the shipped default map: for every stool of every desk, a route from each lattice cell a walk out crosses, the low call plate, each waiting spot and the threshold, back to that stool | every route exists; the count of starts is above zero | ask for the route to another stool of the desk: none exists, and the test reds |
+| F1e | N4, from every point of a walk out | headless, on the shipped default map: for every stool of every desk, a route from every sixth lattice cell a walk out crosses and from the ends of each of its legs (the low call plate, each waiting spot, the threshold), back to that stool | every route exists; the count of starts is above zero | ask for the route to another stool of the desk: none exists, and the test reds |
 | F2a | T2 | one render applies a delta that loses helpers A and B on slots 0 and 1, and a delta that gains B | B's slot is 1, no walk is held for it, it is drawn seated, and two A10 rows are logged for it | draw each row's own effect: two walks are held for one key. Keep nothing inside the render: B is gained into slot 0 |
 | F2b | T7 | F2a with B on a snack trip | the trip is the same effect object before and after the render, and B's slot is 1 | end the trip at the loss: the helper is drawn on its stool with its trip gone |
 | F3a | D1 | a delta loses a helper; a snapshot holding it arrives while the walk out is in flight | no walk is held, and the helper is drawn seated once, on the slot it left | remove the clause: the walk out is still held beside the seated helper |
@@ -983,8 +1008,8 @@ which hold item 16's and item 19's cases today. One fixture for each combination
 | F5 | T3 | one render applies a loss, a gain and a loss of a seated helper | one walk is held for the helper, a departure from its stool; three A10 rows are logged | pair the gain with the second loss as item 19: a blink is held beside the departure |
 | F6 | T4 | F1b's B, and in a later render, while the turned walk is on the floor, a delta loses it | one walk is held throughout; after the loss it is continuous with where the turned walk was and ends in the cab | read the direction from `leg_kind === 'arrive'`: the loss starts a departure from the stool and the walker jumps there |
 | F7 | X0 | helpers on slots 0 and 1; a delta loses the one on slot 0; while it walks out a delta gains a new helper; after the walk out has ended a delta gains another | the first new helper's slot is 2 and slot 0 is drawn empty; the second's is 0 | ignore the kept stools: the first takes slot 0. Never release one: the second takes slot 3 |
-| F8 | X1, X2 | eight helpers on slots 0 to 7; a delta loses the one on slot 3; while it walks out a delta gains a ninth `call_id`, a delta loses the helper on slot 5, and a delta gains the first one again | the ninth takes slot 3 and arrives by the elevator, and the walk out is the same effect object after it. At the return no walk is held for the returned helper, it is drawn seated once, and its slot is one no other helper holds | give a newcomer no stool when all are occupied or kept: the ninth has no slot. Turn at X2: a walk is asked to a stool that is not the walk's own, the holder cancels it, and the assertion that the scene drew no walk for the key fails |
-| F9 | O4 | eight helpers; a delta loses one; while it walks out, a delta gains a ninth `call_id`, and a delta with `subagents_open` 9 gains the first again in place of the oldest | the scene draws no walk for the returned helper, none is held for it after the last delta, and it is drawn once | turn a held walk out without asking whether the delta is inside the cap: the scene draws a walk for the key |
+| F8 | X1, X2 | eight helpers on slots 0 to 7; a delta loses the one on slot 3; while it walks out a delta gains a ninth `call_id`, a delta loses the helper on slot 5, and a delta gains the first one again | the ninth takes slot 3 and arrives by the elevator, and the walk out is the same effect object after it. At the return no walk is held for the returned helper, it is drawn seated once, and its slot is one no other helper holds | give a newcomer no stool when all are occupied or kept: the ninth has no slot. Read *kept* without taking away what is occupied: the returned helper is given stool 3, where the ninth sits |
+| F9 | O4 | eight helpers; a delta loses one; while it walks out, a delta gains a ninth `call_id`, and a delta with `subagents_open` 9 gains the first again in place of the oldest | no walk is held for it after the last delta, and it is drawn once | draw without asking whether the delta is inside the cap: the oldest, which the reduction pushed out and nothing stopped, walks out. The returned helper's own walk is refused by the holder's anchor clause as well, so a walk is held for its key only with that clause removed too |
 | — | Controls | item 16's four turn-round cases, item 19's blink (N2), a helper on a trip that is lost (T6), a snapshot that does **not** hold the helper leaving its walk out on its way (D2, card#12993), and the cap's cases (O1 to O3) stay green unchanged. A test that asserts a new helper takes the stool of one still walking out asserts the rule K1 replaces, and is rewritten to F7: the builder reads `AnInternRidesTheElevatorTest` and `assign-slots-probe.mjs` for one | — | — |
 
 Each new test is seen red on its planted defect before the build is called done, and the build's
@@ -1010,7 +1035,7 @@ server let go comes back at its next command*), built by S1 to S11, and AT-D2-36
 red lines are reworded where they state the deleted condition. `FLOOR.md` gains **AT-D3-45** (*a
 helper's stool is kept while it walks out, a helper is drawn by what changed for it in a render,
 and one that returns while it is leaving turns back to the stool it left*), built by F1a to F9.
-Those are the next free numbers at `b3e15b6f`
+Those were the next free numbers at `b3e15b6f`
 (`grep -o "AT-D2-[0-9]*" docs/design/FLEET-STATE.md | sort -t- -k3 -n -u | tail -1`, and the same
 for `AT-D3` in `FLOOR.md`); a change that lands first and takes one moves this one to the next. One
 did between the second version and this one: AT-D3-44, decision 145 and built row 96 of `FLOOR.md`
@@ -1056,7 +1081,7 @@ runs once for each `session.end`.
 | A rebuild and a repair of a stretch folded before this build count time the floor did not show | compare the repaired rows with the ones they replace | **no** ([§ 3.5](#35-what-a-rebuild-reproduces-and-where-it-does-not), item 3) |
 | The fold is far behind while the sweep runs: helpers at work are dropped at their ceilings, then put back one by one as the fold catches up | the fleet banner, `fleet.fold = "stalled"` from 300 s; `helper_returns` rows whose `returned_at` is minutes after the receipt of the command that caused them | **no**, for the drop: the fault is announced. The record is right: it ends when the fold put the helper back, so every Stats path counts what the floor showed ([§ 4](#4-the-stats-figures)), and S11 holds the case where an agent's outage falls inside the stall |
 | A helper's stool is kept while it walks out, so a new helper sits one stool along and leaves a hole; and two viewers, one of which did not draw that walk, seat the new helper on different stools | a side table one seat longer than its helpers need; two screens side by side | **no.** It is what keeping the stool means ([§ 5.1](#51-the-rule-a-kept-stool-and-one-drawing-for-a-helpers-net-change-in-a-render)); the viewers agree again at the next reconnect |
-| All eight stools are occupied or kept, a ninth helper takes a kept one, and the helper it was kept for returns while still walking out: it is put on a free stool with no walk (X2) | a helper's walker vanishing from the floor at a desk with eight helpers | **no**, by a seat default the operator has not been asked about ([§ 11](#11-product-questions)). It cannot be defended without a ninth stool or a helper with none |
+| All eight stools are occupied or kept, a ninth helper takes a kept one, and the helper it was kept for returns while still walking out: it is put on another stool with no walk (X2), and can displace the next one in the same way | a helper's walker vanishing from the floor at a desk with eight helpers | **no**, by a seat default the operator has not been asked about ([§ 11](#11-product-questions)). It cannot be defended without a ninth stool or a helper with none |
 | A stool is kept for a walk out the holder goes on holding after the walker should have gone, so the stool never frees | a hole that no later arrival fills, at a desk whose helper left minutes ago | by the holder's own end rule: a walk is dropped at its last frame on the next render (`in-flight.js:263-265`), and a kept stool is read from the held walks at each render, never stored |
 | A return and the stop after it move the agent from *working* to *idle* once more than its turns did, and `turns_finished` counts it | compare `turns_finished` for an agent and day with its `turn.end` events | **not worked through.** `FLEET-STATE.md:5022-5026` says a rebuild already adds such a move for a call the sweeper closed whose end arrives later; with this plan the live fold makes the same move when the helper returned. The builder of pull request 2 reads `turns_finished` on S1's stream before and after its change and reports both figures; a difference is a finding for the Stats plan's owner, not a reason to change the reopen |
 | The sweep is not running: nothing is ever dropped, so nothing returns, and the Stats cut a silent helper at a ceiling the floor did not honour | `sweep_last_run_at` | **no**, unchanged (`plan-16028-stats.md` § 15) |
@@ -1166,15 +1191,17 @@ answer as rules, and [§ 5.2](#52-every-combination) traces every combination ag
 not seen.** A desk has eight stools. When every one is occupied or kept and one more helper
 arrives, a kept stool has to be given up or the newcomer has none. This plan gives the newcomer
 the lowest kept stool, which is what happens today (row X1). The cost is row X2: if the helper
-that stool was kept for comes back while it is still walking out, it is put on a free stool with
-no walk, and its walker vanishes from the floor. Example: an agent has eight helpers out; one is
+that stool was kept for comes back while it is still walking out, it is put on another stool with
+no walk, and its walker vanishes from the floor. At a full table that other stool is usually one kept
+for yet another helper walking out, which is displaced in turn if it returns too, so one newcomer can
+displace a chain of returning helpers and not one. Example: an agent has eight helpers out; one is
 dropped after an hour of silence and starts walking out; the agent sends a ninth within that walk,
-and it sits on the freed stool; another helper stops; the dropped one starts a command before it
-has reached the elevator. The alternatives that were weighed:
+and it sits on the freed stool; another helper stops and gets up; the dropped one starts a command
+before it has reached the elevator, and is seated on the stool that other one is leaving. The alternatives that were weighed:
 
 | | What the newcomer does | What it costs |
 |---|---|---|
-| **Taken: the newcomer takes a kept stool** | arrives by the elevator and sits, as today | X2: a helper put on a stool with no walk. Needs eight stools in use, a newcomer, and a return, all inside one walk out |
+| **Taken: the newcomer takes a kept stool** | arrives by the elevator and sits, as today | X2: a helper put on a stool with no walk. Needs eight stools occupied or kept, a newcomer, and a return, all inside one walk out |
 | The stool is never given up | has no stool until one is free | a helper in `subagents[]` drawn nowhere, and a rule for seating it later that the floor does not have |
 | The walk out is cut short when its stool is taken | arrives and sits | a walker vanishes each time an agent with eight helpers replaces one that stopped, which is ordinary at that size |
 
@@ -1292,11 +1319,6 @@ file and run again after each version was written; it printed the block quoted t
 - **The holder was not run for this version.** That a turn to the same stool is admitted and
   replaces the walk out is read from `in-flight.js`, and is what the round-2 reviewer reported
   from a run with a hand-built effect.
-- **Whether the 3-D floor seats helpers from the same slot map was not read.** Nothing under
-  `floor3d/` names a stool or a slot, which suggests it draws the desk model the 2-D floor does;
-  the builder of pull request 1 confirms it.
-- **No existing floor test was read for an assertion that a new helper takes the stool of one
-  still walking out.** The builder reads for one ([§ 7](#7-tests-and-proof)).
 - **That the suite can hold the fold back while the sweep runs**, which S11 needs, was not checked.
 - No code was written and no test was run. The statements of
   [§ 3.2](#32-the-trigger-and-each-condition) have not been executed against MariaDB.
@@ -1364,6 +1386,20 @@ before anything changed.
 | 2. The *Today* cells of N3 to N6, and the same sentence in the summary, are wrong for a different stool | right: where today's lowest free stool is not the one the helper left, the holder cancels the walk and no second walker arrives | N3's cell and the summary say both outcomes and what decides between them |
 | 3. *Differ by at most the length of the stall* is false when a stalled fold and an agent's outage coincide: the quiescence bound then finds the transition that dropped the helper | right. The fix the review named, skipping the quiescence `left_at` records, cannot be made by comparing instants: a transition row is stamped a moment after the close it belongs to (`StateRecompute.php:251` against `Sweep.php:505`), and a record does not say which close it undid | the cause is removed. `returned_at` is the fold's clock at the reopen, not the command's receipt ([§ 3.2](#32-the-trigger-and-each-condition)), so it is after the sweep's pass in every order, the bound cannot find the dropping quiescence, and a stalled fold is no longer an exception to *every path agrees* ([§ 4](#4-the-stats-figures)). The paragraphs on a record that ends before it starts shrink to one sentence with its one route. S11 |
 | 4. § 5.2 omits the axis of a delta outside the cap | right | rows O1 to O5, and F9. Working them through showed that a gain outside the cap never finds its stool still kept |
+
+**Round 3** (an independent design review of the merged third version, comment 24639), resolved in the
+build of pull request 1:
+
+| Finding | What changed |
+|---|---|
+| 1. *Kept* did not say whether a stool given away is still kept; read literally, two helpers share one | [§ 5.1](#51-the-rule-a-kept-stool-and-one-drawing-for-a-helpers-net-change-in-a-render) defines it once, less what is occupied; F8 is red without it |
+| 2. N3's laptop was a `seat` leg in one place and no walk in another | it is a fade shaped like A24's, in N3, [§ 5.3](#53-what-changes-in-the-code) and F1a; the 3-D floor reads the fade's ends off the leg |
+| 3. K2 and § 5.3 disagreed on a loss and a gain in one delta | the delta being applied counts, stated in K2 |
+| 4. X1's reach, X2's chain and its stool, O4's *never*, the kinds of place a turn starts from | each reworded |
+
+**Found by building it:** N7's *Today* cell, corrected; a walk that the render does not admit must not
+count as a replacement ([§ 5.3](#53-what-changes-in-the-code)); two gains in one delta need an order
+(K3's note).
 
 **Also changed in the third version, with no finding behind it:** the branch took `origin/dev` at
 `b3e15b6f`; the citations of the files that moved were moved; the three ids `FLOOR.md` gives this
