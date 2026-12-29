@@ -11,84 +11,29 @@
 // Every instant a note places INSIDE a walk is read off the legs the shipped floor screen draws for that walk: the run so
 // far is replayed through the harness's own probe, and the delta lands a stated fraction of the way through the named
 // leg. So a re-routed desk, a moved plate or a re-seeded wait moves the instants with it, and `--check` says so.
-import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { I, ROOT, clone, constClock, delta, emit, inLeg, isLeg, load, probe, runClock, walkOn } from './fixture-walks.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const FX = join(ROOT, 'server', 'tests', 'Feature', 'Floor', 'fixtures');
-const OUT = join(FX, 'fx-turn-back.json');
-const arg = process.argv[2] ?? null;
-const CHECK = arg === '--check';
-const ONLY = arg !== null && !CHECK ? arg : null;
-const { LOOP_FPS } = await import(pathToFileURL(join(ROOT, 'server', 'public', 'js', 'wire', 'animation-set.js')).href);
 const { ELEVATOR_DOOR: D } = await import(pathToFileURL(join(ROOT, 'server', 'public', 'js', 'floor', 'scene.js')).href);
-const I = 1000 / LOOP_FPS;
 
-const load = (name) => JSON.parse(readFileSync(join(FX, `${name}.json`), 'utf8'));
 const elevator = load('fx-elevator');
 const snack = load('fx-snack');
 const restroom = load('fx-restroom');
-const clone = (v) => JSON.parse(JSON.stringify(v));
 
 const IMPL_1 = 'aimla-impl-1';
 const IMPL_2 = 'aimla-impl-2';
 /** `aimla-impl-1`'s state version in fx-elevator's leave-stale and return-from-stale, before any delta added here. */
 const V1 = 31108;
 
-/** One replay through the harness's probe — the shipped floor screen over the run. */
-function probe(scenario) {
-    const out = spawnSync('node', [join(ROOT, 'server/tests/Feature/Floor/fleet-client-probe.mjs'), join(ROOT, 'server/public/js/wire')],
-        { input: JSON.stringify(scenario), maxBuffer: 1 << 30, cwd: join(ROOT, 'server') });
-
-    if (out.status !== 0) {
-        throw new Error(`the probe failed: ${out.stderr}`);
-    }
-
-    return JSON.parse(out.stdout).runs[0];
-}
-
 /** The walk of `seat` a run's render at `at` ms draws, of `id` — `{ effect, at }`, the walk's own start on the run's clock. */
-function walkAt(result, seat, at, id) {
-    // Several renders can land at one instant (one per delta of a tick); the walk is the last of them that draws it.
-    const fx = result.floor_renders.filter((x) => x.at === at && x.trigger === 'render' && x.frame.scene !== null).reverse()
-        .map((x) => x.frame.scene.effects.find((e) => e.animation_id === id && e.seat_id === seat && e.frames > 0))
-        .find((e) => e !== undefined);
-
-    if (fx === undefined) {
-        throw new Error(`no ${id} walk of ${seat} on the render at ${at} ms`);
-    }
-
-    return { effect: fx, at: at - fx.elapsed_ms };
-}
-
-/** The instant (whole ms on the run's clock) `frac` of the way through the first leg of `walk` that `pick` selects. */
-function inLeg(walk, pick, frac) {
-    const leg = walk.effect.legs.find(pick);
-
-    if (leg === undefined) {
-        throw new Error(`the walk has no such leg: ${walk.effect.legs.map((l) => l.kind + (l.why ? `:${l.why}` : '')).join(' ')}`);
-    }
-
-    return Math.round(walk.at + (leg.start + frac * leg.frames) * I);
-}
-
-const isLeg = (kind, why) => (l) => l.kind === kind && (why === undefined || l.why === why);
+const walkAt = (result, seat, at, id) => walkOn(result, at, (e) => e.animation_id === id && e.seat_id === seat, `${id} walk of ${seat}`);
 
 /** A walk's last `walk` leg — a departure's glide from its spot onto the threshold as the leaves open on it (card#12793). */
 const lastWalk = (l, i, legs) => l.kind === 'walk' && !legs.slice(i + 1).some((m) => m.kind === 'walk');
 
 /** The instant of a committed run's one seat delta — read off the run, which its own generator may re-time. */
 const leaveAt = (run) => run.messages.find((m) => m.envelope.t === 'seat.delta').at_ms;
-
-/** A seat delta at `at_ms`, its envelope's clock fields read off the template's first delta (`shift` ms per run ms, or 0). */
-function delta(at, seat, v, patch, clockOf) {
-    const changed = Object.keys(patch);
-    const when = clockOf(at);
-
-    return { at_ms: at, envelope: { feed_version: 4, t: 'seat.delta', server_time: when, install_id: 'aimla', seat_id: seat, state_version: v, at: when, changed, patch } };
-}
 
 /** A run: the template's bytes, its messages with `added` merged in time order, its note and its horizon. */
 function make(template, added, note, until, extra = {}) {
@@ -100,19 +45,6 @@ function make(template, added, note, until, extra = {}) {
 
     return { ...r, ...extra };
 }
-
-// The fx-elevator runs carry one server instant on every message; the snack and restroom runs carry the run's clock 0 plus
-// the message's own instant.
-const constClock = (template) => {
-    const first = template.messages.find((m) => m.envelope.t === 'seat.delta');
-
-    return () => first.envelope.server_time;
-};
-const runClock = (template) => {
-    const c0 = Date.parse(template.http['/api/fleet/snapshot'][0].body.server_time);
-
-    return (at) => new Date(c0 + at).toISOString();
-};
 
 const LIVE = (state) => ({ render_state: state, link_state: 'live', activity_state: state });
 const STALE = { render_state: 'stale', link_state: 'stale' };
@@ -403,44 +335,4 @@ const out = {
     })),
 };
 
-if (ONLY !== null) {
-    if (out.runs[ONLY] === undefined) {
-        console.error(`no run named ${ONLY}; the runs are: ${order.join(' ')}`);
-        process.exit(2);
-    }
-
-    process.stdout.write(JSON.stringify(out.runs[ONLY]));
-    process.exit(0);
-}
-
-const files = [[OUT, `${JSON.stringify(out)}\n`]];
-
-if (CHECK) {
-    let stale = 0;
-
-    for (const [path, bytes] of files) {
-        let held = null;
-
-        try {
-            held = readFileSync(path, 'utf8');
-        } catch {
-            // a missing file is stale like a differing one
-        }
-
-        const name = path.slice(FX.length + 1);
-
-        if (held === bytes) {
-            console.log(`fresh: ${name} matches the generator`);
-        } else {
-            stale++;
-            console.log(`stale: server/tests/Feature/Floor/fixtures/${name} differs from what the generator writes — run node tools/design/gen-fx-turn-back.mjs`);
-        }
-    }
-
-    process.exit(stale === 0 ? 0 : 1);
-}
-
-for (const [path, bytes] of files) {
-    writeFileSync(path, bytes);
-    console.log(path.slice(ROOT.length + 1));
-}
+emit('fx-turn-back', 'gen-fx-turn-back.mjs', out);

@@ -139,7 +139,8 @@
  *                                               //  keepalive on. Absent, the client sends none
  *    }`
  *   A message entry `{ "at_ms": N, "end": true }` ends the current stream at N — the server closing
- *   it, which a browser reports as `error` — rather than delivering an envelope.
+ *   it, which a browser reports as `error` — rather than delivering an envelope. A message with `"with_next": true`
+ *   arrives in one tick with the message after it: the page renders once, after both (`wire/live-page.js`).
  *   or `{ "scenarios": [ <a fixture run>, … ] }`, each replayed in turn in this one process and answered
  *   with a line of its own, in that order, each line what a payload of that one run prints.
  * stdout — JSON: `{ "runs": [ <one run per repeat> ], "durations": [ … ] }`, each run
@@ -526,7 +527,7 @@ async function replay(scenario) {
                 callback({ data: JSON.stringify(message.envelope) });
             }
 
-            return 'delivered';
+            return message.with_next === true ? 'delivered with the next' : 'delivered';
         });
     }
 
@@ -1044,8 +1045,8 @@ async function replay(scenario) {
 
         // A tick re-reads ages, a camera act moves the viewer's head, a ride act is the viewer's own ride
         // (§ 4.5), and a walk's end is a paint-only refresh (FLOOR § 6.2's walk note item 4): none is an
-        // apply, and a page renders after none.
-        if (timer.label !== 'age tick' && timer.label !== 'scene ask' && (timer.label !== 'walk end' || outcome === 'read') && timer.label !== 'walk read' && !timer.label.startsWith('camera ') && !timer.label.startsWith('ride ')) {
+        // apply, and a page renders after none. Nor does it render between two messages of one tick.
+        if (outcome !== 'delivered with the next' && timer.label !== 'age tick' && timer.label !== 'scene ask' && (timer.label !== 'walk end' || outcome === 'read') && timer.label !== 'walk read' && !timer.label.startsWith('camera ') && !timer.label.startsWith('ride ')) {
             floor?.render();
 
             if (screen !== null) {

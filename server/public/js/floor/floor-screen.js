@@ -653,9 +653,10 @@ export class FloorScreen {
 
         this.#tap.take();
 
-        const frame = this.#drawFrame(journal);
-        const rows = this.#tap.take();
+        // One instant for the whole render: the interns the desks keep a stool for are those the scene draws walking out.
         const now = this.#clock.now();
+        const frame = this.#drawFrame(journal, now);
+        const rows = this.#tap.take();
 
         // The ride's end rule (§ 4.5): a frame that ends a ride carries none.
         this.#ride.observe(frame);
@@ -700,7 +701,7 @@ export class FloorScreen {
      */
     #scene(frame, rows, journal, now) {
         const drawable = this.#sceneInput !== null && frame.floor !== null;
-        // card#12450: the intern walks in flight going into this render — what item 16 turns an arrival from — and each
+        // card#12450: the intern walks in flight going into this render — what item 16 turns round — and each
         // intern's laptop opacity, which a departure and a flip fade from.
         const plain = drawable ? buildScene(frame, this.#sceneDocs(frame, rows, {
             interns_in_flight: this.#inFlight.interns(now),
@@ -727,7 +728,7 @@ export class FloorScreen {
             side: (key) => walkSide(frame.desks?.desks?.[key]?.render_state?.value),
             lattice_key: plain?.lattice_key ?? null,
             // card#12450, item 17: an intern walk's anchor is its SLOT's foot in this render's scene, and the interns
-            // the arrays hold are what an arrival the cap dropped is cancelled against.
+            // the arrays hold are what a walk whose intern is no longer where it was going is cancelled against.
             // The slot the intern holds NOW (a departing one's last), so a slot that moved under a walk is a moved anchor.
             slot_foot: (fx) => {
                 const key = keyOf(fx);
@@ -1177,9 +1178,9 @@ export class FloorScreen {
     }
 
     /** The floor, drawn over one drained journal — everything but the drill-down (`draw`). */
-    #drawFrame(journal) {
+    #drawFrame(journal, now) {
         const offset = this.#client.clockOffsetMs;
-        const at = correctedNowMs(offset, this.#clock.now());
+        const at = correctedNowMs(offset, now);
         const composed = this.#composed();
         const failure = this.#building.layoutFailure;
         const layout = this.#building.layoutState;
@@ -1201,7 +1202,7 @@ export class FloorScreen {
         // seat stays reachable; no composition is asserted on either screen" is a statement about
         // the COMPOSITION, not about the desks, and a screen that withheld them would have made a
         // failed layout request into a floor with no fleet on it.
-        const deskFrame = this.#desks.renderWith(journal);
+        const deskFrame = this.#desks.renderWith(journal, this.#inFlight.walkingOut(now));
 
         // § 6.2 A17's value — set by the heartbeat or the feed's establishment and by nothing else
         // (`floor-layout.js`'s `RoomClock`, the driver the lobby's sky shares).
