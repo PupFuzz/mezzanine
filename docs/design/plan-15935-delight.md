@@ -415,9 +415,7 @@ Two new **faces** in `resources/characters/creatures.js`'s `EXPRESSIONS`, no new
 
 `write`, `run`, `tool` and `work` keep today's `working` face; `think` keeps `thinking`; `question` draws
 the existing `neutral` face. The faces are the second pull request of the slice
-([§ 13](#13-the-build-in-small-pull-requests)); until it lands every act, `question` included, draws the
-`working` face and the prop alone tells them apart. That pull request also gives `question` its `neutral`
-face.
+([§ 13](#13-the-build-in-small-pull-requests)).
 
 ### 4.4 The 2-D floor
 
@@ -869,15 +867,16 @@ A way to leave Mezzanine on a screen across the room. `?wall=1` on the lobby and
   such floor it stays there for as long as that lasts. A banner names the seat and the floor in large type
   — *bramble needs you* with `blocked_since`, or *bramble is stuck* (the mockup's section 2).
 - **Leaving it:** any key or pointer movement shows an *Exit wall screen* control for 5 s; Escape exits.
-- The tour is the page navigating itself to `/floor/{slug}?wall=1`, or from a 3-D floor to `/floor/{slug}/3d?wall=1`, with no elevator ride (the ride answers
-  a viewer's press, `FLOOR.md § 6.3`'s scoped exception, and nobody pressed). A navigation claims nothing
+- The tour is the page navigating itself to `/floor/{slug}?wall=1`, or from a 3-D floor to
+  `/floor/{slug}/3d?wall=1`, with no elevator ride (the ride answers a viewer's press, `FLOOR.md § 6.3`'s
+  scoped exception, and nobody pressed). A navigation claims nothing
   about a seat, so it takes no `§ 6.2` row. Reduced motion changes nothing: it is already a cut.
 
 Files: new `server/public/js/wire/wall-mode.js` — a pure `nextStop(floors, seats, confirmed, currentKey)`,
 a pure `mayStep(feed)`, and a small controller taking `fetch` and `location` as parameters;
 `floor/floor-page.js`, `floor3d/main.js`, `lobby/main.js` (read the parameter, start the controller); the
-one linked stylesheet (`ThePageChromeIsOneLinkedStylesheetTest`); `partials/floor-page.blade.php` only for a
-body class. Tests: a node probe over `nextStop()` — the order, skipping an empty floor, staying on the one
+one linked stylesheet (`ThePageChromeIsOneLinkedStylesheetTest`); `app/Support/WallScreen.php` and the three
+pages' views only for a body class. Tests: a node probe over `nextStop()` — the order, skipping an empty floor, staying on the one
 floor that needs a person, rotating among two, resuming the full tour when it clears — with a red for a tour
 that leaves such a floor; over the controller — no step while the feed is `down`, `reconnecting` or
 `backoff`; no navigation when the target's fetch fails, answers 502 or is redirected, and a retry at the next
@@ -1280,7 +1279,7 @@ pull request is open second rebases; the practical plan's § 14 holds the table 
 | # | Pull request | Needs | Against the practical half |
 |---|---|---|---|
 | 1 | **The work acts on the 2-D floor** — built (`FLOOR.md` Appendix B row 90): the act table (`desk/work-act.js`), the model's `act`, `awayDesk()`, the prop dwell, the props in `resources/floor/acts.js`, the act slot, `swapProps()`, `FLOOR.md § 6.9`, the tests of [§ 4.9](#49-tests-documents-and-proof) but the pennant's and the burst's. Every act draws today's `working` face | the product owner's answer of 2026-12-29 | the practical half's *readable desks* and agent card, both merged |
-| 2 | The two faces, `reading` and `watching`, and selftest 7b's population; `question` changes from the `working` face to `neutral` | 1 | parallel: character generator files only |
+| 2 | **The two faces**, `reading` and `watching`, and selftest 7b's population; `question` changes from the `working` face to `neutral` — built (`FLOOR.md` Appendix B row 92) | 1 | parallel: the character generator's files, `desk/work-act.js` and `desk/desk-render.js` |
 | 3 | The acts on the 3-D floor: poses, clips, the prop label, and the body of the 3-D drawing's `swapProps()` | 1 | touches `floor3d/floor-labels.js`, which *readable desks* changed: written on it |
 | 4 | The pennant, both floors, on the away desk too | `wire/needs-person.js`, which is merged; its rect ([§ 4.6](#46-the-waiting-signal)) accepted by AT-D3-20 in both themes. **Not pull request 1** (below) | touches `desk/desk-render.js`, `floor/desk-layout.js`, `floor3d/floor-labels.js`: written on *readable desks*. That plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases |
 | 5 | The person alert: `wire/person-alert.js`, the bell and its `[data-person-alert]` mount | `wire/needs-person.js`, `floor/attention.js` and the page shell, all merged | it edits `floor/floor-page.js`, which the agent card (its 6) also edits, and `partials/attention.blade.php`, `floor/attention.js`, `lobby/main.js` and `wire/live-page.js`; the practical half's lobby pull request (its 7) edits `lobby/main.js` and `dashboard.blade.php`, where the partial is included. Whichever is open second rebases |

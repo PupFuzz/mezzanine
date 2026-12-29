@@ -24,6 +24,9 @@ use Tests\TestCase;
  * ⛔ A WORK ACT'S PROP MOVES WITH THE CHARACTER AT WORK, on the pennant's terms, and the question card never. The one drawing the
  * loop steps is also the one a swap replaces: the prop that stood there shows no more.
  *
+ * ⛔ THE FACE IS THE ACT'S. One seat is painted at each act in turn by one painter, as a page draws it, and the character's image
+ * is the face § 6.9 gives that act.
+ *
  * ⚠ WHAT A GREEN HERE IS NOT: that a picture reads as what it is of, or where the 3-D label falls on the screen.
  */
 class ADeskPropIsDrawnTest extends TestCase
@@ -57,6 +60,12 @@ class ADeskPropIsDrawnTest extends TestCase
     private const ACTS_MOVING = ['write', 'read', 'search', 'browse', 'run', 'plan', 'tool', 'delegate'];
 
     private const ACTS_STILL = ['act: question' => 'question', 'act, reduced' => 'run', 'act, lagged' => 'run', 'act, no such body' => 'run'];
+
+    /** The face of each act — § 6.9's table, written out here. */
+    private const FACES = [
+        'write' => 'working', 'read' => 'reading', 'search' => 'reading', 'browse' => 'reading', 'run' => 'working', 'plan' => 'reading',
+        'question' => 'neutral', 'tool' => 'working', 'delegate' => 'watching', 'work' => 'working', 'think' => 'thinking',
+    ];
 
     /** @var array<string, mixed>|null the shipped tree's answer, read once */
     private static ?array $shipped = null;
@@ -441,6 +450,11 @@ class ADeskPropIsDrawnTest extends TestCase
         }
     }
 
+    public function test_green_each_act_wears_its_face_on_a_desk_that_goes_from_one_to_the_next(): void
+    {
+        $this->assertSame(self::FACES, $this->read()['faces']);
+    }
+
     public function test_green_an_acts_missing_drawing_is_reported_by_name_and_by_the_scene(): void
     {
         $case = $this->read()['cases']['act, no drawings'];
@@ -469,6 +483,18 @@ class ADeskPropIsDrawnTest extends TestCase
             'an act drawn through reduced motion' => [['../desk/desk-render.js', "act !== 'question', options.reduce === true)", "act !== 'question', false)"], '[act, reduced]'],
         ] as $name => [$plant, $caught]) {
             $this->assertStringContainsString($caught, implode("\n", $this->actDefects($this->read($this->mutatedModules($plant)))), $name);
+        }
+    }
+
+    public function test_red_an_act_that_wears_another_acts_face(): void
+    {
+        foreach ([
+            'a question asked over the typing face' => [['../desk/work-act.js', "question: pictured(DESK.working, 'asking'),", 'question: TYPING,'], ['question' => 'working']],
+            'a reader with the typing face' => [['../desk/work-act.js', 'read: READING,', 'read: TYPING,'], ['read' => 'working']],
+            'a desk that draws its state and not its act' => [['../desk/desk-render.js', 'act === null ? desk : PICTURE_OF_ACT[act]', 'desk'], ['read' => 'working', 'search' => 'working', 'browse' => 'working', 'plan' => 'working', 'question' => 'working', 'delegate' => 'working']],
+            'frames cached without the glyph' => [['../floor/painter.js', '#${at.pose}/${at.glyph ?? \'\'}@', '#${at.pose}@'], ['read' => 'working', 'search' => 'working', 'browse' => 'working', 'plan' => 'working', 'question' => 'working', 'delegate' => 'working']],
+        ] as $name => [$plant, $wrong]) {
+            $this->assertSame([...self::FACES, ...$wrong], $this->read($this->mutatedModules($plant))['faces'], $name);
         }
     }
 

@@ -22,6 +22,9 @@
  * nowhere else. The cab, and the elevator's leaves but for a walker, are the viewer's own ride (§ 6.3's exception), the camera's glides
  * the viewer's own head (§ 4.5): neither is a fact.
  *
+ * A WALL SCREEN (§ 4.4) is this page with `wire/wall-mode.js` started on it: its tour begins here, and a resize fits the
+ * room again.
+ *
  * ⭐ THE ROOM, THE DIRECTORY AND THE CAMERA (§ 4.1, § 4.5). `#lobby-building` is the drawing surface — a clipping
  * drawing only while the room is drawn (`building-scene.js`'s `surfaceStyle()`) — and `#lobby-room` the camera's layer
  * in it: the room's drawing (`building-paint.js`'s `roomDrawing()`) and, while the room is drawn and the board's

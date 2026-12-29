@@ -453,23 +453,22 @@ check(C.walkFrames(anySeat.seat_id)[0] === C.standingFrame(anySeat.seat_id), "th
 
 // ---- 7a. the turned eyes (FLOOR.md § 6.6 item 4's chat) ----
 section('7a. the turned eyes: the standing and the chibi frame with the eyes, and nothing else, turned each of the eight ways, for every species and eye style');
+const EYE_GROUP = /<g data-part="eyes">(.*?)(?=<g data-part="(?:brows|mouth)">)/g;
+// where the eyes' light is: the mean centre of their glints — no number for eyes drawn shut, which have none
+const light = (doc) => {
+  const at = [...[...doc.matchAll(EYE_GROUP)].at(-1)[1].matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)"/g)].map((m) => [+m[1], +m[2]]);
+  return [0, 1].map((i) => at.reduce((s, p) => s + p[i], 0) / at.length);
+};
+// one key of the species for each eye style its keys draw
+const keyOfEachStyle = (sp, prefix) => [...new Map(Array.from({ length: 200 }, (_, i) => `${prefix}/${sp}/${199 - i}`).map((key) => [C.recipe(key, sp).eyes, key]))];
 {
-  const EYE_GROUP = /<g data-part="eyes">(.*?)(?=<g data-part="(?:brows|mouth)">)/g;
   // the drawing without its eyes: their clips are numbered with every other, so the ids and the defs are left out
   const rest = (doc) => doc.replace(EYE_GROUP, '').replace(/<defs>.*?<\/defs>/s, '').replace(/url\(#[^)]*\)/g, '');
-  // where the eyes' light is: the mean centre of their glints
-  const light = (doc) => {
-    const at = [...[...doc.matchAll(EYE_GROUP)].at(-1)[1].matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)"/g)].map((m) => [+m[1], +m[2]]);
-    return [0, 1].map((i) => at.reduce((s, p) => s + p[i], 0) / at.length);
-  };
   const bad = [], styles = new Set();
   let read = 0;
   for (const sp of KEYS) {
-    const seen = new Set();
-    for (let i = 0; i < 200; i++) {
-      const key = `gaze/${sp}/${i}`, eyes = C.recipe(key, sp).eyes;
-      if (seen.has(eyes)) continue;
-      seen.add(eyes); styles.add(eyes);
+    for (const [eyes, key] of keyOfEachStyle(sp, 'gaze')) {
+      styles.add(eyes);
       for (const chibi of [false, true]) {
         const plain = chibi ? C.chibiFrame(key, sp) : C.standingFrame(key, sp);
         const looks = Array.from({ length: C.GAZES }, (_, gaze) => C.gazeFrame(key, sp, gaze, chibi));
@@ -550,12 +549,14 @@ const own = C.sleepFrames(ss, DESK_TOP, CLEAR);
 check(asleep.loopFrom === 1 && asleep.frames.length === 1 + C.SLEEP_LOOP && asleep.frames.join() === own.frames.join() && own.loopFrom === 1,
   `asleep draws the sleeper's still and its ${C.SLEEP_LOOP} loop frames, loopFrom 1 (got ${asleep.frames?.length} documents, loopFrom ${asleep.loopFrom})`);
 check(asleep.frames[0] !== C.standingFrame(ss) && /data-pose="asleep"/.test(asleep.frames[0]), 'the sleeper is not the standing frame');
-// Every pose the desk model names (desk-poses.js's DESK, and A4's think pose, which desk-render.js keeps unexported)
+// Every pose the desk model names (desk-poses.js's DESK, and A4's think pose)
 // but the sleeper and the empty chair, which draws no character.
 const { DESK } = await import(pathToFileURL(join(REPO, 'server', 'public', 'js', 'desk', 'desk-poses.js')).href);
 const otherPoses = [...new Set([...Object.values(DESK).map((d) => d.pose), 'leaning-back'])].filter((p) => p !== 'asleep' && p !== 'empty-chair');
-// Every (pose, glyph) the model draws a character for, with the expression each asks the tree for; the marked ones are 7c's.
-const posed = [...new Map([...Object.values(DESK), { pose: 'leaning-back', glyph: 'thinking' }]
+// Every (pose, glyph) the model draws a character for — a state's own and each work act's (FLOOR.md § 6.9) — with the
+// expression each asks the tree for; the marked ones are 7c's.
+const { PICTURE_OF_ACT } = await import(pathToFileURL(join(REPO, 'server', 'public', 'js', 'desk', 'work-act.js')).href);
+const posed = [...new Map([...Object.values(DESK), ...Object.values(PICTURE_OF_ACT)]
   .filter((d) => d.pose !== 'asleep' && d.pose !== 'empty-chair').map((d) => [`${d.pose}/${d.glyph}`, d])).values()];
 const unmarked = posed.filter((d) => !C.EXPRESSIONS[C.expressionOf(d.pose, d.glyph)].marker);
 const walkBadPose = unmarked.filter(({ pose, glyph }) => {
@@ -568,6 +569,27 @@ check(unmarked.length > 0 && walkBadPose.length === 0,
 const faces = new Set(unmarked.filter((d) => C.expressionOf(d.pose, d.glyph) !== 'neutral').map((d) => C.poseFrames(ss, { pose: d.pose, glyph: d.glyph, deskTop: DESK_TOP, clear: CLEAR }).frames[0]));
 check(faces.size === new Set(unmarked.map((d) => C.expressionOf(d.pose, d.glyph)).filter((x) => x !== 'neutral')).size && ![...faces].includes(C.standingFrame(ss)),
   `each expressed pose draws its own face, none of them the neutral standing frame (${faces.size} distinct)`);
+// The work acts' faces, for every species in every eye style its keys draw: reading and watching each a face
+// no other act wears, in all three frames of the walk; the reader's eyes open and the lowest at work, the watcher's open and
+// the furthest toward the side table, on the viewer's right.
+{
+  const atWork = [...new Set(Object.values(PICTURE_OF_ACT).map((d) => C.expressionOf(d.pose, d.glyph)))], bad = [];
+  let read = 0;
+  for (const sp of KEYS) for (const [eyes, key] of keyOfEachStyle(sp, 'act')) {
+    const drawn = Object.fromEntries(atWork.map((expression) => [expression, [0, 1, 2].map((phase) => C.frameDocument(key, { species: sp, phase, expression }))]));
+    read += 3 * atWork.length;
+    for (const own of ['reading', 'watching']) {
+      const others = Object.entries(drawn).filter(([expression]) => expression !== own).flatMap(([, frames]) => frames);
+      if (new Set(drawn[own]).size !== 3 || drawn[own].some((doc) => others.includes(doc))) bad.push(`${sp} ${eyes}: the ${own} face is not its own`);
+    }
+    const at = Object.fromEntries(Object.entries(drawn).map(([expression, [still]]) => [expression, light(still)]));
+    // a `happy` key types with its eyes shut, so there the two are held against each other alone
+    const typist = at.working.every(Number.isFinite) ? [at.working] : [];
+    if (![at.watching, ...typist].every((other) => at.reading?.[1] > other?.[1])) bad.push(`${sp} ${eyes}: the reader does not look down`);
+    if (![at.reading, ...typist].every((other) => at.watching?.[0] > other?.[0])) bad.push(`${sp} ${eyes}: the watcher does not look at the side table`);
+  }
+  check(read > 0 && bad.length === 0, `${read} drawings of the faces at work (${atWork.join(', ')}), every species and eye style${bad.length ? ` — not: ${bad.slice(0, 6).join('; ')}` : ''}`);
+}
 let edgeRefused = 0;
 for (const bad of [undefined, 0, 1, Number.NaN]) { try { C.sleepFrames(ss, bad, CLEAR); } catch { edgeRefused++; } }
 check(edgeRefused === 4, "a sleeper with no desk edge inside its frame is refused, never drawn against a guessed one");
@@ -825,7 +847,7 @@ check(crestFault.length === 0, `CREST_TOP is at or above every species' and vari
 // key's size), each `FACE_TOP` row within two units of the highest such ink; a marked pose's `?` or `!`, glow included,
 // lies at or under the mark it declares; and no line it declares rises above the frame's top (`SEAT_VIEWBOX.y`), the
 // highest the floor's `bubbleSeat()` — and so `leastBoxHeight()` — ever sets a bubble against.
-const POSE_OF = { neutral: ['present', null], working: ['at-keyboard', null], thinking: ['leaning-back', null], question: ['present', 'question'], attention: ['raised-hand', null], stalled: ['head-in-hands', null] };
+const POSE_OF = { neutral: ['present', null], working: ['at-keyboard', null], reading: ['at-keyboard', 'reading'], watching: ['at-keyboard', 'watching'], thinking: ['leaning-back', null], question: ['present', 'question'], attention: ['raised-hand', null], stalled: ['head-in-hands', null] };
 const standFault = [], standSlack = {}, faceFault = [], faceSlack = {}, faceInk = [];
 for (const sp of KEYS) for (const key of keysOf(sp)) {
   const e = C.standEntry(key, sp), row = `${e.name}#${e.hat}`, want = C.crestOfKey(key, { species: sp });

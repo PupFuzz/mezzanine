@@ -214,7 +214,12 @@ let hear = null;
 globalThis.EventSource = class {
     constructor(url) { streams.push(String(url)); styleAtStream.push(surfaceStyleNow()); this.readyState = 0; }
 
-    addEventListener(type, fn) { if (type === 'mezzanine') { hear = fn; } }
+    addEventListener(type, fn) {
+        if (type === 'mezzanine') { hear = fn; }
+
+        // A wall screen steps only over a stream that has opened; in every other run it never does.
+        if (type === 'open' && payload.wall === true) { setTimeout(fn, 0); }
+    }
 
     close() {}
 };
