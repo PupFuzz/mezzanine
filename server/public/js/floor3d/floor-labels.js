@@ -43,6 +43,10 @@
  * `elapsed_ms` in the past) — a CSS animation, so it draws no frame of the canvas — once per row; under reduced motion
  * the row has no frames and the badge is simply there.
  *
+ * ⛔ A PROP IS DRAWN UNDER ITS DESK's LIGHTING (`FLOOR.md` § 7.3), as the 2-D floor draws it inside its desk's group: its
+ * element takes the desk's fade as its opacity and the desk's saturation (`lightOf()`), written on every `sync()`, so a held
+ * prop follows a desk that goes dark or comes back.
+ *
  * ⛔ A PRESS ON A LABEL IS THE LABEL's: the container stops a pointer press from reaching the camera's controls, which
  * would otherwise capture the pointer and swallow the link's click.
  *
@@ -59,6 +63,7 @@ import { CSS2DObject } from '../vendor/three/examples/jsm/renderers/CSS2DRendere
 import { anchorPoint } from '../floor/floor-world.js';
 import { cullOverlaps, readingOrder } from './label-cull.js';
 import { loopAt } from './clip-clock.js';
+import { lightOf } from './desk-light.js';
 import { BURST_SIZE, burstAttrs, burstShapes } from '../floor/burst.js';
 import { ELEVATOR_NAME, node, onPress, shapes, svgUri } from '../floor/cab-paint.js';
 
@@ -227,6 +232,14 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
         }
     };
 
+    /** A prop's drawing under its desk's `lighting`; a desk in full light leaves its element untreated. */
+    const light = ({ style }, lighting) => {
+        const [fade, saturation] = lightOf(lighting);
+
+        style.opacity = fade === 1 ? '' : String(fade);
+        style.filter = saturation === 1 ? '' : `saturate(${saturation})`;
+    };
+
     /** A11's fade on a facts label's badge line, started once for the row in flight (`fx`), or none. */
     const raise = (entry, label, fx) => {
         const cause = fx === undefined ? null : fx.cause;
@@ -307,6 +320,7 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
 
                 if (label.kind === 'prop') {
                     entry.animation = label.animation;
+                    light(entry.element, desk.lighting);
                 } else if (!DRAWINGS.includes(label.kind)) {
                     write(entry, label);
                 }

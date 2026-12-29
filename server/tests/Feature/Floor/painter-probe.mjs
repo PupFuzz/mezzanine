@@ -203,9 +203,13 @@ const theme = Object.fromEntries(['chair', 'desk', 'monitorFrame', 'deskProps', 
 const FURNITURE = { chair: 'chair', 'desk-sprite': 'desk', 'monitor-frame': 'monitorFrame', 'desk-props': 'deskProps', 'side-table': 'sideTable' };
 const furnitureFrame = (seat, e) => uri(doc(`theme ${FURNITURE[e.kind]} ${JSON.stringify(e.kind === 'side-table'
     ? { seat_id: seat.seat_id, seats: e.seats } : { seat_id: seat.seat_id })}`));
-/** The desk props' drawings, stubbed as `resources/floor/acts.js` states them: two frames, each naming its prop and its place. */
+/** The desk props' drawings, stubbed in `resources/floor/acts.js`'s form, each frame naming its prop and its place: two of each, and one of each in-tray. */
 const PROPS = ['pennant', 'write', 'read', 'search', 'browse', 'run', 'plan', 'question', 'tool', 'delegate'];
-const props = { ACT_PROPS: Object.fromEntries(PROPS.map((name) => [name, { frames: [`${name} a`, `${name} b`] }])), propDocument: (drawing, i) => doc(`prop ${drawing.frames[i]}`) };
+const TRAYS = ['tray-empty', 'tray-few', 'tray-pile', 'tray-full'];
+const props = {
+    ACT_PROPS: Object.fromEntries([...PROPS.map((name) => [name, { frames: [`${name} a`, `${name} b`] }]), ...TRAYS.map((name) => [name, { frames: [`${name} a`] }])]),
+    propDocument: (drawing, i) => doc(`prop ${drawing.frames[i]}`),
+};
 const { deskAgeReadout } = await mod('wire/age-readout.js');
 const { harnessMeasurer } = await import('../Support/harness-measurer.mjs');
 
