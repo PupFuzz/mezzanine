@@ -23,10 +23,9 @@ const FETCHING = 'fetching…';
 /**
  * @param {Window} window
  * @param {{series: function(object): Promise<{body: ?object}>, moved: function(object, object): void, settled: function(object, object, ?object): void,
- *          landed: function(boolean): void, offer: function(?string): void, pressed: function(): boolean}} page `series(view)` asks for a view's buckets; `moved(chart, range)` is told of every
+ *          landed: function(): void, offer: function(?string): void, pressed: function(): boolean}} page `series(view)` asks for a view's buckets; `moved(chart, range)` is told of every
  *        step of a move; `settled(view, chart, answer)` of the view it ends at, `answer` being its own buckets, or `null` where not all of it is
- *        held and the page reads it; `landed(whole)` that a read ahead has ended under a window at rest that was not all held, `whole`
- *        being whether it is now;
+ *        held and the page reads it; `landed()` that a read ahead has ended under a window at rest that was not all held;
  *        `offer(step)` of the step to offer at the end of a zoom; `pressed()` whether a finger or a button is still down on it
  */
 export function timeline(window, page) {
@@ -80,7 +79,7 @@ export function timeline(window, page) {
         if (timer !== null) {
             page.moved(chart(), range());
         } else if (lacked) {
-            page.landed(holds(shown));
+            page.landed();
         }
     }
 
@@ -199,6 +198,8 @@ export function timeline(window, page) {
         /** The step and the agents of the buckets held, or `null`. */
         holding: () => held,
         window: () => shown,
+        /** Whether every bucket of the window is held. */
+        whole: () => held !== null && holds(shown),
         view,
         chart: () => chart(),
         range,

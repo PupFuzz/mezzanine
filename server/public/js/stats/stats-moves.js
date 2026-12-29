@@ -7,7 +7,7 @@
  * ⛔ A WHEEL THAT MOVES NOTHING IS THE PAGE's SCROLL: at either end of the zoom, and at the present, the page scrolls on.
  */
 
-import { cameraGestures } from '../wire/camera-gestures.js';
+import { cameraGestures, unpressed } from '../wire/camera-gestures.js';
 import { LINE_PX, NOTCH_PX, PINCH_GAIN, ZOOM_STEP } from '../wire/camera.js';
 
 /** A wheel's `delta` in CSS pixels, a page of it being `size`. */
@@ -76,7 +76,7 @@ function stripGestures(svg, acts) {
     });
     svg.addEventListener('pointermove', (event) => {
         // The menu a press opens can keep the event that would end it.
-        if ((event.buttons & 1) === 0) {
+        if (unpressed(event)) {
             grip = null;
         }
 
@@ -208,7 +208,7 @@ export function chartMoves(window, { chart, overview }, { card, drill, time, str
     window.addEventListener('pointercancel', lifted);
     // A menu the press opened, as a Ctrl+click does on a Mac, can keep both of those.
     window.addEventListener('pointermove', (event) => {
-        if ((event.buttons & 1) === 0) {
+        if (unpressed(event)) {
             lifted(event);
         }
     });

@@ -106,6 +106,9 @@ import { framesNothing } from './camera.js';
 /** How far a press must move, in CSS px, before it is a drag and no longer a click. */
 export const DRAG_SLOP_PX = 4;
 
+/** Whether a pointer moves with no primary button held: nothing presses it any more, whatever the browser has told of its lift. */
+export const unpressed = ({ buttons }) => (buttons & 1) === 0;
+
 /**
  * @param {EventTarget & {getBoundingClientRect: function(): {left: number, top: number},
  *         setPointerCapture: function(number): void, releasePointerCapture: function(number): void,
@@ -258,7 +261,7 @@ export function cameraGestures(element, acts, show) {
     });
 
     element.addEventListener('pointermove', (event) => {
-        if (drag === null || (event.buttons & 1) === 0) {
+        if (drag === null || unpressed(event)) {
             release();
 
             return;
