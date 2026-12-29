@@ -12,9 +12,10 @@ namespace Tests\Feature\Support;
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ AN UNFOLLOWABLE SPECIFIER IS A DEFECT, NEVER SKIPPED (card#7343 r2-1) — with TWO declared exceptions, the asset
  * route's loaders, followed rather than skipped, each held to its exact dynamic imports:
- *  · `floor/cab-paint.js`'s `loadThemes()`, whose two load the theme registry and the theme modules it names;
- *  · `floor/painter.js`'s `loadArt()`, whose one loads the character tree and the desk props — the paths its
- *    `CHARACTER_TREE` and `DESK_PROPS` constants name — and the same registry and themes.
+ *  · `floor/cab-paint.js`'s `loadThemes()`, whose two load the theme registry and the theme modules it names, and its
+ *    `loadCharacters()`, whose one loads the character tree its `CHARACTER_TREE` constant names;
+ *  · `floor/painter.js`'s `loadArt()`, whose one loads the desk props its `DESK_PROPS` constant names, and what
+ *    `floor/cab-paint.js`'s three load.
  * Each is walked into `resources/` by the asset route's own paths, the themes by every name the registry's `THEMES` line
  * names. Another dynamic import in either file, or one of its own gone, makes them all unfollowable defects again. A
  * third, `floor3d/furniture.js`'s `loadKitMap()` (card#13033 stage 2), loads the furniture kit's kind map by its
@@ -36,8 +37,8 @@ trait WalksAPagesImportGraph
      * @var array<string, array{imports: list<string>, constants: list<string>}>
      */
     private static array $assetLoaders = [
-        'floor/cab-paint.js' => ['imports' => ['await import(THEME_REGISTRY)', 'await import(themeModule(name))'], 'constants' => []],
-        'floor/painter.js' => ['imports' => ['await import(specifier)'], 'constants' => ['CHARACTER_TREE', 'DESK_PROPS']],
+        'floor/cab-paint.js' => ['imports' => ['await import(THEME_REGISTRY)', 'await import(themeModule(name))', 'await import(CHARACTER_TREE)'], 'constants' => ['CHARACTER_TREE']],
+        'floor/painter.js' => ['imports' => ['await import(specifier)'], 'constants' => ['DESK_PROPS']],
         'floor3d/furniture.js' => ['imports' => ['import(KIT_MAP)'], 'constants' => ['KIT_MAP']],
     ];
 

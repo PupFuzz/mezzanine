@@ -12,8 +12,8 @@
  * words are HTML in the camera's layer over each board's rect (`lobby/directory.js`), never painted into the drawing.
  *
  * ⛔ NO CAB-POSITION INDICATOR (§ 4.1): no cue, no *at:* sign, no dial reading a floor. The sign over the door reads the
- * building's name; the elevator's leaves move only with the viewer's own ride, which the page draws from the ride frame
- * (`building-paint.js`), never from anything here.
+ * building's name; the elevator's leaves move only with the viewer's own ride (`building-paint.js`) and with an agent
+ * crossing the lobby (`walker-paint.js`), never from anything here.
  *
  * ⭐ THE ONE WINDOW CARRIES A17's SKY (§ 4.1; the operator's ruling of 2026-09-30 on card#7343, answer A, moved to the
  * room's one window by card#12113). `windowArt()` fills the left wall's window with the phase's sky at full strength —
@@ -57,6 +57,20 @@ function at(x, y, z) {
 const [WALL_L, WALL_T] = at(0, 0, FAR_Z);
 const [WALL_R, WALL_B] = at(ROOM.w, ROOM.h, FAR_Z);
 
+/** § 12's *Lobby walkers*: how tall a walker stands at the room's near edge, in scene px. */
+export const WALKER_H = 196;
+
+/** The room's depth unit in the near plane's px: how far a walker goes for one unit of `Z`. */
+const DEPTH_PX = 900;
+
+/** A point of the room's floor as a walker stands on it: its feet in scene px, and its size there against the near edge. */
+export function onFloor({ x, depth }) {
+    const z = depth / DEPTH_PX;
+    const [sx, sy] = at(x, ROOM.h, z);
+
+    return { x: sx, y: sy, scale: 1 / (1 + z) };
+}
+
 /** Every rect the page stands something at, in scene px — the drawing's, carrying no fact. */
 const PARTS = Object.freeze({
     // The board on the far wall, left of the elevator: its wooden face.
@@ -82,6 +96,20 @@ const PARTS = Object.freeze({
 export function lobbyScene() {
     return Object.freeze({ extent: Object.freeze({ x: 0, y: 0, w: ROOM.w, h: ROOM.h }), ...PARTS });
 }
+
+/** The doorway's middle, carried forward to the near plane. */
+const DOOR_X = VANISH.x + (PARTS.doorway.x + PARTS.doorway.w / 2 - VANISH.x) * (1 + FAR_Z);
+
+/**
+ * THE WALKERS' WAY THROUGH THE ROOM (§ 6.2's A28), each point across the near plane and into the room: `arrive` in past the
+ * left edge, along the front, clear of both boards, and back to the doorway; `depart` from the doorway to the front and out
+ * past the right edge, clear of anyone coming the other way; `cab` the spot inside the doors both use.
+ */
+export const WALKER_LEGS = Object.freeze({
+    arrive: Object.freeze([{ x: -70, depth: 0 }, { x: 930, depth: 0 }, { x: DOOR_X, depth: 515 }]),
+    depart: Object.freeze([{ x: DOOR_X, depth: 515 }, { x: 1350, depth: 0 }, { x: ROOM.w + 70, depth: 0 }]),
+    cab: Object.freeze({ x: DOOR_X, depth: 595 }),
+});
 
 /**
  * The palette — § 10.4's warm and whimsical, the inks the cross-section drew with, so nothing is re-coloured, plus the
