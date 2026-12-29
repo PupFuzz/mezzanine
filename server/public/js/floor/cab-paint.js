@@ -126,6 +126,19 @@ export function node(name, attrs = {}, parent = null) {
     return el;
 }
 
+/** A drawing's shape list — `[tag, attributes, children?]`, as `bird.js` and `burst.js` give one — drawn into `parent`. */
+export function shapes(parent, list) {
+    for (const [tag, attrs, children] of list) {
+        const el = node(tag, attrs, parent);
+
+        if (Array.isArray(children)) {
+            shapes(el, children);
+        }
+    }
+
+    return parent;
+}
+
 /**
  * A drawn `role="button"` element pressed: `act` runs once on a click, on Enter and on Space, as a `<button>`'s would.
  * The two keys' default is prevented — Space's would scroll the page.

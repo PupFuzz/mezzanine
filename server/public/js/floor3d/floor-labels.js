@@ -34,6 +34,10 @@
  * wherever that loop does not run. It is hidden from the accessibility tree, the status and the chip saying in words what it
  * stands for, and it takes no part in the cull: it is never culled, and it hides no label.
  *
+ * ⛔ A27's BURST IS A DRAWING TOO, one element a turn's end: the 2-D floor's own shapes and stylesheet rules
+ * (`floor/burst.js`), begun as far in as the paint that first carries it lands, and gone with the world's label. It draws
+ * no frame of the canvas.
+ *
  * ⛔ A11's BADGE FADES IN ON THE FACTS LABEL (plan § 3.5's A11 row): while the world carries an A11 row in flight for a
  * desk, its facts label's badge line runs one fade over the row's frames from the instant the paint read (its
  * `elapsed_ms` in the past) — a CSS animation, so it draws no frame of the canvas — once per row; under reduced motion
@@ -55,13 +59,17 @@ import { CSS2DObject } from '../vendor/three/examples/jsm/renderers/CSS2DRendere
 import { anchorPoint } from '../floor/floor-world.js';
 import { cullOverlaps, readingOrder } from './label-cull.js';
 import { loopAt } from './clip-clock.js';
-import { ELEVATOR_NAME, onPress, svgUri } from '../floor/cab-paint.js';
+import { BURST_SIZE, burstAttrs, burstShapes } from '../floor/burst.js';
+import { ELEVATOR_NAME, node, onPress, shapes, svgUri } from '../floor/cab-paint.js';
 
 /** Which labels win a contended place on the stage, first to last: every desk's name, then its status, chip, bubble, facts. */
 const PRIORITY = Object.freeze(['name', 'status', 'chip', 'bubble', 'facts']);
 
-/** A label's id among the held ones: its desk's key, its kind and, for a prop, which one, as one map key. */
-const idOf = (label) => JSON.stringify([label.key, label.kind, label.prop ?? null]);
+/** The labels that are drawings and hold no words: they are written once, and take no part in the cull. */
+const DRAWINGS = Object.freeze(['prop', 'burst']);
+
+/** A label's id among the held ones: its desk's key, its kind and, for a prop or a burst, which one, as one map key. */
+const idOf = (label) => JSON.stringify([label.key, label.kind, label.prop ?? label.effect?.cause ?? null]);
 
 /** The middle of a desk's slab, on the floor. */
 export const middleOf = (slab) => ({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 });
@@ -169,6 +177,13 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
                     return img;
                 }));
             }
+        }
+
+        if (label.kind === 'burst') {
+            const svg = node('svg', { viewBox: `${-BURST_SIZE / 2} ${-BURST_SIZE / 2} ${BURST_SIZE} ${BURST_SIZE}` }, element);
+
+            element.setAttribute('aria-hidden', 'true');
+            shapes(node('g', burstAttrs(label.effect, { x: 0, y: 0 }), svg), burstShapes(label.effect.frames > 0));
         }
 
         const object = new CSS2DObject(element);
@@ -292,7 +307,7 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
 
                 if (label.kind === 'prop') {
                     entry.animation = label.animation;
-                } else {
+                } else if (!DRAWINGS.includes(label.kind)) {
                     write(entry, label);
                 }
 
@@ -342,7 +357,7 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
         /** The overlap cull over the labels the last render drew (the header's rule). */
         cull() {
             const origin = container.getBoundingClientRect();
-            const drawn = order.filter((id) => held.get(id).kind !== 'prop' && held.get(id).element.style.display !== 'none');
+            const drawn = order.filter((id) => !DRAWINGS.includes(held.get(id).kind) && held.get(id).element.style.display !== 'none');
             const boxes = new Map(drawn.map((id) => {
                 const r = held.get(id).element.getBoundingClientRect();
 

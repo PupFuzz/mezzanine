@@ -127,6 +127,12 @@
     --scene-snack-coffee: #6b4226;
     --scene-snack-dough: #d9a05b;
     --scene-snack-icing: #ef8fb1;
+    /* The finish burst's star and confetti (FLOOR.md § 6.2 A27): none of them a state's colour. */
+    --burst-star: #ffd84d;
+    --burst-line: #5a3a1e;
+    --burst-confetti-1: #e8558f;
+    --burst-confetti-2: #2f9e93;
+    --burst-confetti-3: #5b7fe0;
 
     /* The desk's plate and its flag ⚠ +N (card#11058 B2): the nameplate's paper, and the one flag's chip. */
     --scene-plate: #fffaf2;
@@ -1991,11 +1997,12 @@ main > section.lobby {
 }
 
 /*
- * A desk's prop on the 3-D floor (`floor3d/floor-labels.js`): its drawing and no plaque, one frame shown at a time. It holds
- * no control, so a press on it reaches the camera. It stands behind every plaque, whose words it may not cover: the labels'
+ * The 3-D floor's drawings among the labels (`floor3d/floor-labels.js`), a desk's prop, one frame of it shown at a time, and
+ * the finish burst: no plaque, and no control, so a press on one reaches the camera. Each stands behind every plaque, whose words it may not cover: the labels'
  * renderer writes each label's `z-index` on the element, from 1 up, which only an `!important` rule outranks.
  */
-.floor3d-prop {
+.floor3d-prop,
+.floor3d-burst {
     padding: 0;
     background: none;
     box-shadow: none;
@@ -2818,4 +2825,106 @@ main > section.lobby {
         inset: auto 16px 8px auto;
         max-height: 70dvh;
     }
+}
+
+/* ============================================================================================================
+ * The finish burst (FLOOR.md § 6.2 A27): `public/js/floor/burst.js`'s star and confetti, over the desk
+ * of an agent whose turn has just ended, on both floors.
+ *
+ * Every step is one loop frame: `--burst-frames`, `--burst-length` and `--burst-ago` (how far in this drawing
+ * begins) are the row's, set on the group. Still, the star alone stands, and nothing here moves.
+ * ============================================================================================================ */
+.finish-burst {
+    pointer-events: none;
+}
+
+.burst-star > path {
+    fill: var(--burst-star);
+    stroke: var(--burst-line);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+}
+
+.burst-piece > rect {
+    stroke: var(--burst-line);
+    stroke-width: .7;
+}
+
+.burst-colour-1 {
+    fill: var(--burst-confetti-1);
+}
+
+.burst-colour-2 {
+    fill: var(--burst-confetti-2);
+}
+
+.burst-colour-3 {
+    fill: var(--burst-confetti-3);
+}
+
+.finish-burst.moving,
+.finish-burst.moving > * {
+    animation-duration: var(--burst-length);
+    animation-delay: var(--burst-ago);
+    animation-timing-function: steps(var(--burst-frames));
+    animation-fill-mode: both;
+}
+
+.finish-burst.moving {
+    animation-name: burst-fade;
+}
+
+.finish-burst.moving > .burst-star {
+    animation-name: burst-star;
+}
+
+.finish-burst.moving > .burst-piece {
+    animation-name: burst-fly;
+}
+
+@keyframes burst-fade {
+    0% {
+        opacity: 1;
+    }
+
+    75% {
+        opacity: 1;
+        animation-timing-function: steps(2);
+    }
+
+    100% {
+        opacity: 0;
+    }
+}
+
+@keyframes burst-star {
+    0% {
+        transform: scale(.4);
+        animation-timing-function: steps(2);
+    }
+
+    25% {
+        transform: scale(1);
+    }
+
+    100% {
+        transform: scale(1);
+    }
+}
+
+@keyframes burst-fly {
+    from {
+        transform: translate(0, 0) rotate(0deg);
+    }
+
+    to {
+        transform: translate(var(--burst-x), var(--burst-y)) rotate(var(--burst-turn));
+    }
+}
+
+.floor3d-burst > svg {
+    display: block;
+    width: 112px;
+    height: 112px;
+    overflow: visible;
 }

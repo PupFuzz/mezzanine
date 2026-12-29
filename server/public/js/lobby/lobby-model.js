@@ -686,8 +686,12 @@ export function headlines(seats, floors, nowMs, narration) {
         (a, b) => b.subagents_open - a.subagents_open,
     ), (seat) => `has ${counted(seat.subagents_open, 'helper')} at work`);
 
-    pin('long_call', longestCall(seats, nowMs), ({ longest_open_call: call }) => `has had ${
-        DISPATCH_TOOLS.includes(call.tool_name) ? 'a helper out' : 'one command running'} for ${ageFrom(call.started_received_at, nowMs)}`);
+    pin('long_call', longestCall(seats, nowMs), ({ longest_open_call: call }) => {
+        const what = DISPATCH_TOOLS.includes(call.tool_name) ? 'a helper out' : 'one command running';
+        const age = ageFrom(call.started_received_at, nowMs);
+
+        return `has had ${what} for ${age}`;
+    });
 
     pin('context', fullestContext(seats), (seat) => `is at ${contextGauge(seat.context, null).pct} context`);
 

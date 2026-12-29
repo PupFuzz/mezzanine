@@ -59,7 +59,7 @@
  */
 
 import { Building } from '../wire/building.js';
-import { AnimationSet, deltaFires, turnFinished } from '../wire/animation-set.js';
+import { AnimationSet, deltaFires } from '../wire/animation-set.js';
 import { correctedNowMs } from '../wire/duration.js';
 import { RoomClock } from '../floor/floor-layout.js';
 import { createCamera, fit, focusOn, frameOn, glideMs, heldCameraActs, unframe, within } from '../wire/camera.js';
@@ -86,15 +86,15 @@ export function openNarration(sinceMs) {
     return { since_ms: sinceMs, turns: 0, arrived: 0, left: 0 };
 }
 
-/** `narration` with the deltas of one drained journal counted in: a turn finished, an agent arrived (A1), one left (A2). */
+/** `narration` with the deltas of one drained journal counted in: a turn finished (A27), an agent arrived (A1), one left (A2). */
 export function narrated(narration, journal) {
-    const count = (happened) => journal.filter(happened).length;
+    const count = (row) => journal.filter((entry) => deltaFires(row, entry)).length;
 
     return {
         ...narration,
-        turns: narration.turns + count(turnFinished),
-        arrived: narration.arrived + count((entry) => deltaFires('A1', entry)),
-        left: narration.left + count((entry) => deltaFires('A2', entry)),
+        turns: narration.turns + count('A27'),
+        arrived: narration.arrived + count('A1'),
+        left: narration.left + count('A2'),
     };
 }
 
