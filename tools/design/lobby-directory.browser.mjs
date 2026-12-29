@@ -428,31 +428,45 @@ function columnsWrong(run, r) {
     : [`the line (to ${r.box.b}), the room (${r.surface.t} to ${r.surface.b}) and the directory (from ${r.directory.t}) are not one column in that order`];
 }
 
+const sameBox = (a, b) => near(a.l, b.l) && near(a.t, b.t) && near(a.w, b.w) && near(a.h, b.h);
+
 /** The line on the board: its home, its box on the board's inner rectangle under the camera, its face filling the box. */
 function boardWrong(r) {
-  const same = (a, b) => near(a.l, b.l) && near(a.t, b.t) && near(a.w, b.w) && near(a.h, b.h);
   return [
     ...(r.home === 'board' && r.inLayer ? [] : [`the building line is ${r.home} (in the layer: ${r.inLayer}), not on the board`]),
-    ...(r.expected !== null && same(r.box, r.expected) && same(r.face, r.box) ? [] : [`box ${JSON.stringify(r.box)} expected ${JSON.stringify(r.expected)}`]),
+    ...(r.expected !== null && sameBox(r.box, r.expected) && sameBox(r.face, r.box) ? [] : [`box ${JSON.stringify(r.box)} expected ${JSON.stringify(r.expected)}`]),
   ];
 }
+
+const countWrong = (n) => (n.count === 5 ? null : `${n.count} notes, not five`);
+
+const cutWrong = (n, mayCut) => (n.cut.length > 0 && !mayCut ? `cut: ${n.cut.join(' | ')}` : null);
+
+function textWrong(n, owed) {
+  return n.px.every((px) => Math.abs(px - owed) <= 0.5) ? null : `text at ${n.px[0].toFixed(2)}px, owed ${owed.toFixed(2)}px`;
+}
+
+function underRoomWrong(n, surface) {
+  return n.home === 'dock' && !n.inLayer && n.box.t >= surface.b ? null : `the notices are ${n.home}, not under the room`;
+}
+
+function onBoardWrong(n) {
+  return n.home === 'board' && n.inLayer && sameBox(n.box, n.expected) && sameBox(n.face, n.box)
+    ? null : `the notices are ${n.home} at ${JSON.stringify(n.box)}, owed ${JSON.stringify(n.expected)}`;
+}
+
+const overrunWrong = (n) => (n.over <= 1 && n.last <= n.box.b + 1 ? null : `the notes run ${n.over}px past the board's foot`);
 
 /** The notices: on their board at their share with every note inside, or under the room; and cut nowhere but there, under the longest names. */
 function noticesWrong(run, r) {
   const n = r.notices;
   const share = owedNotices(run, r.surface);
-  const same = (a, b) => near(a.l, b.l) && near(a.t, b.t) && near(a.w, b.w) && near(a.h, b.h);
   return [
-    ...(n.count === 5 ? [] : [`${n.count} notes, not five`]),
-    ...(n.cut.length > 0 && !(share !== null && run.names === 'long') ? [`cut: ${n.cut.join(' | ')}`] : []),
-    ...(n.px.every((px) => Math.abs(px - 16 * (share ?? 1)) <= 0.5) ? [] : [`text at ${n.px[0].toFixed(2)}px, owed ${(16 * (share ?? 1)).toFixed(2)}px`]),
-    ...(share === null
-      ? (n.home === 'dock' && !n.inLayer && n.box.t >= r.surface.b ? [] : [`the notices are ${n.home}, not under the room`])
-      : [
-        ...(n.home === 'board' && n.inLayer && same(n.box, n.expected) && same(n.face, n.box) ? [] : [`the notices are ${n.home} at ${JSON.stringify(n.box)}, owed ${JSON.stringify(n.expected)}`]),
-        ...(n.over <= 1 && n.last <= n.box.b + 1 ? [] : [`the notes run ${n.over}px past the board's foot`]),
-      ]),
-  ];
+    countWrong(n),
+    cutWrong(n, share !== null && run.names === 'long'),
+    textWrong(n, 16 * (share ?? 1)),
+    ...(share === null ? [underRoomWrong(n, r.surface)] : [onBoardWrong(n), overrunWrong(n)]),
+  ].filter((wrong) => wrong !== null);
 }
 
 /** Every check that applies to a run of its kind, over what the page read. Each verdict is a list of what failed. */

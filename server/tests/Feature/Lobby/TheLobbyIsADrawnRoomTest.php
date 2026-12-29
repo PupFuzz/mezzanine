@@ -370,8 +370,8 @@ class TheLobbyIsADrawnRoomTest extends TestCase
     }
 
     /**
-     * One box after one step: its home, its place, and its face — on its board, its rect over the text share, counter-scaled
-     * and then scaled by the share, never under the floor; unstyled everywhere else.
+     * One box after one step: its home, its place, and its face — counter-scaled on its board, where `boardFaceDefects()`
+     * measures it, and unstyled everywhere else.
      *
      * @param  array{0: int, 1: int}  $least
      * @return list<string>
@@ -393,10 +393,19 @@ class TheLobbyIsADrawnRoomTest extends TestCase
             $defects[] = "{$what}'s counter-scale is ".json_encode($box['face_transform']).' — set on the board and unset everywhere else';
         }
 
-        if ($owed !== 'board') {
-            return $defects;
-        }
+        return $owed === 'board' ? [...$defects, ...$this->boardFaceDefects($what, $box, $step, $rectName, $least, $dock)] : $defects;
+    }
 
+    /**
+     * The face of a box on its board: the box's rect over the text share, scaled by the share, and the share never under the
+     * floor.
+     *
+     * @param  array{0: int, 1: int}  $least
+     * @return list<string>
+     */
+    private function boardFaceDefects(string $what, array $box, array $step, string $rectName, array $least, array $dock): array
+    {
+        $defects = [];
         $text = self::owedText($step['surface'], (float) $step['rem'], $dock['scene'], $least[0], $least[1], $rectName);
         $rect = $dock['scene'][$rectName];
         $read = preg_match('/^scale\(var\(--lobby-scale, 1\)\) scale\(([\d.e-]+)\)$/', (string) $box['face_transform'], $t) === 1
