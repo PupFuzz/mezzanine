@@ -119,7 +119,7 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
             'the status stood at its desk\'s front, in front of its sitter' => ['../floor/floor-world.js',
                 'anchor: beside(PIN.hang),', 'anchor: Object.freeze({ ...beside(PIN.hang), depth: d.depth_y }),', 'beside', false],
             'the status and the bubble reaching nothing, over their sitter\'s body' => ['../floor/floor-world.js',
-                'beside: character === undefined ? 0 : character.w / 2,', 'beside: 0,', 'beside', false],
+                'beside: reach,', 'beside: 0,', 'beside', false],
             'the bubble hanging from the status\'s point, over the status' => ['../floor/floor-world.js',
                 'anchor: beside(PIN.stand), model', 'anchor: beside(PIN.hang), model', 'beside', false],
             'the bubble at its 2-D height, apart from the status\'s point' => ['../floor/floor-world.js',
