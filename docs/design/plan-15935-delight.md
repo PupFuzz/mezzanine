@@ -17,8 +17,8 @@ what its character does.
 
 Mockup, static and self-contained: [`ux-preview/delight-acts.html`](ux-preview/delight-acts.html).
 
-Animation id `A27`, the finish burst, is in `FLOOR.md § 6.2`; `A28` and `A29` below are **proposed**. They
-enter `FLOOR.md § 6.2` only in the pull request that builds each one; until then no site in `FLOOR.md` may name them (`tools/design/verify-floor.py` G1 reds on an
+Animation ids `A27`, the finish burst, and `A29`, the pet, are in `FLOOR.md § 6.2`; `A28` below is **proposed**. It enters
+`FLOOR.md § 6.2` only in the pull request that builds it; until then no site in `FLOOR.md` may name it (`tools/design/verify-floor.py` G1 reds on an
 id named there without a row).
 
 ---
@@ -680,7 +680,7 @@ header); `floor/desk-layout.js`, `floor/scene.js`, `floor/painter.js` (the prop 
 
 **`FLOOR.md` amendments** (each a diff in the pull request that builds it, never a new sibling document):
 
-- a new `§ 6.8 The work acts` holding [§ 4.1](#41-the-act-table)'s table and [§ 4.2](#42-minimum-display-time--the-act-dwell)'s
+- a new `§ 6.9 The work acts` holding [§ 4.1](#41-the-act-table)'s table and [§ 4.2](#42-minimum-display-time--the-act-dwell)'s
   dwell — appended, so no existing ordinal citation moves;
 - `§ 6.2`: A3's Animation and Reduced cells name the acts; A7's name the pennant; a new A27 row;
 - `§ 6.3`'s tween bullet gains one sentence: a work prop may stand for its dwell after its command, and no
@@ -715,7 +715,7 @@ replace that first real use.
 **What already covers it.** Coffee is A25. An idle agent is asleep at its desk by ruling (A6). So this slice
 is three small additions, in the order they are worth building, and one refusal.
 
-1. **The floor's pet, which points at whoever needs a person (proposed A29).** A new placeable furniture
+1. **The floor's pet, which points at whoever needs a person (A29, built: `FLOOR.md § 6.8`).** A new placeable furniture
    kind, `pet-bed`, beside the kinds card#12844 added (`FLOOR.md` Appendix B row 38): a small dog in a basket.
    - **At rest it does not move.** It lies curled in its bed, one drawing. Once a `§ 6.2` row draws the pet,
      any motion on it is claim-bearing by `§ 6.3`'s vocabulary test, so a resting *breathing* loop would be a
@@ -1422,7 +1422,7 @@ pull request is open second rebases; the practical plan's § 14 holds the table 
 
 | # | Pull request | Needs | Against the practical half |
 |---|---|---|---|
-| 1 | **The work acts on the 2-D floor:** the act table with its helper rows (`desk/work-act.js`), the model's `act` and `helper_act`, `awayDesk()`, the prop dwell, `resources/floor/acts.js` with its provenance row, the act slot and the helper form composed in it, `swapProps()`, `FLOOR.md § 6.8`, the tests of [§ 4.9](#49-tests-documents-and-proof) but the pennant's and the burst's. Every act draws today's `working` face | the third sample above, run as this pull request's first step, and its rule met | its *readable desks* pull request (its 5) has merged, so this one is written on it. That plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases. The same review reports that the agent card moves the `THINKING` pose from `desk/desk-render.js` to `desk/desk-poses.js`; at `17c8b675` it is in `desk-render.js`, and this pull request reads it from wherever it then is. It needs none of the practical half's open pull requests merged |
+| 1 | **The work acts on the 2-D floor:** the act table with its helper rows (`desk/work-act.js`), the model's `act` and `helper_act`, `awayDesk()`, the prop dwell, `resources/floor/acts.js` with its provenance row, the act slot and the helper form composed in it, `swapProps()`, `FLOOR.md § 6.9`, the tests of [§ 4.9](#49-tests-documents-and-proof) but the pennant's and the burst's. Every act draws today's `working` face | the third sample above, run as this pull request's first step, and its rule met | its *readable desks* pull request (its 5) has merged, so this one is written on it. That plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases. The same review reports that the agent card moves the `THINKING` pose from `desk/desk-render.js` to `desk/desk-poses.js`; at `17c8b675` it is in `desk-render.js`, and this pull request reads it from wherever it then is. It needs none of the practical half's open pull requests merged |
 | 2 | The two faces, `reading` and `watching`, and selftest 7b's population; `question` changes from the `working` face to `neutral` | 1 | parallel: character generator files only |
 | 3 | The acts on the 3-D floor: poses, clips, the prop label with its helper form, and the body of the 3-D drawing's `swapProps()` | 1 | touches `floor3d/floor-labels.js`, which *readable desks* changed: written on it |
 | 4 | The pennant, both floors, on the away desk too | `wire/needs-person.js`, which is merged; its rect ([§ 4.6](#46-the-waiting-signal)) accepted by AT-D3-20 in both themes. **Not pull request 1** (below) | touches `desk/desk-render.js`, `floor/desk-layout.js`, `floor3d/floor-labels.js`: written on *readable desks*. That plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases |
@@ -1534,10 +1534,10 @@ those.
 > answer it with an empty function; pull request 3 gives the first one its body. Every act keeps today's
 > `working` face in this change, `question` included; pull request 2 gives it `neutral`.
 >
-> **Documents.** Add `FLOOR.md § 6.8 The work acts` after § 6.7 with the plan's table (rows 5 to 16), the
+> **Documents.** Add `FLOOR.md § 6.9 The work acts` after § 6.8 with the plan's table (rows 5 to 16), the
 > own-tool rule, the helper rule and the dwell; A3's two cells in `§ 6.2` and their copies in `wire/animation-set.js`; the
 > sentence in `§ 6.3`'s tween bullet; `§ 5.1`'s render map and rule 3; `§ 12`'s *Prop dwell* and *Act prop
-> box*; the acts' acceptance test in `§ 11`, under the next free number; the `§ 13` decision rows and the Appendix B row. Do not name `A28` or `A29`
+> box*; the acts' acceptance test in `§ 11`, under the next free number; the `§ 13` decision rows and the Appendix B row. Do not name an `A28` id
 > in `FLOOR.md`. Add `docs/changelog.d/15935-acts.md`.
 >
 > **Tests**, node-driven like `tests/Feature/Desk/desk-probe.mjs`, each planted red seen failing before you
@@ -1807,7 +1807,6 @@ errors), `act-rate.mjs` against a stand-in server.
 - The in-tray's rect.
 - Frame time and paint time with sixteen working desks, in either renderer; the 3-D label cull and draw-call
   budget with one more label a desk.
-- Which `§ 11` acceptance test assumes every held episode names a seat (the pet's row).
 - The cost of the 24-hour queries on the live store.
 - The session's lifetime on an unattended screen; browser autoplay behaviour and hidden-tab timer throttling
   for the chime.

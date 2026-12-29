@@ -19,7 +19,7 @@
 // table below is frozen, and each document builds its own gradients in a `Pen` made for that call.
 //
 // ⛔ A THEME TAKES NO FACT AND WRITES NO TEXT (§ 10.6 item 3). The inputs are rects, seeds and the side table's seat
-// count — never a seat's state — and no document carries `<text>`, `<tspan>`, `<foreignObject>`, `<image>`,
+// count — never a seat's state, the pet's bed taking the name of a picture (`pose`) — and no document carries `<text>`, `<tspan>`, `<foreignObject>`, `<image>`,
 // `<script>`, a `data:` URI or a reference that leaves the document. No piece carries a power or status light, and no
 // light says what time it is. AT-D3-25's theme half holds all of that (`tools/floor-themes/selftest.mjs`).
 //
@@ -33,6 +33,7 @@
 // drawing primitives and where a wall's strips and free ends are, are the themes' shared ones (`../paint.js`).
 
 import { brushes, deskSurfaces, doc, draw, f, finite, leafPath, pick, pictogram, rr, rugDocument, stream, stringLights, wallHangings, wallRuns } from '../paint.js';
+import { petBed } from '../pet.js';
 import { dressings3d } from './pieces-3d.js';
 
 /** The paint rules (§ 10.6, the creatures' own): the shade, the highlight and the line colour. */
@@ -111,6 +112,8 @@ export const PALETTE = Object.freeze({
     aquarium: Object.freeze({ cabinet: '#f2efe6', water: '#a9d3e3', sand: '#e8d6ae', weed: '#6b9a5a', shell: '#f6d6c8', fish: Object.freeze(['#f19a4a', '#f2cf6b']), glass: '#dceff4' }),
     'bean-bag': Object.freeze({ colours: Object.freeze(['#e9877a', '#8fc1b5', '#f2cf6b', '#c9a2d9']), patch: '#fbf8f1', check: '#6f93b5' }),
     globe: Object.freeze({ wood: '#cfa874', sea: '#9cc3d9', land: '#a9c48e', brass: '#d9b46a' }),
+    // the mark is `--state-blocked`'s colour, the one the raised hand's marker is painted in.
+    'pet-bed': Object.freeze({ basket: '#e8dcc3', liner: '#fbf8f1', check: '#e9877a', cushion: '#8fc1b5', coat: '#f4ead8', ear: '#b98253', muzzle: '#fffdf6', nose: '#4a352c', collar: '#6f93b5', mark: '#f0b455' }),
 });
 
 /**
@@ -130,7 +133,8 @@ const LIGHT = Object.freeze({
 
 // ── the brushes: the shared paint primitives (`../paint.js`) under this theme's paint rules ─────────
 
-const { shade, tint, line, Pen, rimmed, shadow, boardColour, signRim } = brushes(RULES);
+const BRUSH = brushes(RULES);
+const { shade, tint, line, Pen, rimmed, shadow, boardColour, signRim } = BRUSH;
 
 /** A five-petalled flower, its centre at (x, y), radius `r`. */
 function flower(pen, x, y, r, petal, centre) {
@@ -647,14 +651,15 @@ export function surfaces() {
  * cell: a painted bookcase, a plant in a woven basket, a tripod floor lamp, a rattan armchair, a knitted pouf, a pile
  * of books, the snack corner's two tea tables (`teaTable()`), the restroom's door (`restroomDoor()`), which the scene
  * hands its `sign` and `plate` rects as well — and, for a door set into a side wall (card#13033), its `facing`, the `view`
- * it is drawn for and, in plan, its `doorway` and `leaf` — or one of card#12844's kinds (`moreScenery()`). A kind it does not know
+ * it is drawn for and, in plan, its `doorway` and `leaf` — or the `pet-bed` (§ 6.8,
+ * `petBasket()`), in the `pose` and `facing` it is asked for — or one of card#12844's kinds (`moreScenery()`). A kind it does not know
  * draws nothing, as the house theme's does. The floor lamp's light is § 6.3's decorative glow, the painter's; the
  * theme draws no glow of its own.
  *
  * @param {{kind: string, w: number, h: number, seed: string, index: number}} input the kind, the cell's size,
  *        the grid's seed and the cell's index
  */
-export function scenery({ kind, w, h, seed, index, sign = null, plate = null, facing = 'back', view = 'plan', doorway = null, leaf = null }) {
+export function scenery({ kind, w, h, seed, index, sign = null, plate = null, facing = 'back', view = 'plan', doorway = null, leaf = null, pose = 'rest' }) {
     finite(w, h);
 
     const pen = new Pen();
@@ -781,6 +786,8 @@ export function scenery({ kind, w, h, seed, index, sign = null, plate = null, fa
         s.push(teaTable(pen, SNACK[kind], w, foot));
     } else if (kind === 'restroom-door') {
         s.push(restroomDoor(pen, w, foot, { sign, plate, facing, view, doorway, leaf }));
+    } else if (kind === 'pet-bed') {
+        s.push(petBasket(pen, { w, h, cx, foot, pose, facing }));
     } else {
         s.push(moreScenery(pen, kind, key, w, h, cx, foot, next));
     }
@@ -1587,6 +1594,25 @@ function moreScenery(pen, kind, key, w, h, cx, foot, next) {
     }
 
     return s.join('');
+}
+
+/** THE PET's BED: a pale willow basket with a coral gingham liner folded over its rim, a cushion and the small dog in it. */
+function petBasket(pen, cell) {
+    const P = PALETTE['pet-bed'];
+    const staves = [];
+    const checks = [];
+
+    for (let i = -5; i <= 5; i++) {
+        const x = i * 4;
+
+        staves.push(`M${f(x)} ${f(-6 - (x * x) / 130)}V${f(-1.2 - (x * x) / 330)}`);
+        checks.push(`<path d="M${f(x - 1)} ${f(-11 - (x * x) / 150)}v4.2h2v-4.2Z" fill="${P.check}" opacity=".6"/>`);
+    }
+
+    return petBed(pen, BRUSH, P, cell, `<path d="M-26 -15C-20 -8 20 -8 26 -15C25 -8 23 -4 20 -2C12 1 -12 1 -20 -2C-23 -4 -25 -8 -26 -15Z" fill="${pen.face(P.basket, 0.3, 0.2)}" stroke="${line(P.basket)}" stroke-width=".9" stroke-linejoin="round"/>`
+        + `<path d="${staves.join('')}M-22.4 -4.6C-14 -1.6 14 -1.6 22.4 -4.6" fill="none" stroke="${shade(P.basket, 0.3)}" stroke-width=".9" stroke-linecap="round"/>`
+        + `<path d="M-26.5 -15.5C-20 -9 20 -9 26.5 -15.5L25.4 -10C22 -9 21 -6.6 18 -7.6C15 -8.4 14 -5 10 -6C7 -6.6 4 -4.4 0 -5.4C-4 -4.4 -7 -6.6 -10 -6C-14 -5 -15 -8.4 -18 -7.6C-21 -6.6 -22 -9 -25.4 -10Z" fill="${pen.face(P.liner, 0.2, 0.12)}" stroke="${line(P.liner)}" stroke-width=".7" stroke-linejoin="round"/>`
+        + `${checks.join('')}<path d="M-24.6 -12C-17 -6.6 17 -6.6 24.6 -12" fill="none" stroke="${P.check}" stroke-width="1.4" opacity=".6"/>`);
 }
 
 /**
