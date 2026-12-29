@@ -2699,7 +2699,8 @@ composition above and the lobby half are built: the lobby lists the composed flo
 until card#12113, plaques on a directory since), a plaque of
 several rooms names them, a plaque and the elevator's stop carry the floor's name (card#13117; its label
 where the layout gave one and its key where it did not under card#9273), the elevator rides between floors, and the
-console's Room maps module shows each room's floor. ⭐ **And the layout's BUILT home is the console's
+console's Room maps module shows each room's floor — or, over a stored layout the reader refuses, lists the
+rooms and their maps with the refusal and a link to the editor that repairs it. ⭐ **And the layout's BUILT home is the console's
 store** — `building_layout`, one revision per save ([D2 § 6.11](FLEET-STATE.md#611-the-authored-building-store--room-maps-the-layout-and-their-revisions)) — since
 [Appendix B](#appendix-b--what-an-implementer-builds-from-this) step 11 landed (card#9208, build
 slice 1): `server/config/building.php` is **gone**, its deploy-time docblock with it, and the
