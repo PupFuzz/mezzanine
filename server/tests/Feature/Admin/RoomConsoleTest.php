@@ -79,6 +79,18 @@ class RoomConsoleTest extends TestCase
             ->assertSee('aimla')->assertSee('The Aimla room')->assertSee('gone')->assertSee('retired');
     }
 
+    public function test_a_stored_layout_the_reader_refuses_is_named_and_the_rooms_are_still_listed(): void
+    {
+        Rooms::create('aimla', 'The Aimla room', null, 'suite');
+        $this->saveLayout([['name' => 'Ground', 'rooms' => ['aimla' => ['form' => 'open']]]]);
+        // A document a later rule refuses (FLOOR.md § 9 F17) — here the retired member `label`.
+        DB::table('building_layout')->where('id', Layouts::ROW_ID)
+            ->update(['document' => '{"floors": [{"label": "Ground", "rooms": {"aimla": {"form": "open"}}}]}']);
+
+        $this->actingAs($this->operator())->get(route('admin.rooms.index'))->assertOk()
+            ->assertSee('The stored building layout cannot be read')->assertSee('The Aimla room');
+    }
+
     public function test_a_room_is_created_on_no_floor_with_no_layout_revision(): void
     {
         $this->create(['key' => 'aimla', 'name' => 'Aimla', 'floor' => ''])

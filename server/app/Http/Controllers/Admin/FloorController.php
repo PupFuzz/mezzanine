@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Building\AuthoredDocument;
 use App\Building\InvalidBuildingLayout;
+use App\Building\Layouts;
 use App\Building\RevisionDiff;
 use App\Building\Revisions;
 use App\Floor\FloorInventory;
@@ -72,9 +73,14 @@ class FloorController extends Controller
 {
     public function index(): View
     {
+        // A stored layout a later rule refuses (docs/design/FLOOR.md § 9 F17) still lets this page list the rooms and
+        // their maps: it says why no room's floor is shown.
+        [$layout, $unreadable] = Layouts::layoutOrRefusal();
+
         return view('console.floors.index', [
             'active' => 'floors',
-            'rows' => FloorInventory::rows(),
+            'rows' => FloorInventory::rows($layout),
+            'unreadable' => $unreadable,
         ]);
     }
 
