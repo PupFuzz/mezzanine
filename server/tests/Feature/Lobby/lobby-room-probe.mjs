@@ -2,7 +2,8 @@
  * The lobby room's and the directory's PAINT, over a fake DOM — `lobby/building-paint.js` (the room, its elevator
  * control and the cab behind its leaves), `lobby/building-scene.js` (the room's shapes and its window) and
  * `lobby/directory.js` (the plaques, their counter-scale and their boxes). `node`, no dependencies. Driven by
- * `Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest` and `Tests\Feature\Lobby\TheLobbysElevatorIsTheFloorsRideTest`.
+ * `Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest`, `Tests\Feature\Lobby\TheLobbysElevatorIsTheFloorsRideTest` and
+ * `Tests\Feature\Floor\AnAgentCrossesTheLobbyTest`.
  *
  * argv: `--js <tree>` (default: the shipped tree). stdin: JSON `{ "plaques": [<lobby-model.js plaque>, …], "unclaimed":
  * [<room>, …], "rides": [<scene.ride>|null, …] }` — the plaques painted, the F17 rows painted, and each ride the room's
@@ -16,7 +17,9 @@ import { Node } from '../Floor/fake-svg-node.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
-const JS = args.includes('--js') ? args[args.indexOf('--js') + 1] : join(HERE, '..', '..', '..', 'public', 'js');
+// A rig that hands a probe its module directory (`DrivesAShippedClientModule::probe()`) names one folder of the tree.
+const named = args.includes('--js') ? args[args.indexOf('--js') + 1] : args.length > 0 ? join(args[0], '..') : null;
+const JS = named ?? join(HERE, '..', '..', '..', 'public', 'js');
 const payload = JSON.parse(readFileSync(0, 'utf8') || '{}');
 
 /** The fake node, with what the lobby's modules touch beside what the painter's do. */
@@ -48,8 +51,8 @@ class LobbyNode extends Node {
 
     prepend(...nodes) { for (const n of nodes.reverse()) { n.parentNode = this; this.children.unshift(n); } }
 
-    // An append moves a node: it leaves the parent it had.
-    append(...nodes) { for (const n of nodes) { n.parentNode?.children && n.parentNode !== this && n.parentNode.children.includes(n) && n.parentNode.children.splice(n.parentNode.children.indexOf(n), 1); n.parentNode = this; this.children.push(n); } }
+    // An append moves a node: it leaves the parent it had, this one included.
+    append(...nodes) { for (const n of nodes) { n.parentNode?.children && n.parentNode.children.includes(n) && n.parentNode.children.splice(n.parentNode.children.indexOf(n), 1); n.parentNode = this; this.children.push(n); } }
 
     remove() { const p = this.parentNode; if (p !== null) { p.children.splice(p.children.indexOf(this), 1); this.parentNode = null; } }
 
@@ -214,6 +217,42 @@ const roomOut = {
     art_stable: JSON.stringify(roomArt()) === JSON.stringify(roomArt()),
     art_shape_count: roomArt().shapes.length,
 };
+
+// ── The walkers ─────────────────────────────────────────────────────────────────────────────
+//
+// `payload.walks` — a list of paints `{ walks, ride, characters }` over one room and one layer: `LobbyWalks#at()`'s
+// answer, the frame's ride, and whether the character tree has loaded. After each: every figure, by the group it stands
+// in, with the frame it shows as the index of its own seat's `walkFrames()` in its own species; the tags; the leaves.
+let walkOut = null;
+
+if (payload.walks !== undefined) {
+    const { walkerPainter } = await import(url('lobby/walker-paint.js'));
+    const { svgUri } = await import(url('floor/cab-paint.js'));
+    const tree = await import(pathToFileURL(join(HERE, '..', '..', '..', '..', 'resources', 'characters', 'index.js')).href);
+    const drawing = roomDrawing(document, () => {});
+    const layer = new LobbyNode('div');
+    const paint = walkerPainter(document, layer, drawing);
+
+    walkOut = payload.walks.map(({ walks, ride, characters }) => {
+        paintRoom(document, drawing, ride, 'day', null);
+        paint(walks, ride, characters ? tree : null);
+
+        const figures = (group) => group.children.filter((n) => classOf(n).includes('lobby-walker')).map((figure) => {
+            const [, x, y, scale] = /^translate\((\S+) (\S+)\) scale\((\S+)\)$/.exec(figure.attrs.transform).map(Number);
+            const shown = figure.children.filter((n) => n.attrs.visibility === 'visible');
+            const walker = walks.walkers.find((w) => w.x === x && w.y === y);
+
+            return { seat_id: walker?.seat_id ?? null, scale, images: figure.children.length, shown: shown.map((n) => (walker === undefined ? null : tree.walkFrames(walker.seat_id, walker.species).map(svgUri).indexOf(n.attrs.href))) };
+        });
+
+        return {
+            front: figures(drawing.walkers),
+            cab: figures(drawing.cab_walkers),
+            tags: layer.children.map((n) => ({ lines: n.children.map((c) => c.textContent), up: n.style.props.display !== 'none' })),
+            leaves: drawing.leaves.map((leaf) => leaf.attrs.style ?? null),
+        };
+    });
+}
 
 // ── The directory ───────────────────────────────────────────────────────────────────────────
 
@@ -380,4 +419,4 @@ if (payload.dock !== undefined) {
     };
 }
 
-process.stdout.write(JSON.stringify({ room: roomOut, directory: directoryOut, dock: dockOut }, null, 2));
+process.stdout.write(JSON.stringify({ room: roomOut, directory: directoryOut, dock: dockOut, walks: walkOut }, null, 2));
