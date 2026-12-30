@@ -70,7 +70,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.7';
+const REPORTER_VERSION = '0.11.8';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
@@ -4437,7 +4437,7 @@ const getAgent = (site) => (site.agent || (site.agent = new (lazy('https').Agent
 
 /* THE ONE OUTBOUND REQUEST PRIMITIVE (card#9473). Every request this process makes to the ingest
  * goes through here — the batch POST (`postBatch`) and the health probe (`refreshHealth`), which the
- * flusher and the one-shot `selftest` both run. Before card#9473 they were two HTTPS clients, and a
+ * flusher, the one-shot `selftest` and the installer's `health` check all run. Before card#9473 they were two HTTPS clients, and a
  * seat whose egress requires `proxy_url` was broken on both: the probe had no proxy leg (and no
  * connect deadline), so it went direct and measured nothing; the sender opened the tunnel and then
  * sent over a direct connection anyway (see `delete opts.agent` below).
@@ -5743,7 +5743,8 @@ async function laneDrain(c, lane, rounds) {
 /* GET /api/ingest/health — the accepted schema-version set is read from the RUNNING ingest, and
  * this document deliberately restates no accepted set anywhere (VERSIONING.md rule 2).
  *
- * THE ONE PROBE BEHIND THE THREE NETWORK CHECKS, per site, for each lane's heartbeat and for the one-shot
+ * THE ONE PROBE BEHIND THE THREE NETWORK CHECKS (and the installer's `health` check, which reads `body`), per site,
+ * for each lane's heartbeat and for the one-shot
  * `selftest` alike (card#9373: the one-shot used to run none, so `schema_version_accepted` read
  * false and the install-time verification exited 1 on every correctly configured seat). It returns the
  * probe, whose `checks` is the MEASUREMENT; each caller decides what to do with it (the one-shot
@@ -6172,6 +6173,9 @@ module.exports = { sanitize, buildDescriptor, buildCounters, buildDegraded,
   /* `LOCK_BEGAN_AT_KEY` is exported for the installer's holder check alone (card#12476): the lock key it judges a
    * holder's build by, read from the INSTALLED artifact, so an artifact that predates the key exports none. */
   LOCK_BEGAN_AT_KEY,
+  /* `refreshHealth` is exported for the installer's `health` check alone, which runs it from the INSTALLED artifact:
+   * the check then reaches a site by the route the seat's batches take, its `proxy_url` included. */
+  refreshHealth,
   /* `spawnFlusher` is exported for the installer's Windows start alone (card#12471): one spawn, one set of
    * P-7 options and one working directory for every flusher a seat starts. */
   spawnFlusher };
