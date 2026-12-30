@@ -184,20 +184,6 @@ class AHelperTheServerLetGoComesBackTest extends SweepTestCase
         $this->assertSame('working', $this->seat()['subagents'][0]['activity_state'], 'rebuilt');
     }
 
-    // ── driving ──────────────────────────────────────────────────────────────────────────────
-
-    /**
-     * The pair the reporter sends when it gives a helper's call up.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function reap(string $call, string $closeSource, string $abortReason): array
-    {
-        $close = ['call_id' => $call, 'outcome' => 'aborted', 'abort_reason' => $abortReason, 'duration_ms' => 1000, 'close_source' => $closeSource];
-
-        return [$this->toolEnd($call, 'Agent', ['match' => 'reap', 'duration_source' => 'index'] + $close), $this->event('subagent.stop', $close)];
-    }
-
     // ── reading ──────────────────────────────────────────────────────────────────────────────
 
     /** @return array<string, mixed> */
@@ -240,15 +226,10 @@ class AHelperTheServerLetGoComesBackTest extends SweepTestCase
         return array_replace(array_flip($names), array_intersect_key((array) $this->dispatch($call), array_flip($names)));
     }
 
-    /** `mezzanine:rebuild` leaves the helper's row and its absences as they were. A rebuilt call and session have new ids. */
+    /** `mezzanine:rebuild` leaves the helper's row and its absences as they were. */
     private function assertARebuildAgrees(string $helper): void
     {
-        $held = function () use ($helper): array {
-            $row = (array) $this->dispatch($helper);
-            $row['session_ref'] = DB::table('sessions')->where('id', $row['session_ref'])->value('session_id');
-
-            return [array_diff_key($row, ['id' => 0]), $this->absences($helper)];
-        };
+        $held = fn (): array => [$this->rowWithoutIds($helper), $this->absences($helper)];
         $live = $held();
         $this->assertNotSame([], $live[1], 'the control: it was away');
 

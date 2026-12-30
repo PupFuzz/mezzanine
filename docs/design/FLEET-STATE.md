@@ -711,6 +711,10 @@ an exit too, and it cleared a prompt still on screen whenever another agent of t
 something. A reporter earlier than `0.11.5` still reports some ends of a wait early, and that seat's desk
 clears early with it.)*
 
+**While a request is open the sweeper does not close at its ceiling a dispatch call of the seat whose helper was
+launched, or started a command, since the seat's last wait ended** (card#16149): the helper stays beside the desk
+that waits, and has an hour from the end of the wait. [§ 4.6](#46-every-open-fact-has-a-ceiling) states the rule.
+
 **`attention_long_wait` is the instrument, and it resolves nothing.** A request whose wait reached
 **60 minutes** — the ceiling card#9527 removed, so the counter reads as *how often that ceiling would
 have cleared a wait that was real* — is counted once, on its first resolution, whichever path writes
@@ -851,7 +855,7 @@ renders `stale` and then `offline` over it, never `blocked`.
 | Open fact | Its own ceiling | Where the ceiling comes from | Backstop |
 |---|---|---|---|
 | open call, ordinary tool | **15 min** after its `tool.start` receipt | [D1 § 12.5](EVENT-SCHEMA.md#125-late-completions-and-orphan-timeouts) | offline quiescence |
-| open call, dispatch (`Agent`/`Task`) | **60 min** after its `tool.start` receipt, or after the receipt of the newest `tool.start` that names it as `parent_call_id`; a call the sweeper closed is reopened by the next one ([§ 6.5](#65-the-fold)) | [D1 § 12.5](EVENT-SCHEMA.md#125-late-completions-and-orphan-timeouts) | offline quiescence |
+| open call, dispatch (`Agent`/`Task`) | **60 min** after its `tool.start` receipt, or after the receipt of the newest `tool.start` that names it as `parent_call_id`; a call the sweeper closed is reopened by the next one ([§ 6.5](#65-the-fold)). **Not while the seat has an attention request open**, if the helper was launched, or started a command, since the seat's last wait ended (*A waiting seat keeps its helpers*, below); the first resolution of a request sets that helper's ceiling to its receipt plus 60 min | [D1 § 12.5](EVENT-SCHEMA.md#125-late-completions-and-orphan-timeouts) | offline quiescence |
 | open turn | closed when its session closes | this document's rule, [§ 4.6.1](#461-the-turn-has-no-timer-of-its-own) | offline quiescence |
 | open session | `session.end`, incl. the flusher's 90-minute `inferred_silence` | [D1 § 6.2](EVENT-SCHEMA.md#62-sessionend) | offline quiescence |
 | open attention request | **no clock** — its `attention.resolved`, its session closing, or a session of the seat starting with `source` `startup`, `resume` or `fork` ([§ 4.4](#44-activity-states-every-entry-and-exit-edge)) | `D2-MUST` #5; the operator's ruling of 2026-09-14 (card#9527) | **none, deliberately** — neither leaving `live` nor offline quiescence resolves it; a wait on a human is the one fact that outlasts a quiet seat |
@@ -864,7 +868,38 @@ Each of the call ceilings above is the sweeper's own write at the call's materia
 `orphan_due_at` ([§ 6.4](#64-ddl)), counting `orphan_timeout_closes`
 ([§ 7.1](#71-d1s-server-side-counters--where-they-live)), which is what makes a fleet losing its `tool.end`s
 legible as a rising count rather than as calls that quietly stop being open. A helper's ceiling is renewed by
-the fold, at each command the helper starts ([§ 6.5](#65-the-fold)); the sweeper's write is the same for both.
+the fold, at each command the helper starts and at the end of a wait ([§ 6.5](#65-the-fold)). The sweeper's close is
+the same for both kinds of call, except that it is withheld from a helper a waiting seat keeps, whose ceiling the sweeper
+moves instead.
+
+**A waiting seat keeps its helpers, each for one wait on one sign of life** (card#16149; `App\Fold\SignOfLife`). While a
+request of the seat is open, a dispatch call past its ceiling is not closed if its helper has a **sign of life since the
+seat's last wait**. The sweeper moves its ceiling to 60 minutes from that pass (`Sweep::keptByAWait()`), and judges it
+again when that has passed. A helper has a sign of life if any of three things is true of it:
+
+1. it was launched after that wait ended;
+2. it started a command after that wait ended;
+3. it had a command at work when that wait ended: one it started after that wait began, which the seat had not closed
+   when the wait ended.
+
+A **wait** is the seat's, the stretch in which its pennant is up: it ends at a resolution that leaves no other request of
+the seat open, and it began when the request that ended it opened. On a seat with no earlier wait every helper is kept.
+Parts 1 and 2 are the operator's decision of 2026-12-30 (`opq-1798612498-3e19`); part 3 was added after review, and
+[row 71](#13-decisions-taken-revisable-at-review) says so. All of it is compared on the seat's clock, the one clock a
+resolution is stored on. A close the server made of a **command** (`server_orphan`, `server_offline`,
+`server_session_close`) is read as no close, because none of them says the command finished; the close's instant is never
+compared.
+
+The rule is the seat's and not one helper's because nothing on the wire says which helper asked
+([D1 § 6.13](EVENT-SCHEMA.md#613-attentionresolved)). So a helper that died with its stop lost is kept through one wait
+and an hour more, or through two when it died in the middle of a command it started during the first, and no later wait
+keeps it. What the rule lets go beside a waiting desk is a helper that is alive and has shown none of the three: one
+silent across two waits; one whose command started before the last wait began, ran through it and needs a person
+afterwards; one whose command started in the earlier part of a wait made of two terminals' overlapping requests; and, on a
+seat whose reporter is older than `0.11.15`, one carried across a `/clear` that ended the wait, whose running command the
+reporter closed at that instant (from `0.11.15` that command is carried with it, card#16177). Each is back at its next command. Offline quiescence is not withheld: it closes every open call of a seat that is out of contact, waiting
+or not. A wait has no limit, and so neither has a kept helper; `plan-16149-keep-showing-wait.md` § 12 lists what is not
+defended.
 
 **Offline quiescence** (transition `cause: offline_quiesce`). When a seat crosses the `offline`
 threshold, the sweeper closes its open facts:
@@ -1023,14 +1058,15 @@ gap it exposes:
 
 | Ceiling | Measured from | Why |
 |---|---|---|
-| orphan close, 15 / 60 min | **`received_at`** of the `tool.start`, and for a dispatch of each of its helper's `tool.start`s (server clock) | A timeout is a statement about how long *we* have waited. Measuring it on the seat's clock makes a +10-minute skewed seat's calls expire on arrival and a −10-minute one's expire ten minutes late. [D1 § 8.6](EVENT-SCHEMA.md#86-server-side-interpretation-of-open-call-state) says to record `started_at = event_time` and does not say which clock the timeout runs on; this document uses receipt for the timer and keeps `event_time` for the narrative. Filed as a D1 amendment need, [§ 14](#14-open-questions-for-the-review-loop) item 2. |
+| orphan close, 15 / 60 min | **`received_at`** of the `tool.start`, and for a dispatch of each of its helper's `tool.start`s and of the event that first resolves a request its helper is kept through; while that request is open, the sweeper's own clock (server clock, all of them) | A timeout is a statement about how long *we* have waited. Measuring it on the seat's clock makes a +10-minute skewed seat's calls expire on arrival and a −10-minute one's expire ten minutes late. [D1 § 8.6](EVENT-SCHEMA.md#86-server-side-interpretation-of-open-call-state) says to record `started_at = event_time` and does not say which clock the timeout runs on; this document uses receipt for the timer and keeps `event_time` for the narrative. Filed as a D1 amendment need, [§ 14](#14-open-questions-for-the-review-loop) item 2. |
 | the seat-activity exit of an attention request — not a ceiling, and the one comparison here that is not against a duration | **`event_time`** of the `session.start` against the request's own `event_time` (both seat clock) | One seat, one clock, so no skew enters the question *did this event come after the wait began*. There is no attention ceiling to place in this table: card#9527 removed the 60-minute one, which was measured on this same basis because the reporter owned a competing timer on its own clock ([§ 4.4](#44-activity-states-every-entry-and-exit-edge)). |
 | `stale` / `offline` / `catching_up` | **server clock vs `received_at`** | [D1 § 10.1](EVENT-SCHEMA.md#101-two-clocks-and-which-is-authoritative-for-what) rule: `received_at` is authoritative for liveness. |
 | offline quiescence, 900 s | server clock vs `received_at` | it *is* the offline threshold |
 | durations rendered in the drill-down | the event's own `duration_ms`, else `event_time` arithmetic, with `duration_source` | [D1 § 6.6](EVENT-SCHEMA.md#66-toolend) already ranks these; D2 stores the field and never recomputes it |
 
 **The materialized due-time.** Each call ceiling is written onto the row by the fold, at the open and at each
-renewal of a dispatch's (`calls.orphan_due_at`; `attention_requests.ceiling_at` was the other until card#9527 dropped it with
+renewal of a dispatch's, and moved forward by the sweeper for a helper a waiting seat keeps
+([§ 4.6](#46-every-open-fact-has-a-ceiling)); it is still never computed at the close (`calls.orphan_due_at`; `attention_requests.ceiling_at` was the other until card#9527 dropped it with
 the attention ceiling), so the sweeper is one indexed range scan and
 so that **changing a constant later does not retroactively rewrite history** — a call opened under a
 15-minute rule keeps its 15-minute deadline even if the constant moves, which is what makes the
@@ -1975,7 +2011,9 @@ CREATE TABLE calls (
   opened_at     DATETIME(3) NULL,            -- event_time
   opened_received_at DATETIME(3) NULL,       -- server clock; the orphan timer's basis
   orphan_due_at DATETIME(3) NULL,            -- materialized by the fold: +15 min, or +60 min if is_dispatch,
-                                             -- renewed by its helper's tool.starts (§ 6.5)
+                                             -- renewed by its helper's tool.starts (§ 6.5); moved forward by the
+                                             -- sweeper while the seat waits for a person, and set again when a
+                                             -- request is first resolved, for a helper § 4.6 keeps
   closed_at     DATETIME(3) NULL,            -- event_time of the close, or the server's close time
   closed_received_at DATETIME(3) NULL,
   outcome       ENUM('completed','failed','aborted') NULL,
@@ -2934,8 +2972,9 @@ operator's item 5 served for the shortest subagent, and no subagent unseen.
 **The projection of `tool.start` renews a helper's ceiling (card#16106 — `Projector::toolStart()`).** A `tool.start` whose
 `parent_call_id` conforms sets `orphan_due_at` of the call it names, on the same seat, to its own `received_at` plus
 60 minutes, if that call is **open**, whether or not its ceiling has passed: until a sweep closes the call the floor
-still has the helper. A `parent_call_id` that names no call changes nothing and is not counted. The renewal moves no
-version-bearing member, so it sends no delta. An `activity` report renews nothing: it is sent only when a helper changes
+still has the helper. A `parent_call_id` that names no call changes nothing and is not counted. It is not the only
+renewal: the sweeper's hold and the end of a wait move the ceiling too (below). No renewal moves a
+version-bearing member, so none sends a delta. An `activity` report renews nothing: it is sent only when a helper changes
 between working and idle, so a helper that works without a pause sends none.
 
 **It reopens a call the server closed on a guess (card#16148 — `ServerClose::reopen()`).** Two closes are guesses, made
@@ -2952,6 +2991,22 @@ end that is one, `inferred_silence`, closes no dispatch call in the first place 
 **One trigger**: the start of a command. The projection of `subagent.activity` opens nothing, but it does write the
 activity of a call closed on a guess, because the reporter sends `working` just before the command that brings the helper
 back and does not repeat it.
+
+**The projections of `attention.resolved`, `session.end` and `session.start` renew the helpers of a wait they end (card#16149 —
+`Projector::renewHelpersAfterAWait()`).** Each of the three can be a request's **first** resolution: the reporter's own, its
+session ending, or a session of the seat starting ([§ 4.4](#44-activity-states-every-entry-and-exit-edge)). The event that is
+sets `orphan_due_at` of the seat's dispatch calls to its own `received_at` plus 60 minutes, for each call that meets all of:
+
+- its helper has a sign of life since the seat's last wait ([§ 4.6](#46-every-open-fact-has-a-ceiling)), which is read
+  **before** the resolution is written, so that it is the wait before this one;
+- its ceiling is at or after the request's `opened_received_at`: a helper whose hour was up before the wait began was not on
+  the floor during it, though a replay, which runs no sweep, finds its call open;
+- it is open, or the **seat** closed it at or after the request's `opened_at`. The sweeper had moved a kept helper's ceiling
+  past such a close and a replay had not, and the stats count a helper to the earlier of the two. A call closed on a guess
+  (`ServerClose::GUESSES`) keeps its ceiling, which the purge's hold needs within an hour of that close
+  ([§ 6.7](#67-retention-and-purge)).
+
+A later relabel of the same request renews nothing. The write sends no delta.
 
 **Arrival order for visiting, `(event_time, seq_epoch, seq)` for applying.** The fold *reads* in
 `events.id` order because `seq` cannot carry a cursor at all: it can have permanent holes
@@ -3277,17 +3332,40 @@ for `subagents[].species`; an allocation that read the open `calls` of other sea
 state a replay cannot re-read — this sentence's defect by construction — which is what the lookup-first write
 avoids. **A helper that came back is reproduced** (card#16148): live, its call was closed by the sweeper, reopened by the
 next command and renewed by the ones after; replayed, it is never closed and is renewed by each, so both reach the same
-row and the same ceiling. **`helper_returns` is a kept record, like `seat_state_transitions`**: a replay meets no close
-the server made, so it could not write the absences again, and `reset()` leaves both alone. Two replay behaviours stated: a
+row and the same ceiling. **`helper_returns` is a kept record, like `seat_state_transitions`**: a replay runs no sweep, so it
+meets neither close a helper comes back from and could not write the absences again, and `reset()` leaves both alone. Two replay behaviours stated: a
 call the SWEEPER closed (the orphan close or `quiesce()`, each an UPDATE
 that writes no event) whose helper has started no command since is reopened by the replay with its species — the row is found — and, where the log holds no
 close of it, closed again at the next sweep if its re-materialised `orphan_due_at` has passed or the seat is `offline`, so a closed
 call's row IS drawn until then (one the sweep closed at its ceiling has that ceiling again; one `quiesce()` closed is drawn
 for what is left of its 60 minutes); and the replay allocates afresh only for a call with no row — which, the migration having
 backfilled every dispatch call then in `calls`, is the one gap [§ 6.7](#67-retention-and-purge)'s row bounds (a
-spawn-first call whose `tool.start` was received late). `mezzanine:rebuild` runs no seed of its own. *Read only `events`* would forbid [§ 4.2](#42-render-precedence)'s `render_state`, which has
+spawn-first call whose `tool.start` was received late). `mezzanine:rebuild` runs no seed of its own. **What a wait did to a
+helper's ceiling is reproduced** (card#16149), as the paragraph after the next states. *Read only `events`* would forbid [§ 4.2](#42-render-precedence)'s `render_state`, which has
 been derived from `seats.retired_at` since this document was written; it is the narrower sentence
 that was wrong, not the practice.
+
+**After a wait has ended, the live row and the rebuilt row of every helper that was open at any moment of it hold the same
+`orphan_due_at` and the same close**, but for the cases listed below. Live, the sweeper moved a kept helper's ceiling an hour at a
+time and the fold then set it from the resolution's receipt; replayed, no sweep ran, and the same event sets the same value.
+Which helpers it picks rests on what a replay writes as the live fold did — the requests' `opened_at` and `resolved_at`, the
+launch, the commands' `opened_at` and `parent_call_id` — and on whether a command had been closed when the last wait ended, where
+the two paths can hold different rows. Every close a command can be given, and how the rule reads it:
+
+| The close | On a replay | Read as | The same on both paths |
+|---|---|---|---|
+| `server_orphan`, `server_offline` — the sweeper's | never written: the row is open, or takes a close below | no close, as an open row | yes |
+| `server_session_close` — the fold's, at a `session.end` | written at the same event, also on a row the sweeper had closed live by then | no close | yes, and only because the rule's list holds it: `App\Fold\SignOfLife` has a list of its own, and `ServerClose::GUESSES` does not hold it |
+| a `tool.end`, or a `subagent.stop` for a helper's own dispatch | written at its `event_time`, over an open row and over a close of the server's alike | the seat's close, compared with the wait's end | yes, but for the last case below |
+
+Where a replay does not reproduce the live row, none of it defended: **while a wait is still open**, a kept helper has the ceiling
+of its last command until the next sweep pass holds it again, and a stats run in those seconds counts it short; **a helper the
+sweeper let go during the wait** is open after a replay until the next pass, and if its session then ended and the reporter's own
+close of it was lost, its closed row has a later ceiling than the live one; **a request folded after the sweep closed a helper, and
+received before that helper's ceiling**, renews it on a replay only; **a helper whose ceiling had passed and which no sweep had
+closed when the request was folded** is held live and not renewed on a replay; **a relabel that moves an earlier wait's end**, when it
+arrives during a later wait, and **a command's close that arrives after a hold counted the command as unfinished**, stamped at or
+before the last wait's end, are both read from the start on a replay.
 
 Bounded honestly: a rebuild can only reconstruct what the retention window still holds. A seat rebuilt
 after 14 days starts from the oldest retained event, so calls opened before the window are absent and
@@ -3358,7 +3436,9 @@ log makes a rebuild answer differently from the live fold. A `calls` row also wa
 `closed_received_at`, since its retention column is the agent's clock. The 60 minutes is how far back a
 run reads: the `offline_quiesce` transition that ended a helper whose ceiling is still to come when the stretch
 starts. That transition follows 15 minutes without a batch, and it bounds only a helper that has not come back since, so it
-is less than 45 minutes older than the stretch. A rebuild of that agent can move the ceiling later
+is less than 45 minutes older than the stretch. A wait for a person keeps that true: the sweeper's hold writes a ceiling at
+most an hour ahead ([§ 4.6](#46-every-open-fact-has-a-ceiling)), and the end of a wait leaves a call closed on a guess alone
+([§ 6.5](#65-the-fold)). A rebuild of that agent can move the ceiling later
 ([§ 6.6](#66-rebuild-from-the-log)); the transition is then held by the retention alone. While the job runs, the
 retention always wins. When it has stopped, the store grows and says so twice: `fleet.stats` is
 `stalled` ([§ 8.2.4](#824-the-fleet-health-object)), and `purge_backlog_rows` counts the held rows,
@@ -4121,7 +4201,7 @@ is now re-derived from D1 on every run in both places.
 | `duplicate_open` | `seat_counters` | seat detail | — |
 | `late_open` | `seat_counters` | seat detail | — |
 | `late_completion` | `seat_counters`; the call also carries `late_completed` | seat detail | — (a **design signal**, read as a rate, not a badge) |
-| `late_close_cross_session` | `seat_counters` | seat detail | — **never a badge, and never folded into `late_completion`**: a seat before reporter `0.11.15` sends one for nearly every helper's command that runs on past a `/clear` ([D1 § 12.5](EVENT-SCHEMA.md#125-late-completions-and-orphan-timeouts), card#16177), so there it tracks `/clear` volume; a later seat sends one only for a call the `/clear` did not carry. Folding the two would peg the eagerness signal above it at one-per-clear forever |
+| `late_close_cross_session` | `seat_counters` | seat detail | — **never a badge, and never folded into `late_completion`**: a seat before reporter `0.11.15` sends one for nearly every helper's command that runs on past a `/clear` ([D1 § 12.5](EVENT-SCHEMA.md#125-late-completions-and-orphan-timeouts), card#16177), so there it tracks `/clear` volume; a later seat sends one only for a call the `/clear` did not carry, or for one it carried that its helper's stop or its session's end then closed. Folding the two would peg the eagerness signal above it at one-per-clear forever |
 | `orphan_timeout_closes` | `seat_counters`; the call carries `abort_reason: orphan_timeout` | seat detail | — |
 | `session_reopened` | `seat_counters`; `sessions.reopened` | seat detail | — |
 | `seq_gap` | `seat_counters`, counted by the **ingest** once per accepted batch over every `seq` it carried, duplicates and ignored kinds included ([D1 § 10.2](EVENT-SCHEMA.md#102-ordering-seq-and-gap-detection), card#12210) | snapshot (badge) + seat detail | **`seq_gap`** — this plane's own badge ([§ 7.2](#72-this-planes-own-counters-and-badges)), **never** D1's `lossy`; see the note below |
@@ -4493,7 +4573,7 @@ snapshot repeats per seat and the delta patches.
 | `subagents[].activity_state` | enum | no | `working`·`idle` — the intern's own state, from `calls.activity_state` ([§ 6.5](#65-the-fold)), minted by D1's [`subagent.activity`](EVENT-SCHEMA.md#615-subagentactivity); `working` at the call's open, so a reporter that never sends the kind yields `working` for the life of the dispatch (card#12451) | `"working"` |
 | `subagents[].started_at` | rfc3339_ms | no | seat clock | `"2026-08-23T14:23:01.004Z"` |
 | `subagents[].species` | string | **yes** | ⭐ **built, card#13258** (the server half S1, the floor's S2) — the intern's CHARACTER, allocated once in the fold transaction that made its call an open dispatch and kept for the call's life ([§ 6.13](#613-the-character-allocation--one-species-per-seat-allocated-at-creation-and-kept-for-life)'s card#13258 paragraph); a key of the generator's species list, read by a LEFT JOIN on `intern_species`. **`null` exactly when that join misses** — an open dispatch row with no row there, a server defect of that section's invariant — and the floor draws `null` as FLOOR.md § 9 F14 for that intern, never as a fallback body; never `""`. Ships under `feed_version` 4 | `"snail"` |
-| `subagents_open` | int | no | ≥ 0, not bounded by D1's 64, as `open_calls` above is not. A helper leaves after 60 minutes of silence, which bounds no count by a window; the closed bound of **65,535** is the `SMALLINT UNSIGNED` column's | `1` |
+| `subagents_open` | int | no | ≥ 0, not bounded by D1's 64, as `open_calls` above is not. A helper leaves after 60 minutes of silence, unless its seat waits for a person and it was launched, or started a command, since the seat's last wait ended ([§ 4.6](#46-every-open-fact-has-a-ceiling)); that bounds no count by a window; the closed bound of **65,535** is the `SMALLINT UNSIGNED` column's | `1` |
 | `task` | object | **yes** | [§ 4.9](#49-the-task-title-merge-and-what-is-not-specified-here) | see below |
 | `task.title` | string | no | ≤ 120 B | `"ingest endpoint"` |
 | `task.source` | enum | no | `board_card`·`todo`·`telemetry` — tier 2's `coord_thread` is retired, and `todo` is tier 4, added on card#12447 as an additive member under [§ 8.1](#81-two-surfaces-two-compatibility-postures)'s REST row ([§ 4.9](#49-the-task-title-merge-and-what-is-not-specified-here)) | `"board_card"` |
@@ -8060,6 +8140,39 @@ the floor had it, by every path (`plan-16028-stats.md` § 5.2).
   from the command's receipt; a closed call's activity report dropped.
 - **Control:** AT-D2-36's command after a stop, and AT-D2-16's closes, which write no event.
 
+### AT-D2-38 a helper stays while its desk waits for a person
+
+*Built for card#16149: `Tests\Feature\Sweep\AHelperStaysWhileItsDeskWaitsTest`, and `Tests\Feature\Stats\StatsCollectionTest` for
+the figures; each RED a plant, seen to fail.*
+
+**Property:** while a seat has a request open the sweeper keeps each of its helpers that was launched, or started a command, since the
+seat's last wait ended ([§ 4.6](#46-every-open-fact-has-a-ceiling)); the first resolution of the request gives it 60 minutes from its receipt
+([§ 6.5](#65-the-fold)); and a rebuild leaves the same ceiling ([§ 6.6](#66-rebuild-from-the-log)).
+
+- **Build:** an agent that sends a heartbeat every minute, the sweeper run every minute, and requests that open six seconds after
+  the command they are about. One helper that waits six hours, answered, and the same beside one that stops and one that is silent; a second
+  seat with a silent helper and no request; each end a wait can have, and the reporter's later relabel of the server's two; a wait during
+  which the seat is out of contact for 16 minutes, and one in which it is late by nine; two terminals whose requests overlap, the later
+  answered first. For the sign of life: a helper that died on Friday beside a session that starts on Monday and asks, answered at once and
+  left waiting; a helper that asks twice, on a seat whose clock runs 20 minutes ahead; one launched between two waits; one silent across two waits
+  that then starts a command; a dead one beside a live one; one whose command starts during another helper's wait and is still running at its
+  end, in four timings; the same one dead, across three waits. A rebuild after a long wait and work, after one its terminal ended, after one
+  that outlasted its helper, after a wait that began past a helper's ceiling, and where a silent session's end closed the command.
+- **GREEN:** the waiting helper's call is open at every minute with `subagents_open` 1 and the seat `blocked`, and no `helper_returns` row is
+  written. After each end the ceiling is that event's receipt plus 60 minutes to the millisecond, a relabel does not move it, and the silent
+  helper leaves at it. The helper's own pending command closes at 15 minutes, the other seat's helper at 60, and the one that stopped at its stop.
+  A helper closed `server_offline` during the wait keeps its ceiling. Friday's helper leaves at Monday 10:00 in both cases. The helper that asks
+  twice, the one launched between, and the one with a command across the end are kept; the one silent across two waits leaves an hour after the
+  first and is kept from its next command; the dead one is kept through one wait, or two when its last command began in the first. Each rebuilt row
+  equals the live one. The scheduled runs, a repair, a rebuild with a repair and a first fill count one figure, the time on the floor.
+- **RED, each seen to fail:** no hold; a hold with no request open, on another seat's, on a live link only, on commands too, or on the
+  request's own `call_id`; a hold that skips the row without moving its ceiling; no renewal at the wait's end, at the reporter's resolution only, or at a relabel too; the last wait read
+  after the resolution is written, or taken from the newest resolution whatever else is open, or null read as *nobody*; the renewal of open calls
+  only, of calls closed on a guess, or of a ceiling already past; the sign of life left out of the hold, or of the renewal; read from the launch only, from commands only, or on the
+  server's clock; without part 3, without its bound on when the command started, with a guessed close or a session's close read as a finish, or with an open
+  command not counted.
+- **Control:** AT-D2-36's silent helper and AT-D2-16's dispatch, on a seat that waits for nobody, still close at 60 minutes.
+
 ---
 
 ## 12. Every number, and where it comes from
@@ -8081,7 +8194,7 @@ document.
 | Seat `offline` threshold | 900 s | **Cited** — D1 § 9.1 | [§ 4.5](#45-link-states) |
 | `catching_up` threshold | `oldest_unsent_age_s > 300` | **Cited** — D1 § 9.1 states the obligation and the number | [§ 4.5](#45-link-states) |
 | Orphan timeout, ordinary call | 15 min | **Cited** — D1 § 12.5; measured here from `received_at`, [§ 4.7](#47-which-clock-each-ceiling-is-measured-from) | [§ 4.6](#46-every-open-fact-has-a-ceiling) |
-| Orphan timeout, dispatch call | 60 min of silence | **Cited** — D1 § 12.5. The renewal is **Derived** — `plan-16106-helper-ceiling.md` § 4.3's measurement of how long a live helper goes without starting a command | [§ 4.6](#46-every-open-fact-has-a-ceiling) |
+| Orphan timeout, dispatch call | 60 min of silence, held an hour at a time while the seat waits for a person for a helper launched, or that started a command, since the seat's last wait ended, and counted again from the wait's end | **Cited** — D1 § 12.5. The renewal is **Derived** — `plan-16106-helper-ceiling.md` § 4.3's measurement of how long a live helper goes without starting a command | [§ 4.6](#46-every-open-fact-has-a-ceiling) |
 | `attention_long_wait` threshold | 60 min | **Chosen** — the figure of the attention ceiling card#9527 removed, so the counter reads as how often that ceiling would have cleared a wait that was real. Visibility only: nothing resolves at it, and there is no attention ceiling | [§ 4.4](#44-activity-states-every-entry-and-exit-edge), [§ 7.2](#72-this-planes-own-counters-and-badges) |
 | Session `inferred_silence` | 90 min | **Cited** — D1 § 6.2; consumed, never re-implemented (the flusher emits it) | [§ 4.6.1](#461-the-turn-has-no-timer-of-its-own) |
 | Clock-skew badge | ±120 s | **Cited** — D1 § 10.1 | [§ 7.1](#71-d1s-server-side-counters--where-they-live) |
@@ -8100,7 +8213,7 @@ document.
 | Stats cadence and bucket | 5 min | **Chosen** — the finest step the product owner asked for (card#16028); one run in five minutes keeps the newest bucket under ten minutes old | [§ 2.1](#21-processes) |
 | `fleet.stats = stalled` | 15 min | **Derived** — three stats cadences, so one skipped run is not a fault | [§ 8.2.4](#824-the-fleet-health-object) |
 | Stats detail retention | 90 days | **Chosen** — the operator's ruling of 2026-12-29; the hourly rows are kept for good | [§ 6.7](#67-retention-and-purge) |
-| Purge hold behind the stats position | 60 min | **Derived** — the dispatch orphan ceiling, which is above the 45 minutes by which the `offline_quiesce` of a helper still counted in a stretch can precede it | [§ 6.7](#67-retention-and-purge) |
+| Purge hold behind the stats position | 60 min | **Derived** — the dispatch orphan ceiling, which is above the 45 minutes by which the `offline_quiesce` of a helper still counted in a stretch can precede it. The hold of a waiting seat's helper writes a ceiling at most an hour ahead, and the end of a wait does not move one the server let go | [§ 6.7](#67-retention-and-purge) |
 | `events` table-size alarm | 20 GB | **Derived** — ~2.9× the 50-seat 14-day figure below, so it can only fire on a fleet far larger than planned or a long-dead purge | [§ 6.7](#67-retention-and-purge) |
 | `events` row cost | **~756 B** | **Derived** — 479 B clustered (449 B of columns + ~30 B header) × 1.05, plus 153 B of the `uq_dedup`, `ix_seat_seq`, `ix_seat_recv` and `ix_fold` index entries × 1.5 for fill and overhead, plus ~24 B measured for `ix_purge` | [§ 6.8](#68-sizing) |
 | Render-state changes per seat-day | **~1,400** | **Derived** — ~1,200 turn boundaries (each `turn.start` enters `working`, each `turn.end` leaves it) + ~200 attention edges + a handful of staleness and ceiling transitions. **Not** the 13,916 delta rate: a transition row is written only on a `render_state` change and the two are different populations ([§ 6.5](#65-the-fold)) | [§ 6.8](#68-sizing) |
@@ -8209,7 +8322,7 @@ review can reverse it deliberately rather than discover it later.
 | 18 | **The server closes facts D1 leaves open: turns at session close, everything at `offline`** | leave them to the wire and render whatever arrives | D1 bounds calls and attention; it does not state whether the flusher's `inferred_silence` close carries a `turn.end`, and an offline seat's facts have no wire-side ceiling at all. An unbounded open fact renders `working` forever | if D1 later states that the flusher does emit a `turn.end`, this server close becomes redundant — harmlessly, because the wire event and the server close converge on the same row through the same idempotent upsert |
 | 19 | **An attention request has no ceiling; the server resolves it only when its own session ends or a session of the seat starts with `source` `startup`, `resume` or `fork`, and a late `attention.resolved` relabels without reopening** (card#9527, superseding the 60-minute ceiling this row first recorded; narrowed by card#16008, which removed the waiting session's next `turn.start`, `turn.end` and `tool.end`) | a ceiling at 60 min from `event_time` — what this row decided until the operator's ruling of 2026-09-14 | The operator: *"it is common for an agent to be stuck waiting for operator input for hours at a time. Mezzanine should assume agent is stuck until it gets another status update from that agent."* A ceiling un-blocks a desk whose agent is still waiting, which is D1's false-idle defect in another costume. The session start is the trapdoor's backstop a ceiling used to be, and it fires on evidence instead of on time. A finished command, an ended turn or a prompt is not that evidence: it can be another agent's of the same session, and the operator ruled on card#16008 that the sign never drops while a prompt may be waiting; D1's late-completion doctrine ("an observation overrides an inference") still covers the ordering | a request whose resolution is lost stays `blocked` over later work until its session ends or a session starts, and one whose session never speaks again and whose seat starts no new session stays open, rendered under `stale` / `offline` once the seat goes quiet ([§ 4.4](#44-activity-states-every-entry-and-exit-edge)) |
 | 20 | **Orphan ceilings are measured from `received_at`; the seat-activity exit compares `event_time`s** (the second clause re-stated by card#9527, which removed the attention ceiling it used to name) | one clock for both | A timeout is a claim about how long *we* waited, so a skewed seat must not expire its calls early — but *did this event come after the request* is a question about one seat's own sequence, and its clock answers it with no skew at all | the two clocks differ by the skew, which is bounded and badged at ±120 s; both choices are stated in [§ 4.7](#47-which-clock-each-ceiling-is-measured-from) rather than inherited |
-| 21 | **The ceiling is materialized on the row by the fold** (a call's `orphan_due_at`; the attention request's `ceiling_at` went with its ceiling, card#9527) | compute it in the sweeper's `WHERE` clause from a constant | An indexed range scan instead of a full scan, and — the real reason — **changing a constant later does not retroactively re-date history**, so `late_completion` stays interpretable across the change | one column per bounded fact |
+| 21 | **The ceiling is materialized on the row by the fold, and moved forward by the sweeper for a helper a waiting seat keeps ([row 71](#13-decisions-taken-revisable-at-review))** (a call's `orphan_due_at`; the attention request's `ceiling_at` went with its ceiling, card#9527) | compute it in the sweeper's `WHERE` clause from a constant | An indexed range scan instead of a full scan, and — the real reason — **changing a constant later does not retroactively re-date history**, so `late_completion` stays interpretable across the change | one column per bounded fact |
 | 22 | **The quiet age is computed from `activity.last_received_at`, not from `event_time`** | the seat's own clock, which is what the seat actually experienced | A skewed seat renders "last active in 3 hours" ([D1 § 10.1](EVENT-SCHEMA.md#101-two-clocks-and-which-is-authoritative-for-what) names that outcome) | the age **understates** true quiet time by the transit lag — ≤ 70 s on a healthy seat, unbounded while `catching_up`, which is why `catching_up` outranks the activity state. Both timestamps ride the wire so a consumer can compute the other reading |
 | 23 | **An ordinary heartbeat emits no delta** — one that moves nothing but the six `delivery` bookkeeping members and `reporter.uptime_s` — which is enforced by naming the version-bearing field set as a subtraction ([§ 6.5](#65-the-fold)) rather than as "any field of the object" | a delta per heartbeat so clients always hold fresh ages | 1,440/seat/day of messages carrying no rendered change — a 16 % traffic increase for nothing. Clients compute ages from `server_time` plus stored timestamps instead, and every quantity rendered from an excluded member is one that cannot be moving when it is read ([§ 6.5](#65-the-fold)). Stated for the *ordinary* heartbeat because the subtraction is closed both ways: a heartbeat that carries **news** does move a version-bearing member and does emit — edge-triggered, single digits a seat-day, and [§ 6.5](#65-the-fold) is where that set is named, once, rather than enumerated again here | a client that ignores `feed.heartbeat`'s `server_time` renders ages against its own clock; the protocol requires it not to, and [§ 3.3](#33-the-two-ages-and-the-arithmetic-each-one-is-computed-by) says why |
 | 24 | **Every counter-derived badge is windowed at 24 h — the reporter's `degraded` members and this plane's counter-derived badges** (operator ruling 2026-09-14, card#9491) | render the members as "since reporter start" with `reporter.uptime_s` beside them, which is what this row said until card#9491 | The counters persist across flusher restarts and are never reset server-side, so "since reporter start" was false and an all-time badge made a seat that had one bad minute look permanently broken. The window lets a badge clear while its total stays readable ([§ 7.2](#72-this-planes-own-counters-and-badges), [§ 7.3](#73-how-the-reporters-own-counters-are-handled)) | a condition that recurs less often than once a day shows as clear between occurrences; its total still records each one. The window is the ruling's starting figure and moves in one row of [§ 12](#12-every-number-and-where-it-comes-from) and one of D1 § 14 |
@@ -8259,6 +8372,7 @@ review can reverse it deliberately rather than discover it later.
 | 68 | **card#15488: the seat object gains `step`, the main agent's newest non-dispatch call since the seat's newest prompt, open or finished, derived on every recompute into one pointer** ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is), [§ 8.2.1](#821-the-seat-state-object)) | read `action` for it; store a step row written on edges (a command starts, a prompt arrives, a session ends); bound it on the step's own session's prompt; publish the call's descriptor in it | `action` is null between commands and is a helper's call while one runs; a stored row needs a writer and a guard per edge, and each is one more thing that can miss; the per-session bound leaves a dead or idle terminal's step standing while another one works; the descriptor at 200 B does not fit the message bound beside the rest | a prompt in one terminal clears the other's running step until either starts a command; a command that outlasts an offline spell reads as finished until the next one; `calls` carries one more index, written on every open |
 | 69 | **card#16106: a helper's ceiling measures silence — it is renewed by the `tool.start`s that name its dispatch call as `parent_call_id`. This narrows [§ 4.8](#48-what-may-never-mint-a-state)'s rule that the member gates nothing: it still closes nothing and selects no state** ([§ 4.6](#46-every-open-fact-has-a-ceiling), [§ 4.7](#47-which-clock-each-ceiling-is-measured-from), [§ 6.5](#65-the-fold); `plan-16106-helper-ceiling.md`) | renew on `subagent.activity`; on a command's end as well; pass an inner helper's commands up to the outer one; compute the silence in the sweeper; remove the ceiling and trust the reporter's closes; have the reporter list its open helpers on each heartbeat | the start of a command is the one signal every bound, working helper sends. Activity reports are edges, so the steadiest helpers send none and most long helpers would still be dropped; a command's end and an inner helper's commands changed no measured figure; the sweeper's join reverses row 21 and leaves the Stats no column to read; without a ceiling a helper whose stop was lost never leaves; the heartbeat list is a reporter change | one more single-row write for each command a helper starts. A helper silent for an hour, one waiting for a person's permission included, still leaves, as does one whose agent was out of contact for 15 minutes; row 70 brings either back |
 | 70 | **card#16148, on the operator's ruling of 2026-12-29 (`come-back`): a helper the server closed on a guess is reopened by its next command, and each absence is recorded for the stats; a session end the reporter only inferred closes no helper** ([§ 4.6](#46-every-open-fact-has-a-ceiling), [§ 4.6.1](#461-the-turn-has-no-timer-of-its-own), [§ 6.4](#64-ddl), [§ 6.5](#65-the-fold), [§ 6.6](#66-rebuild-from-the-log); `plan-16148-helper-comes-back.md`) | leave the row closed and open a second one; keep the absence on the `calls` row, or as a `seat_state_transitions` row; work it out from receipt times with nothing stored; count the absence as time on the floor; reopen on a command's end or on a `working` report as well; ask for an event newer than the close | the `call_id` is the helper's identity everywhere, so the row is the same row; a mark on it would differ from the row a rebuild makes; a receipt cannot see a quiescence; a stats figure is what the floor showed; the next command is the trigger the ruling names, and a `working` report is sent just before it by the same hook; a call's server close carries no agent's stamp to compare with | one read by unique key for each command a helper starts. A helper that died without a stop is put back by commands its reporter held through a gap, until its ceiling. One whose reporter restarted is not brought back: its commands no longer name its call |
+| 71 | **card#16149, on the operator's rulings of 2026-12-29 (`keep-showing-wait`) and 2026-12-30 (`opq-1798612498-3e19`, *one sign of life per wait*): a seat that waits for a person keeps its helpers, each for one wait on one sign of life** — a launch or a command since the seat's last wait ended. **Part 3 of the sign, a command started during that wait and still running at its end, is the seat's addition after review and not the operator's words**; the operator was told its cost on 2026-12-30 and no objection is recorded ([§ 4.6](#46-every-open-fact-has-a-ceiling), [§ 4.7](#47-which-clock-each-ceiling-is-measured-from), [§ 6.5](#65-the-fold), [§ 6.6](#66-rebuild-from-the-log); `plan-16149-keep-showing-wait.md`) | the reporter names the helper that waits; the server works it out from the open commands; skip a held row and have the stats read the requests; remove the ceiling at the request and restore it at the end; exempt a waiting seat from quiescence; a time limit on the hold; an `idle` report for a waiting helper. For the sign: limit the hold to the request's session; a column for the last command's receipt; read it from the ceiling; the newest resolution as the last wait's end; one wait in a helper's life; any command the seat has not closed; no part 3 | no hook says which helper asked, and the desk's sign is the seat's; the stats read the ceiling as when the floor let a helper go, so the hold moves it; a second clock would take a helper away while its desk still says a person is needed. The request's session was measured and is not the dispatch's for a quarter of all helpers. The other readings each lose a helper that waits or keep a dead one for good | three indexed reads and one write when a helper's hour comes up beside a waiting desk and when a wait ends. A dead helper is drawn through one wait, or two, and an hour. A live one that has shown no sign of life is let go beside a waiting desk until its next command |
 
 ---
 
@@ -8691,7 +8805,7 @@ prints by name on every run rather than reporting a clean over it.
 | S12 | § 10.1 | Never rewrite `event_time`; never render a seat timestamp as an absolute clock; compute `clock_skew_ms` per batch and badge past ±120 s | [§ 3.3](#33-the-two-ages-and-the-arithmetic-each-one-is-computed-by), [§ 6.4](#64-ddl) (`events.event_time` stored verbatim), [§ 7.1](#71-d1s-server-side-counters--where-they-live) |
 | S13 | § 10.2 | A missing `seq` inside an epoch is a real gap → `seq_gap`, seat `lossy`; a spool-overflow drop produces **no** gap and the two losses must not be conflated | [§ 7.1](#71-d1s-server-side-counters--where-they-live), [AT-D2-18](#at-d2-18-seq-gaps-collisions-and-epoch-resets-are-visible) |
 | S14 | § 10.4 | `batch_id` remembered for 24 h; a repeat returns the previous response; per-event dedup remains the correctness mechanism | [§ 6.4](#64-ddl) `batches` (a timestamp comparison, never a deletion) |
-| S15 | § 12.5 | Orphan timeouts 15 min / 60 min, the 60 renewed by the helper's commands; the close is **server-side only, with no wire event synthesized**; a late `completed`/`failed` carrying `tombstone_ref` **overrides** the abort and counts `late_completion` | [§ 4.6](#46-every-open-fact-has-a-ceiling), [§ 4.8](#48-what-may-never-mint-a-state), [AT-D2-16](#at-d2-16-server-side-closes-write-no-wire-events) |
+| S15 | § 12.5 | Orphan timeouts 15 min / 60 min, the 60 renewed by the helper's commands and held while the seat waits for a person for a helper launched, or that started a command, since its last wait ended; the close is **server-side only, with no wire event synthesized**; a late `completed`/`failed` carrying `tombstone_ref` **overrides** the abort and counts `late_completion` | [§ 4.6](#46-every-open-fact-has-a-ceiling), [§ 4.8](#48-what-may-never-mint-a-state), [AT-D2-16](#at-d2-16-server-side-closes-write-no-wire-events) |
 | S16 | § 12.7 | The twenty-six server-side counters (and the `clock_skew_ms` gauge), each with its consequence — the coordination route's derived ones among them, enrolled there by pointer on card#12239; the set is re-derived by the gate, never counted by hand | [§ 7.1](#71-d1s-server-side-counters--where-they-live) (one row each: storage, surface, badge) |
 | S17 | § 6.14 | `enabled: false` renders **disabled** — a seat that is off and a seat that is gone must not look alike | [§ 4.2](#42-render-precedence), [§ 4.5](#45-link-states) |
 | S18 | § 6.14, § 9.3 | The `degraded` array is the badge source so a consumer never re-derives badges from raw counters; twelve members, closed | [§ 7.2](#72-this-planes-own-counters-and-badges) (server badges kept **separate**, never merged into D1's array), [§ 7.3](#73-how-the-reporters-own-counters-are-handled) |

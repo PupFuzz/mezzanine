@@ -51,9 +51,9 @@ trait DrivesAHelper
     }
 
     /** @return array<string, mixed> */
-    private function spawn(string $call, array $over = []): array
+    private function spawn(string $call, array $over = [], ?string $sessionId = null): array
     {
-        return $this->event('subagent.spawn', $over + ['call_id' => $call, 'title' => 't', 'title_truncated' => false, 'subagent_type' => 'coder']);
+        return $this->event('subagent.spawn', $over + ['call_id' => $call, 'title' => 't', 'title_truncated' => false, 'subagent_type' => 'coder'], $sessionId);
     }
 
     /**
@@ -82,6 +82,18 @@ trait DrivesAHelper
         ];
     }
 
+    /**
+     * The pair the reporter sends when it gives a helper's call up.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function reap(string $call, string $closeSource, string $abortReason): array
+    {
+        $close = ['call_id' => $call, 'outcome' => 'aborted', 'abort_reason' => $abortReason, 'duration_ms' => 1000, 'close_source' => $closeSource];
+
+        return [$this->toolEnd($call, 'Agent', ['match' => 'reap', 'duration_source' => 'index'] + $close), $this->event('subagent.stop', $close)];
+    }
+
     /** `$minutes` minutes of a helper that starts a command every ten; `$each` runs at the end of each minute. */
     private function workFor(int $minutes, string $helper, ?\Closure $each = null, ?string $sessionId = null): void
     {
@@ -95,5 +107,14 @@ trait DrivesAHelper
     private function dispatch(string $call): object
     {
         return DB::table('calls')->where('seat_ref', $this->seatRef)->where('call_id', $call)->first();
+    }
+
+    /** A call's whole row, for comparing with what a rebuild makes of it: a rebuilt call and session have new ids. @return array<string, mixed> */
+    private function rowWithoutIds(string $call): array
+    {
+        $row = (array) $this->dispatch($call);
+        $row['session_ref'] = DB::table('sessions')->where('id', $row['session_ref'])->value('session_id');
+
+        return array_diff_key($row, ['id' => 0]);
     }
 }

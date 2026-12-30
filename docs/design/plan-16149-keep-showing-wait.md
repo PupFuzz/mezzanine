@@ -1,6 +1,8 @@
 # Plan — a helper waiting for a person keeps showing the wait until it is answered (card#16149)
 
-**Status:** design, not built. It designs the answer the product owner gave on 2026-12-29 to Question B
+**Status:** pull request 1 of [§ 10](#10-the-build) is built: the hold, the hour at a wait's end and the rule of
+[§ 3.7](#37-one-sign-of-life-per-wait), with T1 to T18. Pull request 2 is not. The text below is the design as it was
+reviewed, and where it says *today* it means before the build. It designs the answer the product owner gave on 2026-12-29 to Question B
 of [`plan-16106-helper-ceiling.md`](plan-16106-helper-ceiling.md) § 11 (option `keep-showing-wait`,
 recorded on card#16106, comments 24560 and 24562). It amends no ratified document here: every
 amendment lands with the build ([§ 11](#11-the-documents-the-change-makes-wrong)). Revised twice after
@@ -379,7 +381,8 @@ moved it to 10:31.
 
 **`closed_at >= :request_opened_at` guards no state.** It is there to bound what the statement reads:
 with it, the closed-row arm is a range of `ix_open` on `calls` (`(seat_ref, closed_at)`) that starts
-at the request, and without it the arm reads every closed call the seat has. Dropping it changes
+at the request, read directly or as the filter on `ix_dispatch_closed`
+([§ 8](#8-the-reporter)), and without it that range is every closed call the seat has. Dropping it changes
 nothing that is drawn or counted. A helper the seat closed before the request opened would get a later
 ceiling, and the Stats count a helper to the earliest of its ceiling and its close, which is still the
 close. So no planted defect can turn a test red on it, and none is listed; the build's measurement of
@@ -1176,7 +1179,8 @@ that wait began by `ix_step`.
 A helper that is kept is read again an hour later; one that is not is closed and not read again. The
 write is one row for each helper kept, once an hour. *The fold:* one
 `UPDATE` when a request is first resolved. It reads the seat's open calls and the calls the seat closed
-since the request opened, through `ix_open` on `calls` (`(seat_ref, closed_at)`), and writes the
+since the request opened, through `ix_open` (`(seat_ref, closed_at)`) or `ix_dispatch_closed`
+(`(is_dispatch, closed_received_at)`) of `calls`, whichever the optimizer costs lower, and writes the
 dispatch rows among them. After a wait of hours on a busy seat that range is every command the seat
 finished meanwhile. It is preceded by read 1, and read 2 runs over the rows it selects.
 
@@ -1201,13 +1205,34 @@ is the cost of part 3: the range starts a wait earlier than it would for parts 1
 was heavily loaded when these were taken, and the figures are one run each, so they show the plans and
 the order of the times and no more.
 
-**Not measured:** the statement of [§ 3.3](#33-the-end-of-the-wait-in-the-fold), and any of this on
-the real schema or a real store. The build measures the statement on a seat with a six-hour wait's
-worth of closed calls, and both reads on a seat whose last wait ended a day of ordinary work earlier
-(a helper launched before that end and still open is the case that reads the whole range), with
-`EXPLAIN` showing the index each takes (`ix_open` of `attention_requests` in index order with no
-filesort for read 1, `ix_step` for read 2's second query), before it is called done. A query that
-takes another index is a finding the build stops on.
+**The build's queries, run on the migrations' own schema** (MariaDB 11.8.6, a private server on a loaded
+host, one run each). The shape: 180,002 calls and 15,001 requests over 14 days on five seats, of which
+one seat holds 100,002 calls and 3,001 requests; that seat has two helpers open, both launched before
+its last wait ended a day earlier, and a request open for six hours.
+
+The statement of [§ 3.3](#33-the-end-of-the-wait-in-the-fold) selects the helpers it renews, and writes
+them by primary key. Its select, by the share of calls that are dispatches:
+
+| Dispatches among the calls | The plan `ANALYZE` printed | Time |
+|---|---|---|
+| 1 in 500 | `ref` on `ix_dispatch_closed`, `ix_open` as a rowid filter | 1.0 ms |
+| 1 in 200 | the same | 1.3 ms |
+| 1 in 100 | the same | 1.4 ms |
+| 1 in 50 | `range` on `ix_open`, `ix_dispatch_closed` as a rowid filter | 2.3 ms |
+| 1 in 20 | `range` on `ix_open` | 4.0 ms |
+| 1 in 10 | the same | 2.5 ms |
+
+With `ix_open` forced, the 1 in 500 shape took 2.5 ms, so the query names no index.
+
+| The read | The plan `ANALYZE` printed | Rows read | Time |
+|---|---|---|---|
+| read 1 | `range` on `ix_open` of `attention_requests`, in index order, no filesort | the first request tested qualified | 0.6 ms |
+| read 1 alone, without the wait's beginning, with 2,192 resolutions inside the wait in progress | the same | 2,193 | 30 ms |
+| read 2's second query | `range` on `ix_step` of `calls`, `Using temporary` for the `DISTINCT` | 7,243 | 11 ms |
+
+**Not measured:** any of this on a real store. The build stops on a statement of § 3.3 whose plan uses
+neither `ix_open` nor `ix_dispatch_closed` (a full scan of `calls`), on a read 1 that sorts or leaves
+`ix_open` of `attention_requests`, and on a read 2 whose second query leaves `ix_step`.
 
 ## 9. Tests and proof
 
@@ -1380,7 +1405,7 @@ the next free row numbers from the tree.
 | **A helper whose command spans the end of a wait is let go while it waits** | a dispatch row closed `server_orphan` on a waiting seat, with a command started before the last wait's end that the seat has not closed | **yes**, for a command started during that wait (part 3 of the sign; rows 29 and 30; T17). **No**, for a command started before that wait began (row 32), for one started in the earlier part of a wait made of two terminals' overlapping requests, and for one a reporter older than `0.11.15` closed when a `/clear` ended the wait (card#16177) ([§ 5](#5-how-the-wait-ends-in-every-sequence) row 6): the operator's decision lets the first go, the second is read 1's one request standing for the wait, and the third is a close the seat sent at the wait's end. Unverified that a running command raises a prompt at all |
 | **The rule lets a helper go that is alive and waiting** | a dispatch row closed `server_orphan` while its seat has a request open, and reopened later by a command | **no**, in each route [§ 3.7](#37-one-sign-of-life-per-wait) (*what the rule does not keep*) and [§ 5.1](#51-the-sequences-the-rule-of--37-decides) name: a live helper silent for more than an hour across two waits (the operator accepted it); a helper that asks twice with no command between (unverified that it happens); a helper whose pennant came down while its prompt still waited, at the next wait on its desk; and the routes of the row above, a helper whose running command asks only after the last wait and was started before that wait began, or in the earlier part of one made of two terminals' overlapping requests, or was closed by a reporter older than `0.11.15` when a `/clear` ended it. Each is back at its next command |
 | The seat's clock steps back between a wait's end and a helper's next command, so the command reads as older than the end | a command whose `opened_at` is before a `resolved_at` it was received after | **no.** One clock fault, and the helper is back at the command after it. The comparison is the seat's clock on purpose ([§ 3.7](#37-one-sign-of-life-per-wait)) |
-| Read 2 is slow on a seat whose last wait began long ago and that has a helper older than that, or takes another index than `ix_step`; read 1 sorts where it should stop at the first row | the build's `EXPLAIN` and timing on the real schema ([§ 8](#8-the-reporter)) | run here on made-up rows, where both take the index named; measured again before the build is done, and if either is slow or takes another index the build stops and reports |
+| Read 2 is slow on a seat whose last wait began long ago and that has a helper older than that, or takes another index than `ix_step`; read 1 sorts where it should stop at the first row | the build's `EXPLAIN` and timing on the real schema ([§ 8](#8-the-reporter)) | run here on made-up rows, where both take the index named; measured again by the build on the migrated schema, where both take it too ([§ 8](#8-the-reporter)) |
 | **A rebuild reads a command's close differently from the live fold**, and keeps or lets go a helper the live fold did not | a dispatch row whose close or `orphan_due_at` differs after `mezzanine:rebuild`; a helper taken off beside a waiting desk at the pass after a rebuild | **yes**, for every close the server makes: read 2 takes `server_orphan`, `server_offline` and `server_session_close` alike, as no close ([§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not)); T7's legs (e) and (f). **No**, for the wire closes of its item 6, each of which needs a fault |
 | A wait lasts about 14 days, and the purge deletes the command that kept a helper before it deletes the last wait's request | a dispatch row held for days and then closed `server_orphan` inside one wait | **no** ([§ 3.2](#32-the-hold-in-the-sweep)). A live helper is back at its next command |
 | A command's close arrives late, stamped before the last wait's end, after the hold counted the command as unfinished | a dispatch row held at one pass and closed `server_orphan` at the next, inside one wait | **no** ([§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not) item 6). One fault, and a live helper is back at its next command |

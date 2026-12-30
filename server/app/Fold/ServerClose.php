@@ -6,8 +6,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The one write-site for a call the SERVER closes, with no `tool.end` behind it, and for undoing such a close.
- * Each caller of `calls()` records its own counters and the `call_closed_by_wire` predicate.
+ * The one write-site for a call the SERVER closes, with no `tool.end` behind it, for undoing such a close, and
+ * for putting one off while the seat waits for a person. Each caller of `calls()` records its own counters and
+ * the `call_closed_by_wire` predicate.
  *
  * The call's `applied_*` triple is left alone: it orders the seat's own events, and this close is an
  * inference the seat's late `tool.end` may still override (D1 § 12.5).
@@ -40,6 +41,16 @@ final class ServerClose
             'abort_reason' => $abortReason,
             'close_source' => $closeSource,
         ]);
+    }
+
+    /**
+     * The Stats count a helper to its ceiling, so a hold moves it and does not only skip the close.
+     *
+     * @param  Collection<int, int>  $ids  `calls.id` of the dispatch calls
+     */
+    public static function putOff(Collection $ids, string $orphanDueAt): void
+    {
+        DB::table('calls')->whereIn('id', $ids)->update(['orphan_due_at' => $orphanDueAt]);
     }
 
     /** Put back what `calls()` wrote, so the row is an open call again, with a ceiling of its own. */
