@@ -141,8 +141,13 @@ served by the asset route and followed by the tests' import walk. `furniture.js`
 module cannot be loaded the kind map's own import fails, and that is the state the page already has and already
 tests: the kind map did not load, no kind can be drawn, and each one placed is reported (`NO_KIT`,
 `furniture.js:99`; `furniture-first-probe.mjs:171-172`). The first paint already waits for the kind map
-(`floor-paint.js:524`). The cost of tying them: a fault in `models.js` costs the floor all its furniture, the
-kit's pieces with the built ones, where a module loaded apart would cost only the built kinds. It is first-party
+(`floor-paint.js:524`). The cost of tying them: a fault in `models.js` costs the floor all its furniture — the
+kit's pieces, the built ones **and the house-drawn kinds of `PIECE3D`**, because the map the page falls back to
+lists no kind in any member (`NO_KIT`, `furniture.js:99`) — where a module loaded apart would cost only the built
+kinds. A person then sees what a kind map that did not load shows today: every desk's set and every standing piece
+reported as art that failed (`furniture-first-probe.mjs:172`), so each desk is its placeholder with its character
+on it, no standing piece is drawn, and the status strip reads *some art failed to load* (`FLOOR.md` § 9 F14; read,
+not run). The walls and the characters still draw, and the 2-D floor does not load the map. It is first-party
 code that ships with the map, and the selftest imports the two together on every run.
 
 The geometry is built once for each kind when it is first stood, and kept until the furniture is disposed of, as
@@ -154,9 +159,22 @@ Every built piece follows these rules. They are what a reviewer checks a new pie
 
 1. **A slab is an extruded rounded rectangle with a bevelled edge.** Desk tops, desk bodies, seat cushions, back
    pads, couch bases, table tops and shelves are the existing `extrude` shape
-   (`floor3d/part-geometry.js:49-53`): an outline of straight runs and quarter-circle corners, four segments a
-   corner on the desk and the chair and no fewer than two on any piece ([§ 6](#6-budgets) says which), extruded and
-   bevelled on both faces. **No new geometry primitive is needed.**
+   (`floor3d/part-geometry.js:49-53`): an outline of straight runs and rounded corners, extruded and bevelled on
+   both faces. A corner is four chords with their joints on the quarter circle on the desk and the chair, and never
+   fewer than two chords on any piece ([§ 6](#6-budgets) says which). **A corner of two chords is drawn with even
+   turns, not with its middle joint on the circle.** Its middle point stands at (0.634 r, 0.634 r) from the
+   corner's centre — (3 − √3) / 2 of the radius each way, where the circle's own point is at 0.707 r — and its ends
+   where the straight runs would meet the circle, so the outline turns 30° at each of the corner's three joints.
+   With the middle joint on the circle the turns are 22.5°, 45° and 22.5°, and 45° is over the edge rule's 40°: the
+   corner is inked as a hard upright line, the square look this work removes. **Measured**
+   ([Appendix B](#appendix-b--the-edge-line-and-how-to-re-measure-it) part 3, the shipped `part-geometry.js` and
+   `ink.js`): on the circle, 4 crease edges upright on the slab's side and 8 across its bevels; with even turns
+   none of either, at the same 140 triangles. A corner's three joints share its 90°, so 30° is the least the
+   sharpest of them can be: no other placing of two chords leaves the 40° rule more room. What it costs is
+   roundness — the middle of the corner is cut a tenth of the radius inside the true curve (0.897 r from the centre)
+   — and whether that still reads as round is its slice's pictures. No joint of any slab's outline turns as much as
+   the edge rule's angle; [§ 8](#8-tests-and-checks-each-able-to-fail) row 3 holds that. **No new geometry
+   primitive is needed**: the outline is the model's own data.
 2. **A round thing is a lathe, a cylinder, a tube or a torus.** Feet, posts, lamp shades, arms and knobs. A ball
    larger than a knob is a lathed ball, as the house theme's `round()` builds it
    (`resources/floor/themes/studio/pieces-3d.js:46`), because a `sphere` part in world units is built at the
@@ -348,16 +366,60 @@ corner and, at its other two corners, their distances from the crease's line. Th
 `mark / fwidth(mark)` is then the pixel distance to that same line in both halves of the quad, with **no change
 to the shader's text**, no new attribute, no triangle and no draw call. Two guards keep it to the line it
 continues: a neighbour the line would cross is left alone, and so is one that runs back past the crease's end by
-more than 30° from square, so no line is drawn along an edge that is not a crease. Appendix B carries the rule as
-a function a builder can start from.
+more than 30° from square, so no line is drawn along an edge that is not a crease. **Both are needed, measured**
+(Appendix B part 4, the pixels the rule adds farther than 3 px from every crease, over 24 views of 29 pieces):
+1,146 with both guards; 3,233 without the crossing guard, the kit's coat rack going from none to 1,026 and its
+bookcase from 8 to 868; 25,620 without the running-back guard, the kit's couch going from none to 10,488 and its
+armchair from none to 9,564. Appendix B carries the rule as a function a builder can start from, and in part 5 a
+case for each guard that its own removal changes and the other's does not.
+
+**The rule mends a crease's line, not an outline.** A smooth round part — the chair's arms, a lamp's stem — has no
+crease along it: its line is the outline the shader finds from how fast the surface turns from the eye
+(`ink.js`, `inkDistance()`'s `facing` term), which marking does not touch. On the close-view sheet the thin arms'
+outline still breaks into light and dark specks in the *line continued* rows, as it does in the rows *as first
+drawn* ([§ 14](#14-what-was-validated-and-what-was-not)). It is the weakness [§ 3.7](#37-what-was-rejected-and-why)
+holds against the soft look, met here on one thin part where the soft look has it on every rim. Nothing in this
+plan mends it; question 1 of [§ 11](#11-questions-for-the-operator) tells the operator so.
 
 **What else on the floor it touches.** `ink.js` is used by `floor3d/furniture.js` and by nothing else shipped
 (`grep -rln "ink.js" server/public/js --include=*.js` prints `furniture.js` and `look.js`, whose match is a
 comment). The characters and the walls are not drawn through it and do not change. Everything the furniture draws
 does: the kit's files, the house theme's pieces, the placeholder box. **Measured** over all 23 of them
-(Appendix B, each drawn 420 px across): 147,452 inked pixels as marked today; the rule adds 1,547 (1.0 %),
-removes none, and all but 8 of the added lie within 3 px of a crease. The 8 are on the water cooler and were
-not examined. A plain box does not change at all: both triangles of each face own a crease at every corner.
+(Appendix B part 2, each drawn 420 px across, in one view): 147,452 inked pixels as marked today; the rule adds
+1,547 (1.0 %), removes none, and all but 8 of the added lie within 3 px of a crease. A plain box does not change at
+all: both triangles of each face own a crease at every corner.
+
+**One view understates the strokes that fall away from a crease.** **Measured** over 24 views (Appendix B part 4:
+20°, 40° and 60° up, every 45° about) of those 23 pieces and six shapes of the built ones — the desk's top and
+body, the chair's cushion, back pad and frame, and a slab at two chords of even turn: the rule adds 92,604 pixels,
+removes none, and 1,146 of the added lie farther than 3 px from every crease.
+
+| Piece | Far pixels, 24 views | Most in one view |
+|---|---|---|
+| the kit's chair | 769 | 80 |
+| the built chair's frame (foot, post, arms) | 128 | 25 |
+| the house theme's water cooler | 96 | 22 |
+| the built chair's back pad | 92 | 10 |
+| the built chair's cushion | 32 | 3 |
+| the kit's bookcase, monitor, two tables and plant; the house theme's pet bed; the two-chord slab | 8 or fewer each | 4 or fewer |
+| the built desk's top and body, and every other piece | 0 | 0 |
+
+The kit's chair is deleted by slice 1. On the built chair's three shapes every far pixel is on the shape's own
+outline — at the ends of the arms' tubes, down the post, along a facet of the pad's and the cushion's rim seen edge-on — where
+the outline's line is drawn anyway: read by eye on a difference picture of each shape's worst view, made beside
+the program and not part of it. The kit chair's and the water cooler's were not looked at for this plan; its
+second review read the chair's as strokes fanning across the inside of an arm and the water cooler's as lying on
+a side facet seen edge-on, along the outline (the review's reading). The builder re-runs part 4 against the rule
+as built into `edgeMarks()` and looks at any piece that exceeds this table before the pictures go to the operator.
+
+**One piece is moved after it is marked.** The couch's file is marked when it loads (`furniture.js:140`) and
+lengthened afterwards, by moving its vertices (`lengthened()`, line 225). Today's marks are 0s and 1s that do not
+depend on a triangle's shape; a continued line's marks are distances, and a triangle stretched after marking
+carries stale ones. **Measured** beside Appendix B's program (not part of it), on the kit's couch lengthened by
+half and by the whole of its length: 8 of its 128 triangles carry marks that differ from those of marking after
+lengthening, and the inked pixels that differ are 16 at most in a view of the 24. Slice 1 therefore has
+`lengthened()` mark its geometry after it moves the vertices, which costs one marking of the couch for each
+length a floor stands, not measured; [§ 8](#8-tests-and-checks-each-able-to-fail) row 8b holds it.
 
 **What it costs.** Nothing per frame. Once per geometry, when it is marked: **measured** under node on the loaded
 host, marking the 23 pieces took 87 to 117 ms as today and the rule 104 to 147 ms more over three runs, in a
@@ -367,7 +429,8 @@ rebuild of the furniture (`furniture.js:287`), so the cost recurs there; slice 1
 first-scene time before and after.
 
 **How it is checked.** [§ 8](#8-tests-and-checks-each-able-to-fail) row 8a holds the rule in `ink-probe.mjs`
-with its planted defect. No automated check reads whether a drawn line is continuous: the existing `ink` row and
+with a planted defect for the continuation and for each of its guards, and row 8b holds every stood mesh to the
+marks of its own positions. No automated check reads whether a drawn line is continuous: the existing `ink` row and
 probe test that edges are marked, not how they look. That stays the eye's, on the close views
 [§ 10](#10-how-the-operator-sees-it-before-the-merge) now requires, with today's furniture drawn under the same
 rule beside them.
@@ -379,8 +442,8 @@ pictures; what is fixed here is the shape of each and the record it must keep.
 
 | Slice | Kinds | The shape | What it must keep |
 |---|---|---|---|
-| 2 | couch (`sideTable`), `armchair`, `cushion` | a rounded base slab on four square feet; an arm at each end, a cylinder lying front to back; a rounded back slab; **one** bevelled seat slab along its length, its slabs at two segments a corner — what its cap in [§ 6](#6-budgets) buys. A cushion for each seat is 140 triangles a seat more, 6,720 on the cap floor's twelve couches, which no allowance holds; the armchair the same family; the loose cushion one bevelled pad | the `COUCH` record (`floor-world.js:87`): seat height, the arms' inner faces, the seat's depth. Interns sit at `COUCH_SEAT_Y` (line 97) |
-| 3 | desk lamp (`deskProps`), `floor-lamp`, `monitorFrame` | lamps: a lathed shade on a cylinder stem and a round foot; the monitor: a bevelled rounded shell on a round stand | the material name `lamp`, so `deskProps/lamp` and `floor-lamp/lamp` still glow; `ON_DESK_DEPTH` (`furniture-placements.js:50`); the monitor's screen face, which `floor3d/monitor-screen.js` lays the screen on; the material `metalDark` for the monitor's back |
+| 2 | couch (`sideTable`), `armchair`, `cushion` | a rounded base slab on four square feet; an arm at each end, a cylinder lying front to back; a rounded back slab; **one** bevelled seat slab along its length, its slabs at two chords a corner, of even turn ([§ 3.2](#32-what-rounder-is-as-rules) rule 1) — what its cap in [§ 6](#6-budgets) buys. A cushion for each seat is 140 triangles a seat more, 6,720 on the cap floor's twelve couches, which no allowance holds; the armchair the same family; the loose cushion one bevelled pad | the `COUCH` record (`floor-world.js:87`): seat height, the arms' inner faces, the seat's depth. Interns sit at `COUCH_SEAT_Y` (line 97) |
+| 3 | desk lamp (`deskProps`), `floor-lamp`, `monitorFrame` | lamps: a lathed shade on a cylinder stem and a round foot; the monitor: a bevelled rounded shell, at two chords a corner of even turn, on a round stand | the material name `lamp`, so `deskProps/lamp` and `floor-lamp/lamp` still glow; `ON_DESK_DEPTH` (`furniture-placements.js:50`); the monitor's screen face, which `floor3d/monitor-screen.js` lays the screen on; the material `metalDark` for the monitor's back |
 | 4 | `bookcase`, `snack-table`, `snack-table-low`, `coat-rack`, `plant`, `book-pile` | bevelled rounded slabs for shelves and table tops, cylinders for legs and the rack's post, a lathed pot, lathed leaves | a snack table's top at the height and depth its dressing gives (`furniture-placements.js:89-96`) |
 | 5 | none | the kit's file path is removed from `furniture.js` once `FILES` is empty | — |
 
@@ -388,6 +451,8 @@ pictures; what is fixed here is the shape of each and the record it must keep.
 draw calls do not change. Today one file is lengthened by moving every vertex right of the seat's middle
 (`furniture.js:225`, `lengthened()`), which keeps a slab's corners round and cannot repeat a cushion. With one seat
 slab either that or a model written as a function of its length serves; slice 2 chooses, against its pictures.
+Either way the couch is marked at the length it stands: from slice 1 on `lengthened()` marks after it moves the
+vertices ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)), and a model built at its length is marked as built.
 
 **Slice 5 carries one decision that is the operator's and is not asked now.** With no `.glb` left, the asset gate's
 admission of `.glb` (`FLOOR.md` § 10.1) protects nothing. Removing a format the gate accepts changes what the
@@ -410,9 +475,11 @@ system accepts; it is asked when slice 4 merges, if it does.
   `floor3d/furniture.js` alone. `floor3d/floor-paint.js` calls its `loadKitMap()` and hands the map on whole,
   reading no member. Nothing the 2-D floor runs reads it.
 - **Every reader of the kind map** — what the later slices must touch as kinds leave `FILES`. Derive with
-  `grep -rlE "kenney-furniture-kit|KIT_MAP|loadKitMap" --exclude-dir=vendor --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=docs .`
-  and, in each file it prints, `grep -nE "FILES|PIECE3D|DRESSED|PAINT|\.glb"`. **Run 2026-12-30**, twelve files;
-  what each reads, and the slice that changes what it reads:
+  `grep -rlE "kenney-furniture-kit|KIT_MAP|loadKitMap|furnitureKit|standFurniture" --exclude-dir=vendor --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=docs .`
+  and, in each file it prints, `grep -nE "FILES|PIECE3D|DRESSED|PAINT|\.glb"`. The last two names are the test
+  helper's (`stood-furniture.mjs`): a probe that takes the map through `furnitureKit()` or stands it through
+  `standFurniture()` names neither the kit's directory nor the loader. **Run 2026-12-30**: the files of this
+  table; what each reads, and the slice that changes what it reads:
 
   | Reader | What it reads of the map | Goes red, or needs an edit, in |
   |---|---|---|
@@ -426,6 +493,10 @@ system accepts; it is asked when slice 4 merges, if it does.
   | `glow-probe.mjs` | `PAINT[kind][material]` for each lit material, `PIECE3D` (lines 157-160) | slice 3, only if a lamp's material were renamed; it is not |
   | `furniture-first-probe.mjs` | `FILES` for which placements wait on a file (line 103); `FILES['floor-lamp']` and `FILES.chair` as the files it fails (163-165) | slice 1 (the chair's failing file moves to the monitor's); **slice 3** (the lamp's and the monitor's move on to a kind still in `FILES`); slice 5 |
   | `snack-dressing-probe.mjs` | `DRESSED` | slice 4 (the table it measures is built) |
+  | `painted-parts-probe.mjs` | `DRESSED` and `PIECE3D`, through `furnitureKit()`: the colours the house theme's part lists give the vertex-coloured meshes (lines 80-82) | — while a built model takes its colour from `PAINT` on a material, as planned; a built mesh coloured on its vertices would red its `furniture` leg |
+  | `failed-furniture-probe.mjs` | `DRESSED`, through `furnitureKit()`, to place the placeholder desks (line 58) | — |
+  | `ink-probe.mjs`, `desk-light-probe.mjs` | no member by name; each stands the whole map through `standFurniture()` | slice 1 ([§ 8](#8-tests-and-checks-each-able-to-fail) rows 6, 8, 8a and 8b) |
+  | `three-d-ride-probe.mjs`, `context-restore-probe.mjs` | nothing of the map: each takes only the house theme from `furnitureKit()` | — |
   | `stood-furniture.mjs` | imports the map whole and serves the files asked for | — |
   | `server/tests/Feature/Support/WalksAPagesImportGraph.php` | holds `furniture.js` to its one dynamic import | — ([§ 3.1](#31-a-built-model-takes-a-kit-files-place)) |
 
@@ -436,9 +507,11 @@ system accepts; it is asked when slice 4 merges, if it does.
   and desk lamp; two couches a desk (`STOOL_ROWS`, `floor/desk-layout.js:255`), twelve; and the standing kinds by
   the tiles of the fixture's furniture layer after `capFloor()`'s additions (`floor3d.browser.mjs:401-428`):
   `armchair` 2, `floor-lamp` 2, `bookcase` 2, `plant` 2, and one each of `cushion`, `book-pile`, `snack-table`,
-  `snack-table-low` and `coat-rack`. **Read from the fixture's map on 2026-12-30, not from a drawn floor**: a piece
-  that covers two tiles would be counted twice here, which makes a cap tighter than it need be and never looser.
-  Slice 1 adds each kind's placements to the `budget` row's printed facts and corrects this list if they differ.
+  `snack-table-low` and `coat-rack`. **Counted on the drawn floor on 2026-12-30**: the `budget` row, run once on a
+  scratch copy of the tree whose page reports the footprints the furniture drew by kind, printed these same
+  counts — 6 each of `desk`, `chair`, `monitorFrame` and `deskProps`, 12 of `sideTable`, and the standing kinds as
+  listed. The shipped row does not print them: slice 1 adds each kind's placements to the `budget` row's printed
+  facts, so the population the caps rest on is read again on every run.
 
 ## 6. Budgets
 
@@ -530,6 +603,26 @@ Read down the last two columns:
 spare — 3 % of the figure — and only with the couch drawn coarsely. Slice 4 on top of them is expected to pass it
 by about 2,200. This is what question 2 of [§ 11](#11-questions-for-the-operator) now puts to the operator.
 
+**If question 2 is answered A, the control is restated, not dropped.** The stop figure becomes **40,200**: today's
+19,862, the allowances of slices 1 to 3 (16,950) and an allowance of 3,350 for slice 4, with 38 over. The reserve
+for what this work does not control falls from 15,000 to 11,890 (150,000 − 97,910 − 40,200). Slice 4's kinds get
+caps derived as the others are, every *expected* figure an estimate:
+
+| Slice | Kind | Stood | Kit's triangles | Cap | Added at the cap | Expected |
+|---|---|---|---|---|---|---|
+| 4 | bookcase | 2 | 320 | 860 | 2 × 540 = 1,080 | 840 |
+| 4 | plant | 2 | 60 | 440 | 2 × 380 = 760 | 432 |
+| 4 | snack table | 1 | 120 | 560 | 1 × 440 = 440 | 556 |
+| 4 | low snack table | 1 | 124 | 560 | 1 × 436 = 436 | 556 |
+| 4 | coat rack | 1 | 190 | 410 | 1 × 220 = 220 | 400 |
+| 4 | book pile | 1 | 62 | 430 | 1 × 368 = 368 | 420 |
+| | **slice 4** | | | | **3,304, allowance 3,350** | **+ 3,220** |
+
+After slice 4 the furniture is then 40,048 at the caps, 152 under 40,200, and 39,160 as expected, 1,040 under; the
+floor's total is expected at 137,070. The `budget` row's comparison stays at 37,000 through slices 1 to 3 under
+either answer and is raised to 40,200 in slice 4's pull request, with the operator's answer on the card as its
+reason. Under B or C these caps and that figure are not adopted and slice 4 is not built.
+
 **What a cap buys** — triangles of each shape at the furniture's detail (`DETAIL.seat`). The slab at four corner
 segments, the cylinder, the box, the knob and the tube are read off Appendix A's two pieces (the desk is two
 slabs, six boxes and four knobs; the chair two cylinders, two slabs and two tubes); the others were built the same
@@ -537,24 +630,32 @@ way and agree with the facet counts in `part-geometry.js:37`:
 
 | Shape | Triangles |
 |---|---|
-| a bevelled rounded slab, at 4 / 3 / 2 segments a corner | 236 / 188 / 140 |
+| a bevelled rounded slab, at 4 / 3 / 2 chords a corner | 236 / 188 / 140 — at 2 the same with the joints on the circle or of even turn (Appendix B part 3) |
 | a cylinder | 80 |
 | a lathe, for each step of its profile | 48 |
 | a tube of five points | 120 |
 | a small sphere (a knob) | 80 |
 | a box | 12 |
 
-So a couch at 640 is a base, a back and a seat slab at two segments a corner (420), two arm cylinders (160) and
+So a couch at 640 is a base, a back and a seat slab at two chords a corner (420), two arm cylinders (160) and
 four box feet (48): 628. A lamp at 320 is a shade lathed in three steps (144), a stem and a foot (160): 304. A
-monitor at 320 is a shell slab at two segments (140), a stand and a foot (160): 300. Slice 4's estimate is a
-bookcase of six slabs (840), a plant of a pot and three leaves (432), a table of a top and four legs (556), a coat
-rack (400) and a book pile of three slabs (420).
+monitor at 320 is a shell slab at two chords (140), a stand and a foot (160): 300. Slice 4's estimate is a
+bookcase of six slabs at two chords (840), a plant of a pot and three leaves (432), a table of a top at four
+chords and four legs (556), a coat rack (400) and a book pile of three slabs at two chords (420).
+
+**Every two-chord corner is of even turn** ([§ 3.2](#32-what-rounder-is-as-rules) rule 1). With its middle joint
+on the circle a two-chord corner is inked as a hard upright line — **measured**, 4 upright crease edges a slab
+where the even-turn corner has none — so that shape is not offered at any cap. The even-turn corner costs the same
+140 triangles, so no cap, allowance or total above moves for it. A rounder corner does not fit: three chords on
+the couch's and the armchair's slabs are 48 triangles a slab more, 144 a piece and 2,016 over the fourteen stood,
+which takes the furniture expected after slice 3 from 35,940 to 37,956, over the stop figure by 956.
 
 **Which of these are estimates.** Measured: today's terms, the kit's triangles, the desk, the chair, the unit
 costs. Estimates: every *expected* figure of slices 2 to 4, since no couch, lamp, monitor or standing piece has
-been modelled; the populations of the standing kinds, read from the fixture's map and not from a drawn floor
-([§ 5](#5-the-population)); and whether a couch, a lamp or a monitor drawn within its cap still reads as round,
-which only its slice's pictures show.
+been modelled; slice 4's caps and the stop figure of 40,200, which rest on those; and whether a couch, a lamp or
+a monitor drawn within its cap — the couch and the monitor at two-chord corners — still reads as round, which only
+its slice's pictures show. The populations the caps rest on are measured, on a drawn floor
+([§ 5](#5-the-population)).
 
 **How it is checked.**
 
@@ -564,15 +665,16 @@ which only its slice's pictures show.
 2. `floor3d.browser.mjs --row budget` gains one comparison beside its others: **the `furniture` term's triangles
    against 37,000**, reported as a failure of the row. It also prints how many placements of each kind it drew,
    the population the caps rest on. The planted defect that turns the new comparison red: the corners of the
-   built desk's and chair's slabs raised from 4 to 16 segments in `models.js`. Each slab goes from 236 to 812
-   triangles, the furniture term to an estimated 39,386, over 37,000, while the floor's total, an estimated
-   137,296, stays under 150,000 — so the plant reds this comparison and no older one.
+   built desk's and chair's slabs raised from 4 to 20 chords in `models.js`. Each of the 24 slabs goes from 236 to
+   1,004 triangles (measured), the furniture term to an estimated 43,994 — over 37,000, and over the 40,200 of
+   answer A — while the floor's total, an estimated 141,904, stays under 150,000: so the plant reds this
+   comparison and no older one, whichever figure the row holds.
 3. The row asserts its other terms and totals as today, with `k` read as the most primitives a kit file carries or
    materials a built model carries, whichever is more.
 
 **The stop rule.** A slice that cannot draw a piece within its cap, or that turns the stop figure red, stops and
-reports before anything more is built. The answer is then a coarser piece — fewer corner segments, a `box` where a
-detail is small — or the operator's choice in question 2. It is never a cap, an allowance, the stop figure or the
+reports before anything more is built. The answer is then a coarser piece — fewer chords a corner, down to two of
+even turn and never two on the circle; a `box` where a detail is small — or the operator's choice in question 2. It is never a cap, an allowance, the stop figure or the
 budget raised by the builder: raising 150,000 is an amendment to § 6 of the stage-2 plan that needs a frame-rate
 reading on a real laptop, which no slice here takes.
 
@@ -587,7 +689,7 @@ One pull request each. Each ends at the picture gate of [§ 10](#10-how-the-oper
 | `resources/floor/models/house/models.js` (new) | the desk's and the chair's part lists and boxes, as data: pure, no Three, no colour |
 | `resources/floor/models/kenney-furniture-kit/map.js` | `BUILT` added, holding `desk` and `chair`; both leave `FILES`; the models module imported and exported as `MODELS`; `PAINT`'s two rows re-keyed to the models' materials ([§ 3.5](#35-colours-by-theme-by-day-and-at-night)) |
 | `resources/floor/models/kenney-furniture-kit/desk.glb`, `chairDesk.glb` | deleted: the selftest allows no file beside the map that no kind names (`tools/floor-models/selftest.mjs:178`) |
-| `server/public/js/floor3d/furniture.js` | a `BUILT` kind's model made from its part list in the kind map's `MODELS` and stood by the code that stands a file's; the empty kind map (`NO_KIT`) gains `BUILT` and `MODELS`. No import is added |
+| `server/public/js/floor3d/furniture.js` | a `BUILT` kind's model made from its part list in the kind map's `MODELS` and stood by the code that stands a file's; the empty kind map (`NO_KIT`) gains `BUILT` and `MODELS`; `lengthened()` marks the couch after it moves its vertices ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)). No import is added |
 | `server/public/js/floor3d/ink.js` | `edgeMarks()` continues a crease's line across the diagonal of a flat quad ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)). The shader's text does not change |
 | `server/public/js/floor/floor-world.js` | the `CHAIR` record's comment: it is the built chair's proportions, its `w`, `h` and `d` the units its other figures are written in and no longer a file's measured box. **No value changes** |
 | `tools/floor-models/sheet3d.browser.mjs` (new) | the furniture sheet ([§ 10](#10-how-the-operator-sees-it-before-the-merge)) |
@@ -644,18 +746,19 @@ Each row names the planted defect that turns it red. The builder sees each red o
 |---|---|---|---|
 | 1 | `tools/floor-models/selftest.mjs`, `totality` leg | every kind is in exactly one of `FILES`, `BUILT`, `PIECE3D`, `MISSING` | `desk` left in `FILES` as well as `BUILT`; `chair` in neither |
 | 2 | the same, `files` leg (unchanged) | no `.glb` beside the map that no kind names | `desk.glb` put back |
-| 3 | the same, new `built` leg | every `BUILT` kind has a model; no vertex outside the declared box; the triangle and material caps of [§ 6](#6-budgets) | `chair` listed with no model; a knob moved 0.05 past the box; the corner segments raised from 4 to 16 |
+| 3 | the same, new `built` leg | every `BUILT` kind has a model; no vertex outside the declared box; the triangle and material caps of [§ 6](#6-budgets); no joint of an `extrude` part's outline turns as much as the edge rule's angle (`LOOK.edge.crease`, 40°), so no rounded corner is inked as an upright line ([§ 3.2](#32-what-rounder-is-as-rules) rule 1) | `chair` listed with no model; a knob moved 0.05 past the box; the corner segments raised from 4 to 16; a corner of the desk's top drawn as two chords with its middle joint on the circle (45°) |
 | 4 | `seated-body-probe.mjs`, `chair` leg (`ASeatedCharacterIsClearOfItsFurnitureTest`), rewritten by fractions | the `CHAIR` record is the built chair's proportions: with the model stood by `fitted()` at a desk's own chair and again at a chair 1.8 times as wide and raised, every vertex is inside the four boxes `chairSolids()` gives for that placement, and the cushion's top is at that placement's seat top. The comparison of the record's `w`, `h` and `d` with a box's size is removed: the model's box is not the record's ([§ 3.4](#34-the-chair)) | the arms' radius doubled; the cushion lowered 0.02 |
 | 4a | the same, `seated` and `empty` legs, edited | each takes its chair's boxes from `chairSolids()` of the placement — the `seated` leg the four boxes, the `empty` leg their bound — and no longer from a file's box corner and the record's raw offsets. Left as it is, the `seated` leg would hold bodies clear of a chair narrower and lower than the one drawn, and pass. The `face` leg needs no edit in slice 1: it reads no chair (line 315) | a body seated 0.02 into the right arm of a chair fitted wide: `seat-fit.js`'s widening of the chair cut, in the probe's mutated copy of the tree, until a wide body's side stands 0.02 inside its arm |
 | 5 | the same, new `desk` leg | the built desk's highest point is the slab's top, and its top's bevel is at most `REST` | the top lowered 0.02; the bevel raised to 0.05 |
 | 6 | `desk-light-probe.mjs`, `furniture` leg, strengthened (`TheThreeDFloorDimsADegradedDeskTest`) | at every desk, the lit instances `furniture.lit()` reports for it number the sum, over the placements stood there — desk, chair, monitor, lamp, couches — of the materials of each one's model: a file's primitives or a built model's materials. `lit()` reports one entry a mesh and an instance and names no kind, and it is left so: counting needs no change to shipped code, where naming the kind needs one through every caller of `instanced()`. Today the leg asks only that every lit instance carries its desk's figures and that each desk has one, which the monitor alone satisfies | the built model stood without its placements' lighting, so each desk is short by its desk's and its chair's materials |
 | 7 | `furniture-first-probe.mjs` (`TheThreeDFloorIsFurnishedFromItsFirstFrameTest`) | a built kind is drawn on the first stand, with no request; a file that fails is still reported — its failing file moved from the chair's to the monitor's | the built kinds stood only after the first file answers |
 | 8 | `ink-probe.mjs`, `furniture` leg (unchanged) | every stood mesh is marked and inked | a built geometry left unmarked |
-| 8a | `ink-probe.mjs`, new `continued` leg (`TheThreeDFloorsFurnitureIsInkedTest`) | on a strip of two flat quads beside a crease, the triangle that meets the crease at a corner carries its line — 0 at that corner, the strip's width at the other two — and a cube's marks, and those of a quad whose neighbour runs back along the crease's line, are what they are today | the continuation dropped from `edgeMarks()`; its guard against a neighbour running back along the line dropped |
+| 8a | `ink-probe.mjs`, new `continued` leg (`TheThreeDFloorsFurnitureIsInkedTest`) | on a strip of two flat quads beside a crease, the triangle that meets the crease at a corner carries its line — 0 at that corner, the strip's width at the other two — and a cube's marks are what they are today. **Each guard has a case of its own**, a fan of three flat triangles round the end of a crease, given with its marks in Appendix B part 5: where the neighbour's far corner lies across the crease's line (*a neighbour the line would cross*), the neighbour's marks are today's; where the neighbour runs back along the line, it carries no line from that crease — its marks are those part 5 prints with both guards, which hold the line of the fan's other crease alone | the continuation dropped from `edgeMarks()`; the guard against a neighbour the line would cross dropped, which changes the first fan's marks and not the second's; the guard against a neighbour running back along the line dropped, which changes the second's and not the first's (each seen on the candidate function, part 5) |
+| 8b | `ink-probe.mjs`, `furniture` leg, strengthened (the same class) | every stood mesh carries the marks `edgeMarks()` gives its own positions and normals as it stands, to 1e-5 — so a couch lengthened after it loaded is marked at its length ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)) | `lengthened()` left carrying the marks of the file's length |
 | 9 | `tools/floor-models/selftest.mjs`, `paint` leg, widened to `BUILT` kinds | `PAINT` names exactly the materials each file or model carries, each mapped to a colour of every theme's `PALETTE` | a part given a material `PAINT` lacks; `body`'s path misspelt for `cottage` |
 | 10 | `bin/asset-provenance.py` | `models.js` has its manifest row and hash; the two deleted files have none | the row left out |
 | 11 | `TheArtRouteServesOnlyWhatTheGatesJudgedTest` | the asset route serves `models.js` | — the existing rule: an unlisted file is refused |
-| 12 | `floor3d.browser.mjs --row budget` | [§ 6](#6-budgets), term by term, and the stop figure: the furniture term's triangles at or under 37,000 | the row's own plants, and for the stop figure the built slabs' corners at 16 segments ([§ 6](#6-budgets)). Its plant *a 3 MB file added to the kind map* is anchored on the desk's `FILES` line (line 1577) and goes stale: it is re-anchored on another kind's line and seen red |
+| 12 | `floor3d.browser.mjs --row budget` | [§ 6](#6-budgets), term by term, and the stop figure: the furniture term's triangles at or under 37,000 | the row's own plants, and for the stop figure the built slabs' corners at 20 chords ([§ 6](#6-budgets)). Its plant *a 3 MB file added to the kind map* is anchored on the desk's `FILES` line (line 1577) and goes stale: it is re-anchored on another kind's line and seen red |
 
 **Browser rows, run one at a time.** Every row below starts a browser, so each runs alone under the host's lock,
 one command a lock hold, never two at once and never in a loop inside the lock:
@@ -670,11 +773,12 @@ one command a lock hold, never two at once and never in a loop inside the lock:
 - `--row still --row no-webgl --selftest`: CI's own smoke, whose *requested once each* now counts two files fewer;
 - `--row first`, before and after, for the printed first-scene time.
 
-The PHP classes of rows 4, 4a, 6, 7, 8 and 8a are whole floor test classes and run under the same lock, one at a time.
+The PHP classes of rows 4, 4a, 6, 7, 8, 8a and 8b are whole floor test classes and run under the same lock, one at a time.
 The full PHP suite and the full browser suite are CI's.
 
-**Slices 2 to 4** repeat rows 1, 3, 8, 9, 10 and 12 for their kinds, and add: slice 2, `floor-world-probe.mjs`'s
-`seating` leg held to the couch's model (plant: an arm 0.02 into the seat); slice 3, `glow-probe.mjs` (plant: the
+**Slices 2 to 4** repeat rows 1, 3, 8, 8b, 9, 10 and 12 for their kinds — row 3's plant for the outline's turn
+becoming, from slice 2 on, a two-chord corner's middle point put back on the circle — and add: slice 2,
+`floor-world-probe.mjs`'s `seating` leg held to the couch's model (plant: an arm 0.02 into the seat); slice 3, `glow-probe.mjs` (plant: the
 shade's material renamed, so it no longer glows), the `screens` leg (plant: the screen face moved 0.01 off the
 shell) and `look-probe.mjs`'s `pool` leg held to the built floor lamp (plant: the pool laid round another kind);
 slice 4, `snack-dressing-probe.mjs` (plant: the table's top 0.03 under its dressing) and the selftest's widened
@@ -736,7 +840,10 @@ sandbox's checkout is the live one.
    corner of an empty chair's cushion and the desk's long edge, each filling the picture, for the new pieces and
    for today's — today's drawn twice, from the base commit and under the head's marking of lines, so what the
    marking changes on furniture that is not replaced can be seen ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)). Six
-   sheets. The *today* rows are drawn from the pull request's base commit by the same tool.
+   sheets. The *today* rows are drawn from the pull request's base commit by the same tool. Slice 2's close sheet
+   adds a couch's corner, from above and from the side, and slice 3's the monitor's: the two-chord corner is the
+   coarsest shape in this plan, and whether it reads as round is the eye's
+   ([§ 3.2](#32-what-rounder-is-as-rules) rule 1).
 2. **The whole floor** — `node tools/design/floor3d.browser.mjs --row look --out <dir>`, run once on the base
    commit and once on the head: the cap floor at 12:00 and at 23:00, each from the entry, close to a desk, and
    turned to the sitters' side, at 1,400 × 1,000. Six before-and-after pairs in the house theme. The row gains a
@@ -770,7 +877,12 @@ end of slice 1.
   As first drawn that line broke up — it faded along the desk's long edge and fell into dashes round each corner
   (the rows marked *as first drawn*). Mending it takes a change to how the floor decides where lines go, which
   also slightly fills in the lines of today's furniture (the rows marked *today (kit), same marking rule*). It costs
-  nothing per frame. This is what this plan builds.
+  nothing per frame. **One line is not mended: the outline of the chair's two thin arms still breaks into light
+  and dark specks**, in the *line continued* rows as in the first ones. The arms are smooth round tubes with no
+  edge along them, so their line is the outline the floor finds from the curve of the surface, and the change
+  above does not reach it. It is the same weakness option B has, here on one thin part. If it bothers you on the
+  pictures, say so with your answer: the arms can be redrawn flat-sided in the same step, so that their line is one
+  the change does reach; that version is not drawn yet. This is what this plan builds.
 - **B. Soft, with no lines inside a piece.** Every edge melts into the next, like the characters' bodies, and only
   the outer outline is drawn. Example: the earlier prototype sheet's row marked *proposed (rounded)*. It costs
   about 70 % more triangles on the desk (1,472 against 864), a new geometry primitive, and a change to the edge
@@ -779,8 +891,10 @@ end of slice 1.
 - **C. Keep today's furniture.** Example: the rows marked *today*. The item is closed.
 
 **Recommendation: A.** It matches the 2-D floor's own desk and couch, which are rounded and outlined; it needs no
-new primitive; its cost is measured; and its line is now shown unbroken. Both A and B need a change to how edges
-are drawn; A's is the smaller and is the one already proven on the pictures.
+new primitive; its cost is measured; and the line along its rounded edges — the desk's edge, the cushions, the
+chair's foot — is now shown unbroken on the pictures. The thin arms' outline is the exception named above, and B
+would have that fault on every rim. Both A and B need a change to how edges are drawn; A's is the smaller and is
+the one already proven on the pictures.
 
 **Question 2 — how far should the rounding go after the desk and chair?** The floor's limit is 150,000 triangles
 on its fullest floor, and stands at 117,772 today. This plan stops the furniture at 37,000, which keeps 15,000 of
@@ -789,13 +903,21 @@ estimate: no later piece has been modelled.
 
 - **A. Everything.** Couch, armchair and cushion; then lamps and monitor; then bookcase, tables, coat rack, plant
   and books. Example: a room where the bookcase by the wall is as rounded as the desk beside it. Four more pull
-  requests. An estimated 137,100 triangles, 91 % of the limit: **about 2,200 past the stop figure**, so choosing
-  it means agreeing to keep about 12,900 in reserve where this plan keeps 15,000.
+  requests. An estimated 137,100 triangles, 91 % of the limit: **about 2,200 past the stop figure**. Choosing it
+  therefore sets a new stop figure of 40,200 for the furniture from the last step on, in place of 37,000: the room
+  kept for everything that is not furniture falls from 15,000 to 11,890, and the bookcase, plant, tables, coat
+  rack and books each get a cap of their own (860, 440, 560, 410 and 430 triangles; [§ 6](#6-budgets)). The
+  work stays under a figure it may not pass; the figure is higher.
 - **B. Only what stands beside a character.** Couch, armchair, cushion, lamps and monitor; the bookcase, tables,
   coat rack, plant and books stay the kit's. Example: rounded desks and couches, with a square-shelved bookcase
   against the wall. Two more pull requests. An estimated 133,900 triangles, 89 % of the limit: under the stop
-  figure by about 1,100, with the couch drawn coarsely — one long seat in place of a cushion a seat, and corners
-  of two facets.
+  figure by about 1,100, with the couch drawn coarsely — one long seat in place of a cushion a seat, and each
+  corner of its slabs two flat cuts in place of a curve. Example of that corner: seen from above it is three small
+  turns of 30° rather than an arc, cut a tenth of the corner's radius inside the true curve — about 0.01 units on
+  a 0.10 corner, beside a seated character 1.2 tall — and **no line is drawn down it** (measured; a software
+  drawing of such a slab exists, no couch has been modelled). The monitor's shell is drawn the same way. A rounder
+  corner of three cuts on the couch and armchair costs about 2,000 triangles more and would pass the stop figure
+  by about 950, so under B they stay at two.
 - **C. Stop after the desk and chair.** Example: a rounded desk and chair next to today's square couch. About
   123,500 triangles, 82 % of the limit, measured.
 
@@ -803,6 +925,9 @@ estimate: no later piece has been modelled.
 the measured figures.** B is what the stop figure holds by today's estimate. A room of mixed rounded and square
 pieces is the same mismatch moved, so the bookcase and its neighbours are worth a second question once the
 couch's, the lamps' and the monitor's real costs are known — they may leave more room than estimated, or less.
+B's fit rests on the two-cut corner. If the couch's pictures show that it does not read as round, the work stops
+there and the choice comes back to you — a rounder couch under a higher figure, or fewer pieces — and the builder
+does not spend past the figure.
 
 ## 12. What could falsify it, and what is not defended
 
@@ -813,7 +938,10 @@ couch's, the lamps' and the monitor's real costs are known — they may leave mo
 | A dimmed desk's furniture stays bright | a built instance without its desk's lighting | row 6, and `--row lighting` |
 | The triangle budget is spent before the last piece | the furniture term over 37,000 on the cap floor; a model over its kind's cap | row 12's stop figure and row 3's caps ([§ 6](#6-budgets)) |
 | The rounded edge's line breaks up | a line that fades along the desk's long edge, or dashes round a corner | row 8a holds the marking rule that mends it; whether the drawn line is continuous is read by eye on the close views of [§ 10](#10-how-the-operator-sees-it-before-the-merge), because no automated check reads it |
-| The marking rule draws a line where today's furniture has none | a new stroke across a flat face of a kit piece | row 8a's guard; Appendix B's count of added pixels far from any crease (8 of 1,547, on the water cooler); today's furniture drawn under the rule on the close-view sheet |
+| The marking rule draws a line where today's furniture has none | a new stroke across a flat face of a kit piece or of a built one | row 8a's two guards, each with its own case and plant; Appendix B part 4's count of added pixels far from every crease, over 24 views of today's pieces and of the built shapes (1,146 of 92,604, of which 769 are on the kit's chair that slice 1 deletes; the table of [§ 3.8](#38-the-edge-line-on-a-rounded-edge)), re-run by the builder against the rule as built, any piece over that table looked at; today's furniture drawn under the rule on the close-view sheet |
+| A coarse corner is inked as a hard line | an upright line down the corner of a couch's slab or the monitor's shell | row 3: no joint of a built slab's outline turns as much as the edge rule's angle; the corner's close view in its slice's sheet |
+| A lengthened couch's line drifts off its edge | a continued line a few pixels from the crease on a long couch | row 8b |
+| The chair's thin arms keep a speckled outline | the eye, on the close view | not mended by this plan ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)); question 1's option A says so, and the picture gate decides whether the arms are redrawn flat-sided |
 | The rounded edge's line reads as too busy | the eye, on the pictures | the picture gate |
 | A wide sitter's chair looks stretched | the eye, on the bodies sheet | the picture gate; the kit's chair is stretched alike today |
 
@@ -829,14 +957,17 @@ couch's, the lamps' and the monitor's real costs are known — they may leave mo
   change does reach an open tab** (read in the code, not run): a changed layout is announced on the page's stream
   and fetched by version (`wire/building.js`), the floor's theme is read from it (`floor/floor-screen.js:1286`),
   and when it differs the painter disposes of the furniture and makes it again from the map it holds
-  (`floor3d/floor-paint.js:396-401`), which asks for every file once more. The two deleted files then answer 404
-  unless the browser's own cache still holds them (not checked). What a person sees: every desk on that floor
+  (`floor3d/floor-paint.js:396-401`), which asks for every file once more. The two deleted files then answer 404,
+  a copy in the browser's cache notwithstanding: the art route sends `no-cache`
+  (`server/app/Http/Controllers/ArtController.php:75`), so the browser asks again before it uses one (read, not
+  run). What a person sees: every desk on that floor
   drawn as its plain placeholder box, its character still on it, and the status strip reading *some art failed to
   load* (`FLOOR.md` § 9 F14) until the page is reloaded. That is F14's stated remedy, *retry on reload*, and
   nothing more is built for it: it takes a release and a theme change inside one open tab's life. Each later slice
   that deletes a file has the same case.
-- **A strap that hangs clear of a stuck desk's panel.** About 0.06 in front of the recessed panel, where the
-  reviewer of this plan read about 0.04 on the kit's desk (their figure, not re-measured). Whether it reads as a
+- **A strap that hangs clear of a stuck desk's panel.** About 0.06 in front of the recessed panel — 0.061 by
+  [§ 3.3](#33-the-desk)'s table, the strap 0.31 from the desk's middle and the panel's face 0.249 — where the
+  first reviewer of this plan read about 0.04 on the kit's desk (their figure, not re-measured). Whether it reads as a
   band across the desk or as one floating before it is judged on the stuck desk's picture
   ([§ 10](#10-how-the-operator-sees-it-before-the-merge)); if it floats, the panel comes forward, the strap does
   not move.
@@ -857,7 +988,9 @@ is checked from one side:
   checks that every `BUILT` kind has a model and a cap (row 3).
 - **`ink.js`'s marks and its shader.** `edgeMarks()` declares, a component a line, values whose slope is the
   distance to that line; the shader divides by that slope and checks nothing. `ink-probe.mjs` holds the marks
-  (rows 8 and 8a) and the shader's text; neither sees a drawn pixel.
+  (rows 8, 8a and 8b) and the shader's text; neither sees a drawn pixel. A continued line's marks are distances,
+  so code that moves a geometry's vertices after it is marked must mark it again: `lengthened()` is the one such
+  place today, and row 8b is what catches another.
 - **`models.js` and `PAINT`.** The model declares material names; the selftest checks `PAINT` both ways, for every
   theme.
 
@@ -877,9 +1010,15 @@ request's head must not move between the pictures and the merge; if it does, the
   when fitted to a wide, raised placement.
 - The program of Appendix B, extracted from this document and run the same way: the edge line along the desk
   top's and a cushion's creases as marked today, under two authoring-only remedies and under the marking rule;
-  and what the rule adds to each of the 23 pieces the floor inks today.
-- The cap floor's standing kinds, counted from the fixture's map as `capFloor()` extends it
-  ([§ 5](#5-the-population)), and the two greps of that section.
+  what the rule adds to each of the 23 pieces the floor inks today; a slab's triangles and creases at each way of
+  drawing its corners; what the rule adds over 24 views of those pieces and of six built shapes, with both guards
+  and with each one off; and the two guards' cases.
+- Beside that program, with its functions: a difference picture of each built shape's worst view; the kit's couch
+  marked before and after lengthening; a slab's triangles at 16 and at 20 chords a corner (812 and 1,004).
+- The cap floor's furniture by kind, on a drawn floor: `floor3d.browser.mjs --row budget` run once, under the
+  host's lock, on a scratch copy of the tree with two lines added — the page's inspection reporting the furniture's
+  footprints by kind, the row printing them. It passed with the figures of [§ 6](#6-budgets) and the counts of
+  [§ 5](#5-the-population). The greps of that section.
 - A prototype scene in headless Chromium — one desk, its chair, the kit's monitor and lamp, and a seated character
   placed by the shipped `seatFit()`, in the floor's light, toon ramp and edge shader — for today's pieces, the
   chosen look and the rejected soft look; in both themes; by day and at night; with six species. The pictures are
@@ -908,11 +1047,17 @@ request's head must not move between the pictures and the merge; if it does, the
   of an empty chair is computed from an assumed 2-D chair width, not read from a built world.
 - **The marking rule inside `edgeMarks()`.** It was run as a function over the marks `edgeMarks()` returns, in
   node and in the prototype page; it is not built into `ink.js`, and `ink-probe.mjs` was not run against it. Its
-  cost in the build, sharing the edge table `edgeMarks()` holds, is not measured. The 8 added pixels on the water
-  cooler were not examined. The pictures are at a pixel ratio of 1.
+  cost in the build, sharing the edge table `edgeMarks()` holds, is not measured. The pixels it adds away from a
+  crease on the kit's chair and the water cooler were not looked at for this plan; those on the built shapes were
+  read by eye in one view each. `lengthened()` marking after it moves, and rows 8a and 8b, are not built. The
+  pictures are at a pixel ratio of 1.
+- **The two-chord corner on a piece.** Its triangles and creases are measured on a bare slab, and its line was
+  seen only in a software drawing of that slab. No couch or monitor has been modelled, and row 3's check of an
+  outline's turn is not built.
 - **A theme change in a tab left open across the release.** Read in the code; not run.
-- **The stop figure's planted defect.** Its 39,386 is arithmetic from the unit costs; the builder sees it red.
-- **The cap floor's populations of standing kinds.** Counted from the fixture's map, not from a drawn floor.
+- **The stop figure's planted defect.** Its 43,994 is arithmetic from a slab measured at 1,004 triangles; the
+  builder sees it red.
+- **Answer A's figures.** Slice 4's caps and the stop figure of 40,200 are arithmetic on estimates.
 - **A real GPU, a phone, a frame rate, and the operator's reading.**
 
 ## 15. Where the earlier draft is contradicted by the code
@@ -1076,8 +1221,14 @@ table it needs is already built. The rest measures: the crease term of the shade
 from 40° up; then, along every crease edge in view, whether a line is drawn and how wide. Part 1 does that for the
 desk's top and a chair's cushion, as marked today, under two authoring-only remedies, and under the rule. Part 2
 draws each kit file and each house piece 420 px across, as marked today and under the rule, and counts the pixels
-the rule adds, removes, and adds farther than 3 px from every crease. Save it outside the repository and run it
-from the repository root with `node <file>`.
+the rule adds, removes, and adds farther than 3 px from every crease. Part 3 builds a slab the desk top's size at
+each way of drawing a corner — four, three and two chords with their joints on the circle, and two chords of even
+turn ([§ 3.2](#32-what-rounder-is-as-rules) rule 1) — and prints its triangles, the crease edges that do not run
+along its outline, and its edge line under the rule. Part 4 repeats part 2's count over 24 views, with six shapes
+of the built pieces added, with both guards and with each one off. Part 5 prints the marks of the two cases
+[§ 8](#8-tests-and-checks-each-able-to-fail) row 8a gives the guards. Save it outside the repository and run it
+from the repository root with `node <file>`; part 4 draws every piece 96 times and the whole run took about four
+minutes on the loaded host.
 
 ```js
 import { readFileSync } from 'node:fs';
@@ -1094,7 +1245,7 @@ const { Vector3 } = await import(THREE);
 const { GLTFLoader } = await import(url('vendor', 'three', 'examples', 'jsm', 'loaders', 'GLTFLoader.js'));
 const { mergeGeometries } = await import(url('vendor', 'three', 'examples', 'jsm', 'utils', 'BufferGeometryUtils.js'));
 const { DETAIL, partGeometry } = await import(url('floor3d', 'part-geometry.js'));
-const { marked } = await import(url('floor3d', 'ink.js'));
+const { edgeMarks, marked } = await import(url('floor3d', 'ink.js'));
 const { LOOK } = await import(url('floor3d', 'look.js'));
 const W = await import(url('floor', 'floor-world.js'));
 const KIT = join(REPO, 'resources', 'floor', 'models', 'kenney-furniture-kit');
@@ -1108,10 +1259,11 @@ const LINE = LOOK.edge.width;
  * where a triangle owns a crease edge, and its flat neighbour over its next edge meets that crease at the shared corner
  * only, the neighbour carries — in a component it has free — 0 at that corner and, at its other two corners, their
  * distances from the crease's line. The fragment stage's `mark / fwidth(mark)` is then the pixel distance to that line
- * in both halves of the quad. A neighbour the line would cross, or one that runs back past the crease's end by more
- * than 30° from square, is left as it is.
+ * in both halves of the quad. A neighbour the line would cross (`guard.cross`), or one that runs back past the crease's
+ * end by more than 30° from square (`guard.back`), is left as it is. The build has both guards always on: the parameter
+ * is this program's, to measure what each one holds back (parts 4 and 5).
  */
-function continued(position, marks) {
+function continued(position, marks, guard = { cross: true, back: true }) {
     const n = position.length / 9;
     const out = marks.slice();
     const at = (i) => new Vector3(position[3 * i], position[3 * i + 1], position[3 * i + 2]);
@@ -1149,7 +1301,9 @@ function continued(position, marks) {
             const [px, py] = [at(3 * t + x), at(3 * t + y)];
             const far = Math.max(off(px).length(), off(py).length());
 
-            if (far <= 1e-9 || off(px).dot(off(X)) < -1e-12 || off(py).dot(off(X)) < -1e-12 || behind(px) || behind(py)) continue;
+            const crosses = off(px).dot(off(X)) < -1e-12 || off(py).dot(off(X)) < -1e-12;
+
+            if (far <= 1e-9 || (guard.cross && crosses) || (guard.back && (behind(px) || behind(py)))) continue;
             used[t][j] = true;
             out[9 * t + 3 * i + j] = 0;
             out[9 * t + 3 * x + j] = off(px).length() / far;
@@ -1160,9 +1314,9 @@ function continued(position, marks) {
     return out;
 }
 
-/** The crease term of `ink.js`'s `inkDistance()`, rasterised: each pixel's distance to the nearest marked line, in pixels, seen from 40° up. */
-function drawn(position, marks, scale, pxPerUnit, centre = new Vector3()) {
-    const f = new Vector3(Math.cos(40 * DEG) * Math.sin(25 * DEG), Math.sin(40 * DEG), Math.cos(40 * DEG) * Math.cos(25 * DEG));
+/** The crease term of `ink.js`'s `inkDistance()`, rasterised: each pixel's distance to the nearest marked line, in pixels, seen from `up`° above and `round`° about. */
+function drawn(position, marks, scale, pxPerUnit, centre = new Vector3(), [up, round] = [40, 25]) {
+    const f = new Vector3(Math.cos(up * DEG) * Math.sin(round * DEG), Math.sin(up * DEG), Math.cos(up * DEG) * Math.cos(round * DEG));
     const r = new Vector3(0, 1, 0).cross(f).normalize(), u = f.clone().cross(r);
     const size = 640, depth = new Float32Array(size * size).fill(-1e9), ink = new Float32Array(size * size).fill(-1);
     const project = (i) => { const v = new Vector3((position[3 * i] - centre.x) * scale[0], (position[3 * i + 1] - centre.y) * scale[1], (position[3 * i + 2] - centre.z) * scale[2]); return [v.dot(r) * pxPerUnit + size / 2, v.dot(u) * pxPerUnit + size / 2, v.dot(f)]; };
@@ -1223,10 +1377,17 @@ function along(position, base, marks, scale, pxPerUnit) {
 
 const bare = (g) => { for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name); return g; };
 const P = (shape, params, at, rotate = [0, 0, 0]) => ({ shape, params, at, rotate, scale: [1, 1, 1] });
+/**
+ * How far out a two-chord corner's middle point stands, as a share of the radius, for the corner to turn 30° at each of
+ * its three joints: the point is (0.634 r, 0.634 r) from the corner's centre, where the arc's own is (0.707 r, 0.707 r).
+ */
+const EVEN = (3 - Math.sqrt(3)) / Math.SQRT2;
+/** A rounded rectangle's outline, `n` chords a corner: their joints on the arc, or (`n` of `'even'`) two chords of even turn. */
 const outline = (w, d, r, n = 4) => [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]].flatMap(([sx, sy, a0]) =>
-    Array.from({ length: n + 1 }, (_, i) => [sx * (w / 2 - r) + r * Math.cos((a0 + (90 * i) / n) * DEG), sy * (d / 2 - r) + r * Math.sin((a0 + (90 * i) / n) * DEG)]));
-/** A slab as Appendix A's: `depth` deep and `size` wide in its bevel, `segments` bevel segments. */
-const slab = (w, h, d, r, depth, size, segments = 2) => marked(bare(partGeometry(P('extrude', { points: outline(w, d, r), depth: h - 2 * depth, bevel: depth, bevelSize: size }, [0, depth, 0], [-90, 0, 0]), { ...DETAIL.seat, bevel: segments })));
+    Array.from({ length: (n === 'even' ? 2 : n) + 1 }, (_, i) => [a0 + (90 * i) / (n === 'even' ? 2 : n), n === 'even' && i === 1 ? r * EVEN : r])
+        .map(([a, q]) => [sx * (w / 2 - r) + q * Math.cos(a * DEG), sy * (d / 2 - r) + q * Math.sin(a * DEG)]));
+/** A slab as Appendix A's: `depth` deep and `size` wide in its bevel, `segments` bevel segments, `corner` chords a plan corner. */
+const slab = (w, h, d, r, depth, size, segments = 2, corner = 4) => marked(bare(partGeometry(P('extrude', { points: outline(w, d, r, corner), depth: h - 2 * depth, bevel: depth, bevelSize: size }, [0, depth, 0], [-90, 0, 0]), { ...DETAIL.seat, bevel: segments })));
 const K = W.CHAIR;
 
 // 1. THE BUILT SLABS: the desk's top, and the chair's cushion stretched as round a fox (1.61 across, 1.23 up and deep).
@@ -1266,19 +1427,10 @@ for (const kind of MAP.PIECE3D) {
     pieces.push([`house ${kind}`, timed(mergeGeometries(parts.filter((p) => p.glass !== true).map((p) => bare(partGeometry(p, DETAIL.seat))), false))]);
 }
 
-const total = { before: 0, added: 0, lost: 0, far: 0, ms: 0, triangles: 0 };
-
-for (const [name, g] of pieces) {
-    const position = g.getAttribute('position').array, base = g.getAttribute('edgeMark').array;
-    const t0 = performance.now();
-    const next = continued(position, base);
-
-    total.ms += performance.now() - t0;
-    total.triangles += position.length / 9;
-    g.computeBoundingBox();
-    const box = g.boundingBox.getSize(new Vector3()), centre = g.boundingBox.getCenter(new Vector3());
-    const pxPerUnit = 420 / Math.max(box.x, box.y, box.z);
-    const [a, b] = [drawn(position, base, [1, 1, 1], pxPerUnit, centre), drawn(position, next, [1, 1, 1], pxPerUnit, centre)];
+/** A piece's scale and centre on its sheet: 420 px along its longest side. */
+const framed = (g) => { g.computeBoundingBox(); const box = g.boundingBox.getSize(new Vector3()); return [420 / Math.max(box.x, box.y, box.z), g.boundingBox.getCenter(new Vector3())]; };
+/** What view `b` inks beyond view `a` of the same piece: `a`'s inked pixels, those added, those lost, and those added farther than 3 px from every crease of `base`. */
+function compared(a, b, base) {
     const lines = creases(base).map(([p, q]) => [a.project(p), a.project(q)]);
     const row = { before: 0, added: 0, lost: 0, far: 0 };
 
@@ -1296,11 +1448,99 @@ for (const [name, g] of pieces) {
         }
     }
 
+    return row;
+}
+
+const total = { before: 0, added: 0, lost: 0, far: 0, ms: 0, triangles: 0 };
+
+for (const [name, g] of pieces) {
+    const position = g.getAttribute('position').array, base = g.getAttribute('edgeMark').array;
+    const t0 = performance.now();
+    const next = continued(position, base);
+
+    total.ms += performance.now() - t0;
+    total.triangles += position.length / 9;
+    const [pxPerUnit, centre] = framed(g);
+    const row = compared(drawn(position, base, [1, 1, 1], pxPerUnit, centre), drawn(position, next, [1, 1, 1], pxPerUnit, centre), base);
+
     for (const k of Object.keys(row)) total[k] += row[k];
     if (row.far > 0) console.log(`${name}: ${row.far} added pixels farther than 3 px from every crease`);
 }
 
 console.log(`${pieces.length} pieces the floor inks today, ${total.triangles} triangles: ${total.before} inked pixels as marked today; the rule adds ${total.added}, removes ${total.lost}; ${total.far} of the added lie farther than 3 px from every crease; marking them as today took ${markedMs.toFixed(0)} ms and the rule ${total.ms.toFixed(0)} ms more`);
+
+// 3. THE CORNER AT TWO CHORDS: a slab the desk top's size at each corner — its triangles, the creases the edge rule finds
+// that do not run along its outline, and its edge line under the rule.
+for (const [label, corner] of [['4 chords a corner, their joints on the arc', 4], ['3 chords, on the arc', 3], ['2 chords, on the arc', 2], ['2 chords of even turn', 'even']]) {
+    const g = slab(1.8, 0.08, 0.6, 0.1, 0.03, 0.03, 2, corner);
+    const position = g.getAttribute('position').array, base = g.getAttribute('edgeMark').array;
+    const at = (i) => new Vector3(position[3 * i], position[3 * i + 1], position[3 * i + 2]);
+    const seen = new Set(), count = { upright: 0, slanted: 0, level: 0 };
+
+    for (const [a, b] of creases(base)) {
+        const [A, B] = [at(a), at(b)];
+        const ends = [A, B].map((v) => v.toArray().map((x) => Math.round(x / 1e-5)).join(',')).sort().join('|');
+
+        if (seen.has(ends)) continue;
+        seen.add(ends);
+        count[Math.abs(A.y - B.y) <= 1e-6 ? 'level' : Math.hypot(A.x - B.x, A.z - B.z) <= 1e-6 ? 'upright' : 'slanted']++;
+    }
+
+    const pts = outline(1.8, 0.6, 0.1, corner);
+    const turns = pts.map((p, i) => { const [q, s] = [pts[(i + 1) % pts.length], pts[(i + 2) % pts.length]]; const d = Math.atan2(s[1] - q[1], s[0] - q[0]) - Math.atan2(q[1] - p[1], q[0] - p[0]); return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) / DEG; });
+
+    console.log(`slab, ${label}: ${position.length / 9} triangles; its outline turns ${Math.max(...turns).toFixed(1)}° at its sharpest joint; crease edges ${count.upright} upright on its side, ${count.slanted} across its bevels, ${count.level} along its outline; with the rule, ${along(position, base, continued(position, base), [1, 1, 1], 130)}`);
+}
+
+// 4. SEVERAL VIEWS, AND THE BUILT PIECES' SHAPES: what the rule adds far from every crease over 24 views (20°, 40° and
+// 60° up, every 45° about), with both guards and with each one off. Slow: every piece is drawn 96 times.
+const part = (p) => bare(partGeometry({ ...p, scale: [1, 1, 1] }, DETAIL.seat));
+const arm = (s) => ({ shape: 'tube', params: { points: [[s * 0.151, 0.2, 0.07], [s * 0.151, 0.3, 0.088], [s * 0.151, 0.345, 0.05], [s * 0.151, 0.347, -0.05], [s * 0.151, 0.347, -0.135]], radius: 0.0135 }, at: [0, 0, 0], rotate: [0, 0, 0] });
+const builtShapes = [
+    ['built desk top', slab(1.8, 0.08, 0.6, 0.1, 0.03, 0.03)],
+    ['built desk body', slab(1.64, 0.44, 0.48, 0.07, 0.03, 0.03)],
+    ['built chair cushion', slab(K.w, 0.07, K.d, 0.07, 0.025, 0.025)],
+    ['built chair back pad', marked(part(P('extrude', { points: outline(0.3, K.h - K.back.y, 0.09), depth: K.d - K.back.front - 0.04, bevel: 0.02, bevelSize: 0.02 }, [0, (K.h + K.back.y) / 2, 0])))],
+    ['built chair frame', marked(mergeGeometries([P('cylinder', { radius: 0.12, height: 0.03 }, [0, 0.015, 0]), P('cylinder', { radius: 0.02, height: 0.14 }, [0, 0.1, 0]), arm(-1), arm(1)].map(part), false))],
+    ['slab at two chords of even turn', slab(1.6, 0.12, 0.6, 0.1, 0.03, 0.03, 2, 'even')],
+];
+const views = [20, 40, 60].flatMap((up) => Array.from({ length: 8 }, (_, i) => [up, 25 + 45 * i]));
+const GUARDS = [['both guards', { cross: true, back: true }], ['no crossing guard', { cross: false, back: true }], ['no running-back guard', { cross: true, back: false }]];
+const swept = GUARDS.map(() => ({ added: 0, lost: 0, far: [] }));
+
+for (const [name, g] of [...pieces, ...builtShapes]) {
+    const position = g.getAttribute('position').array, base = g.getAttribute('edgeMark').array;
+    const [pxPerUnit, centre] = framed(g);
+    const nexts = GUARDS.map(([, guard]) => continued(position, base, guard));
+    const far = GUARDS.map(() => [0, 0]);
+
+    for (const view of views) {
+        const a = drawn(position, base, [1, 1, 1], pxPerUnit, centre, view);
+
+        nexts.forEach((next, k) => {
+            const row = compared(a, drawn(position, next, [1, 1, 1], pxPerUnit, centre, view), base);
+
+            swept[k].added += row.added;
+            swept[k].lost += row.lost;
+            far[k] = [far[k][0] + row.far, Math.max(far[k][1], row.far)];
+        });
+    }
+
+    far.forEach(([sum, most], k) => { if (sum > 0) swept[k].far.push([name, sum, most]); });
+}
+
+swept.forEach(({ added, lost, far }, k) => console.log(`${GUARDS[k][0]}, ${pieces.length + builtShapes.length} pieces in ${views.length} views: adds ${added}, removes ${lost}; ${far.reduce((n, f) => n + f[1], 0)} of the added lie farther than 3 px from every crease — ${far.sort((p, q) => q[1] - p[1]).map(([name, sum, most]) => `${name} ${sum} (${most} at most in a view)`).join('; ') || 'none'}`));
+
+// 5. THE TWO GUARDS' CASES, for `ink-probe.mjs`: three flat triangles fanned round V, the end of the crease V–Q (an open
+// border). The first owns the crease; the second is its flat neighbour, with its far corner P; the third closes V–P.
+for (const [label, far, close] of [['a neighbour the line would cross', [-0.3, -1], [0.5, -1]], ['a neighbour that runs back along the line', [-1, 0.2], [-1, -0.5]]]) {
+    const fan = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [0, 1], far], [[0, 0], far, close]];
+    const position = Float32Array.from(fan.flatMap((t) => t.flatMap(([x, y]) => [x, y, 0])));
+    const base = edgeMarks(position, Float32Array.from(fan.flatMap((t) => t.flatMap(() => [0, 0, 1]))));
+    const second = (marks) => Array.from(marks.slice(9, 18), (m) => +m.toFixed(3)).join(' ');
+
+    console.log(`${label} (P ${far}): the neighbour's marks today ${second(base)}; ${GUARDS.map(([name, guard]) => `${name} ${second(continued(position, base, guard))}`).join('; ')}`);
+}
 ```
 
 **Run 2026-12-30, extracted from this document:**
@@ -1315,8 +1555,17 @@ cushion, authoring only: the bevel 2.5 times as deep as wide (the crease at the 
 cushion, authoring only: one bevel segment (a chamfer, two creases): 1.2 % of 5238 points without a line; width 1.0 px at the thinnest tenth, 2.2 px at the middle
 cushion, as the plan draws it, with the candidate rule: 0.0 % of 3094 points without a line; width 1.4 px at the thinnest tenth, 1.8 px at the middle
 house water-cooler: 8 added pixels farther than 3 px from every crease
-23 pieces the floor inks today, 7820 triangles: 147452 inked pixels as marked today; the rule adds 1547, removes 0; 8 of the added lie farther than 3 px from every crease; marking them as today took 87 ms and the rule 104 ms more
+23 pieces the floor inks today, 7820 triangles: 147452 inked pixels as marked today; the rule adds 1547, removes 0; 8 of the added lie farther than 3 px from every crease; marking them as today took 95 ms and the rule 107 ms more
+slab, 4 chords a corner, their joints on the arc: 236 triangles; its outline turns 22.5° at its sharpest joint; crease edges 0 upright on its side, 0 across its bevels, 40 along its outline; with the rule, 0.0 % of 3126 points without a line; width 1.0 px at the thinnest tenth, 1.4 px at the middle
+slab, 3 chords, on the arc: 188 triangles; its outline turns 30.0° at its sharpest joint; crease edges 0 upright on its side, 0 across its bevels, 32 along its outline; with the rule, 0.0 % of 3104 points without a line; width 1.0 px at the thinnest tenth, 1.4 px at the middle
+slab, 2 chords, on the arc: 140 triangles; its outline turns 45.0° at its sharpest joint; crease edges 4 upright on its side, 8 across its bevels, 24 along its outline; with the rule, 0.0 % of 3118 points without a line; width 1.0 px at the thinnest tenth, 1.4 px at the middle
+slab, 2 chords of even turn: 140 triangles; its outline turns 30.0° at its sharpest joint; crease edges 0 upright on its side, 0 across its bevels, 24 along its outline; with the rule, 0.0 % of 3056 points without a line; width 1.0 px at the thinnest tenth, 1.4 px at the middle
+both guards, 29 pieces in 24 views: adds 92604, removes 0; 1146 of the added lie farther than 3 px from every crease — kit chair 769 (80 at most in a view); built chair frame 128 (25 at most in a view); house water-cooler 96 (22 at most in a view); built chair back pad 92 (10 at most in a view); built chair cushion 32 (3 at most in a view); kit bookcase 8 (3 at most in a view); kit monitorFrame 8 (4 at most in a view); house pet-bed 4 (3 at most in a view); kit snack-table 3 (2 at most in a view); kit plant 2 (1 at most in a view); kit snack-table-low 2 (1 at most in a view); slab at two chords of even turn 2 (1 at most in a view)
+no crossing guard, 29 pieces in 24 views: adds 99899, removes 0; 3233 of the added lie farther than 3 px from every crease — kit coat-rack 1026 (109 at most in a view); kit bookcase 868 (121 at most in a view); kit chair 769 (80 at most in a view); kit snack-table 136 (19 at most in a view); built chair frame 128 (25 at most in a view); house water-cooler 96 (22 at most in a view); built chair back pad 92 (10 at most in a view); built chair cushion 32 (3 at most in a view); kit desk 29 (11 at most in a view); kit monitorFrame 27 (4 at most in a view); kit snack-table-low 22 (3 at most in a view); house pet-bed 4 (3 at most in a view); kit plant 2 (1 at most in a view); slab at two chords of even turn 2 (1 at most in a view)
+no running-back guard, 29 pieces in 24 views: adds 147976, removes 0; 25620 of the added lie farther than 3 px from every crease — kit sideTable 10488 (582 at most in a view); kit armchair 9564 (559 at most in a view); kit bookcase 2890 (371 at most in a view); kit chair 1087 (97 at most in a view); kit coat-rack 631 (58 at most in a view); kit snack-table 314 (28 at most in a view); built chair frame 128 (25 at most in a view); kit snack-table-low 126 (14 at most in a view); kit monitorFrame 100 (33 at most in a view); house water-cooler 96 (22 at most in a view); built chair back pad 92 (10 at most in a view); kit desk 45 (11 at most in a view); built chair cushion 32 (3 at most in a view); kit book-pile 12 (5 at most in a view); kit floor-lamp 4 (1 at most in a view); house pet-bed 4 (3 at most in a view); kit deskProps 3 (2 at most in a view); kit plant 2 (1 at most in a view); slab at two chords of even turn 2 (1 at most in a view)
+a neighbour the line would cross (P -0.3,-1): the neighbour's marks today 1 1 1 0 1 1 0 1 1; both guards 1 1 1 0 1 1 0 1 1; no crossing guard 1 0 1 0 1 1 0 1 1; no running-back guard 1 1 1 0 1 1 0 1 1
+a neighbour that runs back along the line (P -1,0.2): the neighbour's marks today 1 1 1 0 1 1 0 1 1; both guards 1 0 1 0 1 1 0 0.7 1; no crossing guard 1 0 1 0 1 1 0 0.7 1; no running-back guard 1 0 0 0 1 1 0 0.2 0.7
 ```
 
-The two times move with the host's load: earlier runs printed 113 and 117 ms for today's marking and 147 and
-129 ms for the rule.
+The two times move with the host's load: earlier runs printed 87, 113 and 117 ms for today's marking and 104, 147
+and 129 ms for the rule.
