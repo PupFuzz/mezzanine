@@ -84,7 +84,8 @@ is put back beside its agent's desk at that moment**, and it stays for as long a
 commands, exactly as a helper that was never away. It leaves again when it stops, or after another
 hour of silence, or when its agent is out of contact again; and it can come back again. The hour of silence
 does not take it while its desk waits for a person, if it was launched, or started a command, since that desk's
-last wait ended ([`plan-16149-keep-showing-wait.md`](plan-16149-keep-showing-wait.md) § 3.7).
+last wait ended ([`plan-16149-keep-showing-wait.md`](plan-16149-keep-showing-wait.md) § 3.7); and one lost to a gap in
+contact during such a wait is back with its agent, before any command (that plan's § 13, ruling 1).
 
 A helper that left because it **stopped**, or because its agent closed it (the agent's turn or
 session ended, or the agent's reporter restarted), does not come back. After each of those the

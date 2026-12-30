@@ -2706,8 +2706,8 @@ seat's own word that the session runs again, and it is not counted either. Every
 reopen needs an event stamped after the close: an older one, arriving late, is history from the live
 session ([D2 § 6.5](FLEET-STATE.md#65-the-fold)). So the number is
 derived from the longest legitimate silence *inside a live session* — a session with an open `Task`
-call can legitimately emit nothing until that call's 60-minute orphan ceiling
-([§ 12.5](#125-late-completions-and-orphan-timeouts)) — and 90 min is 1.5× that. `session_reopened`
+call that is not waiting on a human can legitimately emit nothing until that call's 60-minute orphan ceiling
+([§ 12.5](#125-late-completions-and-orphan-timeouts)); a waiting one is silent for longer and is skipped (below) — and 90 min is 1.5× that. `session_reopened`
 is the observable that re-derives it from real data: a non-zero count means 90 min is too tight.
 
 **A session waiting on a human is the one silence no number covers, so the flusher does not infer
@@ -3747,7 +3747,8 @@ once. It can also end early, and nothing is built against any of these (card#160
   person's.
 
 **What the server does with a resolution, besides ending the wait:** the first one of a request gives the seat's helpers 60 minutes
-from its receipt, each one that was launched, or started a command, since the seat's last wait ended ([D2 § 6.5](FLEET-STATE.md#65-the-fold), card#16149).
+from its receipt, each one with a sign of life since the seat's last wait ([D2 § 4.6](FLEET-STATE.md#46-every-open-fact-has-a-ceiling) says what counts,
+[D2 § 6.5](FLEET-STATE.md#65-the-fold) has the write; card#16149).
 
 **`denied` means *auto mode* denied it — a human clicking "no" does not take this edge.**
 `PermissionDenied` fires when auto mode denies a tool call, including denials with no classifier
@@ -5601,8 +5602,8 @@ a launch rather than a completion.**
 > [§ 8.3](#83-the-reap-rules), and is still closed by the session-boundary reaps and, server-side,
 > by the 60-minute dispatch orphan ceiling ([§ 12.5](#125-late-completions-and-orphan-timeouts)) —
 > which also means a subagent that starts no command for an hour leaves the floor at that ceiling,
-> unless its seat is waiting for a person and it was launched, or started a command, since the seat's last
-> wait ended (card#16149, [§ 12.5](#125-late-completions-and-orphan-timeouts)).
+> unless its seat is waiting for a person and it has a sign of life since the seat's last wait
+> (card#16149; [§ 12.5](#125-late-completions-and-orphan-timeouts) says where what counts is stated).
 
 **The paragraph as it stood before card#11799, kept because its measurements are still the record:**
 **Which of them arrives first is a
@@ -5770,12 +5771,13 @@ dispatch its own `PostToolUse` closed first (the 2.1.245 order, which records no
 |---|---|
 | `tool.start` for a new `call_id` | open the call, record `started_at` = `event_time` |
 | `tool.start` naming, as `parent_call_id`, a dispatch the **server** closed on a guess (its orphan timeout, or its seat out of contact) | **reopen** that dispatch, with a new orphan timeout; the server records how long it was closed ([D2 § 6.5](FLEET-STATE.md#65-the-fold)). A dispatch the seat closed is never reopened |
+| `reporter.heartbeat` of a seat with an attention request open, for a dispatch the server closed during that wait because the seat was out of contact | **reopen** that dispatch likewise, if its subagent has a sign of life since the seat's last wait ([D2 § 4.6](FLEET-STATE.md#46-every-open-fact-has-a-ceiling) says what counts) |
 | `tool.start` for a `call_id` already known | ignore, count `duplicate_open` (a dedup escape or a replay) |
 | `tool.end` for an open call | close with the stated `outcome` |
 | `tool.end` with `match: "tombstone_ref"` for a call already closed `aborted`, **carrying the same `session_id` the call was opened in** | **override** to the stated `outcome`, count `late_completion` ([§ 12.5](#125-late-completions-and-orphan-timeouts)) |
 | the same, but carrying a **different** `session_id` than the call was opened in | **no override — the abort stands**; count `late_close_cross_session` ([§ 12.7](#127-server-side-counters)) |
 | `tool.end` arriving **before** its `tool.start` (out-of-order batches) | create the entry already closed; the call's own `tool.start`, arriving later, **does not reopen it**, and counts `late_open` |
-| a call open past its **orphan timeout** ([§ 12.5](#125-late-completions-and-orphan-timeouts), which renews a dispatch's at each command its subagent starts) | close it `aborted` / `orphan_timeout`, server-side only — **no wire event is synthesized**, because the wire is what a seat said and the server must not put words in a seat's mouth. A dispatch of a seat with an attention request open is not closed, if its subagent was launched, or started a command, since the seat's last wait ended |
+| a call open past its **orphan timeout** ([§ 12.5](#125-late-completions-and-orphan-timeouts), which renews a dispatch's at each command its subagent starts) | close it `aborted` / `orphan_timeout`, server-side only — **no wire event is synthesized**, because the wire is what a seat said and the server must not put words in a seat's mouth. A dispatch of a seat with an attention request open is not closed, if its subagent has a sign of life since the seat's last wait ([D2 § 4.6](FLEET-STATE.md#46-every-open-fact-has-a-ceiling) says what counts) |
 | `turn.end` with `aborted_call_ids` non-empty | the turn is **not** a clean boundary; `D2-MUST` #1 forbids an idle transition |
 | `turn.end` with `end_reason: "api_error"` | the seat renders **`stalled`**, carrying `api_error_type`; never `idle`, and distinct from `unknown`. `stalled` is **bounded** — it ends on the session's next `turn.start`, on that session's `session.end`, or on the seat leaving live state ([§ 6.4](#64-turnend)) |
 | `turn.end` whose calls all closed `completed` / `failed` | an ordinary finish; `failed` never blocks *idle* ([§ 6.4](#64-turnend)) |
@@ -9042,7 +9044,7 @@ events/seat/day, and every row below that says "the ceiling" means that sum.
 | `Retry-After` clamp | 600 s | Chosen — honours the server without letting a bad header park a seat for hours | [§ 11.5](#115-retry-and-backoff) |
 | Full-spool drain time | ~3.4 h | Derived — ~67,000 events (32 MiB ÷ 500 B) ÷ 20,000 events/hour. Nothing is lost; the seat renders *catching up* for that long | [§ 11.5](#115-retry-and-backoff) |
 | Orphan timeout, ordinary | 15 min | Derived — the harness's documented 10-minute `Bash` ceiling + 50 %. **The ceiling is unverified against the installed build** | [§ 12.5](#125-late-completions-and-orphan-timeouts) |
-| Orphan timeout, `Task` | 60 min of silence; not applied while the seat has an attention request open, if the subagent was launched, or started a command, since the seat's last wait ended | Chosen — 4× the ordinary; erring long is the safe direction | [§ 12.5](#125-late-completions-and-orphan-timeouts) |
+| Orphan timeout, `Task` | 60 min of silence; not applied while the seat has an attention request open, if the subagent has a sign of life since the seat's last wait ([§ 12.5](#125-late-completions-and-orphan-timeouts) says where what counts is stated) | Chosen — 4× the ordinary; erring long is the safe direction | [§ 12.5](#125-late-completions-and-orphan-timeouts) |
 | Rate limit, requests | 120/min/seat | Derived — above the 79/min a correct reporter can make, so only a spin loop reaches it | [§ 12.3](#123-rate-limits) |
 | Rate limit, events | 20,000/h/seat | Derived — ~26× the ceiling's 765/h | [§ 12.3](#123-rate-limits) |
 | Failed-auth limit | 60/h **per source IP** | Chosen — bounds log volume and CPU, nothing else; a per-token-string key could never bound guessing, because each attempt presents a fresh string | [§ 12.3](#123-rate-limits) |

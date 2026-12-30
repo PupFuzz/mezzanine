@@ -146,10 +146,11 @@ class AHelperStaysWhileItsDeskWaitsTest extends SweepTestCase
         $this->assertSame('server_offline', $this->closedBy($helper));
         $ceiling = $this->ceiling($helper);
 
-        $this->at('12:40:00');
-        $this->assertSame('blocked', $this->state()->render_state, 'the control: it is back, and waits');
+        // The answer is in a request the reporter had built, with no heartbeat due, when contact was lost.
+        $this->advanceServerClock(20);
         $this->answer($request, $command);
 
+        $this->assertNotNull($this->requestRow()->resolved_at);
         $this->assertSame(['server_offline', $ceiling], [$this->closedBy($helper), $this->ceiling($helper)]);
     }
 
@@ -166,6 +167,27 @@ class AHelperStaysWhileItsDeskWaitsTest extends SweepTestCase
         $this->at('13:30:00');
         $this->assertOpen($helper);
         $this->assertNeverAway();
+    }
+
+    /** Reporting switched off in the seat's configuration: the hooks send nothing more, and the heartbeats go on. */
+    public function test_a_waiting_seat_that_stops_reporting_keeps_no_helper_and_a_rebuild_agrees(): void
+    {
+        $helper = $this->launch();
+        $this->askAt('12:06:00', $helper);
+        $this->at('12:30:00');
+        $this->reports = false;
+        $this->at('13:05:00');
+        $this->assertOpen($helper);
+        $this->assertSame('disabled', $this->state()->render_state);
+
+        $this->at('13:06:00');
+        $this->assertSame(['server_orphan', '26 13:05:54.000'], [$this->closedBy($helper), $this->ceiling($helper)]);
+        $this->assertNull($this->requestRow()->resolved_at, 'the control: the request is still open');
+
+        $this->rebuild();
+        $this->assertOpen($helper);
+        $this->sweep();
+        $this->assertSame(['server_orphan', '26 13:05:54.000'], [$this->closedBy($helper), $this->ceiling($helper)], 'rebuilt');
     }
 
     // ── one sign of life per wait ────────────────────────────────────────────────────────────
@@ -446,50 +468,7 @@ class AHelperStaysWhileItsDeskWaitsTest extends SweepTestCase
         $this->assertSame(['server_session_close', '2026-08-26 15:32:30.000'], [$this->closedBy($command), $this->dispatch($command)->closed_at], 'rebuilt');
     }
 
-    // ── driving and reading ──────────────────────────────────────────────────────────────────
-
-    /**
-     * One helper asks at 14:00 and is answered at `$answered`, and stops at `$stops`. Another's command starts at
-     * `$starts`, during that wait, and needs a person at `$asks`, with nothing started since.
-     *
-     * @return array{string, string, string} the other helper, its command and the second request
-     */
-    private function aCommandAcrossTheEndOfAWait(string $starts, string $answered, string $stops, string $asks): array
-    {
-        $this->at('13:50:00');
-        [$first, $helper] = [$this->launch(), $this->launch()];
-        [$request, $its] = $this->askAt('14:00:00', $first);
-        $this->at($starts);
-        $command = $this->start($helper);
-        $this->at($answered);
-        $this->answer($request, $its);
-
-        $then = [$stops => fn () => $this->send(...$this->stopHelper($first)), $asks => function () use (&$request): void {
-            $request = $this->ask();
-        }];
-        ksort($then);
-
-        foreach ($then as $time => $happens) {
-            $this->at($time);
-            $happens();
-        }
-
-        return [$helper, $command, $request];
-    }
-
-    private function closedBy(string $call): ?string
-    {
-        $row = $this->dispatch($call);
-
-        return $row->closed_at === null ? null : $row->close_source;
-    }
-
-    private function assertOpen(string ...$calls): void
-    {
-        foreach ($calls as $call) {
-            $this->assertNull($this->closedBy($call), 'at '.now());
-        }
-    }
+    // ── reading ──────────────────────────────────────────────────────────────────────────────
 
     private function assertNeverAway(): void
     {

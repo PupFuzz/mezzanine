@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 final class SignOfLife
 {
     /** Closes that do not say a command finished. A rebuild can hold one of these, or an open row, where the live row has another. */
-    private const UNFINISHED = ['server_orphan', 'server_offline', 'server_session_close'];
+    private const UNFINISHED = [...ServerClose::GUESSES, 'server_session_close'];
 
     /**
      * The seat's last ended wait, or null. A tie broken on `opened_at` in the `ORDER BY` would test every
@@ -42,12 +42,20 @@ final class SignOfLife
      * A command started before `$lastWait` began does not count, however long it runs: a helper that died in it
      * would then be kept by every later wait.
      *
+     * None is kept while the seat's reporting is off: neither the answer nor a helper's stop would be sent, so
+     * the wait could not end. Read from the last heartbeat's flag, which a rebuild replays, and not from
+     * `link_state`, which depends on the clock.
+     *
      * @param  Collection<int, object>  $dispatches  `calls` rows, with `id`, `call_id` and `opened_at`
      * @param  object{began: string, ended: string}|null  $lastWait
      * @return Collection<int, int> the `calls.id` of each
      */
     public static function since(?object $lastWait, int $seatRef, Collection $dispatches): Collection
     {
+        if (DB::table('seat_state')->where('seat_ref', $seatRef)->where('enabled', false)->exists()) {
+            return collect();
+        }
+
         if ($lastWait === null) {
             return $dispatches->pluck('id');
         }

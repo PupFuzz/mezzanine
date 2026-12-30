@@ -20,6 +20,9 @@ trait DrivesAWait
     /** How far the seat's clock runs ahead of the server's. */
     private int $aheadMs = 0;
 
+    /** What the seat's heartbeats say of its `enabled` switch. */
+    private bool $reports = true;
+
     /** Runs after the sweep of every minute `at()` drives. */
     private ?\Closure $eachMinute = null;
 
@@ -33,7 +36,7 @@ trait DrivesAWait
 
         for ($minute = (intdiv($this->nowMs(), $step) + 1) * $step; $minute <= $end; $minute += $step) {
             $this->clocksTo($minute);
-            $this->deliverAndFoldNow($this->heartbeats(1));
+            $this->deliverAndFoldNow([$this->beat()]);
             $this->sweep();
             $this->eachMinute === null || ($this->eachMinute)();
         }
@@ -45,6 +48,22 @@ trait DrivesAWait
     {
         Carbon::setTestNow(Carbon::createFromTimestampMs($ms, 'UTC'));
         $this->clockMs = $ms + $this->aheadMs - 60_000;   // `heartbeats()` adds the minute
+    }
+
+    /** @return array<string, mixed> */
+    private function beat(): array
+    {
+        return array_replace_recursive($this->heartbeats(1)[0], ['data' => ['enabled' => $this->reports]]);
+    }
+
+    /** Contact comes back at `$time`, with this heartbeat, folded seven seconds later. */
+    private function backInContact(string $time): void
+    {
+        $at = Clock::toMs(now()->format('Y-m-d').' '.$time.'.000');
+        $this->clocksTo($at);
+        $this->deliver([$this->beat()], age: false);
+        $this->clocksTo($at + 7_000);
+        $this->fold();
     }
 
     /** @param  array<string, mixed>  ...$events */
@@ -184,7 +203,50 @@ trait DrivesAWait
         return [$dead, $new, ...$this->askAt('09:30:00', null, self::SECOND)];
     }
 
+    /**
+     * One helper asks at 14:00 and is answered at `$answered`, and stops at `$stops`. Another's command starts at
+     * `$starts`, during that wait, and needs a person at `$asks`, with nothing started since.
+     *
+     * @return array{string, string, string} the other helper, its command and the second request
+     */
+    private function aCommandAcrossTheEndOfAWait(string $starts, string $answered, string $stops, string $asks): array
+    {
+        $this->at('13:50:00');
+        [$first, $helper] = [$this->launch(), $this->launch()];
+        [$request, $its] = $this->askAt('14:00:00', $first);
+        $this->at($starts);
+        $command = $this->start($helper);
+        $this->at($answered);
+        $this->answer($request, $its);
+
+        $then = [$stops => fn () => $this->send(...$this->stopHelper($first)), $asks => function () use (&$request): void {
+            $request = $this->ask();
+        }];
+        ksort($then);
+
+        foreach ($then as $time => $happens) {
+            $this->at($time);
+            $happens();
+        }
+
+        return [$helper, $command, $request];
+    }
+
     // ── reading ──────────────────────────────────────────────────────────────────────────────
+
+    private function closedBy(string $call): ?string
+    {
+        $row = $this->dispatch($call);
+
+        return $row->closed_at === null ? null : $row->close_source;
+    }
+
+    private function assertOpen(string ...$calls): void
+    {
+        foreach ($calls as $call) {
+            $this->assertNull($this->closedBy($call), 'at '.now());
+        }
+    }
 
     /** The day and time of a helper's ceiling. */
     private function ceiling(string $helper): string
