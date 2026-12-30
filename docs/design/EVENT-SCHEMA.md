@@ -2334,7 +2334,7 @@ reference, the measurement wins and the row says so.
 | `SessionStart` carries **no** predecessor-session key | `previous_session_id` — **does not exist** | **MEASURED** — the `source == "clear"` capture's complete key set is `{cwd, hook_event_name, session_id, source, transcript_path}`. The binary contains `previous_session_id` only in an internal analytics event, never in a hook payload. [§ 6.1](#61-sessionstart) and [§ 8.4](#84-detecting-a-clear-with-two-independent-signals) are designed against this, not around it |
 | A `/clear` fires **both** `SessionEnd(reason=clear)` on the outgoing session **and** `SessionStart(source=clear)` under a **new** `session_id` | — | **MEASURED** — `SessionEnd(clear)` on `d867abf5…` at `T`, `SessionStart(clear)` on `d8f4ac95…` at `T+144 ms`. `SessionEnd` first, by 144 ms, in the one ordering captured |
 | A `resume` **keeps** the same `session_id`; a `/clear` **changes** it | — | **MEASURED** — resume fired `SessionStart(source=resume)` under the identical id |
-| A `/clear` does **not** end a running background subagent: the harness **re-homes** it to the new session — its later hooks carry the **new** `session_id`, the harness opens a new transcript segment for it under the new session, and the new session's `Stop.background_tasks` counts it | `session_id`, `background_tasks` | **MEASURED at 2.1.296, interactive, 2026-10-13** (card#11817, one subagent carried across two `/clear`s on this project's seat): its first post-clear hook arrived 450 ms after `SessionStart(clear)` under the new id, and its transcript has one segment per session, each carrying only that session's id. The `background_tasks` half is **inferred** from the count — the wire carries `background_tasks_open`, not the task ids. The in-flight tool call inside it **is** killed, as the `PostToolUseFailure` row below records. **Not measured:** which `session_id` the carried subagent's `SubagentStop` arrives under — [§ 8.3](#83-the-reap-rules)'s carry closes the call either way. [§ 8.3](#83-the-reap-rules) carries the dispatch call across the clear because of this row |
+| A `/clear` does **not** end a running background subagent: the harness **re-homes** it to the new session — its later hooks carry the **new** `session_id`, the harness opens a new transcript segment for it under the new session, and the new session's `Stop.background_tasks` counts it | `session_id`, `background_tasks` | **MEASURED at 2.1.296, interactive, 2026-10-13** (card#11817, one subagent carried across two `/clear`s on this project's seat): its first post-clear hook arrived 450 ms after `SessionStart(clear)` under the new id, and its transcript has one segment per session, each carrying only that session's id. The `background_tasks` half is **inferred** from the count — the wire carries `background_tasks_open`, not the task ids. The in-flight tool call inside it **can be** killed, and on this fleet's builds almost never is: the `PostToolUseFailure` row below has both readings. **Not measured:** which `session_id` the carried subagent's `SubagentStop` arrives under — [§ 8.3](#83-the-reap-rules)'s carry closes the call either way. [§ 8.3](#83-the-reap-rules) carries the dispatch call across the clear because of this row |
 | `PreCompact.trigger` ∈ `manual` \| `auto`; `PostCompact` exists with the same key | **`trigger`** | `trigger`, `"manual"` **and `PostCompact` itself** are **MEASURED**; only `"auto"` remains **DOCS-CITED** (binary enum declaration, re-read 2026-08-27) — an automatic compaction is not drivable on a scratch session. `PreCompact` also carries `custom_instructions` (nullable), which **never transits** ([§ 6.9](#69-compactionstart)) |
 | `PostCompact` carries `compact_summary` — the whole conversation summary | `compact_summary` | **MEASURED at 2.1.247** — was DOCS-CITED and *"not drivable"*; the 2026-08-27 re-capture drove it by resuming a session that already had history and issuing `/compact`, and the real payload's key set is exactly the one the stub declared, plus `prompt_id`. The value is model-authored prose about the session and is **never read and never transits** ([§ 6.10](#610-compactionend)) — naming it here is what stops a later editor treating it as a free descriptor source |
 | `agent_id` and `agent_type` are common fields **present only inside a subagent**; `SubagentStart` exists | `agent_id`, `agent_type` | **MEASURED** — the subagent's own `PreToolUse`/`PostToolUse` carried `agent_id`; the main agent's did not. `agent_id` is a 17-hex-character opaque string on this build (**not** the `subagent_xyz789` shape the reference example shows) — [§ 3.2](#32-session-identity)'s opacity rule is why that costs nothing |
@@ -2344,7 +2344,7 @@ reference, the measurement wins and the row says so.
 | The subagent-dispatch tool's `tool_name` is **`"Agent"`** on this build | `tool_name` | **MEASURED** — `{"tool_name":"Agent","tool_input":{"description":…,"prompt":…}}`. The model-facing name is `Task`; the *hook payload* says `Agent`. [§ 6.7](#67-subagentspawn) matches the set `{"Agent","Task"}` and counts which fired, because a design keyed on `"Task"` alone would emit no `subagent.spawn` on this build at all |
 | `Stop` carries `stop_hook_active` (bool), `last_assistant_message`, `background_tasks`, `session_crons` | `stop_hook_active` | **MEASURED** — `false` on the reproduced `Stop` capture and on every `Stop` of the capture run; settles what an earlier draft parked as unverified. `background_tasks` was DOCS-CITED and is now **MEASURED at 2.1.245** (card #7337): a `Stop` fired while a dispatched subagent ran carried `[{id, type: "subagent", status: "running", description, agent_type}]`, so the field does distinguish "session is done" from "paused waiting on background work" — [§ 6.4](#64-turnend) reads its **length** and is where the idle rule that consumes it lives |
 | A dispatched subagent runs as a **background task**: the dispatch call's own `PostToolUse` fires **4–45 ms after `SubagentStart`** and closes it `completed`, while the subagent runs on and its `SubagentStop` arrives **8.2 s and 18.9 s later** (2 observations; a third run's session ended before it fired), matching nothing | `background_tasks`, `tool_use_id` | **MEASURED at 2.1.245** (card #7337, 3 of 3 dispatch runs; `subagent_stop_unmatched` and `agent_bind_unresolved` counted it on the seat). **This contradicts the 2.1.240 measurement in [§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call)** that `SubagentStop` arrives first and is usually the hook that closes the dispatch call. Consequences: [§ 8.7](#87-worked-flow--a-clear-during-a-subagents-bash-call)'s two-open-calls trace does not reproduce, `parent_call_id` is `null` on every subagent-scoped call, and the parent's turn ends clean while the subagent works — [§ 6.4](#64-turnend)'s amendment. **No capture is committed** ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s declined-capture ruling stands); the rig that reproduces it is `tools/at1-kill-vs-complete/`. ⚠ **CONTESTED at 2.1.247 (card #7930, 3 of 3 headless dispatch runs):** the dispatch call's `PostToolUse` fires **45–72 ms AFTER `SubagentStop`**, carrying `duration_ms` equal to the subagent's whole run (3300, 3811, 4957 ms), and `background_tasks` is `[]` on both `SubagentStop` and `Stop` — which is the **2.1.240** behaviour, not this row's. **Whether that is a version revert or a MODE difference is NOT established, and the two runs differ in both:** this row was measured through a real TUI (`tools/at1-kill-vs-complete/drive.py` types `/clear` into a live session), and both the 2.1.240 capture and the 2.1.247 re-capture were headless `claude -p`. So this row is stated build-scoped on evidence that may be mode-scoped, and settling it would need the TUI rig re-run at 2.1.247 — the one measurement that varies version alone. **DECLINED by pm on 2026-08-27, and this row is therefore finished rather than open:** [§ 8.7](#87-worked-flow--a-clear-during-a-subagents-bash-call) already requires **both** lifecycles to be handled and [AT-1](#at-1-kill-vs-complete-the-headline-test) carries one GREEN case for each, so nothing depends on the answer — settling it would buy only the right to delete a trace this document must keep anyway. **Nothing here has been edited to prefer one reading over the other** ⚠ **SUPERSEDED as a design input (card#11799):** "nothing depends on the answer" was false — the reporter closed the dispatch call at whichever close came first, so in this row's order no intern was ever drawn. The background order is **MEASURED as the only order on this project's interactive seats at 2.1.266–2.1.296**, and the dispatch tool's own `tool_response` now decides it per call rather than either reading being preferred: [§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call) owns the rule and its evidence |
-| A tool call killed by a `/clear` fires **`PostToolUseFailure`** carrying `error: "Exit code 137"`, `is_interrupt: false`, under the **new** `session_id`, 369 ms and 375 ms after `SessionEnd(reason: "clear")` | `error`, `is_interrupt` | **MEASURED at 2.1.245** (card #7337, 2 of 2 subagent-kill runs). [§ 8.1](#81-the-problem-restated) said no such hook fires; [§ 6.6](#66-toolend)'s kill signature and [§ 8.6](#86-server-side-interpretation-of-open-call-state)'s override exclusion are what this fact costs. Whether it differs from 2.1.240 is **not established** — the upstream capture was not re-read |
+| A tool call killed by a `/clear` fires **`PostToolUseFailure`** carrying `error: "Exit code 137"`, `is_interrupt: false`, under the **new** `session_id`, 369 ms and 375 ms after `SessionEnd(reason: "clear")` | `error`, `is_interrupt` | **MEASURED at 2.1.245** (card #7337, 2 of 2 subagent-kill runs). [§ 8.1](#81-the-problem-restated) said no such hook fires; [§ 6.6](#66-toolend)'s kill signature and [§ 8.6](#86-server-side-interpretation-of-open-call-state)'s override exclusion are what this fact costs. Whether it differs from 2.1.240 is **not established** — the upstream capture was not re-read. ⚠ **The kill is the rare case, not what a `/clear` always does** (card#16177, read from the development sandbox's store, 2026-12-22 to 2026-12-30): of the commands that were a helper's newest at a `/clear`, 1,616 of 1,644 reported a finish afterwards, under the new `session_id`; 1,799 commands stopped at a `/clear` went on to finish, 1,755 of them successfully, and **one** report of a kill was received. [The plan](plan-16177-command-outlives-clear.md#appendix-a--the-measurements) has the queries. Which harness version changed it is **not established**: the store holds none |
 | **`StopFailure`** fires instead of `Stop` when a turn ends on an API error, with `error` ∈ `rate_limit` \| `overloaded` \| `server_error` \| `authentication_failed` \| `billing_error` \| `invalid_request` \| `model_not_found` \| `max_output_tokens` \| `oauth_org_not_allowed` \| `account_on_hold` \| `unknown` | `error`, `error_details` | **DOCS-CITED** (binary enum declaration + reference, 2026-08-23). **Not drivable** — driving it means provoking a real rate-limit or outage. Cost if the shape is wrong: `turn.end` is still emitted from the reap path with `end_reason: "api_error"` and a null `api_error_type`, so *stalled* stays reachable and only the sub-classification is lost. Closed by the first real rate-limited turn on an instrumented seat, which `enum_value_unknown.turn.end.api_error_type` will announce. The eleven values are the harness's; [§ 6.4](#64-turnend) adds a twelfth, `unrecognised`, as the coercion target, because this set's own `unknown` is a real harness member and the two must not collide ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)) |
 | `Notification` with `notification_type: "permission_prompt"` fires only after a permission prompt has waited **about six seconds**, not when it appears. In a terminal session each keystroke defers it; in a session whose prompts go to the Agent SDK's `canUseTool` callback (Claude Desktop, the VS Code extension) typing does not, `CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS=1` turns it off, and before 2.1.233 it did not fire at all | `notification_type` | **DOCS-CITED** (`code.claude.com/docs/en/hooks`, §§ *PermissionRequest* and *Notification*, read 2026-12-24). It is the timing of every *blocked* a permission prompt opens ([§ 6.12](#612-attentionrequest)). Cost if wrong: the desk shows *blocked* sooner or later than stated |
 | `Notification` carries `notification_type` (string), `message` (string) and `title` (optional) | `notification_type` | **DOCS-CITED** (binary payload schema, 2026-08-23) — **not drivable headlessly**; a notification needs an interactive surface. Note two things the schema settles: a `message` field **does** exist, and `notification_type` is typed as a plain **string**, not a closed enum — so the wire contract is an **open set**: [§ 6.12](#612-attentionrequest) emits nothing for a type it does not recognise and counts it as `enum_value_unknown.notification_type`, rather than coercing it onto a wire value, because the suppression happens before rule 4 could reach it. There is **no** `notification_metadata` object on this build, so a notification cannot name a tool call |
@@ -2656,8 +2656,8 @@ to the payload-reading rules.
 know ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 4).
 
 Before emitting, the hook reaps every call still open **in that session** — **except, on a `/clear`,
-a bound dispatch call whose subagent the harness carries into the new session, which is named in
-`carried_call_ids` instead ([§ 8.3](#83-the-reap-rules), card#11817)** — and emits a `turn.end` if a
+a dispatch call whose subagent the harness carries into the new session and every call that subagent has
+open, which are named in `carried_call_ids` instead ([§ 8.3](#83-the-reap-rules), card#11817, card#16177)** — and emits a `turn.end` if a
 turn was open, so the spool order at a session boundary is: aborted `tool.end`s (and their
 `subagent.stop`s), then `turn.end`, then `session.end`.
 
@@ -2688,7 +2688,7 @@ index it decides against, and one that emits after it carries a later `event_tim
 | `duration_ms` | int | yes | ≥ 0; `null` if the start was not observed | `938204` |
 | `turns` | int | yes | ≥ 0, the reporter's count for this session | `14` |
 | `aborted_calls` | int | no | ≥ 0, calls reaped as aborted at this boundary | `1` |
-| `carried_call_ids` | array\<ULID\> | no | 0…64 elements; the open dispatch calls of this session that a `/clear` carried into its successor ([§ 8.3](#83-the-reap-rules)); `[]` on every `end_reason` but `clear` and on a `clear` that carried nothing; absent only from a reporter older than card#11817, which a consumer reads as `[]` | `["01K3TA0Z9Y8X7W6V5T4S3R2Q1P"]` |
+| `carried_call_ids` | array\<ULID\> | no | 0…64 elements; the open calls of this session that a `/clear` carried into its successor: the dispatch calls whose subagents run on, and those subagents' own open calls, from reporter `0.11.15` ([§ 8.3](#83-the-reap-rules)). A reporter before it names dispatch calls only. A consumer leaves each id open whatever kind of call it is, so no `schema_version` moves; `[]` on every `end_reason` but `clear` and on a `clear` that carried nothing; absent only from a reporter older than card#11817, which a consumer reads as `[]` | `["01K3TA0Z9Y8X7W6V5T4S3R2Q1P"]` |
 
 **Why the inferred member is 90 minutes and not six hours.** A hard reboot, a power cut or a
 `SIGKILL`ed harness produces no `SessionEnd`, so silence must still close a session eventually. What
@@ -2840,7 +2840,7 @@ reason. **This is the event a consumer reads to mint "idle", and the only one.**
 | `end_reason` | enum | — | no | `stop_hook` \| `api_error` \| `session_cleared` \| `session_ended` | `"stop_hook"` |
 | `api_error_type` | enum | — | **yes** | `null` unless `end_reason == "api_error"`; then `rate_limit` \| `overloaded` \| `server_error` \| `authentication_failed` \| `billing_error` \| `invalid_request` \| `model_not_found` \| `max_output_tokens` \| `oauth_org_not_allowed` \| `account_on_hold` \| `unknown` \| `unrecognised` | `null` |
 | `duration_ms` | int | ms | yes | ≥ 0; `null` if no `turn.start` was seen | `41880` |
-| `open_calls_at_end` | int | — | no | 0…64; counted **before** the reap closed them, over the scope **the reap that produced this event** used — `(session_id, agent_scope_id ?? "main")` for `stop_hook`/`api_error`, and the whole `session_id` for `session_cleared`/`session_ended` — less, for `session_cleared`, the dispatch calls that boundary carried rather than reaped ([§ 8.3](#83-the-reap-rules), card#11817), which are neither counted nor named, exactly as a dispatch a `Stop` keeps for its `background_tasks` is not ([§ 8.3](#83-the-reap-rules)) | `0` |
+| `open_calls_at_end` | int | — | no | 0…64; counted **before** the reap closed them, over the scope **the reap that produced this event** used — `(session_id, agent_scope_id ?? "main")` for `stop_hook`/`api_error`, and the whole `session_id` for `session_cleared`/`session_ended` — less, for `session_cleared`, the calls that boundary carried rather than reaped ([§ 8.3](#83-the-reap-rules), card#11817, card#16177), which are neither counted nor named, exactly as a dispatch a `Stop` keeps for its `background_tasks` is not ([§ 8.3](#83-the-reap-rules)) | `0` |
 | `aborted_call_ids` | array\<ULID\> | — | no | 0…64 elements; see the size note below | `[]` |
 | `stop_hook_active` | bool | — | yes | `null` when the payload does not carry it | `false` |
 | `background_tasks_open` | int | — | no | ≥ 0, length of the payload's `background_tasks` array | `0` |
@@ -3087,7 +3087,7 @@ sending the key is the `bash_description_present` predicate ([§ 9.4](#94-the-pr
 | `PostToolUse` — fires when the call **succeeded**; a dispatch call's `PostToolUse` that reports a **launch** (`tool_response.status: "async_launched"`) closes nothing, and its `SubagentStop` closes it ([§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call)) | `completed` | `post_tool_use` |
 | `PostToolUseFailure` matching the **kill signature** below — the call was killed, not errored | `aborted` | `post_tool_use_failure` |
 | `PostToolUseFailure` otherwise — the call ran and errored | `failed` | `post_tool_use_failure` |
-| a reap ([§ 8.3](#83-the-reap-rules)) — no harness close was ever observed. A bound dispatch call open at a `/clear` is not reaped by it, so `session_cleared` on a dispatch names an **unbound** one ([§ 8.3](#83-the-reap-rules), card#11817) | `aborted` | `reap_session_boundary` \| `reap_turn_boundary` \| `reap_reporter_restart` |
+| a reap ([§ 8.3](#83-the-reap-rules)) — no harness close was ever observed. A bound dispatch call open at a `/clear` is not reaped by it, and neither is a call its subagent has open, so `session_cleared` on a dispatch names an **unbound** one, made by the main agent or by a subagent that was not itself carried ([§ 8.3](#83-the-reap-rules), card#11817, card#16177) | `aborted` | `reap_session_boundary` \| `reap_turn_boundary` \| `reap_reporter_restart` |
 | `SubagentStop`, for a dispatch call still open ([§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call)) | `completed` | `subagent_stop_hook` |
 
 > **THE KILL SIGNATURE — two independent signals, because neither is sufficient alone
@@ -3095,9 +3095,21 @@ sending the key is the `bash_description_present` predicate ([§ 9.4](#94-the-pr
 > **either**:
 >
 > - `is_interrupt == true` — the harness naming the interrupt itself; **or**
-> - `error` reports **exit 137** *and* this hook's `session_id` differs from the one its call was
->   opened in — a SIGKILL that arrived across a session boundary, which is the `/clear` kill's
->   shape and nothing else's.
+> - `error` reports **exit 137** *and* the call crossed a session boundary: this hook's `session_id`
+>   differs from the one its call was opened in, **or** a `/clear` carried the call
+>   ([§ 8.3](#83-the-reap-rules)), whose index entry keeps the mark `crossed_clear` when the pairing
+>   re-keys it. A SIGKILL across a session boundary is the `/clear` kill's shape.
+>
+> **What reads as exit 137** (card#16177). Where `error` begins with the harness's own report,
+> `Exit code <N>`, that `N` decides and nothing after it is read, so a failing test whose output names
+> `a.test.js:137` is a failure. Where it begins any other way, a standalone `137` anywhere in it counts,
+> so a harness that words its report differently does not silently turn a `/clear` kill into `failed`.
+>
+> **Residuals of the second leg, stated and not defended** (card#16177). A command that crossed a `/clear`
+> and is later killed by signal 9 for another reason (memory, `timeout -s KILL`) closes `aborted` /
+> `interrupted` where `failed` would be true; `kill_close_after_carry` ([§ 9.3](#93-degradation-counters))
+> is where that would show. An `error` that does not begin with the report and holds a standalone `137` reads
+> as exit 137. A kill whose text began with another exit code would read `failed`.
 >
 > **The residual, stated rather than left to be discovered: the second leg is evaluated at close
 > time.** MEASURED at 2.1.245 the kill's close arrives *after* both `/clear` signals, under the new
@@ -4268,7 +4280,11 @@ the user denies, a hook that exits 2 — closes by the hook the harness fires fo
 [§ 6.6](#66-toolend) handles one, and otherwise sits open until its turn reap ([§ 8.3](#83-the-reap-rules));
 while it is open the child cannot go `idle`, so an intern whose subagent waits on a refusal it never gets
 keeps typing for that long. Named as the residual of reading an open call as *busy* (round 2, minor 15),
-not designed around: the open call is the fact, and the reap is its bound. `Notification`, `PermissionRequest`
+not designed around: the open call is the fact, and the reap is its bound. **A `/clear` does not end that
+case** (card#16177, reporter `0.11.15`): the call is carried with its subagent, which keeps typing until it
+stops. Before that version a `/clear` closed the call and the intern went idle 60 s later. Of 998 helpers
+with such a call at a `/clear` in the sandbox's store (2026-12-22 to 2026-12-30), 403 were later quiet in
+this way, for a median of 0.9 minutes each, the largest 4.9. `Notification`, `PermissionRequest`
 and `PreCompact` under an `agent_id` are **not** activity here, and the first two never need to be: a
 subagent waiting on a permission prompt holds its tool call **open** — its `PreToolUse` has fired and its
 `PostToolUse` has not, which is why [§ 6.12](#612-attentionrequest) can name the request's `call_id` as the
@@ -4990,6 +5006,10 @@ wrong in the one direction an operator would act on.
 > [§ 6.6](#66-toolend)'s close mapping, [§ 8.6](#86-server-side-interpretation-of-open-call-state)'s
 > late-completion override, and [AT-1](#at-1-kill-vs-complete-the-headline-test).
 
+**On this fleet's builds that kill is rare** (card#16177, [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)): nearly
+every command a subagent is running at a `/clear` runs on and finishes. The reporter therefore carries such a command
+across the `/clear` ([§ 8.3](#83-the-reap-rules)) and lets its own close say how it ended, a kill's report included.
+
 **The design answer: every tool call is an explicit ledger entry with an open and a close, and a
 close always states *how* it was closed.** Absence is never read as completion — by anybody, at any
 layer. The corollary, which the failure hook makes possible, is that *a call that ran and errored is
@@ -5036,7 +5056,7 @@ record, no process ever rewriting what another may be writing**:
 | `attention_close` | `request_id`, `closed_at`, `resolution` — `null` where a session starting on the seat ended it and nothing was sent |
 | `session_open` | `session_id`, `opened_at`, `source` — written for the first hook of a session; `source` is `"clear"` only when written by `SessionStart(source=clear)`, which writes it **even when an earlier hook already registered the session** ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)). A later `session_open` for a known session sets `source` and touches nothing else, so it can never clear `paired_from` |
 | `session_close` | `session_id`, `closed_at`, `end_reason` — the session tombstone ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)); `end_reason` is the wire member the boundary emitted; `paired_to` is set by `pair` |
-| `carry` | `call_id`, `from_session_id` — a bound dispatch a `/clear` left open ([§ 8.3](#83-the-reap-rules)); applied only while the entry's `session_id` equals `from_session_id`, so a `carry` folded after the `pair` that re-keyed its entry does nothing |
+| `carry` | `call_id`, `from_session_id` — a call a `/clear` left open, a dispatch or a command of its subagent ([§ 8.3](#83-the-reap-rules)); its fold also sets `crossed_clear` on the entry, which the `pair` record's fold leaves and [§ 6.6](#66-toolend)'s kill signature reads; applied only while the entry's `session_id` equals `from_session_id`, so a `carry` folded after the `pair` that re-keyed its entry does nothing |
 | `pair` | `old_session_id`, `new_session_id` — written by the second of a `/clear`'s two signals ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)); its fold marks both sessions paired and re-keys every entry carried from old to new that exists at that point in the journal |
 | `clear_ambiguous` | `closed`, `open` — card#12013: the session ids an ambiguous `/clear` pick saw ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)), the clear-closed ones in `closed` and the clear-started ones in `open`, the signal's own session included; written beside the `clear_pair_ambiguous` count. Its fold sets `clear_tally: "ambiguous"` on each entry still in the index and nothing else, so no pairing reads it |
 | `todo_list`, `todo_create`, `todo_update`, `todo_end` | card#12447 — the to-do records [§ 6.16](#616-todoprogress) states: each keyed by `session_id`, appended by a main-agent `PostToolUse` on `TodoWrite`, `TaskCreate` or `TaskUpdate`, and `todo_end` by `SessionEnd` and `SessionStart(source=clear)`; **every text field sanitised by § 7.3 and cut to the title bound before the append, `todo_list` carrying the first in-progress entry alone, and the line measured with `Buffer.byteLength`**, so each line is under the 4 KiB this table's concurrency row requires by construction; folded by the flusher into a per-session LRU map of task texts (capped, evicting) with the session's `titled_id` and title kept beside it, all of which it keeps past the session's close up to [§ 14](#14-every-number-and-where-it-comes-from)'s count and compacts into the snapshot like every other record; no record is appended under `descriptors` `"paths"` or `"none"` |
@@ -5177,7 +5197,7 @@ declares aborted is closed, in spool order, *ahead of* the triggering event. Eve
 
 | Reap trigger | What is aborted | `abort_reason` | `close_source` |
 |---|---|---|---|
-| `SessionEnd` with `reason == "clear"` | every open call of **that** `session_id` **except a dispatch call with a bound `child_agent_id` — carried, below** | `session_cleared` | `reap_session_boundary` |
+| `SessionEnd` with `reason == "clear"` | every open call of **that** `session_id` **except a dispatch call with a bound `child_agent_id`, and every call opened by a subagent whose dispatch is open and bound — carried, below** | `session_cleared` | `reap_session_boundary` |
 | `SessionEnd` with any other reason | every open call of **that** `session_id` | `session_ended` | `reap_session_boundary` |
 | `SessionStart` with `source == "clear"` | **nothing** — since card#11817 this signal reaps no call; it still makes the selection [§ 6.1](#61-sessionstart)'s `previous_session_id` names, and it pairs with the `clear`-ended session ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) | — | — |
 | `Stop` | every call still open in `(session_id, agent_scope_id ?? "main")`, **except a dispatch call whose bound `child_agent_id` is the `id` of an entry in this payload's `background_tasks`** (below) | `turn_boundary` | `reap_turn_boundary` |
@@ -5297,6 +5317,31 @@ observation and abort is an inference, so an observation always overrides.**
 > never pairs (the other signal lost, or late past the window) stays under the old session, where
 > only its own `SubagentStop`, a machine restart or the server's 60-minute dispatch ceiling closes it.
 
+> **AMENDED — a carried subagent takes its running commands with it (card#16177, reporter `0.11.15`).** The
+> block above left a carried subagent's own calls to the reap, as killed by the `/clear`. Almost all of them
+> run on ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)): the reap recorded them as aborted, the
+> floor lost them for the rest of their run, and [§ 8.6](#86-server-side-interpretation-of-open-call-state)
+> refused their real finish. **The rule:** at a `/clear`, a call of the cleared session is carried when it is
+> a dispatch call with a bound `child_agent_id`, or when its `agent_scope_id` is the `child_agent_id` of an
+> open, bound dispatch call **in any session** — any, because a carry that never paired stays under the
+> session it was opened in while its subagent's later calls are opened under the next. Everything the block
+> above says of a carried dispatch call holds for each of them.
+>
+> - **A dispatch call a carried subagent is making is carried while still unbound**, and is bound when its
+>   own subagent starts. So the unbound dispatch calls a `/clear` still reaps are the main agent's, and those
+>   of a subagent that was not itself carried.
+> - **What then closes a carried command:** its own close hook, matched by `harness_ref` under the new
+>   `session_id`; a kill's report, by the same match, as `aborted` / `interrupted`
+>   ([§ 6.6](#66-toolend)); its subagent's `SubagentStop`; the end of the new session for any reason but
+>   another `/clear`; a machine restart; and, where none of those comes, the server's 15-minute orphan timeout.
+> - **A command that never reports a finish is no longer swept away by a `/clear`.** It stays open as it
+>   does on a terminal nobody clears, and holds its subagent `working`
+>   ([§ 6.15](#615-subagentactivity)) and an attention request that waits on its agent
+>   ([§ 6.13](#613-attentionresolved)) for as long.
+>
+> Commands are counted `command_carried_across_clear`; `dispatch_carried_across_clear` and
+> `dispatch_rekeyed_to_new_session` count dispatch calls alone.
+
 ### 8.4 Detecting a `/clear` with two independent signals
 
 A `/clear` announces itself twice, and the measurement says exactly how. **MEASURED at 2.1.247**
@@ -5353,7 +5398,7 @@ the cleared session was active microseconds ago by construction.
 > unpaired `clear`-started session opened within `CLEAR_GAP_MS` and pairs with it — each only when
 > exactly one qualifies (card#12013, below)
 > ([§ 14](#14-every-number-and-where-it-comes-from) has both windows). The pairing is one `pair`
-> journal record that re-keys the carried dispatch calls ([§ 8.3](#83-the-reap-rules)), counted
+> journal record that re-keys the carried calls ([§ 8.3](#83-the-reap-rules)), counted
 > `clear_signals_paired`, and it is **reporter-internal**: nothing on the wire names it.
 > `SessionEnd(clear)` is the only reaper; `SessionStart(clear)` reaps nothing, so a `/clear` in one
 > terminal no longer touches another terminal's session's calls in either hook order.
@@ -5420,7 +5465,7 @@ the cleared session was active microseconds ago by construction.
 | Signal | Counter | If it stops firing |
 |---|---|---|
 | `SessionEnd(reason == "clear")` | `predicates.clear_reap_by_session_end`, `true` branch | since card#11817 nothing reaps the cleared session's calls on the reporter — the server's session-close and orphan rules bound them — and the predicate's `true` branch stops while `false` runs on; `clear_signals_paired` falls behind the seat's clears, and `clear_start_unpaired` rises by one per lost end (card#12013). Unalarmed ([§ 9.4](#94-the-predicate-constant-alarm)) |
-| `SessionStart(source == "clear")` | `predicates.clear_reap_by_session_end`, `false` branch | the `SessionEnd` signal still reaps, and nothing pairs: carried dispatches stay under the old session; `reap_noop_second_signal` stops, `clear_signals_paired` falls behind, and `clear_end_unpaired` rises by one per lost start (card#12013) |
+| `SessionStart(source == "clear")` | `predicates.clear_reap_by_session_end`, `false` branch | the `SessionEnd` signal still reaps, and nothing pairs: carried calls stay under the old session; `reap_noop_second_signal` stops, `clear_signals_paired` falls behind, and `clear_end_unpaired` rises by one per lost start (card#12013) |
 
 **The predicate is one classification with two branches, which is what [§ 3.4](#34-why-identity-never-comes-from-the-environment)
 rule 2 asks for.** It is evaluated once per `/clear`, at the moment the reap runs, and its branches
@@ -5726,7 +5771,7 @@ dispatch its own `PostToolUse` closed first (the 2.1.245 order, which records no
 | `turn.end` with `end_reason: "api_error"` | the seat renders **`stalled`**, carrying `api_error_type`; never `idle`, and distinct from `unknown`. `stalled` is **bounded** — it ends on the session's next `turn.start`, on that session's `session.end`, or on the seat leaving live state ([§ 6.4](#64-turnend)) |
 | `turn.end` whose calls all closed `completed` / `failed` | an ordinary finish; `failed` never blocks *idle* ([§ 6.4](#64-turnend)) |
 | a seat with any open call | the seat is **working**, regardless of turn state |
-| `session.end` naming open calls in `carried_call_ids` | those calls are **not** closed by the session-close sweep ([D2 § 4.6.1](FLEET-STATE.md#461-the-turn-has-no-timer-of-its-own)); count `session_close_carried` seat-wide. They remain the seat's open calls under their original `session_ref` until their own close arrives under the new `session_id`, or the 60-minute dispatch ceiling (card#11817) |
+| `session.end` naming open calls in `carried_call_ids` | those calls are **not** closed by the session-close sweep ([D2 § 4.6.1](FLEET-STATE.md#461-the-turn-has-no-timer-of-its-own)); count `session_close_carried` seat-wide. They remain the seat's open calls under their original `session_ref` until their own close arrives under the new `session_id`, or their orphan timeout: 60 minutes for a dispatch, 15 for a command (card#11817, card#16177) |
 | `session.end` with `end_reason: inferred_silence` | the session's open **dispatch** calls are **not** closed by the session-close sweep; its ordinary calls are. Each dispatch stays open to its own close or its orphan timeout |
 
 **D2: this ledger is seat-scoped and models no agent scope, deliberately.** `agent_scope_id` and
@@ -5771,7 +5816,11 @@ is equally valid and is covered below.
 > ([§ 6.1](#61-sessionstart)) — the row's `<old>` holds only when `SessionStart` arrives first. Three rows follow: a
 > `tool.start` for the subagent's next call under the new `session_id` with `parent_call_id: A`, then
 > at its `SubagentStop` a `tool.end` `A` `completed`/`subagent_stop_hook`/`agent_id` and a
-> `subagent.stop` `A` `completed`, both under the new `session_id`.
+> `subagent.stop` `A` `completed`, both under the new `session_id`. **Since card#16177 (reporter `0.11.15`)
+> the `/clear` carries `B` as well**: row 4 does not occur either, row 7 carries `open_calls_at_end: 0`,
+> `aborted_call_ids: []`, row 8 carries `aborted_calls: 0`, `carried_call_ids: [A, B]`, and `B`'s one close is
+> its own, under the new `session_id` with `match: "harness_ref"`: `completed` or `failed` when it ran on, and
+> `aborted` / `interrupted` when the `/clear` killed it and the kill reported itself.
 
 | # | Time | Kind | Key data |
 |---|---|---|---|
@@ -5960,15 +6009,17 @@ the two were equal.
 | `clear_second_signal_found_nothing` | a `SessionStart(source=clear)` whose index held no other open session to select (before card#11817: to reap) ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) | informational, and **expected on every `/clear` where `SessionEnd` ran first** — which at 2.1.247 is every one measured. It is `reap_noop_second_signal` seen from the selection side, and the two disagreeing means the second signal selected the *wrong* session |
 | `reap_noop_second_signal` | the second `/clear` signal found nothing to reap | informational, and **expected on every `/clear`** — a zero here on a seat that has cleared is the alarm ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) |
 | `clear_signals_paired` | the two signals of one `/clear` were paired, internally ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals), card#11817) | informational; falling behind the seat's clears means clears whose second signal never arrived, or arrived outside its window — their carried dispatches stay under the old session |
-| `dispatch_carried_across_clear` | a `/clear`'s session-boundary reap carried an open, bound dispatch call instead of aborting it ([§ 8.3](#83-the-reap-rules), card#11817) | informational; zero on a seat whose `/clear`s land while subagents run means dispatches are unbound at the clear or the carry is not firing — read beside `subagent.stop(aborted, session_cleared)` |
+| `command_carried_across_clear` | a `/clear`'s session-boundary reap carried a command a carried subagent had open instead of aborting it ([§ 8.3](#83-the-reap-rules), card#16177) | informational; one per such command, commands that will never report a finish included. Read beside `open_call_index_overflow`: that one starting to rise on a seat says it holds more never-finishing commands than the index's cap |
+| `dispatch_carried_across_clear` | a `/clear`'s session-boundary reap carried an open dispatch call instead of aborting it ([§ 8.3](#83-the-reap-rules), card#11817): a bound one, or one a carried subagent was making; its commands are `command_carried_across_clear`'s | informational; zero on a seat whose `/clear`s land while subagents run means dispatches are unbound at the clear or the carry is not firing — read beside `subagent.stop(aborted, session_cleared)` |
 | `dispatch_rekeyed_to_new_session` | a `/clear`'s pairing moved carried dispatch calls to the new `session_id` ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) | informational; below `dispatch_carried_across_clear` means carries that never paired, or whose `SubagentStop` landed between the two signals |
 | `clear_pair_ambiguous` | more than one unpaired candidate qualified at a `/clear` pairing, so nothing was paired ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals), card#12013) | informational; non-zero means two terminals' clears overlapped inside one window; their carried dispatches stayed under their old sessions |
 | `clear_start_unpaired` | card#12013 — a `SessionStart(source=clear)`'s session that no `SessionEnd(clear)` paired with before its window closed or it closed; counted once, by the flusher ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) | informational, and the measurement of lost `SessionEnd(clear)`s, whose cleared session's calls wait for the server's session and orphan rules. § 8.4 names the routes that count it with the end present |
 | `clear_end_unpaired` | card#12013 — a `SessionEnd(reason=clear)`'s tombstone that no `SessionStart(clear)` paired with inside `CLEAR_PAIR_MS`; counted once, by the flusher ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) | informational, and the measurement of lost `SessionStart(clear)`s, whose carried dispatches stay under the old session |
 | `clear_pair_late` | a `/clear` pairing whose twin was older than `CLEAR_GAP_MS` ([§ 14](#14-every-number-and-where-it-comes-from)) | informational; either a slow second signal or a pairing with another terminal's unpaired half after this clear's own other signal was lost — the case [§ 8.4](#84-detecting-a-clear-with-two-independent-signals) names, made visible |
-| `tombstone_late_close` | a close matched a tombstone — the reap was too eager for that call | informational; the reporter-side half of `late_completion` |
+| `tombstone_late_close` | a close matched a tombstone — the reap was too eager for that call. From reporter `0.11.15` a `/clear` produces one only for a call it did not carry; a subagent's stop, a session ending for another reason and a turn's end produce the rest. Before it, nearly every helper command open at a `/clear` did (card#16177) | informational; the reporter-side half of `late_completion` |
 | `close_ref_unheld` | a close named a call the reporter holds neither open nor as a tombstone, and was sent as a synthesized pair ([§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open), card#16167) | informational. Beside `open_call_index_overflow` the index's caps dropped the call; beside `inbox_dropped` its start was lost at the tray; with neither it was reaped more than 15 minutes earlier, or started before the reporter saw the seat. Rising with every close, while the fleet's `harness_ref` share falls, it says the harness no longer sends one id on a call's start and finish |
-| `kill_close_same_session` | a `PostToolUseFailure` reported **exit 137** with `is_interrupt: false` under the **same** `session_id` its call was opened in, **or** on a close whose open was never seen at all ([§ 6.6](#66-toolend)'s synthesized pair), where the call's session is unknowable — either way the kill signature's second leg did not fire ([§ 6.6](#66-toolend)) | informational, and the observable for that section's stated residual: an OOM kill increments it legitimately, so it is a rate to look at rather than an alarm. A `/clear` kill appearing here means the close beat both `/clear` signals and closed the call `failed` |
+| `kill_close_after_carry` | a `PostToolUseFailure` reported **exit 137** for a call a `/clear` had carried ([§ 6.6](#66-toolend)'s second leg, card#16177), before or after the pairing re-keyed it | informational: the volume of real `/clear` kills. One was seen in nine days of the sandbox's store, so a rate near `command_carried_across_clear`'s says commands killed for another reason are being read as interrupted, § 6.6's stated residual |
+| `kill_close_same_session` | a `PostToolUseFailure` reported **exit 137** with `is_interrupt: false` under the **same** `session_id` its call was opened in, for a call no `/clear` carried, **or** on a close whose open was never seen at all ([§ 6.6](#66-toolend)'s synthesized pair), where the call's session is unknowable — either way the kill signature's second leg did not fire ([§ 6.6](#66-toolend)) | informational, and the observable for that section's stated residual: an OOM kill increments it legitimately, so it is a rate to look at rather than an alarm. A `/clear` kill appearing here means the close beat both `/clear` signals and closed the call `failed` |
 | `compaction_double_close` | both `PostCompact` and `SessionStart(compact)` closed one compaction | informational; a zero means one of the two signals is dead |
 | `bad_session_id` | `session_id` failed its pattern and was sent as `null` ([§ 3.2](#32-session-identity)) | `degraded` |
 | `config_invalid` | the config failed validation at runtime (e.g. a non-`https` or unparseable `ingest_url`, a `proxy_url` that is not an `http(s)://` URL, or a `ca_file` that is not an absolute path or that the seat cannot read; [§ 3.1](#31-the-seat-config-file) lists every rule), or the site's proxy refusing `proxy_url`'s credential with `407`, which stops that site's lane until the flusher restarts ([§ 11.5](#115-retry-and-backoff), card#9498). Kept per site: a site-scoped error counts on the site it names, a seat-scoped error on every site ([§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments)) | `degraded`; the flusher keeps spooling and sends nothing **to the site(s) the error scopes to** — nothing at all for a seat-scoped error, and nothing to that site alone for a site-scoped one, while every other site keeps receiving and carries no member for it |
@@ -6429,7 +6480,7 @@ would need splitting.
 | File | Writers | Mechanism |
 |---|---|---|
 | `<hour>.jsonl` (spool) | every hook and statusline process, and the flusher | append-only, under the seat write lock ([§ 11.2](#112-spool-line-format)) |
-| `write.lock` | every hook and statusline process that emits, and the flusher | exclusive create holding the creator's pid, removed by its holder; broken when that pid is gone or the lock is 1 s old ([§ 11.2](#112-spool-line-format)) |
+| `write.lock` | every hook and statusline process that emits, and the flusher | exclusive create holding the creator's pid, removed by its holder, or by a creator whose pid could not be written; broken when that pid is gone or the lock is 1 s old ([§ 11.2](#112-spool-line-format)) |
 | `index/<hour>.jsonl` | every hook process | append-only |
 | `counters/<hour>.jsonl` | every hook and statusline process | append-only |
 | `index/snapshot.json`, `state.json` | **the flusher only** | `.tmp` + rename, **unique temp name**, ownership-checked ([§ 2.3](#23-the-flusher-must-be-alive-whenever-the-seat-is)) |
@@ -7149,7 +7200,7 @@ either, and never trigger this path.
 | Reporter-side tombstone window | **15 min** | deliberately the same number as the ordinary orphan timeout, so the reporter can still name a call for exactly as long as the server still holds one open ([§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)) |
 | Orphan close | server-side ledger only, `aborted` / `orphan_timeout` | **no wire event is synthesized** — the wire records what a seat said |
 | **Late completion** | a `completed` or `failed` close carrying `match: "tombstone_ref"` for a call already closed as `aborted`, **under the same `session_id` the call was opened in**, **overrides** it | **completion is an observation; abort is an inference.** An observation always wins over an inference about the same fact. Counted as `late_completion`; a rising count means a reap rule is too eager and is a design signal, not noise — and it can only *be* counted because the tombstone gives the late close its original `call_id` |
-| **Cross-session late close** | the same close arriving under a **different** `session_id` — **refused**, the abort stands, counted `late_close_cross_session` (card #7337, Q2) | **a call belongs to the session it ran in**, so this is not a late observation of that call finishing — it is the corpse signal of the kill that ended the session, and on this build it is what a `/clear` emits 369 ms and 375 ms after the reap ([§ 8.1](#81-the-problem-restated)). Without the exclusion the rule above turns every killed call's final ledger outcome into `failed`, which [§ 6.4](#64-turnend) says never blocks *idle* — the false idle re-entering through the instrument built to detect an over-eager reap. The discriminator is structural rather than a heuristic on timing or on `error` text |
+| **Cross-session late close** | the same close arriving under a **different** `session_id` — **refused**, the abort stands, counted `late_close_cross_session` (card #7337, Q2) | **a call belongs to the session it ran in**, so this is not a late observation of that call finishing — it is the corpse signal of the kill that ended the session, and on this build it is what a `/clear` emits 369 ms and 375 ms after the reap ([§ 8.1](#81-the-problem-restated)). Without the exclusion the rule above turns every killed call's final ledger outcome into `failed`, which [§ 6.4](#64-turnend) says never blocks *idle* — the false idle re-entering through the instrument built to detect an over-eager reap. The discriminator is structural rather than a heuristic on timing or on `error` text. ⚠ **On a seat before reporter `0.11.15` it is almost always a command that ran on, not a kill** (card#16177): 1,799 such closes were refused in nine days of the sandbox's store and one of them was reported as a kill. That reporter reaps a carried subagent's command at the `/clear`, so the record keeps `aborted` for a command that finished. From that version the command is carried and its finish is an ordinary close, so what reaches this rule is a late close for a call the `/clear` did not carry |
 
 **D2: both orphan ceilings are measured from the server's `received_at`, never from the seat's
 `event_time`.** The ledger records `started_at = event_time`
@@ -7204,7 +7255,7 @@ members: raised while the counter rose within the last 24 h
 | `duplicate_open` | a `tool.start` for a `call_id` already open | informational; a dedup escape or a replay ([§ 8.6](#86-server-side-interpretation-of-open-call-state)) |
 | `late_open` | a `tool.start` arriving for a call already closed | informational; ordinary with out-of-order batches |
 | `late_completion` | a `match: "tombstone_ref"` close overriding an `aborted` one | **a design signal**: a rising count means a reap rule is too eager ([§ 12.5](#125-late-completions-and-orphan-timeouts)) |
-| `late_close_cross_session` | a `match: "tombstone_ref"` close arrived under a **different** `session_id` than its call was opened in, and was **refused** ([§ 8.6](#86-server-side-interpretation-of-open-call-state)) | **the kill's own volume**: on this build every `/clear` that kills a call produces one, so it is expected to track `/clear`s rather than to sit at zero. It is separated from `late_completion` precisely so that signal keeps meaning "a reap is too eager" — folded together, the eagerness instrument would read one-per-clear forever and could never report |
+| `late_close_cross_session` | a `match: "tombstone_ref"` close arrived under a **different** `session_id` than its call was opened in, and was **refused** ([§ 8.6](#86-server-side-interpretation-of-open-call-state)) | from a seat before reporter `0.11.15`, almost always a helper's command that ran on past a `/clear` (card#16177), so it tracks `/clear`s with helpers out; from that version, only a late close for a call the `/clear` did not carry. It is separated from `late_completion` precisely so that signal keeps meaning "a reap is too eager" — folded together, the eagerness instrument would read one-per-clear forever and could never report |
 | `orphan_timeout_closes` | the ledger closed a call nobody ever closed | informational per seat; a spike means the reporter stopped closing calls |
 | `session_reopened` | an event arrived for a session closed by `inferred_silence`. An event also re-opens a session the sweeper closed when its seat went offline (`closed_by = server_offline`), and a `session.start` re-opens one the seat itself ended, which is what a resume is; neither reopen is counted here ([D2 § 4.6](FLEET-STATE.md#46-every-open-fact-has-a-ceiling)) | **re-derives the 90-minute rule** ([§ 6.2](#62-sessionend)) |
 | `seq_gap` | a missing `seq` inside an epoch, counted by the ingest over every batch it received, duplicates included ([§ 10.2](#102-ordering-seq-and-gap-detection), card#12210) | the **server's own** `seq_gap` badge on that seat, per the rule above — **not** a `lossy` member of [§ 9.3](#93-degradation-counters)'s array, which only the reporter mints ([§ 10.2](#102-ordering-seq-and-gap-detection)) |
@@ -7288,6 +7339,10 @@ recorded here because they are what a re-run will hit first:
   `aborted`/`session_cleared`, no `subagent.stop`, `session.end` with `aborted_calls: 1` and
   `carried_call_ids: [A]`, `session.start` as before, and
   `A`'s one close is its `SubagentStop` under the new `session_id`, `completed`/`subagent_stop_hook`.
+  ⚠ **And from reporter `0.11.15` (card#16177)** the clear reaps **neither**: no `tool.end`, `session.end`
+  with `aborted_calls: 0` and `carried_call_ids` naming `A` and `B`, and `B`'s one close is its own under
+  the new `session_id` with `match: "harness_ref"` — [AT-35](#at-35-a-helpers-command-running-at-a-clear-is-recorded-as-it-really-ended)
+  has the cases.
   **GREEN — the intern survives the clear**: the server's ledger shows `A` open across the
   `session.end`, and the seat's open dispatch count does not drop until `A`'s own close.
 - **GREEN — Case A, the 2.1.240 lifecycle**, if the build under test keeps `A` open: the stream
@@ -7304,7 +7359,9 @@ recorded here because they are what a re-run will hit first:
   (`Exit code 137`, `is_interrupt:false`, new `session_id`) must be **refused** as a late completion
   and counted `late_close_cross_session`
   ([§ 8.6](#86-server-side-interpretation-of-open-call-state)); assert `late_completion` did **not**
-  increment for it.
+  increment for it. **From reporter `0.11.15`** nothing reaps a carried subagent's call first: that
+  `PostToolUseFailure` is the call's one close, `aborted`/`interrupted`, the reporter counts
+  `kill_close_after_carry`, and `late_close_cross_session` does not move.
 - **GREEN — the idle assertion, and it is narrower than "no idle in the trace":** **no idle
   transition may be minted while the subagent is alive** — that is, none from the parent's clean
   `turn.end`, nor at any point between it and the reap. **An idle *after* the reap is a PASS, not a
@@ -7340,7 +7397,9 @@ recorded here because they are what a re-run will hit first:
   `subagent.stop`s with `outcome: "aborted"`, and **no idle transition**. *(Since card#11817 a bound
   dispatch is carried, not reaped: `aborted_call_ids` names the **three** `Bash` calls opened inside
   the subagents, `open_calls_at_end: 3`, the `session.end` carries `carried_call_ids` of length 3, and
-  **no** `subagent.stop` is emitted at the clear. **RED:** re-apply the carry to `session_ended` → a
+  **no** `subagent.stop` is emitted at the clear. From reporter `0.11.15` (card#16177) those three `Bash`
+  calls are carried too: `aborted_call_ids: []`, `open_calls_at_end: 0`, `carried_call_ids` of length 6.
+  **RED:** re-apply the carry to `session_ended` → a
   real exit leaves the dispatch open — the reporter suite's card#11817 block plants exactly this and
   asserts its real-exit case flips.)* **RED:** scope the `Stop`
   reap to `session_id` alone instead of `(session_id, agent_scope_id ?? "main")` and emit `turn.end`
@@ -8850,6 +8909,44 @@ The server's half is `Tests\Feature\Fold\ALateCloseEndsNoOtherCommandTest`, over
 its stop. Its control is the wire of a seat before `0.11.13`: *idle* under B and two finished turns, the request resolved at
 A's close, no helper open. The events are written by hand to the shape the reporter's cases assert.
 
+### AT-35 a helper's command running at a `/clear` is recorded as it really ended
+
+Build-gate; `fleet-reporter/fleet-reporter.selftest.py` § 25d, over [§ 8.3](#83-the-reap-rules)'s carry and
+[§ 6.6](#66-toolend)'s kill signature (card#16177). D is a dispatch call bound to the subagent X, and A a command X has
+open. Every trace runs on a pinned clock, and each RED runs in the suite. RED, where a case names no other: only
+dispatch calls carried.
+
+- **C1** A finishes a minute after the `/clear`: no `tool.end` at the `/clear`; `session.end` has `aborted_calls: 0` and names
+  D and A; A closes once, `completed` / `harness_ref`, under the new session. Each of the three carry counters reads 1.
+  RED for the counters: each counting every call. **C2** is the same with the two signals the other way round.
+- **C3** The `/clear` kills A (`Exit code 137`, `is_interrupt: false`), reported **(a)** between the two signals, **(b)** after
+  both, **(c)** after both and a flusher's restart: `aborted` / `interrupted`, `kill_close_after_carry` 1. RED: `crossed_clear` not read.
+- **C4** What is not that kill: **(a)** a carried A fails with `Exit code 1`: `failed`, RED: the mark alone read as a kill;
+  **(b)** exit 137 on a command that crossed no `/clear`: `failed`, RED: exit 137 alone read as a kill; **(c)** a carried A fails
+  with `Exit code 1` and output naming `a.test.js:137`: `failed`, RED: the leading report not read. **(d)** An `error` in
+  other words that names 137 is still the kill, RED: no broad match.
+- **C5** X stops with A open: A `aborted` / `turn_boundary`, then D `completed`, both under the new session. **C6** The new
+  session ends for another reason: A and D `aborted` / `session_ended`, counted in it. RED for both: the pairing re-keys
+  dispatch calls only.
+- **C7** What a session's end still takes: **(a)** the main agent's own command, **(b)** a command of a subagent whose
+  dispatch is unbound, and **(d)** that dispatch, all `session_cleared`, RED: every call carried; **(c)** A and D when the
+  session ends for any reason but `clear`, RED: the carry applied to every end.
+- **C8** Two terminals clear together, so nothing pairs; X opens B under its new session, and that session is cleared: B is
+  carried, and A and B each close by `harness_ref`. RED: dispatch calls looked for in the cleared session only.
+- **C9** X's own subagent has the command open: both dispatch calls and the command are carried.
+- **C10** A waits on an approval that comes 20 or 70 minutes after the `/clear`: `harness_ref`, and no synthesized pair.
+- **C11** X is making a dispatch E, unbound at the `/clear`: E is carried, bound when its subagent starts, names that
+  subagent's commands, and closes at its stop.
+- **C12** A never finishes: no `idle` for D two minutes after the `/clear`, and A closes at X's stop. Control: with no
+  command held, the same pass sends `idle`.
+- **C13** The main agent's own request is answered 20 s after it is raised while X holds A: it is resolved **(a)** at A's close,
+  **(b)** at X's stop, or **(c)** at a person's prompt, RED: the prompt resolves nothing.
+
+The server's half is `Tests\Feature\Fold\ACommandCarriedAcrossAClearStaysOpenTest`, over the wire of C1 and C3: A's row is open
+and the desk's action through the `session.end`, and A's close under the new session closes it with no late close counted.
+Its control is the wire of a seat before `0.11.15`: the row stays `aborted` / `session_cleared` and
+`late_close_cross_session` is 1. The events are written by hand to the shape the reporter's cases assert.
+
 ---
 
 ## 14. Every number, and where it comes from
@@ -9098,6 +9195,7 @@ values no published rule derived.
 | 67 | **card#16106: a `Task` call's orphan timeout is renewed by each `tool.start` that names it as `parent_call_id`, so it measures the subagent's silence and not its age** ([§ 12.5](#125-late-completions-and-orphan-timeouts), [§ 8.6](#86-server-side-interpretation-of-open-call-state)) | [D2 § 13](FLEET-STATE.md#13-decisions-taken-revisable-at-review) row 69 lists them | a subagent at work for over an hour was closed while it worked. The wire is unchanged: the member was already sent | D2 row 69's |
 | 68 | **card#16148: a `Task` call the server closed on a guess is reopened by the next `tool.start` that names it as `parent_call_id`, and a `session.end` with `end_reason: inferred_silence` leaves the session's open `Task` calls open** ([§ 6.2](#62-sessionend), [§ 8.6](#86-server-side-interpretation-of-open-call-state), [§ 12.5](#125-late-completions-and-orphan-timeouts)) | [D2 § 13](FLEET-STATE.md#13-decisions-taken-revisable-at-review) row 70 lists them | after either guess the reporter still holds the call and goes on naming it, so its subagent worked on unseen. The wire is unchanged | D2 row 70's |
 | 69 | **card#16156: a starting flusher closes the calls opened before the machine's last start, and no others** ([§ 8.3](#83-the-reap-rules)) | every call older than the flusher; sparing helpers alone; a list of live calls written at shutdown; no close at start; a silence bound in the reporter. [The plan](plan-16156-binding-survives-restart.md) § 3.3 gives each one's mechanism | an update restarts the flusher under running agents: closing their calls took helpers at work off the floor and left their commands to be read as their agent's | one `os.uptime()` per flusher start and nothing per hook. A helper whose terminal is killed during a restart, on a machine that stays up, is drawn until the server's 60-minute orphan timeout, as on any other day |
+| 70 | **card#16177: a `/clear` carries the open calls of every subagent it carries, and a kill the `/clear` really made is read from the kill's own report** ([§ 8.3](#83-the-reap-rules), [§ 6.6](#66-toolend)) | the server accepting a late finish across sessions; only each subagent's newest command; a "reopen" on the wire; a second wire field; a time window on the kill. [The plan](plan-16177-command-outlives-clear.md#37-rejected-alternatives) § 3.7 gives each one's mechanism | almost every such command runs on: reaping it recorded a finished command as stopped and took it off the floor while it ran. Amends row 53, which carried the dispatch call alone | a command that never reports a finish stays open past a `/clear`, as it does on a terminal nobody clears: 15 minutes on the server, and until its subagent stops on the reporter |
 
 **One thing this document deliberately does not contain:** the accepted schema-version set. That set
 lives in exactly one machine-readable place in the ingest's code and is reported by the health
@@ -9135,6 +9233,7 @@ one of them is optional.
 | 15 | ✅ **BUILT — reporter `0.11.0`, off by default.** **Light hooks** ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets), card#15513): the shell step and its switch in `install.js`, the `deliver` and `rouse` subcommands, the tray with its bounds, the drain and the `inbox_*` counters | **AT-32** RED then GREEN |
 | 16 | ✅ **BUILT — reporter `0.11.6`.** The start-up reap's selection by the machine's last start, with its `FLEET_REPORTER_BOOT_MS` seam ([§ 8.3](#83-the-reap-rules), card#16156) | **AT-33** RED then GREEN |
 | 17 | ✅ **BUILT — reporter `0.11.13`.** A close that carries a reference matched to the call it names or to none, and the `close_ref_unheld` counter ([§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open), card#16167) | **AT-34** RED then GREEN |
+| 18 | ✅ **BUILT — reporter `0.11.15`.** The carry of a carried subagent's open calls, `crossed_clear` and the exit code read from the harness's own report, and the `command_carried_across_clear` and `kill_close_after_carry` counters ([§ 8.3](#83-the-reap-rules), [§ 6.6](#66-toolend), card#16177) | **AT-35** RED then GREEN |
 
 ⭐ **Rows 8–10 under card#12239 (2026-10-24).** Row 8 is built: the receipt at
 `POST /api/ingest/github/{hook}` in [§ 18.8](#188-receipt-the-endpoint-its-authentication-and-its-validation-order)'s

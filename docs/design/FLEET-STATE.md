@@ -981,7 +981,9 @@ gap it exposes:
   `abort_reason: session_close`, `close_source: server_session_close` — counting
   `session_close_orphans`, [§ 7.2](#72-this-planes-own-counters-and-badges)), **except those the
   `session.end` names in `carried_call_ids`**, which stay open under their original `session_ref`
-  and are counted `session_close_carried` ([D1 § 8.3](EVENT-SCHEMA.md#83-the-reap-rules), card#11817),
+  and are counted `session_close_carried` ([D1 § 8.3](EVENT-SCHEMA.md#83-the-reap-rules), card#11817) —
+  the dispatch calls whose subagents run on, and from reporter `0.11.15` those subagents' own open commands
+  (card#16177), each under the orphan timeout its kind has —
   **and except the dispatch calls of a session ended by `inferred_silence`** (card#16148): the reporter reaps none at that
   close and goes on naming them ([D1 § 6.2](EVENT-SCHEMA.md#62-sessionend)), so they stay open under their own ceiling
   (the turn record's count and the counter are of the calls that were closed)
@@ -4119,7 +4121,7 @@ is now re-derived from D1 on every run in both places.
 | `duplicate_open` | `seat_counters` | seat detail | — |
 | `late_open` | `seat_counters` | seat detail | — |
 | `late_completion` | `seat_counters`; the call also carries `late_completed` | seat detail | — (a **design signal**, read as a rate, not a badge) |
-| `late_close_cross_session` | `seat_counters` | seat detail | — **never a badge, and never folded into `late_completion`**: on this harness every `/clear` that kills a call produces one ([D1 § 8.6](EVENT-SCHEMA.md#86-server-side-interpretation-of-open-call-state)), so it tracks `/clear` volume rather than a defect. Folding the two would peg the eagerness signal above it at one-per-clear forever |
+| `late_close_cross_session` | `seat_counters` | seat detail | — **never a badge, and never folded into `late_completion`**: a seat before reporter `0.11.15` sends one for nearly every helper's command that runs on past a `/clear` ([D1 § 12.5](EVENT-SCHEMA.md#125-late-completions-and-orphan-timeouts), card#16177), so there it tracks `/clear` volume; a later seat sends one only for a call the `/clear` did not carry. Folding the two would peg the eagerness signal above it at one-per-clear forever |
 | `orphan_timeout_closes` | `seat_counters`; the call carries `abort_reason: orphan_timeout` | seat detail | — |
 | `session_reopened` | `seat_counters`; `sessions.reopened` | seat detail | — |
 | `seq_gap` | `seat_counters`, counted by the **ingest** once per accepted batch over every `seq` it carried, duplicates and ignored kinds included ([D1 § 10.2](EVENT-SCHEMA.md#102-ordering-seq-and-gap-detection), card#12210) | snapshot (badge) + seat detail | **`seq_gap`** — this plane's own badge ([§ 7.2](#72-this-planes-own-counters-and-badges)), **never** D1's `lossy`; see the note below |
@@ -4181,7 +4183,7 @@ for the same reason: a counter with no stated home is a counter two implementers
 | `left_live_cleared_stalls` | `seat_counters` | seat detail | the sweeper cleared a `stalled` flag at the seat's leaving-live boundary — `stale` at 300 s, or `offline` at 900 s on the one-pass jump ([§ 4.5](#45-link-states)) | rising ⇒ seats are going quiet while rate-limited, which is a different story from the stall ending properly |
 | `compaction_ceiling_closed` | `seat_counters` | seat detail | the sweeper closed a `compaction_open_since` at its 15-minute ceiling ([§ 4.6](#46-every-open-fact-has-a-ceiling)) | rising ⇒ `compaction.end` is not arriving; `PostCompact` is one of D1's un-driven hook stubs, so this is the instrument that says so |
 | `session_close_orphans` | `seat_counters` | seat detail | a `session.end` arrived with calls still open server-side and the server closed them (`abort_reason: session_close`, `close_source: server_session_close`); an `inferred_silence` end closes no dispatch call | rising ⇒ reap `tool.end`s are being lost in transit, since D1's reaps should have closed them on the wire first |
-| `session_close_carried` | `seat_counters` | seat detail | a `session.end` named open calls in `carried_call_ids` and the server left them open (card#11817); counted seat-wide over the named ids still open, not by `session_ref` — after a second `/clear` a carried row's `session_ref` still names the session it was opened in | informational; read beside `orphan_timeout_closes` on `is_dispatch` rows — carried calls that end at the 60-minute ceiling instead of at a `SubagentStop` are carries the harness did not honour |
+| `session_close_carried` | `seat_counters` | seat detail | a `session.end` named open calls in `carried_call_ids` and the server left them open (card#11817); counted seat-wide over the named ids still open, not by `session_ref` — after a second `/clear` a carried row's `session_ref` still names the session it was opened in | informational; read beside `orphan_timeout_closes` on `is_dispatch` rows — carried calls that end at the 60-minute ceiling instead of at a `SubagentStop` are carries the harness did not honour. The count includes the commands of a carried helper from reporter `0.11.15` (card#16177) |
 | `format_refused.<field>` | `seat_counters`, one row per wire field | seat detail | the fold met a `data` string, destined for an ASCII column of [§ 6.4](#64-ddl), that fails the format D1 publishes for it — a `turn.start`'s `console_url` off [D1 § 6.3](EVENT-SCHEMA.md#63-turnstart)'s pattern, a heartbeat's `protocol_agent_name` that is not a slug, and every other member [§ 6.5](#65-the-fold) names — and stored `NULL` in its place (`INVALID_TOOL_NAME` for `tool_name`, whose column is `NOT NULL`). Once per event and field (card#9346; until then `console_url` alone was checked, as `console_url_refused`). The ingest counts the same family for the batch envelope's `reporter_version` and `runtime_version`: a value inside D1 § 4.2's byte bound and outside its `batches` column's ASCII is stored `NULL`, once per accepted batch and field, and the batch is accepted (card#11572; until then the write failed and the batch took `503 store_failed` on every retry) | none rendered; the field is simply absent and the rest of the event, or of the batch, lands. A conforming reporter never sends such a value, so a count here is a reporter that does not check the format it owes, or a value that did not come from a reporter — a reason to look at the seat's token |
 | `fold_window_purged` | `seat_counters` | seat detail | the fold's emptiness proof found its unfolded window gone to [§ 6.7](#67-retention-and-purge)'s purge, so the cursor advances to the head that proof covered rather than the seat re-claiming forever ([§ 6.5](#65-the-fold)). Counted on the **proof**, not on the guarded cursor write: a pass that loses the race to an ingest advances nothing and still admits the purge, because the same window is jumped by the ordinary branch on a later pass and that jump must not be silent | non-zero ⇒ that seat's state is honest but shorter, and the fold was down longer than retention; the same admission `rebuild_truncated` makes |
 | `state_rebuilds` / `rebuild_truncated` | `seat_counters` | seat detail | a `mezzanine:rebuild` ran / ran against a window shorter than the seat's history | operator-visible; a truncated rebuild's state is honest but shorter |
@@ -6699,7 +6701,19 @@ transition of its own, and the versions below run 1…10 rather than from an arb
 | E8 | `session.end` — `clear`, `aborted_calls: 2` | session closed, `closed_by: wire`; no open session | `unknown` (`turn_killed_by_clear`) | `live` | `unknown` | 9 | yes — `session` becomes `null` |
 | E9 | `session.start` — `clear`, new `session_id`, `previous_session_id` = the old one | new session open, no turn, no calls | `unknown` (`L` is still E7's record — `L` is seat-scoped, [§ 4.3](#43-the-derivation-function)) | `live` | `unknown` | 10 | yes — `session` becomes the new one |
 
-**What the derivation never does here, and why each is structurally impossible rather than merely
+**The same `/clear` from a reporter at `0.11.15` or later** (card#16177, [D1 § 8.3](EVENT-SCHEMA.md#83-the-reap-rules)): it carries `A`
+and `B` into the new session, so the rows from E4 on are these. The table above stands as the wire of a reporter
+before card#11817, which reaps both.
+
+| # | Wire event | Facts after applying | `activity_state` |
+|---|---|---|---|
+| E4′ | `turn.end` — `session_cleared`, `open_calls_at_end: 0`, `aborted_call_ids: []` | `T := false`; `A` and `B` stay open | `working` (rule 3: a call is open) |
+| E5′ | `session.end` — `clear`, `aborted_calls: 0`, `carried_call_ids: [A, B]` | session closed, both calls left open, `session_close_carried` +2 | `working`; `action` stays `B` |
+| E6′ | `session.start` — `clear`, new `session_id` | new session open | `working` |
+| E7′ | `tool.end` `B` — `completed`, `match: harness_ref`, under the new session | `B` closed `completed`, `late_completed` false | `working`; `action` reverts to `A` |
+| E8′ | `tool.end` `A` — `completed` / `subagent_stop_hook`, and its `subagent.stop` | no call open | `unknown` (`turn_killed_by_clear`): the parent's turn is what the `/clear` ended |
+
+**What the derivation never does in the first trace, and why each is structurally impossible rather than merely
 avoided:**
 
 - **No `idle` at any point.** Rule 4 of [§ 4.3](#43-the-derivation-function) requires the last turn's
@@ -6803,8 +6817,9 @@ and the gate on trusting the derived signal at all.*
 - **Case β — the background-task lifecycle, and the assertion that is NOT "no idle anywhere"**
   (card #7337). Replay a stream in which the parent's turn ends **clean** — `stop_hook`,
   `aborted_call_ids: []`, `C == 0` — while carrying `background_tasks_open: 1`, its dispatched
-  subagent then opens a call, and a `/clear` reaps that call and ends the session. This is what the
-  installed harness emits ([D1 § 6.4](EVENT-SCHEMA.md#64-turnend)), and it puts the two halves of
+  subagent then opens a call, and a `/clear` reaps that call and ends the session. This is what a
+  seat before reporter `0.11.15` emits ([D1 § 6.4](EVENT-SCHEMA.md#64-turnend)); a later one carries the call
+  (case δ). It puts the two halves of
   rule 4 on opposite sides of one trace:
   - **GREEN, first half:** **no `idle` row while the subagent is alive** — not on the parent's clean
     `turn.end`, and not in the window between it and the subagent's first `tool.start`. The seat
@@ -6837,6 +6852,13 @@ and the gate on trusting the derived signal at all.*
   turn was open; this variant is the case γ stream that reaches it with a turn open and a call
   carried. **RED:** the server ignoring `carried_call_ids` → the GREEN's first half fails, `A`
   closed `server_session_close` at the `session.end`, and the turn-open variant fails the same way.
+- **Case δ — the `/clear` carries the subagent's command too (card#16177, reporter `0.11.15`).** The rows E4′ to E8′ of
+  [§ 10](#10-worked-example-the-clear-trace-folded-end-to-end), in
+  `Tests\Feature\Fold\ACommandCarriedAcrossAClearStaysOpenTest`. **GREEN:** `B` is open after the `session.end` and is still the
+  seat's `action`; its close under the new session closes it `completed`, or `aborted` / `interrupted` for a kill's report;
+  `late_completion` and `late_close_cross_session` do not move. **Control:** the wire of a seat before `0.11.15` → `B` stays
+  `aborted` / `session_cleared` and `late_close_cross_session` is 1. **RED:** the server sparing only dispatch calls of
+  `carried_call_ids` → `B` closed `server_session_close` at the `session.end`.
 
 ### AT-D2-3 stale, offline and disabled are rendered, never idle
 
