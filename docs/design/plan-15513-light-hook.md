@@ -330,6 +330,8 @@ time or size has changed, and interprets with what it read. When `enabled` is `f
 waiting files without interpreting them, which is what a hook does today. **When the re-read fails**
 (the file is missing, unreadable or invalid), the drain interprets nothing and deletes nothing: the
 files wait and the next drain tries again. It never falls back to the previous config.
+*(2026-12-30, card#15490: `set-descriptors` now restarts the flusher, because its seat pass still loads the config
+once, and `INSTALL.md` says so; the drain's re-read stands, for a hand edit.)*
 
 **Each drain:**
 

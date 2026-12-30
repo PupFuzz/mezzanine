@@ -1434,9 +1434,12 @@ console.log(JSON.stringify(out));
         before = Path(A.T["config"]).read_bytes()
         r = A.node("set-descriptors", "most")
         check("R-all-18", "set-descriptors outside the three: refused, config byte-equal", r.returncode == 1 and Path(A.T["config"]).read_bytes() == before, tail(r))
+        old = A.wait_flusher()
         r = A.node("set-descriptors", "paths")
-        check("R-all-18", "set-descriptors paths: the one key rewritten, mode kept, nothing restarted",
-              r.returncode == 0 and A.config()["descriptors"] == "paths" and "step `restart`" not in r.stdout
+        new = A.wait_flusher()
+        check("R-all-18", "set-descriptors paths: the one key rewritten, mode kept, the flusher restarted",
+              r.returncode == 0 and A.config()["descriptors"] == "paths" and "PASS: the lock holder runs the artifact" in r.stdout
+              and None not in (old, new) and new != old and not pid_alive(old)
               and (IS_WIN or oct(Path(A.T["config"]).stat().st_mode & 0o777) == "0o600"), tail(r))
         A.node("set-descriptors", "full")
         # statusline
