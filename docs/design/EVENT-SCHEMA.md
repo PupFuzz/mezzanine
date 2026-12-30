@@ -3706,24 +3706,27 @@ An agent recorded with no call moves on at its turn's end or, once a second ask 
 added calls for it, when those calls close.
 
 **An agent the reporter does not know to be alive is not recorded.** The helper whose dispatch a `StopFailure` or a
-flusher's restart reaped is one, unless it has a call open that the reporter holds: its `agent_needs_input` ask then records the main agent alone.
+machine's restart reaped is one, unless it has a call open that the reporter holds: its `agent_needs_input` ask then records the main agent alone.
+A flusher's own restart reaps no dispatch ([§ 8.3](#83-the-reap-rules)), so a running helper stays known across it; before reporter
+`0.11.6` it reaped them all.
 
 So the request can outlast its answer: until another agent's recorded call closes, for a foreground launch's
 whole run, and until the turn ends where a recorded call never reports a close (a command a guard hook
-blocked), or closes under an id no longer held (it was open when the flusher restarted and finished more than
-15 minutes after, when its tombstone had expired). A person typing in that terminal ends each of those at
+blocked), or, on a reporter before `0.11.6`, closes under an id no longer held (it was open when the flusher
+restarted and finished more than 15 minutes after, when its tombstone had expired). A person typing in that terminal ends each of those at
 once. It can also end early, and nothing is built against any of these (card#16008; its plan's § 7.2 says which the operator accepted):
 
 - at a person's prompt typed past a background helper's waiting one;
 - at a scheduled task's prompt, which reads as a person's;
 - at a second terminal starting on the seat (*Why there is no timer*, below);
-- **at a close matched by a guess:** a call reaped by a flusher's restart finishes more than 15 minutes later,
-  and its close is matched to the call of another agent of the same session, whose prompt is still on screen;
+- **at a close matched by a guess,** on a reporter before `0.11.6`: a call reaped by a flusher's restart finishes more
+  than 15 minutes later, and its close is matched to the call of another agent of the same session, whose prompt is
+  still on screen. From `0.11.6` such a call is still held and closes by its own reference;
 - **after a failed turn:** a background helper a `StopFailure` made the reporter forget asks for input with no
   call open, and the request ends with the main agent's next turn. That the harness raises
   `agent_needs_input` for a background helper is **UNVERIFIED**;
-- **after a flusher's restart,** which closes every open dispatch and so forgets, in the same way, a helper that
-  opens no call after it. It rests on the same unverified ask;
+- **after a flusher's restart,** on a reporter before `0.11.6`, which closes every open dispatch and so forgets, in the
+  same way, a helper that opens no call after it. It rests on the same unverified ask;
 - at a prompt the harness submits whose opening [§ 6.3](#63-turnstart)'s list does not hold, which reads as a
   person's.
 
@@ -4223,9 +4226,9 @@ and nothing in it ages by a clock. A child bound by a flusher that predates the 
 next hook, and is judged by nothing until then — it stays `working`, the value it already holds. **The
 reporter journals each transition** as an index record (`k: 'activity'`, the call's `call_id`, `state` the
 new member), which the fold sets on the call's own entry, so the next process — a hook, or a flusher pass —
-folds the state the wire was last told. A flusher RESTART emits no activity at all: § 8.3's last row reaps
-every call older than the flusher's own start, the dispatch among them, so the restarted flusher closes the
-intern rather than re-judging it.
+folds the state the wire was last told. A flusher RESTART emits no activity of its own: the dispatch's entry is
+kept and carries that state, so the restarted flusher goes on judging the intern from where the last one
+stopped. A machine restart closes the dispatch ([§ 8.3](#83-the-reap-rules)'s last row).
 
 **The resume is self-healing, not exact — the seat's re-derivation of design round 4, after three
 rounds of findings in one class** (round 2 finding 2: the hook decides on a fold made outside the lock;
@@ -5151,7 +5154,7 @@ declares aborted is closed, in spool order, *ahead of* the triggering event. Eve
 | `StopFailure` | every call still open in `(session_id, agent_scope_id ?? "main")`, with the same exception — which never applies, because the payload declares no `background_tasks` ([§ 17.1](#171-docs-cited-stubs--the-hooks-that-could-not-be-driven)) | `api_error` | `reap_turn_boundary` |
 | `SubagentStop` | every call still open whose `agent_scope_id` equals this payload's `agent_id`, in **any** session — the subagent's **own inner** calls; after a `/clear` carried the subagent they were opened under a later `session_id` (card#11817) — with the same exception for a dispatch call it launched | `turn_boundary` | `reap_turn_boundary` |
 | the session cap evicting a session ([§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)) | every open call of the evicted `session_id` | `session_ended` | `reap_session_boundary` |
-| flusher start finding index entries older than its own start time, after it has drained the tray of a seat with light hooks ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets)) | every such call | `reporter_restart` | `reap_reporter_restart` |
+| flusher start finding index entries older than the machine's last start, after it has drained the tray of a seat with light hooks ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets)) | every such call | `reporter_restart` | `reap_reporter_restart` |
 
 Each reap emits, in order: `tool.end(outcome:"aborted", …)` per call — plus a `subagent.stop` for any
 of them with `is_dispatch: true` — then the triggering event, whose `aborted_call_ids` names them
@@ -5160,6 +5163,17 @@ where it has that field. The `SubagentStop` row is the one trigger that emits no
 `tool.end`s and are counted into the **parent's** later `turn.end` only if they are still open when it
 runs — which, having just been reaped, they are not. Each
 reaped entry becomes a tombstone ([§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)).
+
+**A flusher's own start says nothing about the calls** (card#16156, reporter `0.11.6`). An update, a crash or a
+machine waking from sleep starts a flusher under agents that carry on, and no hook tells the reporter whether the
+harness behind an open call is alive. A machine restart does say something: no process outlives it. So the last row
+selects the calls opened before the machine's last start, read as the seat's clock less the runtime's `os.uptime()`,
+and never one opened after the flusher itself started. A call kept across a restart closes by its own hooks, as if
+there had been none. One whose harness died while the machine stayed up closes by its session's end, by its agent's
+next `Stop`, or by the server's orphan timeout ([§ 12.5](#125-late-completions-and-orphan-timeouts)); the same holds
+after a restart the runtime does not report, which a container that shows its host's uptime and a Windows shutdown
+with Fast Startup are expected to be (neither is measured). **A reporter before `0.11.6` closes every call older than
+the flusher itself,** so from one of those `reap_reporter_restart` can name a call that is still running.
 A reap that ends a session also closes any attention request open in it, emitting
 `attention.resolved(resolution: "session_ended")` after the boundary event — a *blocked* desk whose
 session has ended is not blocked, and `D2-MUST` #5 needs the exit edge to say so.
@@ -5251,7 +5265,7 @@ observation and abort is an inference, so an observation always overrides.**
 > An unbound dispatch at the clear is reaped as before — the only `/clear` path that still produces
 > `subagent.stop(aborted, session_cleared)`. Counted `dispatch_carried_across_clear`. A carry that
 > never pairs (the other signal lost, or late past the window) stays under the old session, where
-> only its own `SubagentStop`, a flusher restart or the server's 60-minute dispatch ceiling closes it.
+> only its own `SubagentStop`, a machine restart or the server's 60-minute dispatch ceiling closes it.
 
 ### 8.4 Detecting a `/clear` with two independent signals
 
@@ -8519,11 +8533,9 @@ property.
 [§ 16](#16-what-an-implementer-builds-from-this) row 11. The sixth RED is the ingest's, driven by
 `Tests\Feature\Ingest\At18UnknownEnumTest::test_a_third_subagent_activity_member_refuses_the_batch`.*
 
-- **Build:** the selftest's hook rig on one pinned clock (`FLEET_REPORTER_NOW_MS`). A one-pass flusher reaps
-  every call older than its own start ([§ 8.3](#83-the-reap-rules)'s last row), which is right for a restart and
-  wrong for the long-running flusher that is the only one ever to judge a subagent's silence, so a pass pins
-  its start before the trace through the timing-only seam `FLEET_REPORTER_FLUSHER_START_MS`, which can only
-  move the start earlier and gates nothing else. Passes sit half a `K.FLUSH_MS` off the threshold, so no
+- **Build:** the selftest's hook rig on one pinned clock (`FLEET_REPORTER_NOW_MS`), on a machine up since before the
+  trace (AT-33's seam). Every pass is a one-pass flusher, so a flusher start, and closes no call
+  ([§ 8.3](#83-the-reap-rules)'s last row). Passes sit half a `K.FLUSH_MS` off the threshold, so no
   pass lands on it. A `PreToolUse(Agent)` → `SubagentStart`
   (binding `agent_id` `X`) → `PostToolUse(async_launched, agentId X)`; then under `X` one `PreToolUse(Bash)`
   and its `PostToolUse`; then flusher passes with the clock advanced in `K.FLUSH_MS` steps. A second rig
@@ -8555,7 +8567,7 @@ property.
   `index/snapshot.json` written after the close carries the child's `last_at` equal to that close's `at`; a further `PreToolUse` under `X` spools one `working` for that
   `call_id` **before** that call's `tool.start` in the spool's order, and a second `PreToolUse` under `X`
   spools no second `working`; a later pass by a NEW flusher process re-emits nothing (the `activity` record
-  folds), and a genuine flusher restart reaps the dispatch by § 8.3's last row and emits no activity at all. The second rig spools no `idle` while its `Bash` is open and one after its close
+  folds), and a flusher restart with the dispatch `working` closes nothing and emits no activity at all. The second rig spools no `idle` while its `Bash` is open and one after its close
   plus the threshold. The third rig's unbound dispatch spools no `activity` event at all across any advance.
   The fourth rig's `idle` lands under the old `session_id` and its `working` under the new one, for one
   `call_id`. The fifth rig spools, at the second `SubagentStart`, a `tool.start` for a NEW `call_id`
@@ -8720,8 +8732,8 @@ the switch. The seat has light hooks ([§ 2.4](#24-light-hooks--a-hook-that-deli
   drain's section, or its journal, on the flusher's own clock.
 - **A delivery that is not whole** closes no call and is counted, and one still being written arrives. RED: the
   hook's lenient parse; no wait for the writer.
-- **A restart**: a completion that waited in the tray closes its call `completed`. RED: the drain after the restart
-  reap.
+- **A machine restart**: a completion that waited in the tray closes its call `completed`. RED: the drain after the
+  restart reap.
 - **The config** holds from the next action. RED: the config read once.
 - **The step**, under `dash` and `bash --posix`: silent and exit 0 at every count, at both sizes, with no tray, a
   tray it may not write, and no `node`; `rouse` at each 64th delivery and at no other; the total size held. RED: no
@@ -8731,6 +8743,39 @@ the switch. The seat has light hooks ([§ 2.4](#24-light-hooks--a-hook-that-deli
 - **The cost**: the step's median processor time is under a fifth of today's hook's, the two run in turn.
 - **A running flusher**: twenty steps at once arrive once each on the watch; a lost tray is counted; an older
   delivery is not stamped back in time. RED: no watch; the delivery's bare time.
+
+### AT-33 a flusher restart closes no call, and a machine restart closes them all
+
+Build-gate; `fleet-reporter/fleet-reporter.selftest.py` § 25b, over [§ 8.3](#83-the-reap-rules)'s last row
+(card#16156). A trace on a pinned clock has no relation to the test machine's uptime, so the machine's start is read
+through `FLEET_REPORTER_BOOT_MS`, a timing-only seam: each suite's rig sets it to `0`, a machine up since before every
+trace. Its sibling `FLEET_REPORTER_FLUSHER_START_MS` can only move the flusher's own start earlier. RED, where a case
+names no other: the selection by the flusher's own start.
+
+- **R1** A helper outlives its agent's turn (`background_tasks_open: 1`) and a flusher restart: nothing closes at the
+  restart, each of its twelve commands names its dispatch, and its stop closes the dispatch `completed` by
+  `subagent_stop_hook`. **R1c** is the same with a `/clear` between the turn's end and the restart.
+- **R2** A helper's command waiting for a person is approved 20 minutes after the restart: it closes by
+  `harness_ref`, the wait ends `granted`, and the dispatch stays open. **R9**, refused: the helper's stop closes the
+  command and the dispatch and ends the wait.
+- **R3** A machine restart after the opens: every open call closes `aborted` / `reporter_restart`, inner calls first.
+  RED: a selection that is never true. A call opened after the flusher's own start is left alone whatever the
+  machine's start reads. RED: the bound by the flusher's start dropped.
+- **R4** The main agent's command, open across the restart and finished 20 minutes on, closes by `harness_ref` and
+  leaves the idle helper's dispatch open. RED: a selection that spares only helpers, whose guessed close
+  (`sole_open`) takes the dispatch.
+- **R5** Two helpers and a helper's own helper, two restarts back to back: nothing closes, and each command names its
+  own dispatch.
+- **R6** A session ended before the restart: its boundary reap closes the calls and the restart closes nothing. RED:
+  the dispatch left out of the boundary reap.
+- **R7** The calls were opened by the build before `0.11.6`, read out of git history: the same as R1.
+- **R8** On the machine's **real** start, with no seam and no pinned flusher: a call opened ten seconds before it
+  closes and one opened ten seconds after it does not. RED: the uptime's seconds read as milliseconds; the uptime
+  dropped; a selection that is never true.
+
+The server's half is `Tests\Feature\Read\AHelpersWorkIsNoTurnOfItsAgentTest`: R1's and R1c's wire, with three commands,
+leaves the lobby's *turns finished* at 0 and 1, and the wire of a seat before `0.11.6` reads 4. Its events are written by
+hand to the shape R1 and R1c assert; no test feeds a real spool to the fold.
 
 ---
 
@@ -8979,6 +9024,7 @@ values no published rule derived.
 | 66 | **The flusher is woken by its spool: a directory watch on `<spool_dir>` starts a one-request drain, 100 ms after an append and at most once every 2 s per site; the 10 s pass stays as the backstop** ([§ 11.5](#115-retry-and-backoff)) | the hook posts its own event (P-3 keeps the network out of a hook); a 1 s flush timer (ten times the idle wake-ups on every seat for good); the hook signals the flusher (no signal on Windows, and a socket is a listening surface on every seat); a *≥ 50 queued events* leg (a queue depth has to be polled) | a watch that is up and silent costs one flush interval per event and nothing else, and `flush_wake_missed` counts it. `fs.watch` is exercised on Linux; a Windows or macOS seat where it misfires runs at 10 s |
 | 67 | **card#16106: a `Task` call's orphan timeout is renewed by each `tool.start` that names it as `parent_call_id`, so it measures the subagent's silence and not its age** ([§ 12.5](#125-late-completions-and-orphan-timeouts), [§ 8.6](#86-server-side-interpretation-of-open-call-state)) | [D2 § 13](FLEET-STATE.md#13-decisions-taken-revisable-at-review) row 69 lists them | a subagent at work for over an hour was closed while it worked. The wire is unchanged: the member was already sent | D2 row 69's |
 | 68 | **card#16148: a `Task` call the server closed on a guess is reopened by the next `tool.start` that names it as `parent_call_id`, and a `session.end` with `end_reason: inferred_silence` leaves the session's open `Task` calls open** ([§ 6.2](#62-sessionend), [§ 8.6](#86-server-side-interpretation-of-open-call-state), [§ 12.5](#125-late-completions-and-orphan-timeouts)) | [D2 § 13](FLEET-STATE.md#13-decisions-taken-revisable-at-review) row 70 lists them | after either guess the reporter still holds the call and goes on naming it, so its subagent worked on unseen. The wire is unchanged | D2 row 70's |
+| 69 | **card#16156: a starting flusher closes the calls opened before the machine's last start, and no others** ([§ 8.3](#83-the-reap-rules)) | every call older than the flusher; sparing helpers alone; a list of live calls written at shutdown; no close at start; a silence bound in the reporter. [The plan](plan-16156-binding-survives-restart.md) § 3.3 gives each one's mechanism | an update restarts the flusher under running agents: closing their calls took helpers at work off the floor and left their commands to be read as their agent's | one `os.uptime()` per flusher start and nothing per hook. A helper whose terminal is killed during a restart, on a machine that stays up, is drawn until the server's 60-minute orphan timeout, as on any other day |
 
 **One thing this document deliberately does not contain:** the accepted schema-version set. That set
 lives in exactly one machine-readable place in the ingest's code and is reported by the health
@@ -9014,6 +9060,7 @@ one of them is optional.
 | 13 | ✅ **BUILT — reporter `0.9.0`.** The **spool watch** ([§ 11.5](#115-retry-and-backoff)): `watchSpool`, the lane's wake-driven drain of one round under `K.WAKE_LINGER_MS` and `K.WAKE_GAP_MS`, `spool_watch_unavailable` and `flush_wake_missed` | the acceptance suite's § 32 (the wake, the gap, no self-wake, the backoff, a refused watch, `SIGTERM` in a wake's wait, the request budget, a silent watch), each RED seen to fail on a copy of the reporter; `install.selftest.py` R-all-26 (the stop's bound, over this build and the previous release) |
 | 14 | ✅ **BUILT — reporter `0.10.0`.** `tool.start.purpose` and `purpose_truncated` ([§ 6.5](#65-toolstart)), and the `bash_description_present` predicate ([§ 9.4](#94-the-predicate-constant-alarm)) | AT-2's fixtures 47–55; the acceptance suite's § 2c (built, gated by `descriptors`, sanitized, capped, absent), each with its RED |
 | 15 | ✅ **BUILT — reporter `0.11.0`, off by default.** **Light hooks** ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets), card#15513): the shell step and its switch in `install.js`, the `deliver` and `rouse` subcommands, the tray with its bounds, the drain and the `inbox_*` counters | **AT-32** RED then GREEN |
+| 16 | ✅ **BUILT — reporter `0.11.6`.** The start-up reap's selection by the machine's last start, with its `FLEET_REPORTER_BOOT_MS` seam ([§ 8.3](#83-the-reap-rules), card#16156) | **AT-33** RED then GREEN |
 
 ⭐ **Rows 8–10 under card#12239 (2026-10-24).** Row 8 is built: the receipt at
 `POST /api/ingest/github/{hook}` in [§ 18.8](#188-receipt-the-endpoint-its-authentication-and-its-validation-order)'s
