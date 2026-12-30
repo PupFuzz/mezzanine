@@ -264,6 +264,19 @@ class TheStatsPageTest extends FeedTestCase
             'CONTROL: a tapped bar lost as the pen rises went unseen');
     }
 
+    public function test_a_smaller_chart_forgets_what_was_tapped_on_the_view_before(): void
+    {
+        // The sixth bar of each view: of 24, and then of 168, across the same 1232 px from x = 34.
+        $pen = ['on' => 'Where the time went', 'kind' => 'pen'];
+        $steps = [['tap' => 316] + $pen, ['press' => ['stats-ranges', '7 days']], ['point' => 74] + $pen, ['leave' => 'pen'] + $pen];
+        $read = fn (?string $modules = null): array => array_map(fn (array $r): string => substr($r['panels']['Where the time went']['readout'], 0, strlen('Wed 26 Aug, 11:00')), $this->readings($steps, $this->everyHour(), $modules));
+        $shown = $read();
+
+        $this->assertSame(['Wed 26 Aug, 11:00', 'Tue 25 Aug, 17:00', 'Wed 26 Aug, 11:00', 'Wed 19 Aug, 17:00'], array_slice($shown, 0, 4), 'the sixth bar of each view');
+        $this->assertSame('Wed 26 Aug, 11:00', $shown[4], 'a bar only passed over goes with the pen, whatever was tapped in its place before');
+        $this->assertSame('Wed 19 Aug, 17:00', $read($this->mutatedModules(['stats-panel-view.js', '            canvas.forget();', '']))[4], 'CONTROL: a bar kept for one tapped on the view before went unseen');
+    }
+
     public function test_a_drag_slides_the_chart_and_ends_as_one_entry_in_the_history(): void
     {
         // The plot is 1000 px wide from x = 34, 24 hours across it: 250 px is six hours.

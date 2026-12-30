@@ -4,7 +4,7 @@
 //   "answers": [{"on": <text its URL holds>, "status": n, "body": {...}, "wait": <ms>, "gate": <name>, "hourly": <bool>}], "steps": [<step>]}`;
 // the last answer that matches a URL is given: an `hourly` one is its body over every hour the URL asks for, and any other
 // refuses a stretch its body has no bucket in. One with a `gate` comes once a step `{"open": <its name>}` has let it. A step is `{"press": [<id>, <a button's words>|null]}`, `{"tick": <agent's name>}`,
-// `{"point": <x>, "on": <id>}` (no button held; `"kind"` as for a tap), `{"leave": <"mouse", or "pen">}`, `{"retry": <a smaller chart's title>}`, `{"tap": <x>, "kind": <"touch", or "pen">}`, `{"drag": [<x>, <to x>, ...], "on": <id>}`, `{"hold": [<x>, <to x>, ...], "on": <id>}` (a drag not let go), `{"menu": <x>, "button": <2, or 0 for a Ctrl+click>, "on": <id>}` (a press whose lift the menu it opens keeps), `{"wheel": {...}}` (a
+// `{"point": <x>, "on": <id>}` (no button held; `"kind"` as for a tap), `{"leave": <"mouse", or "pen">}`, `{"retry": <a smaller chart's title>}`, `{"tap": <x>, "kind": <"touch", or "pen">}` (these but the retry `"on"` a smaller chart by its title too), `{"drag": [<x>, <to x>, ...], "on": <id>}`, `{"hold": [<x>, <to x>, ...], "on": <id>}` (a drag not let go), `{"menu": <x>, "button": <2, or 0 for a Ctrl+click>, "on": <id>}` (a press whose lift the menu it opens keeps), `{"wheel": {...}}` (a
 // `WheelEvent`'s members), `{"key": <a key, "Shift+" before it>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. A step that is also
 // `"soon"` is read, and followed by the next, while a waiting answer is still on its way, and one that is `"late"` waits for a slow one. stdout: a reading of the page
 // after its start and after each step: what each written element says while it shows, each smaller chart by its title, the addresses put in the bar, and
@@ -149,6 +149,19 @@ function panel(card) {
 }
 
 const cards = () => [...page.get('stats-states').children, ...page.get('stats-more').children];
+const cardOf = (title) => cards().find((card) => card.attrs['aria-label'] === title);
+
+/** What a pointer is over: an element of the page by its id, or a smaller chart's drawing by its title. */
+function target(on) {
+    if (page.has(on)) {
+        return page.get(on);
+    }
+
+    const [, , , , drawn] = cardOf(on).children;
+    const [, , plot] = drawn.children;
+
+    return plot.children[0];
+}
 
 const said = ['problem', 'notice', 'trouble', 'offers', 'sign', 'range', 'filter-words', 'agents-trouble', 'readout', 'agents', 'table'];
 
@@ -217,11 +230,11 @@ const ACTS = {
         box.checked = !box.checked;
         box.fire('change');
     },
-    retry: (title) => cards().find((card) => card.attrs['aria-label'] === title).children[3].fire('click'),
-    point: (x, { on = 'stats-chart', kind }) => move(page.get(on), x, 0, kind),
-    leave: (kind) => page.get('stats-chart').fire('pointerleave', 0, kind),
+    retry: (title) => cardOf(title).children[3].fire('click'),
+    point: (x, { on = 'stats-chart', kind }) => move(target(on), x, 0, kind),
+    leave: (kind, { on = 'stats-chart' }) => target(on).fire('pointerleave', 0, kind),
     // What a browser sends for a finger put down and lifted, and for a pen on a screen that does not see one held over it.
-    tap: (x, { kind = 'touch' }) => ['pointerdown', 'pointerup', 'pointerleave', 'click'].forEach((type) => page.get('stats-chart').fire(type, x, kind)),
+    tap: (x, { on = 'stats-chart', kind = 'touch' }) => ['pointerdown', 'pointerup', 'pointerleave', 'click'].forEach((type) => target(on).fire(type, x, kind)),
     hold: (path, { on = 'stats-chart' }) => press(page.get(on), path),
     drag: (path, { on = 'stats-chart' }) => {
         const [node, to] = [page.get(on), path.at(-1)];

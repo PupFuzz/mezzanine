@@ -1291,8 +1291,8 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   marked *fetching…* while a read is out for it. Nothing farther than two screens from the window is kept. A move that ends past
   what is held, or where the server refused or failed the read ahead, is read as a view of its own, so
   a refusal shows § 10.4's line and its button. Where that read fails and what was read ahead brings the
-  rest of the view, before it or after, the view is drawn. A press on a button always reads again, and the page
-  says so where that fails.
+  rest of the view, before it or after, the view is drawn. A press on a button always reads again, and where the
+  view was all there when pressed, the page says so where that fails.
 - **A press ends when the pointer moves with no button held**, for the menu a Ctrl+click opens on a Mac can
   keep the event that would have ended it.
 - **The wheel** zooms by at most a notch (18 %) an event, and sideways it pans. At either end of the zoom,
