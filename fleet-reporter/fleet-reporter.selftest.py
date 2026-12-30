@@ -54,7 +54,6 @@ from __future__ import annotations
 
 import atexit
 import calendar
-import http.server
 import json
 import os
 import re
@@ -69,6 +68,8 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+
+import selftest_shared as shared
 
 HERE = Path(__file__).resolve().parent
 REPORTER = HERE / "fleet-reporter.js"
@@ -637,21 +638,12 @@ def tmpdir(prefix: str) -> Path:
 
 
 def plant(*subs: tuple[str, str]) -> Path:
-    """Copy the reporter (with its fixtures) into a temp dir and apply each (old, new).
-
-    Every substitution must actually match — a plant that silently applies nothing is a RED
-    that quietly becomes a GREEN, which is the exact failure this whole file exists to make
-    impossible.
-    """
+    """Copy the reporter (with its fixtures) into a temp dir and apply each (old, new) with the suites' shared plant,
+    which stops the run at an anchor the reporter does not hold exactly once."""
     d = tmpdir("fr-plant-")
     shutil.copytree(HERE / "fixtures", d / "fixtures")
-    src = REPORTER.read_text(encoding="utf-8")
-    for old, new in subs:
-        if old not in src:
-            raise AssertionError(f"plant anchor not found (the RED would be vacuous): {old[:70]!r}")
-        src = src.replace(old, new, 1)
     p = d / "fleet-reporter.js"
-    p.write_text(src, encoding="utf-8")
+    p.write_text(shared.plant(REPORTER.read_text(encoding="utf-8"), *subs), encoding="utf-8")
     return p
 
 
@@ -691,8 +683,8 @@ def plant_fixture(edit) -> Path:
 
 
 # ── the TLS ingest stub ────────────────────────────────────────────────────────────────────
-class Ingest:
-    """A real TLS server on 127.0.0.1, trusted through the reporter's own ca_file key."""
+class Ingest(shared.IngestStub):
+    """The site most seats here send to: it accepts any token, and a case scripts, holds or gates its answers."""
 
     def __init__(self, workdir: Path):
         self.batches: list[dict] = []
@@ -729,37 +721,9 @@ class Ingest:
         # case releases the semaphore — so "written while POST 1 is held" holds however slow the machine.
         self.gate: "threading.Semaphore | None" = None
         self.gate_methods: set = set()
-        self.key = workdir / "stub.key"
-        self.crt = workdir / "stub.crt"
-        subprocess.run(
-            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-             "-keyout", str(self.key), "-out", str(self.crt), "-days", "2",
-             "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1"],
-            check=True, capture_output=True)
         outer = self
 
-        class H(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *a):  # keep the suite's output readable
-                pass
-
-            def handle(self):
-                # A client that goes away mid-connection — a flusher the suite killed, a kept-alive socket
-                # dropped at process exit — is not a stub failure, and its traceback is not a finding.
-                try:
-                    super().handle()
-                except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
-                    pass
-
-            def _read(self):
-                n = int(self.headers.get("Content-Length", 0))
-                raw = self.rfile.read(n) if n else b""
-                if self.headers.get("Content-Encoding") == "gzip":
-                    import gzip
-                    raw = gzip.decompress(raw)
-                return raw
-
+        class H(shared.StubHandler):
             def do_GET(self):
                 auth = self.headers.get("Authorization", "")
                 with outer._seq_lock:
@@ -777,24 +741,19 @@ class Ingest:
                 if step.get("hold"):
                     hold_open(self, step["hold"], outer)
                 if outer.get_status == 200:
-                    body = json.dumps({"accepted_schema_versions": step.get("accepted", outer.accepted),
-                                       "server_time": "2026-08-24T00:00:00.000Z",
-                                       "min_reporter_version": "0.1.0"}).encode()
+                    body = {"accepted_schema_versions": step.get("accepted", outer.accepted),
+                            "server_time": "2026-08-24T00:00:00.000Z", "min_reporter_version": "0.1.0"}
                 else:
-                    body = json.dumps({"error": "unauthorized"}).encode()
+                    body = {"error": "unauthorized"}
                 try:
-                    self.send_response(outer.get_status)
-                    self.send_header("Content-Type", "application/json")
-                    self.send_header("Content-Length", str(len(body)))
-                    self.end_headers()
-                    self.wfile.write(body)
+                    self.answer(outer.get_status, body)
                 except OSError:   # the probe's deadline passed and the reporter dropped the socket
                     pass
                 if step.get("hold"):
                     self.close_connection = True
 
             def do_POST(self):
-                raw = self._read()
+                raw = self.read_body()
                 try:
                     batch = json.loads(raw)
                 except Exception:
@@ -806,36 +765,19 @@ class Ingest:
                                           "clock": outer.clock.ms if outer.clock else None})
                 if outer.gate is not None and "POST" in outer.gate_methods:
                     outer.gate.acquire(timeout=TestClock.HANG_S)
-                st = outer.status
-                body = json.dumps(outer.body_override or {
+                self.answer(outer.status, outer.body_override or {
                     "batch_id": batch.get("batch_id"), "accepted": len(batch.get("events", [])),
                     "duplicates": 0, "ignored_unknown_kinds": 0, "coerced_enum_values": 0,
-                    "server_time": "2026-08-24T00:00:00.000Z"}).encode()
-                self.send_response(st)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                    "server_time": "2026-08-24T00:00:00.000Z"})
 
-        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(str(self.crt), str(self.key))
-        self.httpd.socket = ctx.wrap_socket(self.httpd.socket, server_side=True)
-        self.port = self.httpd.server_address[1]
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
-
-    @property
-    def url(self) -> str:
-        return f"https://127.0.0.1:{self.port}/api/ingest/events"
+        shared.tls_cert(workdir / "stub.key", workdir / "stub.crt")
+        super().__init__(H, workdir / "stub.key", workdir / "stub.crt")
 
     def events(self) -> list[dict]:
         out = []
         for b in self.batches:
             out.extend(b["batch"].get("events", []))
         return out
-
-    def stop(self):
-        self.httpd.shutdown()
 
 
 TMP = tmpdir("fr-suite-")
@@ -1190,6 +1132,24 @@ if PERF:
         bad("the latency gate asserted no timing check")
     report()
     sys.exit(0)
+
+
+print("== 0a. A PLANT LANDS ON ONE SITE — an anchor found any other number of times stops the run ==")
+
+
+def plant_refusal(text: str) -> str:
+    """What the shared plant raises for the anchor `the anchor` in `text`; "planted" when it applies it."""
+    try:
+        shared.plant(text, ("the anchor", "a defect"), where="this text")
+        return "planted"
+    except AssertionError as e:
+        return str(e)
+
+
+eq("an anchor the text does not hold is refused by name", "plant anchor found 0 times in this text, not once: 'the anchor'",
+   plant_refusal("no such words"))
+eq("an anchor the text holds twice is refused by name, and not planted at the first",
+   "plant anchor found 2 times in this text, not once: 'the anchor'", plant_refusal("the anchor, the anchor"))
 
 
 print("== 0. THE TEST CLOCK — the reporter processes here read a clock the suite sets (card#12631) ==")
@@ -6988,8 +6948,8 @@ def assert_resend_counts_no_gap(label: str, store: FoldStore, epoch: str, sent_i
     return run
 
 
-class SiteStub:
-    """One Mezzanine site: a real TLS server on 127.0.0.1, trusted through `ca_file`, with a FoldStore.
+class SiteStub(shared.IngestStub):
+    """One Mezzanine site: the shared TLS stub on INGEST's certificate, with a FoldStore.
 
     `script` is a list of per-POST actions consumed in arrival order; `default` applies when it is empty
     (None = ingest normally and answer the ingest's 202). An action is a dict:
@@ -7029,28 +6989,10 @@ class SiteStub:
         self._hold_lock = threading.Lock()
         outer = self
 
-        class H(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *a):
-                pass
-
-            def handle(self):
-                try:
-                    super().handle()
-                except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
-                    pass
-
+        class H(shared.StubHandler):
             def _send(self, status, body, headers=None):
-                data = body if isinstance(body, bytes) else (body.encode() if isinstance(body, str) else json.dumps(body).encode())
                 try:
-                    self.send_response(status)
-                    self.send_header("Content-Type", "application/json")
-                    for k, v in (headers or {}).items():
-                        self.send_header(k, v)
-                    self.send_header("Content-Length", str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
+                    self.answer(status, body, headers)
                 except OSError:
                     pass
 
@@ -7076,11 +7018,7 @@ class SiteStub:
                 self._send(st, body, step.get("headers") or outer.get_headers)
 
             def do_POST(self):
-                n = int(self.headers.get("Content-Length", 0))
-                raw = self.rfile.read(n) if n else b""
-                if self.headers.get("Content-Encoding") == "gzip":
-                    import gzip
-                    raw = gzip.decompress(raw)
+                raw = self.read_body()
                 try:
                     batch = json.loads(raw)
                 except Exception:
@@ -7154,16 +7092,7 @@ class SiteStub:
                 outer.answers.append(202)
                 self._send(202, resp)
 
-        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(str(INGEST.crt), str(INGEST.key))
-        self.httpd.socket = ctx.wrap_socket(self.httpd.socket, server_side=True)
-        self.port = self.httpd.server_address[1]
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
-
-    @property
-    def url(self) -> str:
-        return f"https://127.0.0.1:{self.port}/api/ingest/events"
+        super().__init__(H, INGEST.key, INGEST.crt)
 
     def events(self) -> list[dict]:
         return [e for b in self.posts for e in b.get("events", [])]
@@ -7173,9 +7102,6 @@ class SiteStub:
 
     def received_ids(self) -> set:
         return {e["event_id"] for e in self.events()}
-
-    def stop(self):
-        self.httpd.shutdown()
 
 
 STUBS: list[SiteStub] = []
@@ -8628,8 +8554,8 @@ eq("  … a name the file does not carry, FR_URL or FR_CA_FILE set, and a seat k
    ({k: (1, True, True, False) for k in set_refusals}, True), (set_out, names_listed))
 # RED — a writer that leaves `"ca_file": null` at the top level when it lifts.
 _lift = "for (const k of TRANSPORT) { lifted[k] = k in c ? c[k] : null; delete c[k]; }"
-assert _lift in WRITER_SRC, "the lift plant matched nothing"
-w_ca = writer_path(WRITER_SRC.replace(_lift, "for (const k of TRANSPORT) { lifted[k] = k in c ? c[k] : null; if (k !== 'ca_file') delete c[k]; }"))
+w_ca = writer_path(shared.plant(WRITER_SRC, (_lift, "for (const k of TRANSPORT) { lifted[k] = k in c ? c[k] : null; if (k !== 'ca_file') delete c[k]; }"),
+                                where="the config writer"))
 pr_ = tmpdir("fr-at28-pr-")
 os.chmod(pr_, 0o700)
 prf = p_single(pr_)
@@ -8660,8 +8586,8 @@ eq("CONTROL (run first): the temp-and-rename writer under a file-size limit belo
    "temp file, unlinks it, exits 1, and the original is byte-identical", (1, True, True),
    (r_lim.returncode, plf.read_bytes() == plain, no_tmp(pl)))
 _atomic = "  if (!reporter().atomicWrite(o.config, text, { sync: true })) refuse(`could not write ${o.config}: NOTHING WRITTEN`);"
-assert _atomic in WRITER_SRC, "the in-place plant matched nothing"
-w_inplace = writer_path(WRITER_SRC.replace(_atomic, "  fs.writeFileSync(o.config, text, { mode: 0o600 });"))
+w_inplace = writer_path(shared.plant(WRITER_SRC, (_atomic, "  fs.writeFileSync(o.config, text, { mode: 0o600 });"),
+                                     where="the config writer"))
 r_inp = run_writer({"FR_CONFIG": plf, "FR_MODE": "set-token", "FR_SITE_NAME": "sandbox"},
                    stdin=ISSUE_OUT(P_TOK3), writer=w_inplace, preexec=limited(len(plain) // 2))
 eq("SECOND RED: a writer that rewrites the config in place (writeFileSync over the path) under the same "

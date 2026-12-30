@@ -30,6 +30,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import selftest_shared as shared
+
 HERE = Path(__file__).resolve().parent
 AP = argparse.ArgumentParser()
 AP.add_argument("--only", default="")
@@ -99,13 +101,9 @@ def wall() -> int:
 
 
 def plant(*subs: tuple[str, str]) -> Path:
-    """A copy of the reporter with each (old, new) applied; an anchor that is not there exactly once raises."""
+    """A copy of the reporter with each (old, new) applied by the suites' shared plant."""
     d = Path(tempfile.mkdtemp(prefix="plant-", dir=TMP))
-    src = REPORTER.read_text(encoding="utf-8")
-    for old, new in subs:
-        assert src.count(old) == 1, f"plant anchor found {src.count(old)} times: {old[:80]!r}"
-        src = src.replace(old, new)
-    (d / "fleet-reporter.js").write_text(src, encoding="utf-8")
+    (d / "fleet-reporter.js").write_text(shared.plant(REPORTER.read_text(encoding="utf-8"), *subs), encoding="utf-8")
     return d / "fleet-reporter.js"
 
 
@@ -541,8 +539,7 @@ if section("6. THE TRAY'S TOTAL SIZE"):
     eq("each counter of a loss raises `lossy` on the desk, and the other three raise nothing", [["lossy"]] * 4 + [[]] * 3, raised)
     s = Seat("bytes red").make_tray()
     cmd = s.command("PostToolUse")
-    unbounded = cmd.replace('[ "${S%%[!0-9]*}" -ge 32768 ]', "false")
-    assert unbounded != cmd
+    unbounded = shared.plant(cmd, ('[ "${S%%[!0-9]*}" -ge 32768 ]', "false"), where="the light command")
     for _ in range(FEW + 1):
         s.step("PostToolUse", big, cmd=unbounded, env=stubbed(s))
     eq("RED (no size check): the tray passes its bound", True, sum(f.stat().st_size for f in s.tray.iterdir()) > K["INBOX_BYTES"])
