@@ -168,7 +168,8 @@ class Seat:
 
     def env(self, at_ms: "int | None" = None, **extra) -> dict:
         e = {"HOME": str(self.root), "PATH": os.environ["PATH"], "FLEET_REPORTER_CONFIG": str(self.cfg_path),
-             "FLEET_REPORTER_RUNTIME_DIR": str(self.runtime), **{k: str(v) for k, v in extra.items()}}
+             # The machine has been up since before every trace; a case about its restart passes its own instant.
+             "FLEET_REPORTER_RUNTIME_DIR": str(self.runtime), "FLEET_REPORTER_BOOT_MS": "0", **{k: str(v) for k, v in extra.items()}}
         if at_ms is not None:
             e.update({"FLEET_REPORTER_NOW_MS": str(at_ms), "FLEET_REPORTER_TEST_CLOCK": "fixed", "NODE_OPTIONS": f"--require={FIXED_CLOCK}"})
         return e
@@ -327,18 +328,17 @@ def view(events: list[dict]) -> list:
 
 def both_routes(name: str, seq: list, *, each: bool = False, reporter: "Path | None" = None) -> tuple:
     """The same hooks through `hook` and through the tray: the two spools' events, and the tray's seat. `each` runs a
-    flusher pass after every hook on both routes; otherwise one pass drains them all. The FLUSHER_START_MS seam
-    keeps the restart reap, which every one-pass flusher would run, out of both."""
+    flusher pass after every hook on both routes; otherwise one pass drains them all."""
     end = T0 + max(at for _, _, at in seq) + 10
     a, b = Seat(f"a {name}", light=False), Seat(f"b {name}", reporter=reporter).make_tray()
     for h, p, at in seq:
         a.hook(h, p, T0 + at)
         b.put(h, p, T0 + at)
         if each:
-            a.flush(T0 + at, FLEET_REPORTER_FLUSHER_START_MS=0)
-            b.flush(T0 + at, FLEET_REPORTER_FLUSHER_START_MS=0)
-    a.flush(end, FLEET_REPORTER_FLUSHER_START_MS=0)
-    b.flush(end, FLEET_REPORTER_FLUSHER_START_MS=0)
+            a.flush(T0 + at)
+            b.flush(T0 + at)
+    a.flush(end)
+    b.flush(end)
     return view(a.events()), view(b.events()), b
 
 
@@ -364,7 +364,7 @@ if section("2. A DELIVERY THAT IS NOT WHOLE"):
         whole = json.dumps(post("b1"))
         for body in ("", whole[: len(whole) // 2], "{}", payload("Stop")):
             s.put("PostToolUse", body, T0 + 5000)
-        s.flush(T0 + 5000 + age, FLEET_REPORTER_FLUSHER_START_MS=0)
+        s.flush(T0 + 5000 + age)
         return len(s.kinds("tool.end")), len(s.waiting()), s.counter("inbox_unreadable")
 
     eq("GREEN: an empty file, a cut one, `{}` and another hook's payload close no call, and are counted once 30 s old",
@@ -392,12 +392,12 @@ if section("3. A RESTART LOSES NO COMPLETION"):
     def restarted(reporter: "Path | None") -> list:
         s = Seat("restart", reporter=reporter).make_tray()
         s.put("PreToolUse", pre("r1"), T0)
-        s.flush(T0 + 1, FLEET_REPORTER_FLUSHER_START_MS=0)
+        s.flush(T0 + 1)
         s.put("PostToolUse", post("r1"), T0 + 2000)
-        s.flush(T0 + MIN)
+        s.flush(T0 + MIN, FLEET_REPORTER_BOOT_MS=T0 + 3000)   # the machine restarted after the completion was delivered
         return [(e["data"]["outcome"], e["data"]["duration_ms"]) for e in s.kinds("tool.end")]
 
-    eq("GREEN: a completion that waited out the restart closes its call `completed`, at its own time", [("completed", 2000)], restarted(None))
+    eq("GREEN: a completion that waited out a machine restart closes its call `completed`, at its own time", [("completed", 2000)], restarted(None))
     late = plant(("  if (inbox && !await serveInbox(inbox, spool, state)) inbox = null;\n\n", "\n"))
     eq("RED (the first drain after the restart reap): the reap closes it `aborted`", "aborted", restarted(late)[0][0])
 
@@ -557,7 +557,7 @@ if section("7. A FULL TRAY, AND A FLUSHER THAT COMES BACK"):
         s = Seat("full").make_tray()
         for i in range(waiting):
             s.put("PreToolUse" if i % 2 == 0 else "PostToolUse", (pre if i % 2 == 0 else post)(f"f{i // 2}"), T0 + i * 100)
-        e = s.env(T0 + 10 * MIN, FLEET_REPORTER_ONE_PASS=1, RENEWALS=s.root / "renewals", FLEET_REPORTER_FLUSHER_START_MS=0)
+        e = s.env(T0 + 10 * MIN, FLEET_REPORTER_ONE_PASS=1, RENEWALS=s.root / "renewals")
         e["NODE_OPTIONS"] += f" --require={shim}"
         subprocess.run([NODE, str(s.reporter), "flusher"], env=e, cwd=s.root, capture_output=True)
         return s, len((s.root / "renewals").read_text())

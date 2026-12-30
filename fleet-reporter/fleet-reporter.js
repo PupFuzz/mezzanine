@@ -33,8 +33,7 @@
  *   P-6 never print a token  — see `redactSecrets()`; the config token never reaches any stream.
  *   P-7 detached respawn     — `{detached, stdio:'ignore', windowsHide, cwd: os.homedir()}` + `unref()`.
  *
- * WINDOWS IS A FIRST-CLASS TARGET, unvalidated on a real seat until the Windows agent seat onboards
- * (D1 § 16, operator ruling 2026-09-13; installer card #7336 is won't-do). Consequences that
+ * WINDOWS IS A FIRST-CLASS TARGET beside Linux and macOS, and `install.js` installs on all three. Consequences that
  * are easy to lose in review: LF is written explicitly and `os.EOL` is never used, so fixtures
  * are byte-identical on both platforms; no file is ever renamed over a path another process may
  * hold open; bucket filenames come from the clock so rotation needs no rename at all; every
@@ -70,7 +69,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.5';
+const REPORTER_VERSION = '0.11.12';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
@@ -91,7 +90,7 @@ const K = {
                                  // busy agent's reporting costs its host, and a seat's requests under § 12.3's limit
   WAKE_MISSED_AFTER_MS: 2000,    // § 11.5 — the age past which an unannounced line counts `flush_wake_missed`
   HEARTBEAT_MS: 60000,           // § 9.1
-  SUBAGENT_IDLE_MS: 60000,       // § 14 *Subagent idle threshold* (card#12451) — a bound subagent with no call open under
+  SUBAGENT_IDLE_MS: 60000,       // § 14 *Subagent idle threshold* — a bound subagent with no call open under
                                  // it and no hook from it for this long is reported `idle` (§ 6.15); held equal to § 14's cell
                                  // by the selftest
   BACKOFF_BASE_MS: 2000,         // § 11.5
@@ -109,7 +108,7 @@ const K = {
   SESSIONS: 16,                  // § 8.2
   TOMBSTONE_MS: 900000,          // § 8.2 15 min, == the ordinary orphan timeout
   CLEAR_PAIR_MS: 30000,          // § 8.4 the window inside which SessionStart(clear) pairs with the one
-                                 // unpaired clear-ended session; ~12x the largest measured gap (card#11817)
+                                 // unpaired clear-ended session; ~12x the largest measured gap
   CLEAR_GAP_MS: 5000,            // § 8.4 2x the largest measured SessionEnd(clear)->SessionStart(clear) gap
                                  // (2.49 s, 2.1.296): SessionEnd(clear)'s window for an unpaired clear-started
                                  // session, and the age past which any pairing counts `clear_pair_late`
@@ -120,7 +119,7 @@ const K = {
   INDEX_FOLD_MAX: 8388608,       // § 8.2 8 MiB
   COUNTERS_CAP: 1536,            // § 6.14 1.5 KiB
   BADGE_WINDOW_MS: 86400000,     // § 9.3 24 h — a member is raised while a counter that raises it
-                                 // rose within this window (operator ruling 2026-09-14, card#9491)
+                                 // rose within this window
   BUCKET_GRACE_MS: 5000,         // § 11.1 20x the P-5 hook budget
   WRITE_LOCK_WAIT_MS: 100,       // § 11.2 the most a writer waits for the seat write lock: 40% of P-5
   WRITE_LOCK_STALE_MS: 1000,     // § 11.2 4x P-5 — a live holder's section is far inside it
@@ -141,11 +140,11 @@ const K = {
                                  // a drain; the acceptance suite holds it equal to RateLimiter::EVENTS_LIMIT
   SEND_WINDOW_MS: 3615000,       // § 11.5 / § 14 — Derived: the server's 3,600 s window + one 15 s request deadline
   HEARTBEAT_HEADROOM: 120,       // § 11.5 / § 14 — Chosen: 2x the 60 heartbeats an hour holds
-  TODO_MAP_ENTRIES: 64,          // § 14 *Entries per session map* (card#12447) — the open-call cap reused; an LRU
+  TODO_MAP_ENTRIES: 64,          // § 14 *Entries per session map* — the open-call cap reused; an LRU
                                  // that evicts, so it bounds memory and never refuses (§ 6.16)
-  TODO_RETAINED_SESSIONS: 32,    // § 14 *Retained session maps* (card#12447) — twice SESSIONS; past it the
+  TODO_RETAINED_SESSIONS: 32,    // § 14 *Retained session maps* — twice SESSIONS; past it the
                                  // least-recently-touched CLOSED session's to-do state is dropped (§ 6.16)
-  BOARD_USER_MAX: 4294967295,    // § 14 *`board_user_id` bound* (card#12447) — D2 § 6.4's INT UNSIGNED
+  BOARD_USER_MAX: 4294967295,    // § 14 *`board_user_id` bound* — D2 § 6.4's INT UNSIGNED
   INBOX_FILES: 512,              // § 2.4 — with this many deliveries waiting, the light step drops its own
   INBOX_BYTES: 33554432,         // § 2.4 32 MiB — with this much waiting, the light step drops its own
   INBOX_FILE_BYTES: 4194304,     // § 2.4 4 MiB — the most of one payload the light step writes
@@ -155,9 +154,8 @@ const K = {
 };
 
 /* ── Harness-sourced enum value sets (§ 6.0). ─────────────────────────────────────────────────
- * These are transcriptions of another product's declarations, which is the exact shape that
- * cost D1 two review rounds — so they are not trusted here either: `selftest`'s
- * `harness_payload_keys` check asserts every one of them against the vendored fixtures, and
+ * These are transcriptions of another product's declarations, so they are not trusted: `selftest`'s
+ * `harness_payload_keys` check fails on a vendored fixture that carries a value outside its set, and
  * D1's own § 6.0 binds them to the installed binary. An unrecognised value is COERCED to the
  * field's unknown member and counted; it never reaches the wire (§ 6.0 rule 4), because the
  * ingest validates these sets and one unannounced harness value would otherwise turn into a
@@ -175,16 +173,14 @@ const ENUM = {
  * with a row here produces `notification_kind`; every other declared member is a real
  * notification that is NOT a request for human attention, and emitting for it would put the
  * desk into a false `blocked` — the exact mirror of the false-idle defect D1 exists to prevent.
- * `idle_prompt` is the member that LOOKED like a wait on a human and is not (card#9419): the
- * harness fires it about a minute after Claude finishes responding when nobody has typed since,
- * so it is a timer on human ABSENCE, and the seats it fires on are exactly the ones that just
- * finished a turn cleanly and are available for work. It emitted `input_awaited` until that
- * card, which rendered every such seat `blocked` from a minute after it went quiet until its
- * next event (D2 § 4.3 rule 1) — measured 19 of them against 3 real permission waits on one
- * seat in one day. It is now in the suppressed list below, which is the same set as § 6.12's
- * no-emit row. The suppression is never silent: `notification_not_attention.<type>` counts each
- * one, and membership of that list is what keeps a type the gate DECIDED against from also
- * being counted as one this reporter has never seen. */
+ * `idle_prompt` is the member that LOOKS like a wait on a human and is not: the harness fires it
+ * about a minute after Claude finishes responding when nobody has typed since, so it is a timer on
+ * human ABSENCE, and the seats it fires on are exactly the ones that just finished a turn cleanly
+ * and are available for work. Emitting for it would render every such seat `blocked` from a minute
+ * after it went quiet until its next event (D2 § 4.3 rule 1). It is in the suppressed list below,
+ * which is the same set as § 6.12's no-emit row. The suppression is never silent:
+ * `notification_not_attention.<type>` counts each one, and membership of that list is what keeps a
+ * type the gate DECIDED against from also being counted as one this reporter has never seen. */
 const NOTIFICATION_KIND = {
   permission_prompt: 'permission_required',
   worker_permission_prompt: 'permission_required',
@@ -253,12 +249,12 @@ const PREDICATES = ['descriptor_allowlisted', 'clear_reap_by_session_end', 'agen
 const SELFTEST_CHECKS = ['config_readable', 'tls_verify', 'schema_version_accepted', 'token_accepted',
   'sanitizer_fixtures', 'predicate_discrimination', 'harness_payload_keys',
   'protocol_agent_name_in_roster', 'rt_name_ok'];
-/* The checks that are a fact about ONE SITE (§ 6.14, card#12180): each lane measures its own, and the
+/* The checks that are a fact about ONE SITE (§ 6.14): each lane measures its own, and the
  * one-shot subcommand reports a block per site and aggregates these four into `checks`. */
 const SITE_CHECKS = ['config_readable', 'tls_verify', 'schema_version_accepted', 'token_accepted'];
 const NETWORK_CHECKS = ['tls_verify', 'schema_version_accepted', 'token_accepted'];
 
-/* § 9.3's PER-SITE delivery set (card#12180): kept in each site's `state.json` entry under these names.
+/* § 9.3's PER-SITE delivery set: kept in each site's `state.json` entry under these names.
  * A heartbeat carries, for each, that site's total plus the seat-level total of the same name. */
 const PER_SITE_COUNTERS = ['events_sent', 'batches_ok', 'batches_retried', 'batches_rejected',
   'events_rejected_dropped', 'oversize_event_dropped', 'spool_dropped_events',
@@ -352,10 +348,10 @@ function parsesAsUrl(s) {
 }
 
 /* § 3.1's four TRANSPORT keys: the single-site form carries them at the top level, the multi-site form
- * inside each element of `sites`, and a file carries exactly one of the two (card#12180). */
+ * inside each element of `sites`, and a file carries exactly one of the two. */
 const TRANSPORT_KEYS = ['ingest_url', 'token', 'ca_file', 'proxy_url'];
 
-/* § 3.1's SITE KEY, and the one function of it (card#12180): `new URL(u)` with its userinfo cleared, read
+/* § 3.1's SITE KEY, and the one function of it: `new URL(u)` with its userinfo cleared, read
  * back as `href`, so a host in capitals, a `:443` written out or left implicit, and a userinfo that differs
  * or is absent all key one server. It has exactly two uses — the uniqueness rule in `loadConfig` and the
  * hash `state.json` binds a site's entry to (`siteEntry`) — and nowhere else. Returns null for a URL that
@@ -364,13 +360,12 @@ function siteKey(u) {
   try { const x = new URL(u); x.username = ''; x.password = ''; return x.href; } catch (e) { return null; }
 }
 const sha256hex = (s) => crypto.createHash('sha256').update(s).digest('hex');
-/* THE SEAT'S IDENTITY (card#13117). The identity is `seat_id`; `install_id` is OPTIONAL — a config the
- * installer wrote before card#13117 carries it and keeps sending it, one written since carries none (D1 § 3.1).
- * `seatIdentity` is what goes on the wire for `src` (a config, a persisted request or a spooled event):
- * `install_id` exactly when `src` has one, in the key order the envelope and events have always used, so an
- * upgraded seat's bytes do not move. `identityPair` is the string the two hashes cover — `install_id|seat_id`,
- * `install_id` empty when absent — so an upgraded seat's `identity_sha256` and `config_fingerprint` are the
- * values the previous build wrote. These two, `parseConfig`'s pattern check and `readableRequest`'s shape check
+/* THE SEAT'S IDENTITY. The identity is `seat_id`; `install_id` is OPTIONAL — the installer writes none, and a
+ * config that carries one keeps sending it (D1 § 3.1). `seatIdentity` is what goes on the wire for `src` (a
+ * config, a persisted request or a spooled event): `install_id` exactly when `src` has one, ahead of `seat_id`.
+ * `identityPair` is the string the two hashes cover — `install_id|seat_id`, `install_id` empty when absent — so
+ * a seat that carries one keeps the `identity_sha256` its saved state is bound to, and its `config_fingerprint`.
+ * These two, `parseConfig`'s pattern check and `readableRequest`'s shape check
  * are the only reads of the key in this file; `fleet-reporter.selftest.py` § 30 reds on any other. */
 const seatIdentity = (src) => (src.install_id === undefined
   ? { seat_id: src.seat_id } : { install_id: src.install_id, seat_id: src.seat_id });
@@ -391,7 +386,7 @@ function validateSite(site, label) {
   // § 3.5: an http:// ingest_url is REFUSED at install and at runtime. Fail closed, loudly, on
   // the client's own surface — the bearer token rides the header and cleartext broadcasts it.
   // The prefix alone is not § 3.1's "absolute https:// URL": `https://` and `https://ingest example.org/`
-  // pass it, and every request then fails to parse the URL it names (card#9521). The URL errors name
+  // pass it, and every request then fails to parse the URL it names. The URL errors name
   // the field and never echo the value: a URL that does not parse is one `registerConfigSecrets` could
   // not take a password out of, so the value would reach `selftest`'s output and the log unredacted.
   if (!/^https:\/\//.test(url)) errors.push(`${label}ingest_url must be an absolute https:// URL (§ 3.5 — http is refused, not downgraded)`);
@@ -401,16 +396,16 @@ function validateSite(site, label) {
   for (const k of ['ca_file', 'proxy_url']) {
     if (site[k] !== undefined && site[k] !== null && typeof site[k] !== 'string') errors.push(`${label}${k} must be a string or null`);
   }
-  // Only `null` or an absent key means no proxy (card#9521). The empty string read as unset sent direct
-  // around the proxy a network may require; a value that does not parse failed every request as a
-  // retryable proxy error, so the seat retried forever and delivered nothing; and a value with no
-  // `http://` or `https://` scheme (`proxy.corp:3128` parses, as the scheme `proxy.corp:`) named no proxy host.
+  // Only `null` or an absent key means no proxy. The empty string read as unset would send direct
+  // around the proxy a network may require; a value that does not parse would fail every request as a
+  // retryable proxy error, so the seat would retry forever and deliver nothing; and a value with no
+  // `http://` or `https://` scheme (`proxy.corp:3128` parses, as the scheme `proxy.corp:`) names no proxy host.
   if (typeof site.proxy_url === 'string' && !(/^https?:\/\//.test(site.proxy_url) && parsesAsUrl(site.proxy_url))) {
     errors.push(`${label}proxy_url must be an absolute http:// or https:// URL, or null (§ 3.1)`);
   }
   // § 3.5: a `ca_file` that is not an absolute path (the empty string included), or that the seat
   // cannot read, is REFUSED at install and at runtime, like an http:// ingest_url — never replaced by
-  // the default trust store (card#9500).
+  // the default trust store.
   const ca = typeof site.ca_file === 'string' ? readCaFile(site).error : null;
   const caError = ca ? `${label}${ca}` : null;
   if (caError) errors.push(caError);
@@ -421,11 +416,11 @@ function validateSite(site, label) {
  * `sites` carries its own (§ 3.1, *What the reporter enforces, and the scope of every error*): a seat
  * error means nothing is sent to any site, a site error means that site's lane sends nothing and every
  * other site is unaffected. `sites` is the configured sites NORMALISED — the single-site form is read as
- * one site named `default`, so nothing downstream ever asks which form a file was in (card#12180) — each
+ * one site named `default`, so nothing downstream ever asks which form a file was in — each
  * `{ name, ingest_url, token, ca_file, proxy_url, errors, caError }`.
  * `spool` is the ONE answer to "where may this process write":
  * the absolute `spool_dir`, or null when the config names none a process can use — absent, empty or
- * relative — and then nothing writes anything (card#9521). Every writer takes it from here, never from
+ * relative — and then nothing writes anything. Every writer takes it from here, never from
  * `config.spool_dir`. NEVER throws: a hook with an unreadable config still exits 0 and
  * still writes nothing to stdout (P-1, P-2). A config error is loud on the seat's OWN surface
  * (the log, `config_invalid`, `selftest`) — never on the agent's. */
@@ -437,7 +432,7 @@ function loadConfig(p) {
 }
 
 /* `loadConfig`'s rules over a config's TEXT, so the installer validates the bytes it is about to write
- * with the same rules before they reach the disk (`install.js`'s `writeConfig`, card#12571). */
+ * with the same rules before they reach the disk (`install/config.js`'s `writeConfig`). */
 function parseConfig(raw) {
   const errors = [];
   let c;
@@ -445,14 +440,14 @@ function parseConfig(raw) {
   catch (e) { return { config: null, errors: [`config is not valid JSON: ${e.message}`], spool: null, sites: [] }; }
   if (!c || typeof c !== 'object' || Array.isArray(c)) return { config: null, errors: ['config is not a JSON object'], spool: null, sites: [] };
   const str = (k) => (typeof c[k] === 'string' ? c[k] : null);
-  // `install_id` is optional since card#13117 (`seatIdentity`); a config that carries it is held to its pattern.
+  // `install_id` is optional (`seatIdentity`); a config that carries it is held to its pattern.
   if (Object.prototype.hasOwnProperty.call(c, 'install_id') && !SLUG_INSTALL.test(str('install_id') || '')) {
     errors.push('install_id, when present, fails ^[a-z0-9][a-z0-9-]{1,31}$');
   }
   if (!SLUG_SEAT.test(str('seat_id') || '')) errors.push('seat_id fails ^[a-z0-9][a-z0-9-]{1,47}$');
   // A relative `spool_dir` resolves against the process's working directory, which a hook inherits from
   // the agent's project directory: hooks in two projects spool into two directories, the flusher reads
-  // neither, and the files land in the agent's project, where they can be committed (card#9521). So it is
+  // neither, and the files land in the agent's project, where they can be committed. So it is
   // a config error, and `spool` below is null for it exactly as for an absent one.
   const spool = str('spool_dir') && path.isAbsolute(c.spool_dir) ? c.spool_dir : null;
   if (spool === null) errors.push('spool_dir must be an absolute path (§ 3.1)');
@@ -464,7 +459,7 @@ function parseConfig(raw) {
     errors.push('descriptors must be "full", "paths" or "none" (absent means "full")');
   }
 
-  /* THE FORM (§ 3.1, card#12180). "Present" means a member of the top-level object, whatever its value:
+  /* THE FORM (§ 3.1). "Present" means a member of the top-level object, whatever its value:
    * `"ca_file": null` beside `sites` is both forms present, because the writer removes all four keys when
    * it lifts a file, so a file that still carries one was half-migrated by hand, and the error that names
    * the key is the one that fixes it. */
@@ -521,7 +516,7 @@ function parseConfig(raw) {
 /* Every error this read produced, the seat's and every site's, each already naming its scope. */
 const allConfigErrors = (r) => r.errors.concat(...r.sites.map((s) => s.errors));
 
-/* THE ONE READ OF `ca_file` (card#9500): the config check above and every request (`ingestRequest`)
+/* THE ONE READ OF `ca_file`: the config check above and every request (`ingestRequest`)
  * both go through here, so the two cannot disagree about what "readable" means. `ca` REPLACES the
  * default trust store (§ 3.5), so a `ca_file` that cannot be read has no safe fallback: sending with
  * the default store would widen the seat's trust from the one file it pins to every publicly trusted
@@ -587,7 +582,7 @@ function rosterSite() {
  * one, invalid JSON, or a document with no `roster` array all map to § 3.1's `unchecked`. D1 names
  * the roster and not its member key: `roster[].name` is the coordination framework's own spelling
  * (its orientation templates: "`COORD_AGENT` … must match a `roster[].name`"), and
- * `fleet-reporter/INSTALL-LINUX.md` Step 2 lists a roster the same way. `roles` is each named
+ * `install.js`'s `identity` step lists a roster the same way. `roles` is each named
  * entry's `role` member as the file holds it (`undefined` when the entry has none), index-aligned
  * with `names`; `roleOf` below is the only reader of it. Never throws. */
 function readRosterNames(file) {
@@ -599,7 +594,7 @@ function readRosterNames(file) {
   return { names: named.map((r) => r.name), roles: named.map((r) => r.role), error: null };
 }
 
-/* § 3.1's relayed ROLE (card#11144): `roster[].role` of the ONE roster entry the declared name
+/* § 3.1's relayed ROLE: `roster[].role` of the ONE roster entry the declared name
  * selects, carried verbatim and never interpreted — this reporter knows no role by name. Called only
  * on a `checked` declaration, so `name` is a member of `names`. It relays `null`, with the reason in
  * `selftest`'s `detail.roster_role`, when the name matches MORE THAN ONE entry (a duplicate name
@@ -647,7 +642,7 @@ function readCrossProjectIdentity(file) {
   return { identity: cp.identity, error: null };
 }
 
-/* ── The declared ROUNDTABLE name, and its check (§ 3.1's *`roundtable_agent_name`*, card#12239) ─────
+/* ── The declared ROUNDTABLE name, and its check (§ 3.1's *`roundtable_agent_name`*) ─────
  * The same declaration as the protocol agent name above, one key over: the identity this seat posts
  * under on the fleet's cross-install coordination repository. The same four states, the same bound and
  * the same malformed-declares-nothing rule, checked against a DIFFERENT key of the SAME config — that
@@ -673,7 +668,7 @@ function resolveRoundtable(cfg) {
   return { name, check: 'disagreed', malformed: null, config: site.path, identity: read.identity };
 }
 
-/* ── The seat's BOARD identity (§ 3.1's *`board_user_id` and `board_api_base`*, card#12447) ──────────
+/* ── The seat's BOARD identity (§ 3.1's *`board_user_id` and `board_api_base`*) ──────────
  * A DECLARATION the installer wrote from the board's own `GET /users/current.json` answer, and nothing
  * the reporter checks against the board: the state set is two members (declared, or not), and a
  * malformed pair declares nothing exactly as a malformed `protocol_agent_name` does — it is NOT a config
@@ -740,17 +735,17 @@ function registerSecret(v) { if (typeof v === 'string' && v.length >= 8 && !SECR
  *
  * A `proxy_url` is `https://user:password@host:port` and the password is an arbitrary string
  * with no prefix; § 3.1 types the key as a URL and constrains nothing inside it. It is a
- * credential this process holds in memory, so by § 20's test — can a secret VALUE reach an
+ * credential this process holds in memory, so by canon #20's test — can a secret VALUE reach an
  * output stream, a log, or a traceback — it is registered here rather than enumerated at each
  * sink, because the next sink has not been written yet. */
-/* UNDER EITHER FORM, AND FOR EVERY SITE (§ 3.1, card#12180): the top-level keys a single-site file
+/* UNDER EITHER FORM, AND FOR EVERY SITE (§ 3.1): the top-level keys a single-site file
  * carries and every element of `sites` a multi-site file carries, read from the raw file rather than from
  * `loadConfig`'s normalised list, so an element that failed validation still has its secrets registered
- * before anything names it in a line. Reading the top level alone registered nothing under the
- * multi-site form, and a site's proxy password reached the marker's copy of a server body unredacted.
+ * before anything names it in a line. Reading the top level alone would register nothing under the
+ * multi-site form, and a site's proxy password could reach the marker's copy of a server body unredacted.
  * Each part is registered as written in the file (percent-encoded), as decoded, and — for `proxy_url` — as
  * the `Proxy-Authorization` value `proxyAuthorization` builds from it, so every spelling of the credential
- * this process holds is one the sink redacts, from `registerSecret`'s 8-character floor up (card#9498). */
+ * this process holds is one the sink redacts, from `registerSecret`'s 8-character floor up. */
 function registerConfigSecrets(cfg) {
   if (!cfg || typeof cfg !== 'object') return;
   const holders = [cfg].concat(Array.isArray(cfg.sites) ? cfg.sites.filter((x) => x && typeof x === 'object') : []);
@@ -760,7 +755,7 @@ function registerConfigSecrets(cfg) {
       const raw = h[key];
       if (typeof raw !== 'string') continue;
       let u;
-      try { u = new URL(raw); } catch (e) { continue; /* not a parseable URL: `loadConfig` refuses it by field name and never echoes the value (card#9521) */ }
+      try { u = new URL(raw); } catch (e) { continue; /* not a parseable URL: `loadConfig` refuses it by field name and never echoes the value */ }
       for (const part of [u.password, u.username]) {
         if (!part) continue;
         registerSecret(part);
@@ -772,10 +767,10 @@ function registerConfigSecrets(cfg) {
   }
 }
 
-/* A URL USERINFO PART, PERCENT-DECODED TO THE BYTES IT NAMES (card#9498). `new URL` keeps `username` and
+/* A URL USERINFO PART, PERCENT-DECODED TO THE BYTES IT NAMES. `new URL` keeps `username` and
  * `password` percent-encoded, and the credential is the bytes they encode, so `p%40ss` is the password
  * `p@ss`. A `%` that is not followed by two hex digits is kept as written, as curl reads one: the value
- * still names one credential, where `decodeURIComponent` throws on it and the secret went unregistered. */
+ * still names one credential, where `decodeURIComponent` would throw on it and leave the secret unregistered. */
 const isHexByte = (c) => (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x46) || (c >= 0x61 && c <= 0x66);
 function userinfoBytes(part) {
   const b = Buffer.from(part, 'utf8');
@@ -788,7 +783,7 @@ function userinfoBytes(part) {
   return Buffer.from(out);
 }
 
-/* THE PROXY'S CREDENTIAL, FROM `proxy_url`'S USERINFO, AND THE ONE PLACE IT IS BUILT (card#9498): the
+/* THE PROXY'S CREDENTIAL, FROM `proxy_url`'S USERINFO, AND THE ONE PLACE IT IS BUILT: the
  * `Proxy-Authorization: Basic` value `ingestRequest` sends on its CONNECT, or null when the URL carries no
  * userinfo (then no header is sent). RFC 7617: base64 of `user:password`, each part the bytes its
  * percent-encoding names. `registerConfigSecrets` registers the value it returns, so the header value is a
@@ -857,16 +852,13 @@ function ensureDir(d) { try { fs.mkdirSync(d, { recursive: true, mode: 0o700 });
  * flusher is long-lived AND is the process that deletes buckets: a cached descriptor to a
  * bucket it later unlinks would write to an orphaned inode — events lost with no counter
  * incremented, which is the one loss shape § 0 item 9 forbids outright. */
-let FD_CACHE = null;   // a Map only in `hook` / `statusline`; null everywhere else
+let FD_CACHE = null;   // a Map only in the one-shot `hook`, `deliver` and `statusline` (`main`); null everywhere else
 
-/* THE PRIMITIVE COUNTS ITS OWN FAILURE, because four call-sites cannot be relied on to (§ 0
- * item 9: bounded, COUNTED loss — "nothing is discarded uncounted", § 11.4). Before this, a
- * failed append was a silent loss on three of the four: the counter sink and the seat log
- * discarded the boolean outright, so a failed COUNTER append lost the counters INCLUDING the
- * loss counters, and `emit` counted only its successes — an EISDIR on the current bucket gave
- * a seat that spooled nothing, raised no counter, and went on heartbeating healthily. Counting
- * in the primitive rather than at each caller is what makes a fifth writer, added later by
- * someone who never read this, inherit the guarantee instead of re-opening the hole.
+/* THE PRIMITIVE COUNTS ITS OWN FAILURE, because its call-sites cannot be relied on to (§ 0
+ * item 9: bounded, COUNTED loss — "nothing is discarded uncounted", § 11.4). A caller may discard
+ * the boolean, and without the count an EISDIR on the current bucket would give a seat that spools
+ * nothing, raises no counter, and goes on heartbeating healthily. Counting in the primitive rather
+ * than at each caller is what makes a writer added later inherit the guarantee.
  *
  * `tree` NAMES THE SUBTREE, and it is a parameter rather than something derived from `file`
  * because the events tree IS the spool root — its basename is a user-chosen directory name, so
@@ -876,8 +868,8 @@ let FD_CACHE = null;   // a Map only in `hook` / `statusline`; null everywhere e
  *
  * ONE RETRY, UNCACHED, ON A CACHED-DESCRIPTOR ERROR. The cache is an optimisation; a write
  * error on a descriptor this process opened earlier says nothing about whether a FRESH open
- * would fail. Dropping the entry and returning false — the old behaviour — spent exactly one
- * event on every transient error while the next append through the reopened path succeeded.
+ * would fail. Dropping the entry and returning false would spend one
+ * event on every transient error while the next append through the reopened path succeeds.
  * The retry can at worst duplicate a partially-written line, which lands as a torn line the
  * flusher already quarantines and COUNTS (`spool_corrupt_lines`, § 11.4); that is a counted
  * loss traded for a silent one, which is the direction § 0 item 9 chooses. */
@@ -906,8 +898,7 @@ function appendLine(file, line, tree) {
     /* COUNTED ON SUCCESS ONLY, and that is the whole meaning of the counter: it says a cached
      * descriptor went bad and the reopen SAVED the line. Counting it at the point of the cached
      * failure instead would raise it on the EISDIR path too, where the reopen fails as well and
-     * the line is lost — a "recovered, no loss" counter that fires on a loss, which is the same
-     * false-claim defect as a comment describing a defence that is not there. The two counters
+     * the line is lost — a "recovered, no loss" counter that fires on a loss. The two counters
      * are mutually exclusive per call, so a loss-accounting sum over § 9.3 cannot double-count. */
     if (retried) count(`spool_append_retried.${tree}`);
     return true;
@@ -925,7 +916,7 @@ function appendCapped(file, line, cap, tree) {
 }
 
 /* THE ONE TEMP-AND-RENAME WRITE, the reporter's and the installer's (`install.js` requires it from this
- * file rather than keeping a second one: D6 § 3.1, card#12571). It returns `true` when the target holds
+ * file rather than keeping a second one: D6 § 3.1). It returns `true` when the target holds
  * `text`, and `false` on any failure, with the temp file removed and the target as it was — so every
  * caller checks the result; it never throws.
  *
@@ -942,7 +933,7 @@ function appendCapped(file, line, cap, tree) {
  * keeps at 0644 (their `settings.json`) stays 0644; with no target yet the mode is 0600.
  *
  * On `win32` the rename is retried a bounded number of times on `EPERM`/`EBUSY`, which an antivirus
- * scanner or a search indexer holding the target open raises; before card#12571 one such hold lost that
+ * scanner or a search indexer holding the target open raises: without the retry one such hold loses that
  * pass's `state.json` save. The retries total `RENAME_RETRY_MS`'s sum, under half a second. */
 const RENAME_RETRY_MS = [10, 25, 50, 100, 200];
 function renameOver(tmp, file) {
@@ -955,7 +946,7 @@ function renameOver(tmp, file) {
 }
 function atomicWrite(file, text, opts) {
   // .tmp + rename with a UNIQUE temp name (§ 11.1): one fixed temp name is a lost-update
-  // generator the moment two processes race, which is exactly what § 8.2 removed from the index.
+  // generator the moment two processes race, which is exactly what § 8.2 keeps out of the index.
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   const sync = !!(opts && opts.sync);
   let mode = 0o600;
@@ -992,8 +983,8 @@ function atomicWrite(file, text, opts) {
 
 /* ── Process-local counters and predicate branches, flushed as ONE delta line at exit ─────────
  * These are computed in hook and statusLine processes the flusher never shares memory with
- * (§ 11.1). Writing them into state.json would recreate exactly the lost-update defect § 8.2
- * removes from the call index; without them the heartbeat's `counters` and `predicates` are
+ * (§ 11.1). Writing them into state.json would create exactly the lost-update defect § 8.2
+ * keeps out of the call index; without them the heartbeat's `counters` and `predicates` are
  * unbuildable, and § 9.4's alarm — the structural backstop of the whole design — is something
  * an implementer could not construct.                                                        */
 const C = Object.create(null);   // counter deltas for THIS process
@@ -1003,11 +994,11 @@ const FOLDED_UNSAVED = { c: Object.create(null), p: Object.create(null), s: Obje
 
 /* A DIAGNOSTIC MUST NOT MOVE AN OPERATIONAL COUNTER. `selftest` runs § 7.5's descriptor fixtures
  * through the real sanitizer, and the flusher runs `selftest` at startup — so without this the
- * fixtures' own redactions were folded into the seat's `sanitizer_redactions` on every
- * flusher start. That is a fleet-visible number rendered on the floor, and inflating it by a
- * self-check makes it a wrong number that no operator could account for. */
+ * fixtures' own redactions would be folded into the seat's `sanitizer_redactions` on every
+ * flusher start. That is a fleet-visible number rendered on the floor, and a
+ * self-check that inflated it would make it a wrong number that no operator could account for. */
 let COUNTING_SUSPENDED = false;
-/* THE ONE PRIMITIVE EVERY PROCESS COUNTS THROUGH (§ 3.1, § 9.3, card#12180). A delta given a `site`
+/* THE ONE PRIMITIVE EVERY PROCESS COUNTS THROUGH (§ 3.1, § 9.3). A delta given a `site`
  * is a fact about that site alone and lands in the sink line's `s` member under its name, which the
  * flusher folds into that site's `state.json` entry; a delta given none lands in `c` and is the seat's.
  * There is no second route by which a site-scoped fact reaches a seat-wide total, which is what keeps a
@@ -1033,12 +1024,12 @@ function predicate(name, branch) {
  * mount) leaves the log. That is why the log line is written here rather than assumed
  * redundant: it is the only trace this class of loss can leave. */
 function flushCounters(spoolDir, role, atMs) {
-  // No spool, no sink: a relative path joined here would land in the working directory (card#9521).
+  // No spool, no sink: a relative path joined here would land in the working directory.
   if (!spoolDir) return;
   if (!Object.keys(C).length && !Object.keys(P).length && !Object.keys(CS).length) return;
   const t = atMs === undefined ? now() : atMs;
   // `s` only when a site counted something: a line without it is one from a process that counted
-  // nothing per site, which is every line a build before card#12180 wrote (§ 11.1).
+  // nothing per site (§ 11.1).
   const rec = { t: rfc3339(t), p: role, c: C, k: P };
   if (Object.keys(CS).length) rec.s = CS;
   const line = JSON.stringify(rec);
@@ -1356,8 +1347,7 @@ function shortenPathToken(tok) {
  * `rules` is the ordered list of numbered § 7.3 rules that actually fired. It is not
  * diagnostics: AT-2's consistency check asserts it equals the "Rules that fire" column of each
  * § 7.5 fixture, so a fixture whose documented trace and actual trace disagree fails EVEN IF
- * its output string matches. That disagreement is the drift between the two tables that
- * produced two broken fixtures in an earlier draft of D1.
+ * its output string matches.
  */
 function sanitize(input, cap) {
   let st = windowOf(String(input == null ? '' : input));
@@ -1373,8 +1363,8 @@ function sanitize(input, cap) {
   run(1, /(?<!\w)(\w+:\/\/)[^/\s:@]+:[^/\s@]+@/g, (m) => mark(m[1], '‹redacted›', '@'));
 
   // 2 — env-expansion DEFAULTS. `${VAR:-fallback}` prints the fallback when VAR is unset, and
-  // the fallback is exactly where a hard-coded credential hides (a measured incident in this
-  // fleet). The variable NAME is kept — it carries no value and is useful context — and the
+  // the fallback is exactly where a hard-coded credential hides.
+  // The variable NAME is kept — it carries no value and is useful context — and the
   // operator is kept VERBATIM, so `${V:=x}` is never relabelled as `${V:-…}`.
   run(2, closing(/\$\{(\w+):([-=?+])[^}]*(\}?)/g, (m) => !m[3], st.cut), (m) => mark(`\${${m[1]}:${m[2]}`, '‹redacted›', '}'));
 
@@ -1391,11 +1381,11 @@ function sanitize(input, cap) {
   // header, whose value holds a locked token, is discarded here and stays `Bearer ‹redacted:token›`.
   run(4, /\b((?:proxy-)?authorization\s*:\s*(?:(?:basic|bearer|token|digest|negotiate|ntlm)\s+)?|(?:set-)?cookie\s*:\s*)([^"'\r\n]+)/gi,
     (m) => mark(m[1], '‹redacted›', ''));
-  // 4b — any assignment or flag whose NAME CONTAINS a credential keyword (card#11292: the old rule
-  // needed the keyword at the end of the name, so `PGPASSWORD=`, `MYSQL_PWD=`, `SECRET_KEY=` and
-  // `--db-pass` went out whole). Three shapes, each with the separators it may use:
+  // 4b — any assignment or flag whose NAME CONTAINS a credential keyword, wherever in the name it
+  // stands (`PGPASSWORD=`, `MYSQL_PWD=`, `SECRET_KEY=`, `--db-pass`). Three shapes, each with the
+  // separators it may use:
   //   · the bare keyword words (`password hunter2`, `token: x`, `DB_PASSWORD=x`) — `=`, `:` or
-  //     whitespace, exactly as before, so its argv reading of `--password hunter2` is unchanged;
+  //     whitespace, so `--password hunter2` is read as argv;
   //   · a FLAG whose name contains a keyword (`--api-token`, `--db-pass`, `-storepass`) — `=` or
   //     whitespace;
   //   · an ASSIGNMENT whose name contains a keyword (`PGPASSWORD=`, `X-Api-Key:`) — `=` or `:` only,
@@ -1422,7 +1412,7 @@ function sanitize(input, cap) {
   }
 
   // 5 — credential FLAGS, glued or separated. Fixtures 9-11 are the credential-on-argv shapes
-  // rule 4 alone did not cover; each was an unredacted survivor before this rule existed.
+  // rule 4 alone does not cover.
   // The false positives are deliberate and correct: `git push -u origin main` loses `origin`,
   // and a leaked credential is unrecoverable the moment it is written to a log.
   run(5, /(?<![\w-])(--(?:user|password|token|secret)(?:\s*[:=]\s*|\s+)|-[up]\s*(?:[:=]\s*)?)(\S+)/gi,
@@ -1448,7 +1438,7 @@ function sanitize(input, cap) {
   run(7, /\b[0-9a-f]{24,}\b/g, () => mark('', '‹redacted:blob›', ''));
   // 7c — a long base64url run (the class the two above exclude, `-` and `_` included) that mixes
   // upper case, lower case AND digits. The mix is the entropy test: a hyphenated identifier or a
-  // branch name is one case, and a generated token is all three (card#11292).
+  // branch name is one case, and a generated token is all three.
   run(7, /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_-])/g, (m) => (/[A-Z]/.test(m[0]) && /[a-z]/.test(m[0]) && /[0-9]/.test(m[0])
     ? mark('', '‹redacted:blob›', '') : { text: m[0], lock: null }));
 
@@ -1525,7 +1515,7 @@ const ALLOWLIST = {
   WebFetch: (ti) => schemeAndHost(ti.url),
   WebSearch: (ti) => ti.query,
   TodoWrite: () => '',            // rendered as the bare tool name — a label, no argument
-  // § 7.1 (card#12447): the to-do's in-progress item reaches the wire ONCE, as § 6.16's `todo.progress`
+  // § 7.1: the to-do's in-progress item reaches the wire ONCE, as § 6.16's `todo.progress`
   // title, never a second time as a descriptor — the monitor keeps showing that the tool ran.
   TaskCreate: () => '',
   TaskUpdate: () => '',
@@ -1609,9 +1599,9 @@ function countSanitizer(r) {
  * are REPORTER-INTERNAL — none reaches the wire, so none costs a schema version:
  *   · session_open / session_close  — § 8.2's 16-session cap with eviction-and-reap, § 8.4's
  *     /clear pairing, § 6.14's `open_sessions`, and § 6.2's `duration_ms` / `turns` all read a
- *     live-session set D1 says the reporter "already holds" but gave no record for. § 8.2's table
- *     lists both since card#11817, which added `source` / `end_reason` to them and two record
- *     kinds beside them: `carry` and `pair` (§ 8.3, § 8.4).
+ *     live-session set D1 says the reporter "already holds". § 8.2's table lists both, with the
+ *     `source` / `end_reason` they carry, and two record kinds beside them: `carry` and `pair`
+ *     (§ 8.3, § 8.4).
  *   · turn_open / turn_close        — § 6.4's `duration_ms` and § 6.2's `turns`.
  *   · compaction_open / compaction_close — § 6.10's two-signal close and the flusher's 10 min
  *     timeout need a compaction to be open across processes.
@@ -1630,10 +1620,10 @@ function journal(ctx, rec) {
 }
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════
- * THE TO-DO TIER, REPORTER SIDE (§ 6.16, card#12447)
+ * THE TO-DO TIER, REPORTER SIDE (§ 6.16)
  *
- * NO LIST IS KEPT. The harness's to-do list is two tool families (§ 6.0's fact table), and every draft
- * that reconstructed the list from their incremental calls found a new way to desynchronise from it. So
+ * NO LIST IS KEPT. The harness's to-do list is two tool families (§ 6.0's fact table), and a list
+ * rebuilt from their incremental calls can desynchronise from the harness's own. So
  * the reporter keeps, per session, a small LRU map of task TEXTS and decides the title from the one call
  * that moved it: the first `in_progress` entry of a `TodoWrite` list, or the newest `TaskUpdate` to
  * `in_progress`. The hooks only APPEND (§ 8.2 forbids a hook reading the map to emit); the flusher folds
@@ -1665,8 +1655,8 @@ function todoSession(ix, sid, at) {
 }
 
 /* The map's one writer: a touch moves the id to the newest end, and a touch past the cap EVICTS the
- * least-recently-touched entry — it never refuses, which is what left a session full of completed tasks
- * dark for the rest of its life in round 3's draft. */
+ * least-recently-touched entry — it never refuses: a map that refused would leave a session full of completed
+ * tasks dark for the rest of its life. */
 function todoMapSet(ix, t, id, text, truncated) {
   t.map.delete(id);
   t.map.set(id, { text, truncated: !!truncated });
@@ -1856,7 +1846,7 @@ function emitTodo(ctx, ix, resync) {
   // change — and a pure re-sync the newest session the index holds.
   const sid = changed && trig ? trig.session_id : newestSession(ix);
   if (sid === null) return false;   // a todo.progress carries a session (§ 4.3): nothing to emit it under yet
-  /* D1-SILENT, card#12447: the RE-SYNC's `tool_name` is the tool of the record that last moved the answer
+  /* D1-SILENT: the RE-SYNC's `tool_name` is the tool of the record that last moved the answer
    * as the snapshot retains it, and `SessionStart` when none is retained — the boundary name for "the
    * reporter began reading this seat". A change's is always that record's. */
   const toolName = trig ? trig.tool_name : 'SessionStart';
@@ -1874,16 +1864,16 @@ function emptyIndex() {
     // (§ 8.4) and the second signal must be able to tell "already reaped by my twin" from
     // "never seen", which are different events on the wire. Retained for the same 15 min.
     sessionsClosed: new Map(),
-    // § 6.15 (card#12451) — the per-child instant the idle rule reads, KEPT by the fold rather than
+    // § 6.15 — the per-child instant the idle rule reads, KEPT by the fold rather than
     // derived: an ordinary `close` deletes its entry, so a child's records alone empty at every closed
     // call. One entry per bound open dispatch; `capIndex` sweeps the rest.
     agents: new Map(),
-    // § 8.5's revival store (card#12451): a dispatch its SubagentStop closed, by the child's
+    // § 8.5's revival store: a dispatch its SubagentStop closed, by the child's
     // `agent_id`, so a SubagentStart that revives it can open a new dispatch carrying its title. Bounded
     // by COUNT (K.TOMBSTONES, oldest evicted, newest wins), never by a clock — nothing in the harness
     // bounds how long after a stop a message may revive the subagent.
     revivable: new Map(),
-    // § 6.16's to-do state (card#12447): per session, the LRU map of task texts, the titled id and title
+    // § 6.16's to-do state: per session, the LRU map of task texts, the titled id and title
     // kept OUTSIDE it, and the `contributing` / `closed_by_inference` bits; beside them `last_emitted`
     // (ABSENT = nothing sent yet) and the record that last moved the seat's answer (`trigger`).
     todo: emptyTodo(),
@@ -1906,7 +1896,7 @@ function applyIndexRecord(ix, r, nowMs) {
       // § 8.4 — `source` is written only by SessionStart(source=clear), and it may land on a session
       // an earlier hook already registered (a carried subagent's call, a killed call's close). It
       // marks that session; nothing here ever clears `paired_from`, so a duplicate record folded
-      // after the pairing cannot make a paired session pairable again (card#11817).
+      // after the pairing cannot make a paired session pairable again.
       const s = ix.sessions.get(r.session_id);
       if (!s) {
         ix.sessions.set(r.session_id, {
@@ -1918,7 +1908,7 @@ function applyIndexRecord(ix, r, nowMs) {
       break;
     }
     case 'session_close': {
-      // A clear-started session that closes unpaired can never be paired now (card#12013 F3).
+      // A clear-started session that closes unpaired can never be paired now.
       const s = ix.sessions.get(r.session_id);
       if (s) tallyUnpairedClear(ix, CLEAR_HALF.start, s, nowMs, true);
       ix.sessions.delete(r.session_id); ix.turns.delete(r.session_id);
@@ -1927,7 +1917,7 @@ function applyIndexRecord(ix, r, nowMs) {
       break;
     }
     case 'clear_ambiguous':
-      // card#12013 F3 — the halves an ambiguous pick saw, which `clear_pair_ambiguous` counted (pairClear).
+      // The halves an ambiguous pick saw, which `clear_pair_ambiguous` counted (pairClear).
       // Marks for the tally alone: no pairing predicate reads `clear_tally`.
       for (const sid of r.closed || []) { const c = ix.sessionsClosed.get(sid); if (c && !c.clear_tally) c.clear_tally = 'ambiguous'; }
       for (const sid of r.open || []) { const o = ix.sessions.get(sid); if (o && !o.clear_tally) o.clear_tally = 'ambiguous'; }
@@ -1966,7 +1956,7 @@ function applyIndexRecord(ix, r, nowMs) {
         is_dispatch: !!r.is_dispatch, agent_scope_id: r.agent_scope_id || null,
         child_agent_id: r.child_agent_id || null, prompt_id: r.prompt_id || null,
       };
-      // § 8.5 (card#12451) — a dispatch keeps its own title and type, so a revival can re-send them
+      // § 8.5 — a dispatch keeps its own title and type, so a revival can re-send them
       // and the SubagentStart tie-break can read the type. Reporter-internal; no wire field.
       if (r.is_dispatch) {
         entry.title = typeof r.title === 'string' ? r.title : null;
@@ -1990,7 +1980,7 @@ function applyIndexRecord(ix, r, nowMs) {
         if (turn && turn.prompt_id === e.prompt_id && r.outcome === 'failed') turn.failed_calls += 1;
         seen(e.agent_scope_id);
         served(e);
-        // § 8.5 (card#12451) — a dispatch its SubagentStop closed may be revived under the same
+        // § 8.5 — a dispatch its SubagentStop closed may be revived under the same
         // agent_id: keep what the revival re-sends. Delete-then-set makes the newest stop win the
         // eviction order as well as the value.
         if (r.close_source === 'subagent_stop_hook' && e.is_dispatch && e.child_agent_id) {
@@ -2001,8 +1991,8 @@ function applyIndexRecord(ix, r, nowMs) {
         touch(e.session_id);
         // § 8.5 — a dispatch call closed by its SubagentStop keeps its harness reference for the
         // tombstone window, so the dispatch call's OWN close, when it is the second of the two
-        // signals, matches it exactly and is absorbed (card#11799). Without it that close matched
-        // nothing and fell through to the heuristics: a phantom synthesized `Agent` pair, or a
+        // signals, matches it exactly and is absorbed. Without it that close would match nothing
+        // and fall through to the heuristics: a phantom synthesized `Agent` pair, or a
         // `sole_open` close of some unrelated running call. Not an abort: `closed_by` is what
         // tells the PostToolUse handler this entry was closed `completed` by the other signal.
         if (r.close_source === 'subagent_stop_hook' && e.harness_call_ref) {
@@ -2012,7 +2002,7 @@ function applyIndexRecord(ix, r, nowMs) {
       break;
     }
     case 'bind': { const e = ix.calls.get(r.call_id); if (e) e.child_agent_id = r.child_agent_id; seen(r.child_agent_id); break; }
-    // § 6.15 (card#12451) — the subagent's state as this reporter last put it on the wire. Rides the
+    // § 6.15 — the subagent's state as this reporter last put it on the wire. Rides the
     // call's own entry, so a /clear carry keeps it with the call and a restarted flusher re-emits nothing.
     case 'activity': { const e = ix.calls.get(r.call_id); if (e) e.activity = r.state; break; }
     case 'tombstone': {
@@ -2055,7 +2045,7 @@ function capIndex(ix, nowMs) {
     if (nowMs - Date.parse(tb.closed_at || 0) > K.TOMBSTONE_MS) ix.tombstones.delete(id);
   }
   while (ix.tombstones.size > K.TOMBSTONES) { ix.tombstones.delete(ix.tombstones.keys().next().value); count('open_call_index_overflow'); }
-  // card#12013 F3 — each /clear half whose window has closed unpaired is counted, before the tombstone
+  // Each /clear half whose window has closed unpaired is counted, before the tombstone
   // that holds it can age out (K.TOMBSTONE_MS is far past either window).
   for (const c of ix.sessionsClosed.values()) tallyUnpairedClear(ix, CLEAR_HALF.end, c, nowMs, false);
   for (const s of ix.sessions.values()) tallyUnpairedClear(ix, CLEAR_HALF.start, s, nowMs, false);
@@ -2089,22 +2079,34 @@ function listBuckets(dir) {
 }
 
 /* THE COMPLETE LINES OF AN APPEND-ONLY FILE FROM BYTE `from`, and the byte offset just past the last of
- * them — the primitive the index-journal fold and the counter-sink fold both cut through (§ 11.4).
- * Trailing bytes with no final LF are a write in progress and are NOT consumed: `end` stops before them,
- * so the next read starts at the head of that line and reads it once it is complete (card#12465). The cut
- * is found in the BYTES, never in the decoded string: a string index counts UTF-16 code units, so a cut
- * taken there over a line carrying multibyte text lands the cursor inside a line. `end` is `from` when
- * nothing new is complete. Throws when the file cannot be opened or read; the caller decides what that
+ * them — the one reader behind the index-journal fold, the counter-sink fold, the spool's pending lines and
+ * its lag (§ 11.4). Trailing bytes with no final LF are a write in progress and are NOT consumed: `end` stops
+ * before them, so the next read starts at the head of that line and reads it once it is complete.
+ * `end` is `from` when nothing new is complete. `buf` is every byte read, those trailing bytes included.
+ * `lines` is the decoded text of all of them at once, which is what a fold wants; `walk` gives one line at a
+ * time, undecoded, with its own `start` and `end` in the file, for a caller that may stop at any line.
+ * EVERY OFFSET IS FOUND IN THE BYTES, never in the decoded string: a string index counts UTF-16 code units,
+ * and a byte that is not UTF-8 decodes to a three-byte replacement character, so an offset taken there lands
+ * the cursor inside a line. Throws when the file cannot be opened or read; the caller decides what that
  * costs. */
 function readCompleteLines(file, from) {
   const fd = fs.openSync(file, 'r');
   try {
     const size = fs.fstatSync(fd).size;
     const start = Math.min(from, size);
-    const buf = Buffer.alloc(size - start);
-    const got = buf.length ? fs.readSync(fd, buf, 0, buf.length, start) : 0;
-    const nl = buf.subarray(0, got).lastIndexOf(0x0A);
-    return { end: start + nl + 1, lines: nl < 0 ? [] : buf.toString('utf8', 0, nl).split('\n') };
+    const all = Buffer.alloc(size - start);
+    const buf = all.subarray(0, all.length ? fs.readSync(fd, all, 0, all.length, start) : 0);
+    const cut = buf.lastIndexOf(0x0A) + 1;
+    return {
+      end: start + cut, buf,
+      get lines() { return cut ? buf.toString('utf8', 0, cut - 1).split('\n') : []; },
+      * walk() {
+        for (let at = 0, nl; at < cut; at = nl + 1) {
+          nl = buf.indexOf(0x0A, at);
+          yield { bytes: buf.subarray(at, nl), start: start + at, end: start + nl + 1 };
+        }
+      },
+    };
   } finally { fs.closeSync(fd); }
 }
 
@@ -2120,24 +2122,24 @@ function foldIndex(spool, nowMs, opts = {}) {
     snapBucket = snap.bucket || null; snapOffset = snap.offset || 0;
     for (const e of snap.entries || []) ix.calls.set(e.call_id, e);
     for (const t of snap.tombstones || []) ix.tombstones.set(t.call_id, t);
-    // card#12013 F3 — an entry a snapshot from before `clear_tally` holds carries no key at all (this build
+    // An entry from a snapshot that predates `clear_tally` carries no key at all (this build
     // writes `null`), and loads as already decided: whether an ambiguous pick saw it was never recorded, so
     // counting it now could count an ambiguous half as unpaired.
     const tally = (x) => (Object.prototype.hasOwnProperty.call(x, 'clear_tally') ? x.clear_tally : 'pre_upgrade');
     for (const s of snap.sessions || []) ix.sessions.set(s.session_id, Object.assign(s, { clear_tally: tally(s) }));
     // A snapshot an older flusher wrote has no end_reason / paired_to: such a tombstone loads as
-    // never pairable, and expires in K.TOMBSTONE_MS (card#11817's upgrade note).
+    // never pairable, and expires in K.TOMBSTONE_MS.
     for (const c of snap.sessions_closed || []) {
       ix.sessionsClosed.set(c.session_id, { closed_at: c.closed_at, end_reason: c.end_reason || null, paired_to: c.paired_to || null, clear_tally: tally(c) });
     }
     for (const t of snap.turns || []) ix.turns.set(t.session_id, t);
     for (const a of snap.attention || []) ix.attention.set(a.session_id, a);
     for (const c of snap.compactions || []) ix.compactions.set(c.session_id, c);
-    // card#12451 — a snapshot an older flusher wrote has neither: a child bound before the upgrade has
+    // A snapshot an older flusher wrote has neither: a child bound before the upgrade has
     // no instant until its next hook, and is judged by nothing until then (it stays `working`).
     for (const a of snap.agents || []) ix.agents.set(a.agent_id, { last_at: a.last_at });
     for (const v of snap.revivable || []) ix.revivable.set(v.agent_id, { title: v.title || null, title_truncated: !!v.title_truncated, subagent_type: v.subagent_type || null });
-    // card#12447 — a snapshot an older flusher wrote has no `todo`: the state starts empty, and its
+    // A snapshot an older flusher wrote has no `todo`: the state starts empty, and its
     // `last_emitted` ABSENT, so the first derived answer emits.
     if (snap.todo && typeof snap.todo === 'object') ix.todo = loadTodo(snap.todo);
   } catch (e) {
@@ -2167,7 +2169,7 @@ function foldIndex(spool, nowMs, opts = {}) {
     catch (e) { continue; }
     // Trailing bytes with no final LF are a write in progress: NOT consumed (§ 11.4) — `end` stops
     // before them, so when this bucket is the last one folded the next fold reads that line once it is
-    // complete (card#12465). The cursor names ONE bucket: a partial line in a bucket a LATER bucket
+    // complete. The cursor names ONE bucket: a partial line in a bucket a LATER bucket
     // follows is stepped past with the bucket, and is not held here.
     ix.bucket = b; ix.offset = read.end;
     for (const line of read.lines) {
@@ -2207,7 +2209,7 @@ const SESSION_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const TOOL_NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 
 /* § 6.6's kill signature, LEG 2 — "`error` reports exit 137". The harness's wording is
- * "Exit code 137" (MEASURED at 2.1.245, card #7337), and the match is deliberately on the CODE
+ * "Exit code 137" (MEASURED at 2.1.245), and the match is deliberately on the CODE
  * rather than on the sentence: this leg discriminates nothing on its own — the session boundary
  * beside it is what does the work — so a broad code match costs nothing, while a match pinned to
  * the harness's exact phrasing would stop firing silently the day that phrasing moved, restoring
@@ -2245,15 +2247,13 @@ function clampInt(v, lo, hi, wireField) {
   return n;
 }
 
-/* ── THE SEAT WRITE LOCK (§ 11.2, card#11563) ─────────────────────────────────────────────────
+/* ── THE SEAT WRITE LOCK (§ 11.2) ─────────────────────────────────────────────────
  * ONE SEAT'S SPOOL ORDER AND ITS event_time ORDER ARE THE SAME ORDER, and this lock is what makes
- * them so. Every writer of the events tree — a hook, a statusLine render, the flusher's reaps,
- * its inferred close and its heartbeat — reads the clock its events carry only while holding
- * it, and appends those events before letting it go. Before card#11563 a hook read its clock at
- * ENTRY and appended after config load, stdin and the index fold, and the flusher appended
- * events stamped at the start of a pass that had since awaited the network; two writers could
- * therefore append in the opposite order to their clocks. Measured with the probe card#11563
- * names: 5 of 80 trials put a flusher `session.end` in the spool ahead of an older `turn.end`.
+ * them so. Every writer of the events tree — a hook, a statusLine render, the flusher's reaps
+ * and its inferred close — reads the clock its events carry only while holding
+ * it, and appends those events before letting it go. A writer that read its clock any earlier — a
+ * hook at ENTRY, before config load, stdin and the index fold; the flusher at the start of a pass
+ * that then awaits the network — could append in the opposite order to another writer's clock.
  * O_APPEND makes each LINE atomic; it orders nothing across a clock read.
  *
  * A HOOK HOLDS IT FROM ITS FIRST EMIT TO THE END OF ITS SECTION; THE FLUSHER FROM BEFORE ITS
@@ -2324,8 +2324,8 @@ function releaseWriteLock(spool) {
  * of re-opening it.
  *
  * THE LOCK IS TAKEN AT THE SECTION'S FIRST EMIT, NOT AT ITS START, and the events carry the
- * clock read the moment it is taken. Holding it from the section's start was measured on the
- * card#11563 build: a hook's index fold and payload work are ~90 % of such a hold and its appends
+ * clock read the moment it is taken. Held from the section's start it costs ten times the wait,
+ * measured: a hook's index fold and payload work are ~90 % of such a hold and its appends
  * ~10 % (median 20.9 ms against 2.0 ms on a host at load average ~21), and the hold is what every
  * concurrent hook of the seat waits on. Taken at the first emit, the guarantee is the same —
  * no writer reads its stamp between another writer's stamp and that writer's last append — for a
@@ -2353,8 +2353,8 @@ function withSeatWriter(config, spool, fn, clock = now) {
 let lastStamp = 0;
 
 /* `event_time` is the section's stamp (`withSeatWriter`), read under the seat write lock — never
- * a clock the caller passes in, which is what kept one seat's spool order and event_time order
- * apart before card#11563. Every event of one section carries the one stamp. */
+ * a clock the caller passes in, which would let one seat's spool order and event_time order part.
+ * Every event of one section carries the one stamp. */
 function makeEmitter(cfg, spool, take) {
   return function emit(kind, sessionId, data) {
     const t = take();
@@ -2379,10 +2379,8 @@ function makeEmitter(cfg, spool, take) {
      * reflect the moment of the write, because the flusher's deletion grace is measured against
      * the wall clock. A hook that entered at 13:59:59.900 and emits at 14:00:00.050 must land
      * in bucket 14: writing it into bucket 13 puts a fresh line behind a cursor the flusher may
-     * already have passed. `journal()` has always done this; `emit` and `flushCounters` took
-     * `atMs` from `hookMain`'s single entry-time `now()`, which is what made the primitive's
-     * header comment describe a defence that only one of the three writers implemented.
-     * The failure is COUNTED now (see `appendLine`), so a lost event is never a silent one. */
+     * already have passed. The failure is COUNTED (see `appendLine`), so a lost event is never a
+     * silent one. */
     // The event when its line reached the spool, and null when the append failed (and was counted): one
     // caller, § 6.16's to-do emit, persists what it sent only after the send landed.
     if (!appendLine(path.join(spool, `${utcBucket(now())}.jsonl`), line, 'events')) return null;
@@ -2420,7 +2418,7 @@ function key(payload, name) {
  * pattern (else the literal `INVALID_TOOL_NAME`, counted) and `tool_use_id` to `harness_call_ref`'s 64 B
  * (else `null`). The open AND the close read it here, because a close that matches no open call puts its
  * own name and ref on the wire as the synthesized pair's (§ 6.6), and the ingest refuses a whole batch
- * with `422` for one field over its bound (card#11574). One reader also keeps the close's name and ref
+ * with `422` for one field over its bound. One reader also keeps the close's name and ref
  * comparable with the ones the open stored, which `matchClose`'s keys compare against. */
 function toolCallOf(payload) {
   let toolName = key(payload, 'tool_name');
@@ -2434,9 +2432,8 @@ function toolCallOf(payload) {
  * Usernames leak through absolute paths, which is why § 7.3 rule 6 rewrites them." Rule 6
  * rewrites `/home/<u>/` → `~/`, and it CANNOT fire here: `path.basename` runs first, so by the
  * time `sanitize` sees the value the path structure that rule 6 matches on is gone and only a
- * bare username token is left. Taking the basename of a cwd that IS the home directory
- * therefore put the seat owner's username on the wire — literally conformant with § 6.1's
- * "sanitized basename of cwd", and a § 1 violation regardless. § 6.1 now states this rule.
+ * bare username token is left. The basename of a cwd that IS the home directory would
+ * therefore put the seat owner's username on the wire, a § 1 violation; § 6.1 states this rule.
  *
  * THE SEAT'S OWN HOME IS FOUND BY COMPARING AGAINST os.homedir(), because it can sit anywhere and
  * the runtime reports it. ANOTHER ACCOUNT'S HOME the runtime does not report, so it is found by
@@ -2473,16 +2470,15 @@ function projectLabel(payload) {
 }
 
 /* § 6.1's harness_label is `claude-code/<version>`, and D1 NAMES NO SOURCE FOR THE VERSION.
- * MEASURED on this fleet 2026-08-24: no hook payload carries one and no CLAUDE_CODE_VERSION
+ * MEASURED: no hook payload carries one and no CLAUDE_CODE_VERSION
  * exists in a hook-visible environment. So it is read from a config key whoever installs the seat
  * supplies — an install can run `claude --version` once, where it costs nothing, while a hook cannot
- * inside the 250 ms budget — and is honestly `null` plus a counter until then. There is no installer
- * (card #7336 is won't-do), and `INSTALL-LINUX.md` Step 3 leaves the key unset on purpose, because
- * a version written once goes stale at Claude Code's next self-update.
- * Filed as a D1 amendment request rather than guessed at.
+ * inside the 250 ms budget — and is honestly `null` plus a counter while the key is unset. `install.js`
+ * leaves it unset on purpose (`INSTALL.md` § `config-check`), because a version written once goes stale at
+ * Claude Code's next self-update.
  *
  * THE GAP IS COUNTED `harness_label_unset`, NEVER `payload_key_missing.*`. The key is a CONFIG
- * value the runbook leaves unset, not a harness payload key, and `payload_key_missing.*` raises
+ * value the installer leaves unset, not a harness payload key, and `payload_key_missing.*` raises
  * `harness_contract_moved` (§ 9.3) — counted there, it would badge every correctly installed seat
  * "the harness payload moved under this reporter", and teach the operator to ignore the one badge
  * that reports a Claude Code upgrade moving the hook payloads. */
@@ -2492,7 +2488,7 @@ function harnessLabel(cfg) {
   return /^[A-Za-z0-9._/-]{1,32}$/.test(v) ? v : null;
 }
 
-/* § 6.3's `console_url` (card#9416): the claude.ai address of this session's console, READ FROM
+/* § 6.3's `console_url`: the claude.ai address of this session's console, READ FROM
  * THE SESSION'S OWN TRANSCRIPT — the file the payload's `transcript_path` names. No hook payload
  * carries it, and Anthropic documents the transcript as an internal, unstable format, so this read
  * is version-tolerant by construction: every way it can fail answers `null`, and none of them throws.
@@ -2592,15 +2588,15 @@ function durationFor(entry, payload, atMs) {
   return { duration_ms: null, duration_source: 'none' };
 }
 
-/* ── A BACKGROUND DISPATCH OUTLIVES THE CALL THAT LAUNCHED IT (§ 8.5, card#11799) ─────────────
+/* ── A BACKGROUND DISPATCH OUTLIVES THE CALL THAT LAUNCHED IT (§ 8.5) ─────────────
  * The harness runs a dispatched subagent as a background task: the dispatch tool returns as soon
  * as the subagent is LAUNCHED, so its PostToolUse fires tens of ms after its PreToolUse while the
  * subagent runs on for minutes. The tool says so itself — `tool_response.status` is
  * `"async_launched"` and `tool_response.agentId` is the launched subagent's `agent_id` — which
  * is the discriminator: a call whose tool returned on LAUNCH has not finished, and closing it
- * there emptied the floor's side table (an intern IS an open dispatch call). A foreground
- * dispatch returns `status: "completed"` after its subagent finished and closes exactly as
- * before. Never a timing heuristic: the harness's own word for the case is what is read. */
+ * there would empty the floor's side table (an intern IS an open dispatch call). A foreground
+ * dispatch returns `status: "completed"` after its subagent finished and closes there.
+ * Never a timing heuristic: the harness's own word for the case is what is read. */
 function asyncLaunch(payload) {
   const tr = payload.tool_response;
   if (!tr || typeof tr !== 'object' || tr.status !== 'async_launched') return null;
@@ -2616,7 +2612,7 @@ function asyncLaunch(payload) {
  * owns. It drops a dispatch call whose subagent the payload's `background_tasks` lists: the harness
  * lists a task only while it is `running` or `pending` AND backgrounded, and a launched subagent's
  * task id IS its `agent_id`. The turn ended, the subagent did not, and its SubagentStop is what
- * closes that call. A dispatch the list does NOT name is reaped as before — the backstop for a
+ * closes that call. A dispatch the list does NOT name is reaped — the backstop for a
  * SubagentStop that never arrives. One primitive for every turn reap, so the rule cannot differ
  * between the parent's turn and a subagent's. */
 function turnReapScope(ix, payload, ownedByTurn) {
@@ -2663,7 +2659,7 @@ function reap(ctx, ix, select, abortReason, closeSource, atMs) {
 
 /* A reap that ends a session also closes any attention request open in it: a *blocked* desk
  * whose session has ended is not blocked, and D2-MUST #5 needs the exit edge to say so.
- * Every caller is an OBSERVED edge (§ 6.13): the request has no timer of its own (card#9527). */
+ * Every caller is an OBSERVED edge (§ 6.13): the request has no timer of its own. */
 function resolveAttention(ctx, ix, sessionId, resolution, source, atMs) {
   const a = ix.attention.get(sessionId);
   if (!a) return false;
@@ -2701,17 +2697,17 @@ function emitTurnEnd(ctx, ix, sessionId, endReason, apiErrorType, openBefore, ab
 }
 
 /* § 8.3's session-boundary reap — ONE primitive for every hook-observed session end: SessionEnd (the
- * only /clear signal that reaps, since card#11817) and the 16-session eviction, in a hook or in the
+ * only /clear signal that reaps) and the 16-session eviction, in a hook or in the
  * flusher. The flusher's 90-minute close shares only its session.end builder (emitSessionEnd).
  *
- * A /CLEAR DOES NOT END A RUNNING SUBAGENT; IT RE-HOMES IT (MEASURED twice at 2.1.296, interactive,
- * 2026-10-13: the subagent's hooks and its new transcript segment carry the NEW session_id, and the
+ * A /CLEAR DOES NOT END A RUNNING SUBAGENT; IT RE-HOMES IT (MEASURED twice at 2.1.296, interactive:
+ * the subagent's hooks and its new transcript segment carry the NEW session_id, and the
  * new session's Stop counts it in background_tasks). So for `session_cleared` only, an open dispatch
  * call with a bound `child_agent_id` is CARRIED instead of reaped: journaled `carry`, named on the
  * wire in `session.end.carried_call_ids`, left out of `aborted_calls` and of the turn.end's scope,
  * and re-keyed to the new session by the `pair` record the second /clear signal writes (§ 8.4). A
- * session that ends for any other reason takes everything it owned. An UNBOUND dispatch is reaped as
- * before: nothing could ever match its SubagentStop. */
+ * session that ends for any other reason takes everything it owned. An UNBOUND dispatch is reaped:
+ * nothing could ever match its SubagentStop. */
 function reapSessionBoundary(ctx, ix, sessionId, endReasonWire, abortReason, atMs) {
   const carried = (e) => abortReason === 'session_cleared' && e.is_dispatch && !!e.child_agent_id;
   const select = (e) => e.session_id === sessionId && !carried(e);
@@ -2755,17 +2751,17 @@ function emitSessionEnd(ctx, s, sessionId, endReasonWire, abortedCount, carriedI
 }
 
 /* Register the session this hook BELONGS TO. Nothing about session B is ever inferred from a
- * hook belonging to session A (§ 8.3) — two terminals on one seat is an ordinary state, and an
- * earlier draft of D1 reaped on "a hook carrying an unfamiliar session_id", which made *idle*
- * unreachable on both sessions and minted a session.end storm. This registers only the hook's
+ * hook belonging to session A (§ 8.3) — two terminals on one seat is an ordinary state, and
+ * reaping on "a hook carrying an unfamiliar session_id" would make *idle*
+ * unreachable on both sessions and mint a session.end storm. This registers only the hook's
  * own session, so the seat's live-session set is real without inferring anything.
  * `source` is passed by SessionStart(source=clear) alone, and is journaled even when the session is
  * already registered: an earlier hook of the new session can precede its SessionStart, and an
- * unmarked session is one SessionEnd(clear) can never pair with (§ 8.4, card#11817). */
+ * unmarked session is one SessionEnd(clear) can never pair with (§ 8.4). */
 function touchSession(ctx, ix, sessionId, source = null) {
   if (!sessionId) return;
   const s = ix.sessions.get(sessionId);
-  // A `resume` is journaled every time (card#12447): its record is what restores the session's to-do
+  // A `resume` is journaled every time: its record is what restores the session's to-do
   // contribution, and it moves no `start_source` (§ 8.4 pairs on `clear` alone).
   if (s && (!source || (source !== 'resume' && s.start_source === source))) return;
   const rec = source ? { k: 'session_open', session_id: sessionId, source } : { k: 'session_open', session_id: sessionId };
@@ -2773,7 +2769,7 @@ function touchSession(ctx, ix, sessionId, source = null) {
   applyIndexRecord(ix, rec, ctx.now());
 }
 
-/* § 8.4 — THE TWO /CLEAR SIGNALS PAIR BY TOMBSTONE, NEVER BY ACTIVITY (card#11817, card#11824).
+/* § 8.4 — THE TWO /CLEAR SIGNALS PAIR BY TOMBSTONE, NEVER BY ACTIVITY.
  * Each signal carries only its own session_id, so whichever arrives second looks for the first one's
  * mark: SessionStart(clear) for the latest clear-closed session no start has paired yet,
  * SessionEnd(clear) for the latest clear-started session no end has paired yet. This is pairing by
@@ -2783,7 +2779,7 @@ function touchSession(ctx, ix, sessionId, source = null) {
  * the narrow one (K.CLEAR_GAP_MS, twice the largest measured gap) because the twin it adopts is a
  * LIVE session whose calls it re-keys; any pairing older than that window is counted
  * `clear_pair_late`. A pick with more than one candidate pairs nothing and is counted
- * `clear_pair_ambiguous` (pairClear, card#12013). */
+ * `clear_pair_ambiguous` (pairClear). */
 /* THE TWO HALVES OF A /CLEAR, AS THE INDEX HOLDS THEM, AND EACH ONE'S WINDOW: what makes an entry an
  * unpaired half, when it was marked, and how long the OTHER signal may still pair it. The pairing reads
  * them (`latestUnpaired`), and so does `tallyUnpairedClear`, which counts a half its window closed on
@@ -2810,7 +2806,7 @@ function latestUnpaired(map, half, nowMs) {
 const findTwinForStart = (ix, nowMs) => latestUnpaired(ix.sessionsClosed, CLEAR_HALF.end, nowMs);
 const findTwinForEnd = (ix, nowMs) => latestUnpaired(ix.sessions, CLEAR_HALF.start, nowMs);
 
-/* card#12013 F3, option C — A HALF OF A /CLEAR THAT NOTHING PAIRED IS COUNTED, ONCE, AND ONLY BY THE
+/* A HALF OF A /CLEAR THAT NOTHING PAIRED IS COUNTED, ONCE, AND ONLY BY THE
  * FLUSHER'S COUNTING FOLD (`ix.counting`), which applies each journal record once. It is decided when the
  * half's window has closed — after it no signal can pair it — or earlier when the entry leaves the index
  * (`final`: a session that closes or is evicted can no longer be paired). `clear_tally` records the
@@ -2826,13 +2822,13 @@ function tallyUnpairedClear(ix, half, x, nowMs, final) {
 
 /* The pairing is REPORTER-INTERNAL: it moves carried index entries and nothing on the wire names it.
  * `session.start.previous_session_id`, `reap_noop_second_signal`, `clear_second_signal_found_nothing`
- * and `clear_reap_by_session_end` keep the meanings and values they had before card#11817 — see the
- * SessionStart and SessionEnd cases — because changing what a wire field MEANS is a schema bump
+ * and `clear_reap_by_session_end` say what § 6.1 and § 8.4 say (`onSessionStart`, `onSessionEnd`), and none
+ * of them says a pair was made, because changing what a wire field MEANS is a schema bump
  * (docs/VERSIONING.md, wire rule 4). `clear_signals_paired` is the pairing's own, additive counter. */
 function pairClear(ctx, ix, oldSid, newSid, twin) {
-  // MORE THAN ONE CANDIDATE IS NOT A PICK (card#12013). Recency cannot tell this clear's twin from
+  // MORE THAN ONE CANDIDATE IS NOT A PICK. Recency cannot tell this clear's twin from
   // another terminal's: with two terminals' SessionEnd(clear)s both ahead of either SessionStart(clear),
-  // the latest crossed them, and the other terminal's next Stop aborted this one's running subagent.
+  // taking the latest would cross them, and the other terminal's next Stop would abort this one's running subagent.
   // Unpaired, each carry stays under its own old session, where its SubagentStop still closes it.
   // The halves it could not tell apart are marked, so `tallyUnpairedClear` does not count them a second
   // time as unpaired: the signal that looked (`oldSid` closed, `newSid` open) and every candidate it saw.
@@ -2854,7 +2850,7 @@ function pairClear(ctx, ix, oldSid, newSid, twin) {
   if (twin.age_ms > K.CLEAR_GAP_MS) count('clear_pair_late');
 }
 
-/* § 8.5's revival path (card#12451). The stopped dispatch's kept title and type are re-sent on a NEW
+/* § 8.5's revival path. The stopped dispatch's kept title and type are re-sent on a NEW
  * dispatch call: an `open` record that carries `child_agent_id` at the open (which is what tells the fold
  * it was synthesized, and takes the id out of the store), its `bind`, and the pair the PreToolUse(Agent)
  * it stands in for would have emitted. The title is re-derived under the CURRENT `descriptors` mode, as
@@ -2885,463 +2881,494 @@ function reviveDispatch(ctx, ix, sid, agentId, payload, atMs) {
   count('subagent_revived');
 }
 
+/* ── ONE FUNCTION PER HOOK (§ 6) ──────────────────────────────────────────────────────────────
+ * Each takes the one object `handleHook` builds, and its signature names what it reads of it. The helpers of one
+ * hook stand above it. */
+
+/* ── SessionStart (§ 6.1) — one of the two /clear signals (§ 8.4) ─────────────────────── */
+function onSessionStart({ ctx, payload, ix, sid, atMs, emit }) {
+  const source = coerceEnum(key(payload, 'source'), ENUM.session_start_source, 'unknown', 'session.start.source');
+  let previous = null;
+  // Registered FIRST, so a `pair` this hook writes finds the new session in the index. A `resume` is
+  // journaled too: it restores the session's to-do contribution (§ 6.16).
+  touchSession(ctx, ix, sid, source === 'clear' || source === 'resume' ? source : null);
+  // § 6.16 — a /clear's new session starts with no list.
+  if (source === 'clear') appendTodo(ctx, ix, { k: 'todo_end', session_id: sid, tool_name: 'SessionStart' });
+  if (source === 'clear') {
+    /* § 8.4 — SessionStart(clear) carries only its own (new) session_id; this build sends no
+     * previous_session_id key (MEASURED). Two separate jobs, and NEITHER reaps:
+     *
+     * 1. THE SELECTION: the seat's most-recently-active open session other than its own. It sets
+     *    `previous_session_id`, the predicate's `false` branch, and — when it selects none —
+     *    `reap_noop_second_signal` and `clear_second_signal_found_nothing` (§ 6.1). It only names: in
+     *    the measured order the cleared session is already closed, so on a seat with a second terminal
+     *    what this selects is that terminal.
+     * 2. THE PAIRING (reporter-internal): the latest unpaired clear-closed session, whose carried
+     *    dispatches move to this session. */
+    let pick = null;
+    for (const [x, rec] of ix.sessions) {
+      if (x === sid) continue;
+      if (!pick || Date.parse(rec.last_active || 0) > Date.parse(ix.sessions.get(pick).last_active || 0)) pick = x;
+    }
+    if (pick) {
+      previous = pick;
+      predicate('clear_reap_by_session_end', false);
+    } else {
+      count('reap_noop_second_signal');
+      count('clear_second_signal_found_nothing');
+    }
+    const twin = findTwinForStart(ix, atMs);
+    if (twin) pairClear(ctx, ix, twin.session_id, sid, twin);
+  }
+  // § 6.10 — this session's own compaction, never another terminal's. With none open there is nothing to end.
+  if (source === 'compact') closeCompaction(ctx, ix, sid, 'session_start_compact', atMs);
+  emit('session.start', sid, {
+    source, project_label: projectLabel(payload), harness_label: harnessLabel(ctx.config),
+    previous_session_id: previous,
+  });
+  if (RESTART_SOURCES.includes(source)) forgetAttentionBefore(ctx, ix, ctx.take(), atMs);
+}
+
+/* ── SessionEnd (§ 6.2) — an OBSERVATION, never an inference ──────────────────────────── */
+function onSessionEnd({ ctx, payload, ix, sid, atMs }) {
+  const reason = coerceEnum(key(payload, 'reason'), ENUM.session_end_reason, 'other', 'session.end.end_reason');
+  if (reason === 'clear' && !ix.sessions.has(sid) && ix.sessionsClosed.has(sid)) {
+    // This session's boundary set is already on the wire, and a second one would double-close
+    // every call it named. SessionStart(clear) reaps nothing, so only three things reach here: a
+    // duplicate delivery of this hook, a /clear of a session the flusher already closed as
+    // `inferred_silence`, and one the 16-session cap evicted within the last K.TOMBSTONE_MS.
+    count('reap_noop_second_signal');
+    return;
+  }
+  touchSession(ctx, ix, sid);
+  reapSessionBoundary(ctx, ix, sid, reason, reason === 'clear' ? 'session_cleared' : 'session_ended', atMs);
+  // § 6.16 — the session's to-do contribution ends, whatever the reason.
+  appendTodo(ctx, ix, { k: 'todo_end', session_id: sid, tool_name: 'SessionEnd' });
+  if (reason === 'clear') {
+    // A SessionStart that came first makes this hook the second signal, which counts the no-op and
+    // does not evaluate the predicate (§ 8.4). The start reaps nothing; the twin it left is what says
+    // it came first.
+    const twin = findTwinForEnd(ix, atMs);
+    if (twin) { pairClear(ctx, ix, sid, twin.session_id, twin); count('reap_noop_second_signal'); }
+    else predicate('clear_reap_by_session_end', true);
+  }
+}
+
+/* ── UserPromptSubmit (§ 6.3) ─────────────────────────────────────────────────────────── */
+function onUserPromptSubmit({ ctx, payload, ix, sid, atMs, emit }) {
+  const prompt = typeof payload.prompt === 'string' ? payload.prompt : null;
+  // A human typing is a human present (§ 6.13); a prompt the harness submits is not one, and withholds
+  // the resolution — the second carve-out to § 6.0 rule 2, counted on both branches and per kind.
+  // D1-SILENT on the order of the two events; the resolution is emitted FIRST, matching every other
+  // close-before-trigger ordering in § 8.3 and putting the human's presence before the turn it starts.
+  const harnessKind = harnessPromptKind(prompt);
+  predicate('prompt_from_harness', harnessKind !== null);
+  if (harnessKind === null) resolveAttention(ctx, ix, sid, 'human_input', 'user_prompt_submit', atMs);
+  else count(`prompt_harness_kind.${harnessKind}`);
+  touchSession(ctx, ix, sid);
+  journal(ctx, { k: 'turn_open', session_id: sid, prompt_id: payload.prompt_id || null });
+  applyIndexRecord(ix, { k: 'turn_open', session_id: sid, prompt_id: payload.prompt_id || null, at: rfc3339(atMs) }, atMs);
+  emit('turn.start', sid, {
+    // Only the LENGTH transits — a size, not content (§ 6.3). The prompt text never does.
+    prompt_chars: prompt === null ? null : clampInt(prompt.length, 0, 1000000, 'turn.start.prompt_chars'),
+    project_label: projectLabel(payload),
+    console_url: consoleUrl(payload, ctx.config),
+  });
+}
+
+/* ── Stop / StopFailure (§ 6.4) — the turn reap ────────────────────────────────────────── */
+function onStop({ ctx, hookName, payload, ix, sid, agentId, atMs }) {
+  const isFailure = hookName === 'StopFailure';
+  const scope = agentId || 'main';
+  // A dispatch whose subagent the payload lists as a running background task is not part of
+  // the turn that ended — it is neither reaped nor counted in `open_calls_at_end`.
+  const inScope = turnReapScope(ix, payload, (e) => e.session_id === sid && (e.agent_scope_id || 'main') === scope);
+  const openBefore = [...ix.calls.values()].filter(inScope).length;
+  // A StopFailure lists no background tasks, so a dispatch it reaps says nothing about its helper: the
+  // failure ends the turn of the agent that failed, and a helper's wait stays up (§ 6.13).
+  const ended = isFailure ? [scope] : agentsEndedWith(ix, scope, inScope);
+  const aborted = reap(ctx, ix, inScope, isFailure ? 'api_error' : 'turn_boundary', 'reap_turn_boundary', atMs);
+  // § 8.3 — turn.end is emitted ONLY when the triggering payload carries no agent_id: a
+  // subagent finishing is not the turn ending.
+  if (!agentId) {
+    emitTurnEnd(ctx, ix, sid, isFailure ? 'api_error' : 'stop_hook',
+      isFailure ? coerceEnum(key(payload, 'error'), ENUM.stopfailure_error, 'unrecognised', 'turn.end.api_error_type') : null,
+      openBefore, aborted, payload, atMs);
+  }
+  dropFromWaits(ctx, ix, sid, { agent_ids: ended }, atMs);
+}
+
+/* ── PreToolUse (§ 6.5, § 6.7) ─────────────────────────────────────────────────────────── */
+
+/* The dispatch call that launched the subagent this hook runs under, or null: one whose binding is not known is counted. */
+function parentCallOf(ix, agentId) {
+  let parentCallId = null;
+  if (agentId) {
+    for (const e of ix.calls.values()) if (e.child_agent_id === agentId) { parentCallId = e.call_id; break; }
+    if (!parentCallId) count('agent_bind_unresolved');
+  }
+  return parentCallId;
+}
+
+/* § 6.15 — THE RESUME: a hook under a subagent THIS fold holds `idle` says it works
+ * again, journaled first and emitted immediately BEFORE this call's tool.start. The fold may be
+ * stale (it is made outside the lock, and the lock can lapse): a duplicate `working` carries the
+ * value the server already holds and moves nothing, and the flusher's next pass repairs any
+ * `idle` this fold did not see — so the resume is self-healing, never exact (§ 6.15). */
+function resumeSubagent(ctx, ix, sid, parentCallId) {
+  if (parentCallId && ix.calls.get(parentCallId).activity === 'idle') {
+    journal(ctx, { k: 'activity', call_id: parentCallId, state: 'working' });
+    ix.calls.get(parentCallId).activity = 'working';
+    ctx.emit('subagent.activity', sid, { call_id: parentCallId, activity_state: 'working' });
+  }
+}
+
+/* What a dispatch call says of its subagent: its title, sanitized, and its type. Both null on any other call. */
+function dispatchLabels(isDispatch, ti, mode) {
+  // § 6.7 — the title is the dispatch's free-text description, so only `descriptors: "full"` sends it.
+  const title = isDispatch && mode === 'full' && typeof ti.description === 'string' ? sanitize(`${ti.description}`, K.TITLE_CAP) : null;
+  const st = isDispatch && typeof ti.subagent_type === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(ti.subagent_type) ? ti.subagent_type : null;
+  return { title, st };
+}
+
+function emitSpawn(ctx, sid, toolName, callId, title, st) {
+  // § 6.7 — the dispatch tool's PAYLOAD tool_name is "Agent" at 2.1.240; "Task" is the
+  // model-facing name. Both are matched, because a design keyed on "Task" alone would
+  // emit no subagent.spawn on any seat running this build — a whole feature reading zero
+  // forever, from one transcribed string. Which one fired is counted.
+  count(`dispatch_tool_name.${toolName}`);
+  if (title) countSanitizer(title);
+  ctx.emit('subagent.spawn', sid, {
+    call_id: callId, title: title ? title.text : null,
+    title_truncated: title ? title.truncated : false, subagent_type: st,
+  });
+}
+
+function onPreToolUse({ ctx, payload, ix, sid, agentId, atMs, emit }) {
+  touchSession(ctx, ix, sid);
+  const { toolName, ref } = toolCallOf(payload);
+  const ti = payload.tool_input && typeof payload.tool_input === 'object' ? payload.tool_input : {};
+  const mode = descriptorMode(ctx.config);
+  const d = buildDescriptor(toolName, ti, mode);
+  predicate('descriptor_allowlisted', d.allowlisted);
+  const p = buildPurpose(toolName, ti, mode);
+  // § 9.4 — a call with no description is ordinary, so it is read past `key()`, whose counter says the
+  // harness contract moved. The predicate reads the payload, not `p`: `mode` must not make it constant.
+  if (toolName === 'Bash') predicate('bash_description_present', typeof ti.description === 'string');
+  // § 6.5 — agent_scope is labelled from the harness's own agent_id PAYLOAD FIELD and from
+  // nothing else. Both branches ride the heartbeat as the `agent_scope_subagent` predicate,
+  // so a harness that starts sending agent_id everywhere (constant true) or stops sending
+  // it (constant false) is an alarm rather than a silent re-meaning. It LABELS; nothing in
+  // the pipeline gates on it.
+  predicate('agent_scope_subagent', !!agentId);
+  const parentCallId = parentCallOf(ix, agentId);
+  resumeSubagent(ctx, ix, sid, parentCallId);
+  const isDispatch = toolName === 'Agent' || toolName === 'Task';
+  const callId = ulid(atMs);
+  const openBefore = ix.calls.size;
+  const { title, st } = dispatchLabels(isDispatch, ti, mode);
+  const rec = {
+    k: 'open', call_id: callId, session_id: sid, tool_name: toolName, harness_call_ref: ref,
+    is_dispatch: isDispatch, agent_scope_id: agentId, prompt_id: payload.prompt_id || null,
+  };
+  // The dispatch's own title and type ride its open record (§ 8.5): the revival re-sends them and
+  // the SubagentStart tie-break reads the type. Exactly what the spawn below sends, never more.
+  if (isDispatch) Object.assign(rec, { title: title ? title.text : null, title_truncated: title ? title.truncated : false, subagent_type: st });
+  journal(ctx, rec);
+  applyIndexRecord(ix, Object.assign({}, rec, { at: rfc3339(atMs) }), atMs);
+  emit('tool.start', sid, {
+    call_id: callId, tool_name: toolName, descriptor: d.descriptor,
+    descriptor_truncated: d.truncated, purpose: p.purpose, purpose_truncated: p.truncated,
+    agent_scope: agentId ? 'subagent' : 'main',
+    parent_call_id: parentCallId, harness_call_ref: ref,
+    open_calls_before: Math.min(openBefore, K.OPEN_CALLS),
+  });
+  if (isDispatch) emitSpawn(ctx, sid, toolName, callId, title, st);
+}
+
+/* ── PostToolUse / PostToolUseFailure (§ 6.6) — the trigger IS the outcome ─────────────── */
+
+/* The call of a close that matched none, its `tool.start` emitted here. */
+function synthesizeOpen(ctx, ix, sid, agentId, payload, toolName, ref, atMs) {
+  // § 6.6 — a close matching no open call SYNTHESIZES the pair, so the ledger never
+  // contains a close without an open. That keeps every consumer's open-call arithmetic
+  // total and makes the anomaly a visible flag rather than a silent negative count.
+  const callId = ulid(atMs);
+  ctx.emit('tool.start', sid, {
+    call_id: callId, tool_name: toolName, descriptor: null, descriptor_truncated: false,
+    agent_scope: agentId ? 'subagent' : 'main', parent_call_id: null,
+    harness_call_ref: ref, open_calls_before: Math.min(ix.calls.size, K.OPEN_CALLS),
+    synthesized: true,
+  });
+  return { call_id: callId, session_id: sid, tool_name: toolName, started_at: rfc3339(atMs), is_dispatch: false, prompt_id: payload.prompt_id || null };
+}
+
+function keepLaunchedOpen(ctx, ix, sid, entry, launch, atMs) {
+  count('dispatch_background_launch');
+  if (launch.agentId && entry.child_agent_id !== launch.agentId) {
+    // The EXACT binding: the tool names the subagent it launched, so this outranks
+    // SubagentStart's sole-unbound rule and corrects it where that rule guessed.
+    journal(ctx, { k: 'bind', call_id: entry.call_id, child_agent_id: launch.agentId });
+    entry.child_agent_id = launch.agentId;
+    count('agent_bind_launch_ref');
+  }
+  dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: true }, atMs);
+}
+
+/* § 6.6's KILL SIGNATURE — two independent signals, and NEITHER MAY BE PROMOTED TO A SOLE
+ * RULE. `is_interrupt` is the harness's own kill-vs-fail discriminator, but it is MEASURED
+ * `false` on the headline kill (a `/clear` SIGKILL reports `Exit code 137` with
+ * `is_interrupt: false`, at 2.1.245), so it alone misses that kill and mints the
+ * false idle this ledger exists to prevent. Exit 137 alone is SIGKILL in general — an OOM
+ * kill is a GENUINE failure the agent reads and carries on from, and reading it as `aborted`
+ * would block *idle* on a turn that legitimately finished, the same defect wearing the other
+ * hat. So the second leg is exit 137 AND a session boundary, which is § 8.6's structural
+ * fact: a call belongs to the session it was opened in.
+ *
+ * IT IS EVALUATED ONCE THE CLOSE HAS FOUND ITS CALL, and not on the payload alone —
+ * the boundary is a property of the CALL, so it is unknowable until the match is made. */
+function failureOutcome(payload, sid, entry) {
+  let outcome = 'failed', abortReason = null;
+  const ii = payload.is_interrupt;
+  if (typeof ii !== 'boolean') count('payload_key_missing.is_interrupt');
+  const err = key(payload, 'error');
+  const exit137 = typeof err === 'string' && EXIT_137_RE.test(err);
+  // BOTH ids must be real for the comparison to mean anything: a null session_id is
+  // `bad_session_id`'s artifact (§ 3.2), not a boundary, and a SYNTHESIZED entry carries
+  // this hook's own session because the open was never seen — in both cases the leg cannot
+  // fire, which the counter below then says out loud rather than assuming away.
+  const crossSession = typeof sid === 'string' && typeof entry.session_id === 'string'
+    && entry.session_id !== sid;
+  if (ii === true || (exit137 && crossSession)) { outcome = 'aborted'; abortReason = 'interrupted'; }
+  else if (exit137) {
+    // § 6.6's STATED RESIDUAL, made visible instead of assumed away: a SIGKILL whose close
+    // did not cross a session boundary closes `failed`. An OOM kill increments this
+    // legitimately, so § 9.3 reads it as a rate rather than an alarm; a `/clear` kill
+    // appearing here is the close beating both `/clear` signals.
+    count('kill_close_same_session');
+  }
+  return { outcome, abortReason };
+}
+
+/* The close a tool's own hook reports: the ledger's, unless a reap already wrote it, and the events of it. */
+function closeFromHook(ctx, ix, sid, payload, { entry, tombstone, matchKind, toolName, failed, outcome, abortReason }, atMs) {
+  const d = durationFor(entry, payload, atMs);
+  if (!tombstone) {
+    journal(ctx, { k: 'close', call_id: entry.call_id, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use', outcome });
+    applyIndexRecord(ix, { k: 'close', call_id: entry.call_id, outcome, at: rfc3339(atMs) }, atMs);
+  }
+  ctx.emit('tool.end', sid, {
+    call_id: entry.call_id, tool_name: entry.tool_name || toolName, outcome,
+    abort_reason: abortReason, duration_ms: d.duration_ms, duration_source: d.duration_source,
+    close_source: failed ? 'post_tool_use_failure' : 'post_tool_use', match: matchKind,
+  });
+  if (entry.is_dispatch) {
+    ctx.emit('subagent.stop', sid, {
+      call_id: entry.call_id, outcome, abort_reason: abortReason,
+      duration_ms: d.duration_ms, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use',
+    });
+  }
+  dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: outcome !== 'aborted' }, atMs,
+    entry.is_dispatch && outcome === 'completed');
+}
+
+function onPostToolUse({ ctx, hookName, payload, ix, sid, agentId, atMs }) {
+  touchSession(ctx, ix, sid);
+  const failed = hookName === 'PostToolUseFailure';
+  // § 6.16 — a MAIN-AGENT close of a to-do tool appends one record and emits nothing:
+  // the flusher derives the title, because a hook that read the map and emitted would be the
+  // read-modify-write § 8.2 forbids.
+  if (!failed && !agentId) todoFromClose(ctx, ix, sid, payload);
+  const { toolName, ref } = toolCallOf(payload);
+  const m = matchClose(ix, toolName, ref);
+  let entry = m.entry, matchKind = m.match;
+  if (!entry) {
+    entry = synthesizeOpen(ctx, ix, sid, agentId, payload, toolName, ref, atMs);
+    matchKind = 'synthesized';
+  } else if (m.tombstone && entry.closed_by === 'subagent_stop_hook') {
+    // § 8.5 — the dispatch call's own close arriving SECOND: its SubagentStop already closed
+    // it and put the close on the wire. A second close for one call_id is a duplicate, so
+    // nothing is emitted; only what it says of an open request is honoured (§ 6.13).
+    count('dispatch_close_after_subagent_stop');
+    dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: payload.is_interrupt !== true }, atMs, true);
+    return;
+  } else if (m.tombstone) {
+    count('tombstone_late_close');   // the reap was too eager for this call
+  }
+  // § 8.5 — a dispatch whose tool returned on LAUNCH stays open: its SubagentStop closes it.
+  const launch = !failed && !m.tombstone && entry.is_dispatch ? asyncLaunch(payload) : null;
+  if (launch) {
+    keepLaunchedOpen(ctx, ix, sid, entry, launch, atMs);
+    return;
+  }
+  const { outcome, abortReason } = failed ? failureOutcome(payload, sid, entry) : { outcome: 'completed', abortReason: null };
+  closeFromHook(ctx, ix, sid, payload, { entry, tombstone: m.tombstone, matchKind, toolName, failed, outcome, abortReason }, atMs);
+}
+
+/* ── SubagentStart (§ 8.5) — a BINDING, not an event ──────────────────────────────────── */
+function onSubagentStart({ ctx, payload, ix, sid, agentId, atMs }) {
+  touchSession(ctx, ix, sid);
+  if (!agentId) { count('payload_key_missing.agent_id'); return; }
+  // There is NO exact-reference binding row, because the payload carries no reference to
+  // bind on: SubagentStart's complete key set at 2.1.240 has no tool_use_id and no
+  // parent_tool_use_id (MEASURED). prompt_id does not discriminate — parent and subagent
+  // share it. So the sole-unbound rule is this hook's only rule, and its ambiguous case is
+  // counted rather than guessed. The EXACT binding comes from elsewhere: a background
+  // launch's own PostToolUse names the agent it launched (§ 8.5), and a call it
+  // already bound to THIS agent_id must not have some other call bound to it as well.
+  if ([...ix.calls.values()].some((e) => e.child_agent_id === agentId)) return;
+  // § 8.5's REVIVAL: a SubagentStart for a subagent whose dispatch its SubagentStop
+  // closed is that subagent revived by a message (MEASURED at 2.1.311: the same agent_id, no
+  // PreToolUse(Agent)). The closed call never reopens (§ 8.6), so the revival is a NEW dispatch,
+  // synthesized here and bound at once — exact by construction, so it outranks the rules below.
+  if (ix.revivable.has(agentId)) { reviveDispatch(ctx, ix, sid, agentId, payload, atMs); return; }
+  const unbound = [...ix.calls.values()].filter((e) => e.session_id === sid && e.is_dispatch && !e.child_agent_id);
+  // The tie-break: `agent_type` is the one key a SubagentStart shares with its
+  // dispatch's input (MEASURED equal on every capture), so where several are unbound and exactly one
+  // is of that type, that one is the subagent's. Two of one type stay a guess, and are not bound.
+  const agentType = typeof payload.agent_type === 'string' ? payload.agent_type : null;
+  const typed = unbound.length > 1 && agentType ? unbound.filter((e) => e.subagent_type === agentType) : [];
+  const pick = unbound.length === 1 ? unbound[0] : typed.length === 1 ? typed[0] : null;
+  if (pick) {
+    journal(ctx, { k: 'bind', call_id: pick.call_id, child_agent_id: agentId });
+    pick.child_agent_id = agentId;
+    count(unbound.length === 1 ? 'agent_bind_sole_unbound' : 'agent_bind_type_match');
+  } else if (unbound.length > 1) {
+    count('agent_bind_ambiguous');   // no guess is written
+  }
+}
+
+/* ── SubagentStop (§ 8.5) — one payload value, two lookups, in this order ──────────────── */
+function onSubagentStop({ ctx, payload, ix, sid, agentId, atMs, emit }) {
+  touchSession(ctx, ix, sid);
+  if (agentId) {
+    // 1. SCOPE — reap the subagent's own inner calls. This is the ONLY rule in the design
+    //    that ever closes a call opened inside a subagent, because Stop does not fire
+    //    there (MEASURED). Without it, a call refused by the permission layer — which
+    //    fires PreToolUse and then no close hook of any kind — would have no close rule at all
+    //    before its session ended. Inner calls close FIRST so a consumer never sees a
+    //    parent close while its children are still open.
+    //    A dispatch this subagent launched that the payload lists as a running background task
+    //    is exempt, by the same rule as the Stop reap.
+    //    Scoped by agent_id ALONE, in any session: an agent_id is the subagent's own, and after a
+    //    /clear re-homed the subagent its inner calls were opened under a later session_id than
+    //    the one this stop may arrive under.
+    const inScope = turnReapScope(ix, payload, (e) => e.agent_scope_id === agentId);
+    const ended = agentsEndedWith(ix, agentId, inScope);
+    reap(ctx, ix, inScope, 'turn_boundary', 'reap_turn_boundary', atMs);
+    dropFromWaits(ctx, ix, sid, { agent_ids: ended }, atMs);
+  }
+  // 2. BINDING — close the dispatch call this subagent belongs to.
+  let entry = null, matchKind = null;
+  if (agentId) for (const e of ix.calls.values()) if (e.child_agent_id === agentId) { entry = e; matchKind = 'agent_id'; break; }
+  if (!entry) {
+    // Not a defence against a missing agent_id — the key is always there. It is the
+    // recovery path for a LOST bind record (a torn index-journal line), without which that
+    // call would sit open to its 60-minute orphan ceiling. So it considers UNBOUND calls
+    // only: a call bound to another agent_id is that agent's by construction, and the
+    // harness fires SubagentStop for agents no dispatch launched far more often than for
+    // dispatches — with a background dispatch open for minutes, an unrestricted
+    // rule would close it at the first such stop.
+    const dispatches = [...ix.calls.values()].filter((e) => e.is_dispatch && !e.child_agent_id);
+    if (dispatches.length === 1) { entry = dispatches[0]; matchKind = 'sole_open'; }
+  }
+  if (!entry) { count('subagent_stop_unmatched'); return; }
+  const d = durationFor(entry, {}, atMs);
+  const closeRec = { k: 'close', call_id: entry.call_id, close_source: 'subagent_stop_hook', outcome: 'completed' };
+  journal(ctx, closeRec);
+  applyIndexRecord(ix, closeRec, atMs);
+  // The payload carries agent_id, agent_type, agent_transcript_path, last_assistant_message,
+  // stop_hook_active, background_tasks and session_crons — and NO error indicator of any
+  // kind (MEASURED). The hook genuinely cannot distinguish a subagent that succeeded from
+  // one that failed, so reporting the transition it DOES observe is the only honest option;
+  // close_source is what tells a consumer this came from the secondary signal.
+  emit('tool.end', sid, {
+    call_id: entry.call_id, tool_name: entry.tool_name, outcome: 'completed',
+    abort_reason: null, duration_ms: d.duration_ms, duration_source: d.duration_source,
+    close_source: 'subagent_stop_hook', match: matchKind,
+  });
+  emit('subagent.stop', sid, {
+    call_id: entry.call_id, outcome: 'completed', abort_reason: null,
+    duration_ms: d.duration_ms, close_source: 'subagent_stop_hook',
+  });
+}
+
+/* ── PreCompact / PostCompact (§ 6.9, § 6.10) ─────────────────────────────────────────── */
+function onPreCompact({ ctx, payload, ix, sid, atMs, emit }) {
+  touchSession(ctx, ix, sid);
+  const trigger = coerceEnum(key(payload, 'trigger'), ENUM.precompact_trigger, 'unknown', 'compaction.start.trigger');
+  const sample = readSample(ctx, sid, atMs);
+  journal(ctx, { k: 'compaction_open', session_id: sid });
+  // custom_instructions is present on this payload and NEVER transits: human-authored prose
+  // about the session's content, which § 1 excludes from the wire outright.
+  emit('compaction.start', sid, {
+    trigger,
+    context_used_pct: sample ? sample.used_pct : null,
+    context_used_pct_age_s: sample ? Math.round((atMs - Date.parse(sample.at)) / 1000) : null,
+    open_calls: Math.min(ix.calls.size, K.OPEN_CALLS),
+  });
+}
+
+function onPostCompact({ ctx, ix, sid, atMs }) {
+  touchSession(ctx, ix, sid);
+  // compact_summary — the whole model-authored summary of the conversation — is the single
+  // largest and most content-bearing field the harness offers any hook. It is not read, not
+  // sanitized and not logged.
+  if (!closeCompaction(ctx, ix, sid, 'post_compact', atMs)) count('compaction_double_close');
+}
+
+/* ── The attention pair (§ 6.12, § 6.13) ──────────────────────────────────────────────── */
+// Not subscribed (§ 6.0): only a settings.json an earlier version wrote still delivers this one, until the
+// installer takes the entry out. It opens the request its Notification would.
+function onPermissionRequest({ ctx, ix, sid, agentId, atMs }) {
+  touchSession(ctx, ix, sid);
+  openAttention(ctx, ix, sid, 'permission_request_hook', 'permission_required', agentId, atMs);
+}
+
+function onPermissionDenied({ ctx, ix, sid, atMs }) {
+  touchSession(ctx, ix, sid);
+  // `denied` means AUTO MODE denied it. A human clicking "no" fires nothing at all: that request
+  // ends at their next prompt, or when the agents that could have asked have ended their turns (§ 6.13).
+  resolveAttention(ctx, ix, sid, 'denied', 'permission_denied_hook', atMs);
+}
+
+function onNotification({ ctx, payload, ix, sid, agentId, atMs }) {
+  touchSession(ctx, ix, sid);
+  const type = typeof payload.notification_type === 'string' ? payload.notification_type : null;
+  const kind = type ? NOTIFICATION_KIND[type] : undefined;
+  if (kind) { openAttention(ctx, ix, sid, 'notification_hook', kind, agentId, atMs); return; }
+  // ONE OF THE TWO CARVE-OUTS to § 6.0 rule 2, and it is never silent; `harnessPromptKind()` decides
+  // the other. Most Notification types are not attention requests at all (auth_success, agent_completed, the quota_auto_resume_*
+  // family); emitting for them would put EVERY seat into a false *blocked* — the exact
+  // mirror of the false-idle defect this design exists to prevent. Every suppressed type is
+  // counted INDIVIDUALLY, and a type the table has never seen is counted separately again,
+  // so "a type we chose not to emit for" and "a type we have never seen" are never one
+  // number. A rising `enum_value_unknown.notification_type` is the trigger for an edit.
+  count(`notification_not_attention.${type === null ? 'null' : type}`);
+  if (type === null || !NOTIFICATION_NOT_ATTENTION.includes(type)) count('enum_value_unknown.notification_type');
+}
+
+/* A Map, so a hook named like a member of every object, `constructor`, is one nobody subscribed to. */
+const HOOK_HANDLERS = new Map([
+  ['SessionStart', onSessionStart], ['SessionEnd', onSessionEnd], ['UserPromptSubmit', onUserPromptSubmit],
+  ['Stop', onStop], ['StopFailure', onStop],
+  ['PreToolUse', onPreToolUse], ['PostToolUse', onPostToolUse], ['PostToolUseFailure', onPostToolUse],
+  ['SubagentStart', onSubagentStart], ['SubagentStop', onSubagentStop],
+  ['PreCompact', onPreCompact], ['PostCompact', onPostCompact],
+  ['PermissionRequest', onPermissionRequest], ['PermissionDenied', onPermissionDenied], ['Notification', onNotification],
+]);
 function handleHook(ctx, hookName, payload, ix, atMs) {
   const sid = validSessionId(payload.session_id);
-  const emit = ctx.emit;
   const agentId = typeof payload.agent_id === 'string' ? payload.agent_id : null;
-
-  switch (hookName) {
-    /* ── SessionStart (§ 6.1) — one of the two /clear signals (§ 8.4) ─────────────────────── */
-    case 'SessionStart': {
-      const source = coerceEnum(key(payload, 'source'), ENUM.session_start_source, 'unknown', 'session.start.source');
-      let previous = null;
-      // Registered FIRST, so a `pair` this hook writes finds the new session in the index. A `resume` is
-      // journaled too (card#12447): it restores the session's to-do contribution (§ 6.16).
-      touchSession(ctx, ix, sid, source === 'clear' || source === 'resume' ? source : null);
-      // § 6.16 — a /clear's new session starts with no list.
-      if (source === 'clear') appendTodo(ctx, ix, { k: 'todo_end', session_id: sid, tool_name: 'SessionStart' });
-      if (source === 'clear') {
-        /* § 8.4 — SessionStart(clear) carries only its own (new) session_id; this build sends no
-         * previous_session_id key (MEASURED). Two separate jobs, and since card#11824 NEITHER reaps:
-         *
-         * 1. THE SELECTION, unchanged from before card#11817: the seat's most-recently-active open
-         *    session other than its own. It sets `previous_session_id`, the predicate's `false`
-         *    branch, and — when it selects none — `reap_noop_second_signal` and
-         *    `clear_second_signal_found_nothing`, exactly as it always has (§ 6.1). It used to REAP
-         *    what it selected; in the measured order the cleared session is already closed, so on a
-         *    seat with a second terminal it selected that terminal and ended it. It now only names.
-         * 2. THE PAIRING (reporter-internal): the latest unpaired clear-closed session, whose carried
-         *    dispatches move to this session. */
-        let pick = null;
-        for (const [x, rec] of ix.sessions) {
-          if (x === sid) continue;
-          if (!pick || Date.parse(rec.last_active || 0) > Date.parse(ix.sessions.get(pick).last_active || 0)) pick = x;
-        }
-        if (pick) {
-          previous = pick;
-          predicate('clear_reap_by_session_end', false);
-        } else {
-          count('reap_noop_second_signal');
-          count('clear_second_signal_found_nothing');
-        }
-        const twin = findTwinForStart(ix, atMs);
-        if (twin) pairClear(ctx, ix, twin.session_id, sid, twin);
-      }
-      if (source === 'compact') {
-        for (const [s] of ix.compactions) { closeCompaction(ctx, ix, s, 'session_start_compact', atMs); break; }
-      }
-      emit('session.start', sid, {
-        source, project_label: projectLabel(payload), harness_label: harnessLabel(ctx.config),
-        previous_session_id: previous,
-      });
-      if (RESTART_SOURCES.includes(source)) forgetAttentionBefore(ctx, ix, ctx.take(), atMs);
-      break;
-    }
-
-    /* ── SessionEnd (§ 6.2) — an OBSERVATION, never an inference ──────────────────────────── */
-    case 'SessionEnd': {
-      const reason = coerceEnum(key(payload, 'reason'), ENUM.session_end_reason, 'other', 'session.end.end_reason');
-      if (reason === 'clear' && !ix.sessions.has(sid) && ix.sessionsClosed.has(sid)) {
-        // This session's boundary set is already on the wire, and a second one would double-close
-        // every call it named. Since SessionStart(clear) stopped reaping (card#11817) only three
-        // things reach here: a duplicate delivery of this hook, a /clear of a session the flusher
-        // already closed as `inferred_silence`, and one the 16-session cap evicted within the last
-        // K.TOMBSTONE_MS.
-        count('reap_noop_second_signal');
-        break;
-      }
-      touchSession(ctx, ix, sid);
-      reapSessionBoundary(ctx, ix, sid, reason, reason === 'clear' ? 'session_cleared' : 'session_ended', atMs);
-      // § 6.16 (card#12447) — the session's to-do contribution ends, whatever the reason.
-      appendTodo(ctx, ix, { k: 'todo_end', session_id: sid, tool_name: 'SessionEnd' });
-      if (reason === 'clear') {
-        // The counter and predicate keep their pre-card#11817 values: before, a SessionStart that
-        // came first had already reaped this session, and this hook counted the no-op instead of
-        // evaluating the predicate. Now the start reaps nothing, and the twin it left is what says it
-        // came first.
-        const twin = findTwinForEnd(ix, atMs);
-        if (twin) { pairClear(ctx, ix, sid, twin.session_id, twin); count('reap_noop_second_signal'); }
-        else predicate('clear_reap_by_session_end', true);
-      }
-      break;
-    }
-
-    /* ── UserPromptSubmit (§ 6.3) ─────────────────────────────────────────────────────────── */
-    case 'UserPromptSubmit': {
-      const prompt = typeof payload.prompt === 'string' ? payload.prompt : null;
-      // A human typing is a human present (§ 6.13); a prompt the harness submits is not one, and withholds
-      // the resolution — the second carve-out to § 6.0 rule 2, counted on both branches and per kind.
-      // D1-SILENT on the order of the two events; the resolution is emitted FIRST, matching every other
-      // close-before-trigger ordering in § 8.3 and putting the human's presence before the turn it starts.
-      const harnessKind = harnessPromptKind(prompt);
-      predicate('prompt_from_harness', harnessKind !== null);
-      if (harnessKind === null) resolveAttention(ctx, ix, sid, 'human_input', 'user_prompt_submit', atMs);
-      else count(`prompt_harness_kind.${harnessKind}`);
-      touchSession(ctx, ix, sid);
-      journal(ctx, { k: 'turn_open', session_id: sid, prompt_id: payload.prompt_id || null });
-      applyIndexRecord(ix, { k: 'turn_open', session_id: sid, prompt_id: payload.prompt_id || null, at: rfc3339(atMs) }, atMs);
-      emit('turn.start', sid, {
-        // Only the LENGTH transits — a size, not content (§ 6.3). The prompt text never does.
-        prompt_chars: prompt === null ? null : clampInt(prompt.length, 0, 1000000, 'turn.start.prompt_chars'),
-        project_label: projectLabel(payload),
-        console_url: consoleUrl(payload, ctx.config),
-      });
-      break;
-    }
-
-    /* ── Stop / StopFailure (§ 6.4) — the turn reap ────────────────────────────────────────── */
-    case 'Stop':
-    case 'StopFailure': {
-      const isFailure = hookName === 'StopFailure';
-      const scope = agentId || 'main';
-      // A dispatch whose subagent the payload lists as a running background task is not part of
-      // the turn that ended — it is neither reaped nor counted in `open_calls_at_end`.
-      const inScope = turnReapScope(ix, payload, (e) => e.session_id === sid && (e.agent_scope_id || 'main') === scope);
-      const openBefore = [...ix.calls.values()].filter(inScope).length;
-      // A StopFailure lists no background tasks, so a dispatch it reaps says nothing about its helper: the
-      // failure ends the turn of the agent that failed, and a helper's wait stays up (§ 6.13).
-      const ended = isFailure ? [scope] : agentsEndedWith(ix, scope, inScope);
-      const aborted = reap(ctx, ix, inScope, isFailure ? 'api_error' : 'turn_boundary', 'reap_turn_boundary', atMs);
-      // § 8.3 — turn.end is emitted ONLY when the triggering payload carries no agent_id: a
-      // subagent finishing is not the turn ending.
-      if (!agentId) {
-        emitTurnEnd(ctx, ix, sid, isFailure ? 'api_error' : 'stop_hook',
-          isFailure ? coerceEnum(key(payload, 'error'), ENUM.stopfailure_error, 'unrecognised', 'turn.end.api_error_type') : null,
-          openBefore, aborted, payload, atMs);
-      }
-      dropFromWaits(ctx, ix, sid, { agent_ids: ended }, atMs);
-      break;
-    }
-
-    /* ── PreToolUse (§ 6.5, § 6.7) ─────────────────────────────────────────────────────────── */
-    case 'PreToolUse': {
-      touchSession(ctx, ix, sid);
-      const { toolName, ref } = toolCallOf(payload);
-      const ti = payload.tool_input && typeof payload.tool_input === 'object' ? payload.tool_input : {};
-      const mode = descriptorMode(ctx.config);
-      const d = buildDescriptor(toolName, ti, mode);
-      predicate('descriptor_allowlisted', d.allowlisted);
-      const p = buildPurpose(toolName, ti, mode);
-      // § 9.4 — a call with no description is ordinary, so it is read past `key()`, whose counter says the
-      // harness contract moved. The predicate reads the payload, not `p`: `mode` must not make it constant.
-      if (toolName === 'Bash') predicate('bash_description_present', typeof ti.description === 'string');
-      // § 6.5 — agent_scope is labelled from the harness's own agent_id PAYLOAD FIELD and from
-      // nothing else. Both branches ride the heartbeat as the `agent_scope_subagent` predicate,
-      // so a harness that starts sending agent_id everywhere (constant true) or stops sending
-      // it (constant false) is an alarm rather than a silent re-meaning. It LABELS; nothing in
-      // the pipeline gates on it.
-      predicate('agent_scope_subagent', !!agentId);
-      let parentCallId = null;
-      if (agentId) {
-        for (const e of ix.calls.values()) if (e.child_agent_id === agentId) { parentCallId = e.call_id; break; }
-        if (!parentCallId) count('agent_bind_unresolved');
-      }
-      // § 6.15 (card#12451) — THE RESUME: a hook under a subagent THIS fold holds `idle` says it works
-      // again, journaled first and emitted immediately BEFORE this call's tool.start. The fold may be
-      // stale (it is made outside the lock, and the lock can lapse): a duplicate `working` carries the
-      // value the server already holds and moves nothing, and the flusher's next pass repairs any
-      // `idle` this fold did not see — so the resume is self-healing, never exact (§ 6.15).
-      if (parentCallId && ix.calls.get(parentCallId).activity === 'idle') {
-        journal(ctx, { k: 'activity', call_id: parentCallId, state: 'working' });
-        ix.calls.get(parentCallId).activity = 'working';
-        emit('subagent.activity', sid, { call_id: parentCallId, activity_state: 'working' });
-      }
-      const isDispatch = toolName === 'Agent' || toolName === 'Task';
-      const callId = ulid(atMs);
-      const openBefore = ix.calls.size;
-      // § 6.7 — the title is the dispatch's free-text description, so only `descriptors: "full"` sends it.
-      const title = isDispatch && mode === 'full' && typeof ti.description === 'string' ? sanitize(`${ti.description}`, K.TITLE_CAP) : null;
-      const st = isDispatch && typeof ti.subagent_type === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(ti.subagent_type) ? ti.subagent_type : null;
-      const rec = {
-        k: 'open', call_id: callId, session_id: sid, tool_name: toolName, harness_call_ref: ref,
-        is_dispatch: isDispatch, agent_scope_id: agentId, prompt_id: payload.prompt_id || null,
-      };
-      // The dispatch's own title and type ride its open record (§ 8.5): the revival re-sends them and
-      // the SubagentStart tie-break reads the type. Exactly what the spawn below sends, never more.
-      if (isDispatch) Object.assign(rec, { title: title ? title.text : null, title_truncated: title ? title.truncated : false, subagent_type: st });
-      journal(ctx, rec);
-      applyIndexRecord(ix, Object.assign({}, rec, { at: rfc3339(atMs) }), atMs);
-      emit('tool.start', sid, {
-        call_id: callId, tool_name: toolName, descriptor: d.descriptor,
-        descriptor_truncated: d.truncated, purpose: p.purpose, purpose_truncated: p.truncated,
-        agent_scope: agentId ? 'subagent' : 'main',
-        parent_call_id: parentCallId, harness_call_ref: ref,
-        open_calls_before: Math.min(openBefore, K.OPEN_CALLS),
-      });
-      if (isDispatch) {
-        // § 6.7 — the dispatch tool's PAYLOAD tool_name is "Agent" at 2.1.240; "Task" is the
-        // model-facing name. Both are matched, because a design keyed on "Task" alone would
-        // emit no subagent.spawn on any seat running this build — a whole feature reading zero
-        // forever, from one transcribed string. Which one fired is counted.
-        count(`dispatch_tool_name.${toolName}`);
-        if (title) countSanitizer(title);
-        emit('subagent.spawn', sid, {
-          call_id: callId, title: title ? title.text : null,
-          title_truncated: title ? title.truncated : false, subagent_type: st,
-        });
-      }
-      break;
-    }
-
-    /* ── PostToolUse / PostToolUseFailure (§ 6.6) — the trigger IS the outcome ─────────────── */
-    case 'PostToolUse':
-    case 'PostToolUseFailure': {
-      touchSession(ctx, ix, sid);
-      const failed = hookName === 'PostToolUseFailure';
-      // § 6.16 (card#12447) — a MAIN-AGENT close of a to-do tool appends one record and emits nothing:
-      // the flusher derives the title, because a hook that read the map and emitted would be the
-      // read-modify-write § 8.2 forbids.
-      if (!failed && !agentId) todoFromClose(ctx, ix, sid, payload);
-      const { toolName, ref } = toolCallOf(payload);
-      const m = matchClose(ix, toolName, ref);
-      let entry = m.entry, matchKind = m.match;
-      if (!entry) {
-        // § 6.6 — a close matching no open call SYNTHESIZES the pair, so the ledger never
-        // contains a close without an open. That keeps every consumer's open-call arithmetic
-        // total and makes the anomaly a visible flag rather than a silent negative count.
-        const callId = ulid(atMs);
-        emit('tool.start', sid, {
-          call_id: callId, tool_name: toolName, descriptor: null, descriptor_truncated: false,
-          agent_scope: agentId ? 'subagent' : 'main', parent_call_id: null,
-          harness_call_ref: ref, open_calls_before: Math.min(ix.calls.size, K.OPEN_CALLS),
-          synthesized: true,
-        });
-        entry = { call_id: callId, session_id: sid, tool_name: toolName, started_at: rfc3339(atMs), is_dispatch: false, prompt_id: payload.prompt_id || null };
-        matchKind = 'synthesized';
-      } else if (m.tombstone && entry.closed_by === 'subagent_stop_hook') {
-        // § 8.5 — the dispatch call's own close arriving SECOND: its SubagentStop already closed
-        // it and put the close on the wire. A second close for one call_id is a duplicate, so
-        // nothing is emitted; only what it says of an open request is honoured (§ 6.13).
-        count('dispatch_close_after_subagent_stop');
-        dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: payload.is_interrupt !== true }, atMs, true);
-        break;
-      } else if (m.tombstone) {
-        count('tombstone_late_close');   // the reap was too eager for this call
-      }
-      // § 8.5 — a dispatch whose tool returned on LAUNCH stays open: its SubagentStop closes it.
-      const launch = !failed && !m.tombstone && entry.is_dispatch ? asyncLaunch(payload) : null;
-      if (launch) {
-        count('dispatch_background_launch');
-        if (launch.agentId && entry.child_agent_id !== launch.agentId) {
-          // The EXACT binding: the tool names the subagent it launched, so this outranks
-          // SubagentStart's sole-unbound rule and corrects it where that rule guessed.
-          journal(ctx, { k: 'bind', call_id: entry.call_id, child_agent_id: launch.agentId });
-          entry.child_agent_id = launch.agentId;
-          count('agent_bind_launch_ref');
-        }
-        dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: true }, atMs);
-        break;
-      }
-      /* § 6.6's KILL SIGNATURE — two independent signals, and NEITHER MAY BE PROMOTED TO A SOLE
-       * RULE. `is_interrupt` is the harness's own kill-vs-fail discriminator, but it is MEASURED
-       * `false` on the headline kill (a `/clear` SIGKILL reports `Exit code 137` with
-       * `is_interrupt: false`, card #7337 at 2.1.245), so it alone misses that kill and mints the
-       * false idle this ledger exists to prevent. Exit 137 alone is SIGKILL in general — an OOM
-       * kill is a GENUINE failure the agent reads and carries on from, and reading it as `aborted`
-       * would block *idle* on a turn that legitimately finished, the same defect wearing the other
-       * hat. So the second leg is exit 137 AND a session boundary, which is § 8.6's structural
-       * fact: a call belongs to the session it was opened in.
-       *
-       * IT IS EVALUATED HERE, after the close has found its call, and not on the payload alone —
-       * the boundary is a property of the CALL, so it is unknowable until the match is made. */
-      let outcome = failed ? 'failed' : 'completed', abortReason = null;
-      if (failed) {
-        const ii = payload.is_interrupt;
-        if (typeof ii !== 'boolean') count('payload_key_missing.is_interrupt');
-        const err = key(payload, 'error');
-        const exit137 = typeof err === 'string' && EXIT_137_RE.test(err);
-        // BOTH ids must be real for the comparison to mean anything: a null session_id is
-        // `bad_session_id`'s artifact (§ 3.2), not a boundary, and a SYNTHESIZED entry carries
-        // this hook's own session because the open was never seen — in both cases the leg cannot
-        // fire, which the counter below then says out loud rather than assuming away.
-        const crossSession = typeof sid === 'string' && typeof entry.session_id === 'string'
-          && entry.session_id !== sid;
-        if (ii === true || (exit137 && crossSession)) { outcome = 'aborted'; abortReason = 'interrupted'; }
-        else if (exit137) {
-          // § 6.6's STATED RESIDUAL, made visible instead of assumed away: a SIGKILL whose close
-          // did not cross a session boundary closes `failed`. An OOM kill increments this
-          // legitimately, so § 9.3 reads it as a rate rather than an alarm; a `/clear` kill
-          // appearing here is the close beating both `/clear` signals.
-          count('kill_close_same_session');
-        }
-      }
-      const d = durationFor(entry, payload, atMs);
-      if (!m.tombstone) {
-        journal(ctx, { k: 'close', call_id: entry.call_id, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use', outcome });
-        applyIndexRecord(ix, { k: 'close', call_id: entry.call_id, outcome, at: rfc3339(atMs) }, atMs);
-      }
-      emit('tool.end', sid, {
-        call_id: entry.call_id, tool_name: entry.tool_name || toolName, outcome,
-        abort_reason: abortReason, duration_ms: d.duration_ms, duration_source: d.duration_source,
-        close_source: failed ? 'post_tool_use_failure' : 'post_tool_use', match: matchKind,
-      });
-      if (entry.is_dispatch) {
-        emit('subagent.stop', sid, {
-          call_id: entry.call_id, outcome, abort_reason: abortReason,
-          duration_ms: d.duration_ms, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use',
-        });
-      }
-      dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: outcome !== 'aborted' }, atMs,
-        entry.is_dispatch && outcome === 'completed');
-      break;
-    }
-
-    /* ── SubagentStart (§ 8.5) — a BINDING, not an event ──────────────────────────────────── */
-    case 'SubagentStart': {
-      touchSession(ctx, ix, sid);
-      if (!agentId) { count('payload_key_missing.agent_id'); break; }
-      // There is NO exact-reference binding row, because the payload carries no reference to
-      // bind on: SubagentStart's complete key set at 2.1.240 has no tool_use_id and no
-      // parent_tool_use_id (MEASURED). prompt_id does not discriminate — parent and subagent
-      // share it. So the sole-unbound rule is this hook's only rule, and its ambiguous case is
-      // counted rather than guessed. The EXACT binding comes from elsewhere: a background
-      // launch's own PostToolUse names the agent it launched (§ 8.5, card#11799), and a call it
-      // already bound to THIS agent_id must not have some other call bound to it as well.
-      if ([...ix.calls.values()].some((e) => e.child_agent_id === agentId)) break;
-      // § 8.5's REVIVAL (card#12451): a SubagentStart for a subagent whose dispatch its SubagentStop
-      // closed is that subagent revived by a message (MEASURED at 2.1.311: the same agent_id, no
-      // PreToolUse(Agent)). The closed call never reopens (§ 8.6), so the revival is a NEW dispatch,
-      // synthesized here and bound at once — exact by construction, so it outranks the rules below.
-      if (ix.revivable.has(agentId)) { reviveDispatch(ctx, ix, sid, agentId, payload, atMs); break; }
-      const unbound = [...ix.calls.values()].filter((e) => e.session_id === sid && e.is_dispatch && !e.child_agent_id);
-      // The tie-break (round 2, finding 7): `agent_type` is the one key a SubagentStart shares with its
-      // dispatch's input (MEASURED equal on every capture), so where several are unbound and exactly one
-      // is of that type, that one is the subagent's. Two of one type stay a guess, and are not bound.
-      const agentType = typeof payload.agent_type === 'string' ? payload.agent_type : null;
-      const typed = unbound.length > 1 && agentType ? unbound.filter((e) => e.subagent_type === agentType) : [];
-      const pick = unbound.length === 1 ? unbound[0] : typed.length === 1 ? typed[0] : null;
-      if (pick) {
-        journal(ctx, { k: 'bind', call_id: pick.call_id, child_agent_id: agentId });
-        pick.child_agent_id = agentId;
-        count(unbound.length === 1 ? 'agent_bind_sole_unbound' : 'agent_bind_type_match');
-      } else if (unbound.length > 1) {
-        count('agent_bind_ambiguous');   // no guess is written
-      }
-      break;
-    }
-
-    /* ── SubagentStop (§ 8.5) — one payload value, two lookups, in this order ──────────────── */
-    case 'SubagentStop': {
-      touchSession(ctx, ix, sid);
-      if (agentId) {
-        // 1. SCOPE — reap the subagent's own inner calls. This is the ONLY rule in the design
-        //    that ever closes a call opened inside a subagent, because Stop does not fire
-        //    there (MEASURED). Without it, a call refused by the permission layer — which
-        //    fires PreToolUse and then no close hook of any kind — had no close rule at all
-        //    before its session ended. Inner calls close FIRST so a consumer never sees a
-        //    parent close while its children are still open.
-        //    A dispatch this subagent launched that the payload lists as a running background task
-        //    is exempt, by the same rule as the Stop reap (card#11799).
-        //    Scoped by agent_id ALONE, in any session: an agent_id is the subagent's own, and after a
-        //    /clear re-homed the subagent its inner calls were opened under a later session_id than
-        //    the one this stop may arrive under (card#11817).
-        const inScope = turnReapScope(ix, payload, (e) => e.agent_scope_id === agentId);
-        const ended = agentsEndedWith(ix, agentId, inScope);
-        reap(ctx, ix, inScope, 'turn_boundary', 'reap_turn_boundary', atMs);
-        dropFromWaits(ctx, ix, sid, { agent_ids: ended }, atMs);
-      }
-      // 2. BINDING — close the dispatch call this subagent belongs to.
-      let entry = null, matchKind = null;
-      if (agentId) for (const e of ix.calls.values()) if (e.child_agent_id === agentId) { entry = e; matchKind = 'agent_id'; break; }
-      if (!entry) {
-        // Not a defence against a missing agent_id — the key is always there. It is the
-        // recovery path for a LOST bind record (a torn index-journal line), without which that
-        // call would sit open to its 60-minute orphan ceiling. So it considers UNBOUND calls
-        // only: a call bound to another agent_id is that agent's by construction, and the
-        // harness fires SubagentStop for agents no dispatch launched far more often than for
-        // dispatches (card#11799) — with a background dispatch open for minutes, an unrestricted
-        // rule closed it at the first such stop.
-        const dispatches = [...ix.calls.values()].filter((e) => e.is_dispatch && !e.child_agent_id);
-        if (dispatches.length === 1) { entry = dispatches[0]; matchKind = 'sole_open'; }
-      }
-      if (!entry) { count('subagent_stop_unmatched'); break; }
-      const d = durationFor(entry, {}, atMs);
-      const closeRec = { k: 'close', call_id: entry.call_id, close_source: 'subagent_stop_hook', outcome: 'completed' };
-      journal(ctx, closeRec);
-      applyIndexRecord(ix, closeRec, atMs);
-      // The payload carries agent_id, agent_type, agent_transcript_path, last_assistant_message,
-      // stop_hook_active, background_tasks and session_crons — and NO error indicator of any
-      // kind (MEASURED). The hook genuinely cannot distinguish a subagent that succeeded from
-      // one that failed, so reporting the transition it DOES observe is the only honest option;
-      // close_source is what tells a consumer this came from the secondary signal.
-      emit('tool.end', sid, {
-        call_id: entry.call_id, tool_name: entry.tool_name, outcome: 'completed',
-        abort_reason: null, duration_ms: d.duration_ms, duration_source: d.duration_source,
-        close_source: 'subagent_stop_hook', match: matchKind,
-      });
-      emit('subagent.stop', sid, {
-        call_id: entry.call_id, outcome: 'completed', abort_reason: null,
-        duration_ms: d.duration_ms, close_source: 'subagent_stop_hook',
-      });
-      break;
-    }
-
-    /* ── PreCompact / PostCompact (§ 6.9, § 6.10) ─────────────────────────────────────────── */
-    case 'PreCompact': {
-      touchSession(ctx, ix, sid);
-      const trigger = coerceEnum(key(payload, 'trigger'), ENUM.precompact_trigger, 'unknown', 'compaction.start.trigger');
-      const sample = readSample(ctx, sid, atMs);
-      journal(ctx, { k: 'compaction_open', session_id: sid });
-      // custom_instructions is present on this payload and NEVER transits: human-authored prose
-      // about the session's content, which § 1 excludes from the wire outright.
-      emit('compaction.start', sid, {
-        trigger,
-        context_used_pct: sample ? sample.used_pct : null,
-        context_used_pct_age_s: sample ? Math.round((atMs - Date.parse(sample.at)) / 1000) : null,
-        open_calls: Math.min(ix.calls.size, K.OPEN_CALLS),
-      });
-      break;
-    }
-    case 'PostCompact': {
-      touchSession(ctx, ix, sid);
-      // compact_summary — the whole model-authored summary of the conversation — is the single
-      // largest and most content-bearing field the harness offers any hook. It is not read, not
-      // sanitized and not logged.
-      if (!closeCompaction(ctx, ix, sid, 'post_compact', atMs)) count('compaction_double_close');
-      break;
-    }
-
-    /* ── The attention pair (§ 6.12, § 6.13) ──────────────────────────────────────────────── */
-    // Not subscribed (§ 6.0): only a settings.json an earlier version wrote still delivers this one, until the
-    // installer takes the entry out. It opens the request its Notification would.
-    case 'PermissionRequest': {
-      touchSession(ctx, ix, sid);
-      openAttention(ctx, ix, sid, 'permission_request_hook', 'permission_required', agentId, atMs);
-      break;
-    }
-    case 'PermissionDenied': {
-      touchSession(ctx, ix, sid);
-      // `denied` means AUTO MODE denied it. A human clicking "no" fires nothing at all: that request
-      // ends at their next prompt, or when the agents that could have asked have ended their turns (§ 6.13).
-      resolveAttention(ctx, ix, sid, 'denied', 'permission_denied_hook', atMs);
-      break;
-    }
-    case 'Notification': {
-      touchSession(ctx, ix, sid);
-      const type = typeof payload.notification_type === 'string' ? payload.notification_type : null;
-      const kind = type ? NOTIFICATION_KIND[type] : undefined;
-      if (kind) { openAttention(ctx, ix, sid, 'notification_hook', kind, agentId, atMs); break; }
-      // ONE OF THE TWO CARVE-OUTS to § 6.0 rule 2, and it is never silent; `harnessPromptKind()` decides
-      // the other. Most Notification types are not attention requests at all (auth_success, agent_completed, the quota_auto_resume_*
-      // family); emitting for them would put EVERY seat into a false *blocked* — the exact
-      // mirror of the false-idle defect this design exists to prevent. Every suppressed type is
-      // counted INDIVIDUALLY, and a type the table has never seen is counted separately again,
-      // so "a type we chose not to emit for" and "a type we have never seen" are never one
-      // number. A rising `enum_value_unknown.notification_type` is the trigger for an edit.
-      count(`notification_not_attention.${type === null ? 'null' : type}`);
-      if (type === null || !NOTIFICATION_NOT_ATTENTION.includes(type)) count('enum_value_unknown.notification_type');
-      break;
-    }
-    default:
-      count(`payload_key_missing.unsubscribed_hook.${hookName}`);
-      break;
-  }
+  const on = HOOK_HANDLERS.get(hookName);
+  if (on) on({ ctx, hookName, payload, ix, sid, agentId, atMs, emit: ctx.emit });
+  else count(`payload_key_missing.unsubscribed_hook.${hookName}`);
 }
 
 /* ── WHICH AGENTS AN OPEN REQUEST WAITS ON (§ 6.13) ───────────────────────────────────────────
  * No hook names the call or the agent a prompt is about, so a request records in `waits` every agent of its
  * session that could be the one asking: `{agent: [call_id…]}`, `main` for the main agent. An agent leaves when
- * each call recorded for it has closed by its own hook, or when its turn ends. One recorded with no call leaves
+ * a close hook has been matched to each call recorded for it, or when its turn ends. One recorded with no call leaves
  * at its turn's end, or, once a second ask has added calls for it, when those calls close. A new call of its own
  * proves nothing, and neither does a reap this reporter infers.
  *
@@ -3390,7 +3417,7 @@ function agentsEndedWith(ix, agent, inScope) {
   return [agent, ...[...ix.calls.values()].filter((e) => inScope(e) && e.is_dispatch && e.child_agent_id).map((e) => e.child_agent_id)];
 }
 
-/* The one place that decides that every agent has moved on. `drop` is a call that closed by its own hook, with
+/* The one place that decides that every agent has moved on. `drop` is a call a close hook was matched to, with
  * whether it ran, or the agents whose turns ended. `granted` needs a recorded call that ran; without one, every
  * agent's turn ended on a prompt refused or dismissed, which is a human's answer too. `helperFinished` says the
  * call is a dispatch closing on its helper's end. */
@@ -3488,8 +3515,8 @@ function readSample(ctx, sid, atMs) {
 /* THE ONE FLUSHER SPAWN (P-7), shared by the hook's respawn below and the installer's Windows start
  * (`install.js`), so the two cannot drift. `cwd` is the user's home and never the spawner's: a child
  * inherits its parent's working directory and holds it for its whole life, and on Windows a process's
- * working directory cannot be deleted or renamed while it runs — a flusher started from a hook held
- * the folder that hook ran in until the flusher exited (card#12471).
+ * working directory cannot be deleted or renamed while it runs — a flusher started in the hook's own folder
+ * would hold it until the flusher exited.
  *
  * WHAT THE SPAWNER RESOLVED AGAINST ITS OWN DIRECTORY, THE FLUSHER STILL RESOLVES THE SAME WAY. The two
  * paths the flusher takes from its environment, `FLEET_REPORTER_CONFIG` and `$COORD_CONFIG`, are made
@@ -3553,7 +3580,7 @@ function enforceSpoolBoundFromHook(spool, atMs, config, sites) {
   if (!oldest || oldest.slice(0, 10) === cur) { count('spool_overflow_deferred'); return; }
   if (!deletableBucket(oldest.slice(0, 10), atMs)) { count('spool_overflow_deferred'); return; }
   /* A hook holds no state, so it reads each site's cursor from the flusher's state.json, read-only and
-   * through the one entry predicate the flusher uses (§ 3.1, card#12180): the flusher writes it by
+   * through the one entry predicate the flusher uses (§ 3.1): the flusher writes it by
    * atomic rename, so the read is never torn, and a site with no usable entry gives no cursor, which
    * counts the whole bucket. The hook WRITES NOTHING to state.json — an entry marked for reset is read
    * with its kept cursors unchanged — and its counts leave by the sink's `s` member. The saved cursor
@@ -3575,12 +3602,12 @@ function bucketCursors(state, sites, cfg, b) {
 }
 
 /* § 11.3 — `spool_dropped_events` counts the lines of the dropped bucket PAST EACH SITE'S DELIVERY
- * CURSOR (card#12180), the byte offset up to which every line has been delivered to that site or already
+ * CURSOR, the byte offset up to which every line has been delivered to that site or already
  * counted under its own loss counter (corrupt, rejected, oversize, unreadable). A site with no cursor had
  * nothing of the bucket disposed of and counts every line. Each site's loss is counted on that site, so
- * `lossy` is raised where the loss was felt and nowhere else; counting the whole file made a seat whose
- * spool sits at its bound with delivered history render `lossy` on every drop with nothing lost
- * (card#11548). Neither caller touches any site's persisted request: it carries its own bytes. */
+ * `lossy` is raised where the loss was felt and nowhere else; counting the whole file would make a seat whose
+ * spool sits at its bound with delivered history render `lossy` on every drop with nothing lost.
+ * Neither caller touches any site's persisted request: it carries its own bytes. */
 function dropSpoolBucket(spool, file, cursorsBySite) {
   const p = path.join(spool, file);
   let buf = null;
@@ -3605,7 +3632,7 @@ function dropSpoolBucket(spool, file, cursorsBySite) {
  * harness's BLOCK signal and every other non-zero puts our stderr in the transcript.
  * ════════════════════════════════════════════════════════════════════════════════════════════ */
 
-/* `config_invalid` BY SCOPE (§ 3.1, § 9.3, card#12180): a seat-scoped error counts the seat-level total,
+/* `config_invalid` BY SCOPE (§ 3.1, § 9.3): a seat-scoped error counts the seat-level total,
  * which every site's heartbeat carries; a site-scoped one counts on the site it names and on no other. A
  * site element with no valid name has no entry to hold a count, and is named by its index in the log and
  * in `selftest`, which is where it shows. Returns every error, for the caller's one log line. */
@@ -3622,8 +3649,8 @@ function interpretHook(config, spool, hookName, payload, clock) {
     const ix = foldIndex(spool, sectionAt);
     // § 8.2 — the seventeenth session evicts the least-recently-active one, and the eviction
     // REAPS: its open calls close exactly as a SessionEnd would and its session.end goes out as
-    // `inferred_silence`. Without this the bound was asserted twice with nothing enforcing it,
-    // and the seventeenth session's calls would never be reaped at all.
+    // `inferred_silence`. Without this nothing would enforce the bound, and the seventeenth
+    // session's calls would never be reaped at all.
     for (const evicted of ix.evicted) reapSessionBoundary(ctx, ix, evicted, 'inferred_silence', 'session_ended', sectionAt);
     handleHook(ctx, hookName, payload, ix, sectionAt);
     return sectionAt;
@@ -3655,9 +3682,9 @@ function hookMain(hookName, delivered) {
   // healthy value is 0 and any non-zero is real.
   if (typeof payload.hook_event_name === 'string' && payload.hook_event_name !== hookName) count('hook_name_mismatch');
 
-  /* ONE SECTION OF THE SEAT WRITER (§ 11.2, card#11563). Its decision clock is read here, after
+  /* ONE SECTION OF THE SEAT WRITER (§ 11.2). Its decision clock is read here, after
    * stdin, and its events carry the stamp read when its first emit takes the seat write lock —
-   * never the entry-time clock a hook used to stamp with, which let another writer append a
+   * never a clock read at entry, which would let another writer append a
    * later-stamped event ahead of this hook's older one. No clock is read before this point. */
   const at = interpretHook(config, spool, hookName, payload);
   enforceSpoolBoundFromHook(spool, at, config, loaded.sites);
@@ -3705,7 +3732,7 @@ function statuslineMain() {
 
   try {
     if (spool && config.seat_id && config.enabled !== false) {
-      // A section of the seat writer, like every writer of the events tree (§ 11.2, card#11563):
+      // A section of the seat writer, like every writer of the events tree (§ 11.2):
       // a `context.sample` carries the stamp its emit takes the lock with. A suppressed render
       // emits nothing and never takes the lock.
       withSeatWriter(config, spool, (ctx, sectionAt) => sampleContext(ctx, parsePayload(raw), sectionAt));
@@ -3720,9 +3747,9 @@ function statuslineMain() {
     if (typeof wrapped === 'string' && wrapped.trim()) {
       // `input` is a BUFFER and no `encoding` is set. Passing a string input together with
       // `encoding: 'buffer'` makes Node do Buffer.from(input, 'buffer') and throw
-      // ERR_UNKNOWN_ENCODING — which this function's own try/catch then swallowed into a
+      // ERR_UNKNOWN_ENCODING — which this function's own try/catch would swallow into a
       // `wrapped_statusline_failures` increment, silently blanking the status line of every
-      // seat that had one. With no encoding, spawnSync already returns Buffers.
+      // seat that has one. With no encoding, spawnSync already returns Buffers.
       const r = lazy('child_process').spawnSync(wrapped, {
         shell: true, input: Buffer.from(raw, 'utf8'), timeout: K.WRAPPED_STATUSLINE_MS,
         windowsHide: true, maxBuffer: 1024 * 1024,
@@ -3821,19 +3848,19 @@ function sampleContext(ctx, payload, atMs) {
 
 const statePath = (spool) => path.join(spool, 'state.json');
 
-/* A state with no owner: `flusherMain` sets `owner_pid`, `owner_started_at` and `started_at` before its first save, and
+/* A state with no owner: `claimSeat` sets `owner_pid`, `owner_started_at` and `started_at` before its first save, and
  * the hook's bound check, the other caller of `loadState`, reads the site cursors alone. */
 function newState() {
   return {
     counter_offsets: {}, counters: {}, counter_rises: {}, predicates: {},
     last_hook_at: null,
-    /* § 11.4's per-bucket corrupt-line DISPOSAL MARK (card#12180): the offset up to which a bucket's
+    /* § 11.4's per-bucket corrupt-line DISPOSAL MARK: the offset up to which a bucket's
      * unusable lines have been quarantined and counted, whichever site's lane reached them first, so a
      * torn line is disposed of once for the seat and not once per site. */
     disposed: {},
     /* ONE ENTRY PER SITE, keyed by the site's name (§ 3.1, *State per site*) — and read ONLY through
      * `siteEntry`. The seat-level members above stay at the top level. There is deliberately no top-level
-     * `seq_epoch`/`next_seq`: a build before card#12180 reads this file as the wrong shape and takes
+     * `seq_epoch`/`next_seq`: a build that keeps them there reads this file as the wrong shape and takes
      * § 11.4's reset (a fresh epoch, a re-send), which is what makes a downgrade safe. */
     sites: nameMap(),
   };
@@ -3883,19 +3910,19 @@ function loadState(spool) {
   } catch (e) {
     /* § 11.4 — A MINTED STATE RE-SENDS; IT DOES NOT SKIP. Both branches below get the same
      * state: no site entries, so every site starts by § 3.1 rule 1 — a fresh seq_epoch, and every
-     * bucket still on disk from byte 0, the oldest included. An earlier draft of D1 did the opposite and
-     * the cost was severe and silent: up to a full spool of unsent events — days of them — discarded with
+     * bucket still on disk from byte 0, the oldest included. Skipping to the end of the spool instead
+     * would silently discard up to a full spool of unsent events — days of them — with
      * no counter incremented, while § 0 item 9 promises a counter for every discarded event and
-     * seq_epoch_change is explicitly never alarmed. A corrupt 200-byte file would have deleted a
+     * seq_epoch_change is explicitly never alarmed: a corrupt 200-byte file would delete a
      * week of a seat's history invisibly. Re-sending is nearly free and provably safe: every
      * event carries a unique event_id and the server's 10-day dedup window exceeds the spool's
      * 8-day residency BY DESIGN.
      *
-     * WHICH BRANCH IS A RESET (§ 9.3's `state_reset` row, card#9374). A state.json that EXISTS
+     * WHICH BRANCH IS A RESET (§ 9.3's `state_reset` row). A state.json that EXISTS
      * and cannot be used (a read error other than ENOENT, empty, truncated, unparseable, the
      * wrong shape) is a reset, counted `state_reset` and badged `epoch_reset`. A MISSING one is
-     * a first start, or state lost with the file, and counts nothing. Counting it badged every
-     * new seat `epoch_reset` for good, because the badge is derived from a running total. The
+     * a first start, or state lost with the file, and counts nothing: counting it would badge every
+     * new seat `epoch_reset`. The
      * spool cannot tell a first start from lost state: a hook spools its event before it
      * respawns the flusher, so a first start usually finds data waiting. Lost state on a seat
      * that has already reported is still visible, as the server's `seq_epoch_change` on the new
@@ -4008,11 +4035,9 @@ function reconcileSites(state, cfg, sites, atMs, log) {
 
 /* § 2.3 — ONE ANSWER TO "AM I STILL THE OWNER", AND ONE OUTCOME WHEN IT IS NO.
  *
- * THROWN, NOT RETURNED. The refusal used to be a `false` from `saveState`, and every caller
- * ignored it: the drain kept posting from its in-memory `next_seq` and the loop kept running
- * passes, so a flusher that had DETECTED another owner went on emitting the same seqs as that
- * owner — the two-producer state the check exists to prevent. A return value is one forgotten
- * `if` away from that again; an exception unwinds the pass to the flusher loop whatever the call
+ * THROWN, NOT RETURNED. A returned `false` is one forgotten `if` away from a flusher that has
+ * DETECTED another owner and goes on emitting the same seqs as that owner — the two-producer
+ * state the check exists to prevent. An exception unwinds the pass to the flusher loop whatever the call
  * site remembers, and the loop is the one place that counts it, logs it and exits (`flusherMain`).
  * Every ownership-sensitive act goes through here: each state.json and snapshot write, the lock
  * renewal, and each request the drain sends.
@@ -4024,7 +4049,7 @@ function reconcileSites(state, cfg, sites, atMs, log) {
  * lines and quarantines rejected batches the new owner will dispose of too, advances a site's
  * cursor, and builds that site's next request. So the check runs on resuming from each await (the
  * probe in a lane's pass, the POST in `laneDrain`), before any of those — in every lane, since the
- * lanes share one process and one `state.json` (card#12180). What remains is the synchronous work after a check: no
+ * lanes share one process and one `state.json`. What remains is the synchronous work after a check: no
  * await, local file operations only, but a new owner can still claim state.json inside it — see
  * the exit path in `flusherMain` for what that window can and cannot cost. */
 class LostOwnership extends Error {}
@@ -4049,8 +4074,8 @@ function saveState(spool, state, opts) {
  * older one is unlinked ONLY IF the mtime it read is still the one on disk, and the exclusive
  * create is retried exactly once. Losing that retry is also an immediate exit 0. */
 /* Field 22 of /proc/<pid>/stat — the process's start, in clock ticks since boot — or null where there is no /proc
- * or no such process. The kernel's own counter, so a wall-clock step moves it not at all (card#12571 review round
- * 3). `comm`, field 2, is in parentheses and may itself hold spaces and parentheses, so the fields are split after
+ * or no such process. The kernel's own counter, so a wall-clock step moves it not at all.
+ * `comm`, field 2, is in parentheses and may itself hold spaces and parentheses, so the fields are split after
  * the LAST `)`: what follows is field 3 on, which puts field 22 at index 19. The one parser of it, used by the
  * flusher for its own lock and by the installer to recognise that flusher (`install.js`'s `lockHolder`). */
 function procStartTicks(pid) {
@@ -4062,10 +4087,10 @@ function procStartTicks(pid) {
   return Number.isSafeInteger(v) && v >= 0 ? v : null;
 }
 
-/* THE KEY OF `flusher.lock` THAT SAYS WHICH BUILD THE HOLDER RUNS (card#12476): the instant this process BEGAN, on
+/* THE KEY OF `flusher.lock` THAT SAYS WHICH BUILD THE HOLDER RUNS: the instant this process BEGAN, on
  * the wall clock, which is before node read this file. `started_at` is taken after the read, so a flusher that read
- * the previous artifact a moment before an install replaced it wrote a `started_at` after the install and read as
- * running the new build. The installer reads the key's name from here, so an artifact that exports none is one
+ * the previous artifact a moment before an install replaced it writes a `started_at` after the install and would
+ * read as running the new build. The installer reads the key's name from here, so an artifact that exports none is one
  * whose flusher does not write it (`install.js`'s `holderRuns`). */
 const LOCK_BEGAN_AT_KEY = 'began_at';
 
@@ -4097,9 +4122,9 @@ function acquireLock(spool, state) {
 
 /* § 2.3 — the lock's mtime is the liveness every hook reads, so it is renewed at the start of
  * every pass AND immediately before every request the pass awaits: the health probe and each
- * batch POST, the 413 retry included. Once per pass was not enough — one pass on a slow ingest
- * awaits several requests of up to K.REQUEST_MS each, so a LIVE flusher's lock aged past
- * K.LOCK_STALE_MS and a hook correctly started a second flusher. Renewed here, a live lock ages
+ * batch POST, the 413 retry included. Once per pass is not enough — one pass on a slow ingest
+ * awaits several requests of up to K.REQUEST_MS each, so a LIVE flusher's lock would age past
+ * K.LOCK_STALE_MS and a hook would start a second flusher. Renewed here, a live lock ages
  * between touches by at most one request plus one K.FLUSH_MS sleep plus the pass's local work,
  * which is the bound § 2.3's 90 s derivation rests on. Ownership is re-checked FIRST, so an
  * ex-owner never freshens a lock that is no longer its own. */
@@ -4109,7 +4134,7 @@ function renewLock(spool, state) {
 }
 
 /* Release the lock ONLY while it still names this process. An exiting ex-owner that unlinked
- * unconditionally deleted the NEW owner's lock, and the next hook to fire then started a third
+ * unconditionally would delete the NEW owner's lock, and the next hook to fire would start a third
  * flusher. Read-then-unlink is not atomic, and does not need to be: § 2.3's acquire rule replaces
  * a lock only once it is K.LOCK_STALE_MS old, which a lock renewed by its live owner is not. */
 function releaseLock(spool, state) {
@@ -4136,7 +4161,7 @@ function foldCounterSink(spool, state) {
       if (!line) continue;
       let r; try { r = JSON.parse(line); } catch (e) { continue; }
       for (const [k, v] of Object.entries(r.c || {})) if (typeof v === 'number') state.counters[k] = (state.counters[k] || 0) + v;
-      /* `s`, the per-site deltas (§ 11.1, card#12180), into that site's entry. A name the config no
+      /* `s`, the per-site deltas (§ 11.1), into that site's entry. A name the config no
        * longer carries has no entry — rule 4 dropped it at start — and its deltas go with it. */
       for (const [name, deltas] of Object.entries(isPlain(r.s) ? r.s : {})) {
         const e = Object.prototype.hasOwnProperty.call(state.sites, name) ? state.sites[name] : null;
@@ -4155,8 +4180,9 @@ function foldCounterSink(spool, state) {
 }
 
 /* THE BUCKET-DELETION PRECONDITION, one rule for all four trees (§ 11.1): a bucket may be
- * deleted only when now >= bucket_end + 5 s grace, and only after it has been fully folded (or,
- * for the spool, fully drained and acknowledged). 5 s is 20x the P-5 hook budget, and it covers
+ * deleted only when now >= bucket_end + 5 s grace. A counter or index bucket also waits until it has been
+ * folded (`reapOldBuckets`). A spool bucket waits for no delivery: `enforceSpoolBounds` drops it by age or by
+ * size, delivered or not, and counts what each site had not received. 5 s is 20x the P-5 hook budget, and it covers
  * the residual the write-time bucket derivation cannot: a process descheduled BETWEEN deriving
  * the name and the writeSync. Without both halves, AT-16's exact-equality GREEN would flake
  * under a real hour roll roughly once per hour per busy seat and be read as test flakiness
@@ -4203,7 +4229,7 @@ function reapOldBuckets(spool, state, atMs) {
  * time: the dashboard's value is CURRENT state, and a week-old queued event has no consumer
  * left, while dropping newest would discard exactly the events that still matter. */
 function enforceSpoolBounds(spool, state, atMs, sites, cfg) {
-  /* PER SITE (card#12180): a dropped bucket counts its lines past EACH site's cursor on that site,
+  /* PER SITE: a dropped bucket counts its lines past EACH site's cursor on that site,
    * through the one entry predicate (an entry marked for reset is read with its kept cursors), and every
    * site's cursor for it goes with it. The bounds themselves are the seat's and wait for no lagging site
    * (§ 11.3); no site's persisted request is read or touched, because it carries its own bytes. */
@@ -4229,7 +4255,7 @@ function enforceSpoolBounds(spool, state, atMs, sites, cfg) {
 /* Read pending spool lines from ONE SITE'S cursor forward. A trailing partial line (no final LF) is a
  * write in progress and is NOT consumed — it is picked up next pass (§ 11.4).
  *
- * § 3.1 rule 1's ONE SKIPPED CLASS: a `reporter.heartbeat` line a build before card#12180 spooled, whose
+ * § 3.1 rule 1's ONE SKIPPED CLASS: a `reporter.heartbeat` line in the spool (only a build that reports `0.1.0` writes one), whose
  * `config_fingerprint` is not this site's own, is one site's liveness statement and was never owed to any
  * other site. It is returned as a `pass` item — its cursor advances past it, it consumes no `seq`, and
  * nothing counts it, because nothing was lost. The site whose fingerprint it carries delivers it. */
@@ -4239,20 +4265,11 @@ function collectPending(spool, entry, siteName, fingerprint, limit) {
   for (const f of buckets) {
     const b = f.slice(0, 10);
     const from = entry.cursors[b] || 0;
-    let text = '', size = 0;
+    let read, size = 0;
     // A bucket this site already has every line of is nothing it can lose, readable or not: the size is
     // read before the open, so an unreadable bucket counts only on the sites that had not received it.
     try { size = fs.statSync(path.join(spool, f)).size; if (size <= from) continue; } catch (e) { /* the open below says why */ }
-    try {
-      const fd = fs.openSync(path.join(spool, f), 'r');
-      try {
-        size = fs.fstatSync(fd).size;
-        if (size <= from) continue;
-        const buf = Buffer.alloc(size - from);
-        fs.readSync(fd, buf, 0, buf.length, from);
-        text = buf.toString('utf8');
-      } finally { fs.closeSync(fd); }
-    } catch (e) {
+    try { read = readCompleteLines(path.join(spool, f), from); } catch (e) {
       /* § 11.4 — an entire bucket unreadable: record it, skip it, continue. Counted into this site's
        * spool_dropped_events (an ESTIMATE that says so) and NOT into spool_corrupt_lines,
        * which counts LINES the flusher read and could not use — one loss, one counter.
@@ -4264,15 +4281,10 @@ function collectPending(spool, entry, siteName, fingerprint, limit) {
       entry.cursors[b] = Number.MAX_SAFE_INTEGER;
       continue;
     }
-    const nl = text.lastIndexOf('\n');
-    if (nl < 0) continue;
-    let pos = from;
-    for (const line of text.slice(0, nl).split('\n')) {
-      const start = pos;
-      const end = pos + Buffer.byteLength(line, 'utf8') + 1;
-      pos = end;
-      if (!line) continue;
-      if (Buffer.byteLength(line, 'utf8') > K.EVENT_CAP) {
+    for (const { bytes: raw, start, end } of read.walk()) {
+      if (!raw.length) continue;
+      const line = raw.toString('utf8');
+      if (raw.length > K.EVENT_CAP) {
         items.push({ skip: true, raw: line, bucket: b, start, endOffset: end }); continue;
       }
       let rec;
@@ -4298,7 +4310,7 @@ function collectPending(spool, entry, siteName, fingerprint, limit) {
   return items;
 }
 
-/* Quarantine and count every unusable line in items[0..upTo] ONCE FOR THE SEAT (§ 11.4, card#12180):
+/* Quarantine and count every unusable line in items[0..upTo] ONCE FOR THE SEAT (§ 11.4):
  * `state.disposed[bucket]` is the offset up to which a bucket's unusable lines have been disposed of, by
  * whichever site's lane reached them first, and a lane disposes only of lines that start past it. Every
  * lane walks a bucket in order, so the mark only grows. Called when the lines' disposal is COMMITTED — at
@@ -4334,7 +4346,7 @@ function applyAdvance(spool, entry, adv) {
 
 /* The quarantine files (§ 11.1): `corrupt.jsonl` is the seat's — a line is disposed of once — and the
  * rejected-batch file is ONE PER SITE, each under its own cap, so one site's poison stream evicts nothing
- * of another's (card#12180). A capped write is counted on the site whose file refused it. */
+ * of another's. A capped write is counted on the site whose file refused it. */
 function quarantine(spool, which, line, siteName) {
   const file = path.join(spool, 'quarantine', which === 'corrupt' ? 'corrupt.jsonl' : `rejected.${siteName}.jsonl`);
   const cap = which === 'corrupt' ? K.Q_CORRUPT_CAP : K.Q_REJECTED_CAP;
@@ -4344,8 +4356,8 @@ function quarantine(spool, which, line, siteName) {
   }
 }
 
-/* The batch envelope's fixed members, IN TODAY'S KEY ORDER, so a single-site seat's envelope stays
- * byte-equal to the previous build's but for the members that differ per batch (§ 3.1, AT-28 Case F). */
+/* The batch envelope's fixed members, IN ONE FIXED KEY ORDER, so a single-site seat's envelope stays
+ * byte-equal but for the members that differ per batch or per build (§ 3.1, AT-28 Case F). */
 const platformName = () => (['linux', 'win32', 'darwin'].includes(process.platform) ? process.platform : 'other');
 function envelopeOf(r, sentAt) {
   return {
@@ -4372,7 +4384,7 @@ const composeBody = (r) => JSON.stringify(envelopeOf(r, rfc3339(now())));
  *
  * THE BUDGET IS THE INGEST'S UNIT: UTF-8 bytes of the whole body, envelope included
  * (`BodyReader::MAX_BYTES` against `strlen`) — `K.BATCH_BYTES` less the serialized envelope, spent in
- * `Buffer.byteLength(JSON.stringify(ev)) + 1` per event. Summing `.length` counted UTF-16 code units of
+ * `Buffer.byteLength(JSON.stringify(ev)) + 1` per event. Summing `.length` would count UTF-16 code units of
  * the events alone, so a batch of non-ASCII text, or a full one plus its envelope, could draw the `413`
  * the cap exists to rule out. Returns `{ request, lastIdx }`, `request` null when nothing was built. */
 function buildBatch(cfg, entry, items, maxEvents, heartbeat, atMs) {
@@ -4420,28 +4432,26 @@ function buildBatch(cfg, entry, items, maxEvents, heartbeat, atMs) {
 }
 
 /* ── Transport (§ 3.5) — WAN, ALWAYS ─────────────────────────────────────────────────────────
- * The Mezzanine server runs on a physically separate host from every agent seat (operator
- * ruling): no loopback mode, no unix socket, no "it's local so a retry is cheap".
+ * The Mezzanine server runs on a physically separate host from every agent seat:
+ * no loopback mode, no unix socket, no "it's local so a retry is cheap".
  *
  * CERTIFICATE VERIFICATION IS ALWAYS ON. There is no `rejectUnauthorized: false` in this file,
  * no read of NODE_TLS_REJECT_UNAUTHORIZED and no `checkServerIdentity` override — a sandbox host
  * with a private CA is supported by config.ca_file, which is passed as the TLS `ca` option with
  * verification intact. `ca` REPLACES the default trust store: a seat with `ca_file` set trusts
  * only the certificates in that file, and a `ca_file` that is not an absolute path or that it cannot
- * read is a config error that sends nothing — never a fallback to the default store (`readCaFile`,
- * card#9500).
+ * read is a config error that sends nothing — never a fallback to the default store (`readCaFile`).
  * Loosening verification to make a sandbox work is the classic constraint-weakening fix, and it
  * ships to production seats. `selftest` and the acceptance suite both lint for it. */
-/* ONE KEEP-ALIVE AGENT PER SITE (card#12180), created on that site's first request: a kept-alive socket
+/* ONE KEEP-ALIVE AGENT PER SITE, created on that site's first request: a kept-alive socket
  * is a connection to one server, and a lane holds at most one request in flight. */
 const getAgent = (site) => (site.agent || (site.agent = new (lazy('https').Agent)({ keepAlive: true, maxSockets: 2 })));
 
-/* THE ONE OUTBOUND REQUEST PRIMITIVE (card#9473). Every request this process makes to the ingest
+/* THE ONE OUTBOUND REQUEST PRIMITIVE. Every request this process makes to the ingest
  * goes through here — the batch POST (`postBatch`) and the health probe (`refreshHealth`), which the
- * flusher and the one-shot `selftest` both run. Before card#9473 they were two HTTPS clients, and a
- * seat whose egress requires `proxy_url` was broken on both: the probe had no proxy leg (and no
- * connect deadline), so it went direct and measured nothing; the sender opened the tunnel and then
- * sent over a direct connection anyway (see `delete opts.agent` below).
+ * flusher, the one-shot `selftest` and the installer's `health` check all run — so a probe takes the
+ * route and the deadlines a batch does, and on a seat whose egress requires `proxy_url` it measures the
+ * path the sender uses.
  *
  * What it owns, so no caller restates it (§ 3.5):
  *   - ROUTE: the site's `proxy_url` set ⇒ an HTTP CONNECT tunnel to the ingest host through that proxy;
@@ -4450,11 +4460,11 @@ const getAgent = (site) => (site.agent || (site.agent = new (lazy('https').Agent
  *     A `proxy_url` with userinfo sends it on the CONNECT as `Proxy-Authorization: Basic`
  *     (`proxyAuthorization`, a registered secret); an `https://` proxy's own TLS session verifies against
  *     `ca_file` as the ingest's does; and a CONNECT answered `407` ends the request with `proxyRefused`
- *     set — a refusal of the config's credential, which no retry can change (card#9498).
+ *     set — a refusal of the config's credential, which no retry can change.
  *   - TLS: `https://` ingest only, verification on, `ca_file` as the TLS `ca` option, which replaces
  *     the default trust store (the seat trusts only that file). It is read per request, and one that
  *     is not an absolute path, or cannot be read, ends the request as `invalid` before any socket
- *     opens, naming the rule or the path and the errno (card#9500). The host name is verified on both
+ *     opens, naming the rule or the path and the errno. The host name is verified on both
  *     routes; SNI carries it only when it is a name (RFC 6066 forbids an IP literal there, and Node
  *     warns, DEP0123, that it will stop honouring one).
  *   - THE CONNECT DEADLINE, K.CONNECT_MS, from the start of the request to a verified TLS session
@@ -4536,7 +4546,7 @@ function ingestRequest(site, { method, path: pathOf, headers, body }) {
         method: 'CONNECT', path: `${url.hostname}:${port}`, headers: connectHeaders, agent: false,
       };
       // An `https://` proxy's own TLS session trusts what the ingest's does: `ca_file` replaces the
-      // default store for every certificate this seat verifies (card#9498).
+      // default store for every certificate this seat verifies.
       if (tlsProxy && ca) connectOpts.ca = ca;
       connect = lazy(tlsProxy ? 'https' : 'http').request(connectOpts);
     } catch (e) { done(`proxy: ${e && e.message}`); return; }
@@ -4563,7 +4573,7 @@ function ingestRequest(site, { method, path: pathOf, headers, body }) {
         if (settled) return;
         established();
         // NO AGENT, NOT `agent: false`: Node answers `agent: false` with a fresh Agent, which ignores
-        // `createConnection` and dials the ingest direct — the tunnel then carries nothing (card#9473).
+        // `createConnection` and dials the ingest direct — the tunnel then carries nothing.
         delete opts.agent; opts.createConnection = () => secure;
         send();
       });
@@ -4582,10 +4592,10 @@ function postBatch(site, body) {
   return ingestRequest(site, { method: 'POST', path: (u) => u.pathname + u.search, headers, body: payload }).then((r) => {
     // A request the config forbids — an ingest_url that is not an https:// URL or does not parse, a `ca_file` that
     // is not absolute or cannot be read — is `refused`: config_invalid, keep spooling, send nothing (§ 3.5). Never
-    // `permanent`: that quarantines the batch, and a config typo would cost the events it holds (card#9521).
+    // `permanent`: that quarantines the batch, and a config typo would cost the events it holds.
     if (r.invalid) return { kind: 'refused', status: 0, error: r.invalid };
     // The proxy refused `proxy_url`'s credential: a config failure, so the lane stops (`authStop`), never
-    // the retry ladder, which resent it forever (card#9498).
+    // the retry ladder, which would resend it forever.
     if (r.proxyRefused) return { kind: 'proxy_auth', status: 407, error: r.error };
     // A deadline, a connect/DNS/TLS failure, a proxy that refused or never answered, or an answer
     // cut off before its end: all transient by nature (§ 11.5).
@@ -4594,7 +4604,7 @@ function postBatch(site, body) {
   });
 }
 
-/* § 11.5's ONE STATUS-AND-BODY TABLE, and its one implementation (card#12180): the lane's disposal, the
+/* § 11.5's ONE STATUS-AND-BODY TABLE, and its one implementation: the lane's disposal, the
  * auth stop and the poison pill all read this verdict and none re-reads a status. It keys on the BODY
  * because a status alone does not say who answered: the ingest's routes take no route middleware, so every
  * `4xx` refusal the ingest makes carries one of `Refusal.php`'s codes, and one without came from a proxy, a
@@ -4607,8 +4617,8 @@ function postBatch(site, body) {
  *   auth        `401` unauthenticated, `403` identity_mismatch — the credential is refused (the auth stop)
  *   retryable   everything else: `408`, `429` (with its `Retry-After`), any `5xx`, a status the table does
  *               not list, and a listed status whose body is not the ingest's. `foreign` marks an answer
- *               something other than the ingest gave — the lane surfaces its body — where today's
- *               `permanent` fallback quarantined a mistyped path's whole backlog (a deliberate change). */
+ *               something other than the ingest gave — the lane surfaces its body — so a mistyped
+ *               path's backlog is retried and not quarantined. */
 const INGEST_REFUSALS = {
   400: ['malformed_body', 'unsupported_schema_version'], 415: ['unsupported_media_type'],
   422: ['invalid_batch', 'invalid_event'],
@@ -4634,15 +4644,24 @@ function classify(status, headers, text) {
   return { kind: 'retryable', status, foreign: true, body: parsed, text };
 }
 
-/* A TIMING-ONLY TEST SEAM, beside FLEET_REPORTER_NOW_MS and as inert (AT-29, card#12451): the instant a
- * one-pass flusher takes as its OWN START for § 8.3's restart reap, so the suite can drive the later pass
- * of a flusher that has been running since before the calls it judges — the only flusher that ever judges
- * a subagent's silence, since a restart reaps every call older than itself. It can only move the start
- * EARLIER (it narrows the reap and never widens it), and gates nothing else. */
+/* A TIMING-ONLY TEST SEAM, beside FLEET_REPORTER_NOW_MS and as inert (AT-33): the instant a
+ * one-pass flusher takes as its OWN START for § 8.3's restart reap, so the suite can drive the pass of a
+ * flusher that was already running when the calls it holds were opened. It can only move the start EARLIER
+ * (it narrows the reap and never widens it), and gates nothing else. */
 function flusherStartSeam(atStart) {
   const v = process.env.FLEET_REPORTER_FLUSHER_START_MS;
   const n = v === undefined || v === '' ? NaN : Number(v);
   return Number.isFinite(n) ? Math.min(n, atStart) : atStart;
+}
+
+/* When the machine last started, on the seat's clock: `os.uptime()` is in seconds. FLEET_REPORTER_BOOT_MS is a
+ * TIMING-ONLY TEST SEAM, as inert as the one above: a trace on a pinned clock has no relation to the test
+ * machine's own uptime, so the suite names the instant itself. The reap that reads it is bounded by the
+ * flusher's start, so no value of it closes a call opened after that. */
+function machineStartMs() {
+  const v = process.env.FLEET_REPORTER_BOOT_MS;
+  const n = v === undefined || v === '' ? NaN : Number(v);
+  return Number.isFinite(n) ? n : now() - os.uptime() * 1000;
 }
 
 /* A TIMING-ONLY TEST SEAM, beside FLEET_REPORTER_NOW_MS and as inert (AT-28 Cases B and M): it lowers the
@@ -4688,11 +4707,11 @@ function buildCounters(all) {
   return { counters: out, counters_omitted: ordered.length - i };
 }
 
-/* THE BADGE WINDOW (§ 9.3, card#9491). The totals in `state.counters` persist across flusher
- * restarts in state.json, so a member derived from "non-zero" stayed raised for the life of the
- * seat: one dropped event badged `lossy` for good, and a restart did not clear it. A member now
- * says "a counter that raises it rose within K.BADGE_WINDOW_MS"; the total itself rides the
- * heartbeat unchanged, so the badge clearing never hides that the event happened.
+/* THE BADGE WINDOW (§ 9.3). The totals in `state.counters` persist across flusher restarts in
+ * state.json, so a member derived from "non-zero" would stay raised for the life of the seat: one
+ * dropped event would badge `lossy` for good. A member says "a counter that raises it rose within
+ * K.BADGE_WINDOW_MS"; the total itself rides the heartbeat unchanged, so the badge clearing never
+ * hides that the event happened.
  *
  * `state.counter_rises` holds, per counter, the total last seen and when it was last seen to rise.
  * It is read and written HERE, at the heartbeat, rather than at each site that increments a
@@ -4729,8 +4748,7 @@ function configFingerprint(cfg, site) {
   // The TOKEN IS EXCLUDED, deliberately: a fingerprint that covered the secret would let anyone
   // holding the event stream confirm a guessed token by comparing hashes. It exists so an
   // operator can tell "this seat was reconfigured" from "this seat is a different seat". The URL is
-  // the RAW one of the site receiving the heartbeat (§ 6.14, card#12180), so a single-site seat's
-  // fingerprint is byte-identical to the one the previous build sent.
+  // the RAW one of the site receiving the heartbeat (§ 6.14).
   return crypto.createHash('sha256')
     .update(`${identityPair(cfg)}|${site.ingest_url}`).digest('hex').slice(0, 16);
 }
@@ -4742,24 +4760,19 @@ function spoolLag(spool, entry) {
     const b = f.slice(0, 10);
     const from = entry.cursors[b] || 0;
     try {
-      const size = fs.statSync(path.join(spool, f)).size;
-      if (size <= from) continue;
-      const fd = fs.openSync(path.join(spool, f), 'r');
-      try {
-        const buf = Buffer.alloc(size - from);
-        fs.readSync(fd, buf, 0, buf.length, from);
-        for (let i = 0; i < buf.length; i++) if (buf[i] === 0x0A) lines += 1;
-        if (oldest === null) {
-          const m = /"t":"([^"]+)"/.exec(buf.slice(0, 512).toString('utf8'));
-          if (m) oldest = m[1];
-        }
-      } finally { fs.closeSync(fd); }
+      if (fs.statSync(path.join(spool, f)).size <= from) continue;
+      const read = readCompleteLines(path.join(spool, f), from);
+      for (const _ of read.walk()) lines += 1;
+      if (oldest === null) {
+        const m = /"t":"([^"]+)"/.exec(read.buf.toString('utf8', 0, 512));
+        if (m) oldest = m[1];
+      }
     } catch (e) { /* raced away; the next pass sees it */ }
   }
   return { lines, oldest };
 }
 
-/* THE COUNTERS ONE SITE'S HEARTBEAT CARRIES (§ 9.3, card#12180): every seat-level total, and for each
+/* THE COUNTERS ONE SITE'S HEARTBEAT CARRIES (§ 9.3): every seat-level total, and for each
  * name in the per-site set that site's total PLUS the seat-level total of the same name — `config_invalid`
  * is the case, a seat-scoped error being every site's. A site-scoped fact never reaches a seat total, so a
  * site `b` count is on `b`'s heartbeat and on no other. */
@@ -4784,11 +4797,11 @@ function siteWindowed(state, entry, all, atMs) {
   return recent;
 }
 
-/* THE HEARTBEAT, BUILT FOR ONE SITE AND NEVER SPOOLED (§ 6.14, card#12180). It becomes item 0 of that
+/* THE HEARTBEAT, BUILT FOR ONE SITE AND NEVER SPOOLED (§ 6.14). It becomes item 0 of that
  * site's next request (`buildBatch`), so every member carries the value true OF THAT SITE where one is the
  * site's — its lag, its fingerprint, its three network checks, its `config_readable`, its delivery counters
  * and the `degraded` composed from them — and the seat's value at build for every other member. It is
- * stamped from the clock now, OUTSIDE the seat write lock: it is no longer a spool line, its position in
+ * stamped from the clock now, OUTSIDE the seat write lock: it is not a spool line, its position in
  * the batch is the one it has, and § 6.14 states why that orders nothing that matters. */
 function buildHeartbeat(cfg, spool, state, ix, site, entry, selftest, declaration, atMs) {
   lastStamp = Math.max(lastStamp, atMs);
@@ -4821,17 +4834,17 @@ function buildHeartbeat(cfg, spool, state, ix, site, entry, selftest, declaratio
       // § 6.14's declaration pair: one row of § 3.1's state table on EVERY heartbeat, so the check is
       // never omitted and the name is null exactly when the check is `undeclared`. Resolved once, at
       // flusher start — never per flush.
-      // § 6.14's roundtable pair (card#12239), the same rules one key over: present on EVERY
+      // § 6.14's roundtable pair, the same rules one key over: present on EVERY
       // heartbeat, the name null exactly when the check is `undeclared`; resolved at flusher start.
       roundtable_agent_name: declaration.roundtable.name,
       roundtable_agent_name_check: declaration.roundtable.check,
       protocol_agent_name: declaration.name,
       protocol_agent_name_check: declaration.check,
-      // § 6.14's relayed role (card#11144): the selected roster entry's `role`, and `null` whenever
+      // § 6.14's relayed role: the selected roster entry's `role`, and `null` whenever
       // the check is not `checked`, the name selects more than one entry, or the entry carries no
       // slug-shaped role. Resolved with the name, at flusher start.
       protocol_agent_role: declaration.role,
-      // § 6.14's board pair (card#12447): on EVERY heartbeat, `null` and `null` when the seat declares
+      // § 6.14's board pair: on EVERY heartbeat, `null` and `null` when the seat declares
       // none or its declaration is malformed — never omitted, so a site tells a current reporter that
       // declares nothing from one that predates the members. The base itself never rides the wire.
       board_user_id: declaration.board.user_id,
@@ -4857,7 +4870,7 @@ function writeSnapshot(spool, state, ix) {
   }));
 }
 
-/* § 6.16's `todo` member of the snapshot (card#12447): the retained per-session state and `last_emitted`
+/* § 6.16's `todo` member of the snapshot: the retained per-session state and `last_emitted`
  * — the title this flusher last put on the spool, and nothing else — with ABSENT spelled by leaving the
  * key out, never as `null`, which is a title the seat sent. */
 function dumpTodo(td) {
@@ -4890,7 +4903,7 @@ function loadTodo(o) {
  * one place the exit path can still flush it from, into `state.counters`, which reaches the
  * heartbeat only through a later `saveState`. A pass that folds and then never saves — a
  * takeover between its last ownership check and its save, or a pass that fails and a shutdown
- * before the next — used to take those counts with it, and the count most exposed is the one
+ * before the next — would take those counts with it, and the count most exposed is the one
  * that reports a loss: `spool_dropped_events` from `enforceSpoolBounds` is folded immediately
  * before the save (§ 0 item 9). `FOLDED_UNSAVED` records what has been folded since the last
  * write that landed; `saveState` clears it, and `unfoldUnsaved` hands it back to `C`/`P` for the
@@ -5146,27 +5159,22 @@ function noteMissedWake(watch, items, atMs) {
   count('flush_wake_missed');
 }
 
-/* THE FLUSHER: ONE PROCESS, ONE LOCK, ONE `state.json`, ONE LANE PER SITE (§ 3.1, card#12180).
- *
- * THE SEAT PASS, every K.FLUSH_MS, owns the seat-level duties — the lock, the counter sink, the index fold
- * and its snapshot, the reaps and the § 6.2 close, the spool bounds, the bucket reaps, the save — and
- * awaits no network. EACH LANE is its own loop in this process, with its own cursor, epoch, backoff,
- * probe cadence, heartbeat timer, persisted request, send window and auth stop, and awaits only its own
- * site: a site that is down, slow, rate-limiting or refusing holds its own lane and holds nothing else.
- * That isolation is a property of WHERE THE AWAIT IS, and one event loop gives it without a second process.
- * OWNERSHIP IS THE SEAT'S: a lane that finds another owner stops EVERY loop, and the process exits as § 2.3
- * says, because the new owner runs every lane. */
-async function flusherMain() {
+/* THE FLUSHER'S START: the config read, the lock taken, the sites reconciled and `state.json` claimed, in that order.
+ * Null when this process is not to run: no spool it can use, another owner, or a `state.json` it cannot write. Else
+ * THE SEAT, the one object the flusher's parts share: what the start read, the seat loop's own wake state (`role`,
+ * `woken`, `rouse`, `gapFrom`, the members `attempt` and `serveWakes` use of a lane), `ix`, the index the last seat
+ * pass folded, and `todoResyncOwed`. */
+function claimSeat() {
   const cp = configPath();
   const loaded = loadConfig(cp);
   const { config, errors, spool, sites } = loaded;
-  if (!config || !spool) { return; }   // no spool_dir a process can use: nowhere to write, so nothing runs
+  if (!config || !spool) { return null; }   // no spool_dir a process can use: nowhere to write, so nothing runs
   registerConfigSecrets(config);
   ensureDir(spool);
   const atStart = now();
   const { state, reset, minted } = loadState(spool);
   state.owner_pid = process.pid; state.owner_started_at = rfc3339(atStart); state.started_at = rfc3339(atStart);
-  if (!acquireLock(spool, state)) { logLine(spool, 'flusher', 'another flusher owns the lock; exiting'); return; }
+  if (!acquireLock(spool, state)) { logLine(spool, 'flusher', 'another flusher owns the lock; exiting'); return null; }
   // § 3.1 rules 1–4, decided once at start and persisted by the claim below, before anything is built.
   const startLog = [];
   reconcileSites(state, config, sites, atStart, (m) => startLog.push(m));
@@ -5180,7 +5188,7 @@ async function flusherMain() {
   if (!atomicWrite(statePath(spool), JSON.stringify(state))) {
     logLine(spool, 'flusher', 'cannot write state.json; exiting rather than running unowned');
     releaseLock(spool, state);
-    return;
+    return null;
   }
   for (const m of startLog) logLine(spool, 'flusher', m);
   if (reset) { count('state_reset'); logLine(spool, 'flusher', 'state.json unreadable — new seq_epoch, re-sending from the oldest bucket'); }
@@ -5188,19 +5196,109 @@ async function flusherMain() {
   const allErrors = countConfigErrors(loaded);
   if (allErrors.length) logLine(spool, 'flusher', `config invalid: ${allErrors.join('; ')} — spooling, sending nothing to the site(s) each error scopes to`);
 
-  const seat = { role: 'flusher', woken: false, rouse: null, gapFrom: 0 };
+  return {
+    config, cp, errors, allErrors, spool, sites, state, atStart,
+    persist: (opts) => { foldLocalCounters(state); return saveState(spool, state, opts); },
+    ix: null,
+    // § 6.16 — after EVERY flusher start the seat's derived to-do answer is emitted once,
+    // unconditionally, `null` included: a title the previous flusher never sent, or a `null` lost with a
+    // dying process, is re-synced without waiting for the next change.
+    todoResyncOwed: true,
+    role: 'flusher', woken: false, rouse: null, gapFrom: 0,
+  };
+}
+
+/* One seat pass, at `atMs`: the seat-level duties THE FLUSHER's header below lists. */
+function seatPass(seat, atMs) {
+  const { config, spool, state, sites } = seat;
+  renewLock(spool, state);
+  foldCounterSink(spool, state);
+  foldLocalCounters(state);
+  /* THE FOLD, THE DECISIONS AND THEIR EMITS HOLD THE SEAT WRITE LOCK TOGETHER (§ 11.2):
+   * `take()` comes before the fold, and its stamp is the decision clock too. The
+   * 90-minute inferred close then decides against an index holding every hook section that
+   * emitted before it, and its `session.end` cannot be appended ahead of an older event. A hook
+   * that has not emitted yet stamps after this section, so it lands after it in both orders.
+   * `atMs` stays the pass's clock for cadences only. */
+  seat.ix = withSeatWriter(config, spool, (ctx) => {
+    const at = ctx.take();
+    const fx = foldIndex(spool, at, { counting: true });
+    for (const evicted of fx.evicted) reapSessionBoundary(ctx, fx, evicted, 'inferred_silence', 'session_ended', at);
+    expireOpenFacts(ctx, fx, at);
+    // § 6.16 — the section's ONE `todo.progress`, derived LAST, over every record and close above. The
+    // start's re-sync is owed until a fold holding a session sends it.
+    if (emitTodo(ctx, fx, seat.todoResyncOwed)) seat.todoResyncOwed = false;
+    return fx;
+  });
+  writeSnapshot(spool, state, seat.ix);
+  enforceSpoolBounds(spool, state, atMs, sites, config);
+  reapOldBuckets(spool, state, atMs);
+  // FOLD AGAIN, AT THE END. Everything above can raise a counter — a dropped bucket, a
+  // lost quarantine write, a corrupt line — and folding only at the START of a pass leaves
+  // those in process memory until a NEXT pass that a shutdown may never run. The loss is
+  // invisible by construction: the counter that would have reported it is the one lost.
+  seat.persist();
+}
+
+/* The seat's lanes, one per valid site name, in config order. */
+function buildLanes(seat) {
+  const { config, errors, sites, state } = seat;
+  const lanes = [];
+  for (const site of sites) {
+    if (site.name === null || lanes.some((l) => l.name === site.name)) continue;
+    /* ONE VERDICT PER SITE, `configOk`, FROM ONE READ. It decides whether this
+     * lane probes and sends, and it IS that site's heartbeat `config_readable`: the seat's errors and that
+     * site's own, from the read this process started on. Two reads could disagree: a `ca_file` rotation
+     * landing between them would leave a delivering seat heartbeating `fail` until restart.
+     *
+     * A `ca_file` the seat cannot read is the ONE config error a running flusher outlives: what
+     * changes is the file — a delete-and-recreate rotation, a mount that comes up late — and not the config
+     * this process loaded. So while every other rule passes, each pass re-reads it through `readCaFile`, the
+     * read every request makes: the first pass that finds it readable probes and drains, and the first that
+     * finds it gone sends nothing and heartbeats `fail`. Any other config error holds until the flusher
+     * restarts on a corrected config, and so does a `ca_file` that is not an absolute path: its re-check
+     * fails every pass. */
+    lanes.push({
+      site, name: site.name, entry: state.sites[site.name], role: `flusher[${site.name}]`,
+      fingerprint: configFingerprint(config, site),
+      configOk: errors.length === 0 && site.errors.length === 0,
+      caRechecked: errors.length === 0 && site.errors.length === (site.caError ? 1 : 0) && typeof site.ca_file === 'string',
+      attempt: 0, waitUntil: 0, lastHealth: 0, healthEveryMs: K.HEALTH_MS, lastHeartbeat: 0,
+      authStopped: false, maxEvents: K.BATCH_EVENTS,
+      woken: false, rouse: null, gapFrom: 0,
+    });
+  }
+  return lanes;
+}
+
+/* THE FLUSHER: ONE PROCESS, ONE LOCK, ONE `state.json`, ONE LANE PER SITE (§ 3.1).
+ *
+ * THE SEAT PASS, every K.FLUSH_MS, owns the seat-level duties — the lock, the counter sink, the index fold
+ * and its snapshot, the reaps and the § 6.2 close, the spool bounds, the bucket reaps, the save — and
+ * awaits no network. EACH LANE is its own loop in this process, with its own cursor, epoch, backoff,
+ * probe cadence, heartbeat timer, persisted request, send window and auth stop, and awaits only its own
+ * site: a site that is down, slow, rate-limiting or refusing holds its own lane and holds nothing else.
+ * That isolation is a property of WHERE THE AWAIT IS, and one event loop gives it without a second process.
+ * OWNERSHIP IS THE SEAT'S: a lane that finds another owner stops EVERY loop, and the process exits as § 2.3
+ * says, because the new owner runs every lane. */
+async function flusherMain() {
+  const seat = claimSeat();
+  if (seat === null) return;
+  const { config, cp, spool, state, atStart, allErrors } = seat;
   let inbox = openInbox(config, cp, () => { seat.woken = true; if (seat.rouse) seat.rouse(); });
   // Before the reap below: a call whose close already waits in the tray has ended, and is not the reap's.
   if (inbox && !await serveInbox(inbox, spool, state)) inbox = null;
 
-  // Flusher start finds index entries older than its own start time: those calls belong to a
-  // reporter that is no longer running (§ 8.3's last row). The SELECTION keys on `atStart`; the
-  // fold and the closes run under the seat write lock, on its stamp (§ 11.2).
+  // Flusher start finds index entries older than the machine's last start: no process outlives a machine
+  // restart, so those calls are dead (§ 8.3's last row). A call opened since then may still be running — an
+  // update restarts the flusher under working agents — and closes by its own hooks. The bound by the
+  // flusher's start leaves every call opened after it alone. The fold and the closes run under the seat write
+  // lock, on its stamp (§ 11.2).
   withSeatWriter(config, spool, (ctx) => {
     const at = ctx.take();
     const fx = foldIndex(spool, at);
-    const startedAt = flusherStartSeam(atStart);
-    reap(ctx, fx, (e) => Date.parse(e.started_at || 0) < startedAt, 'reporter_restart', 'reap_reporter_restart', at);
+    const deadBefore = Math.min(flusherStartSeam(atStart), machineStartMs());
+    reap(ctx, fx, (e) => Date.parse(e.started_at || 0) < deadBefore, 'reporter_restart', 'reap_reporter_restart', at);
   });
 
   const started = runSelftestChecks(config, cp, allErrors);
@@ -5211,11 +5309,7 @@ async function flusherMain() {
   if (declaration.malformed !== null) logLine(spool, 'flusher', 'protocol_agent_name is not a valid declaration (§ 3.1) — heartbeating as undeclared; `selftest` names the value');
   if (declaration.board.malformed !== null) logLine(spool, 'flusher', `the board declaration is malformed at ${declaration.board.malformed} (§ 3.1) — heartbeating board_user_id null; \`selftest\` names the key`);
 
-  let running = true, lostCounted = false, ix = null;
-  // § 6.16 (card#12447) — after EVERY flusher start the seat's derived to-do answer is emitted once,
-  // unconditionally, `null` included: a title the previous flusher never sent, or a `null` lost with a
-  // dying process, is re-synced without waiting for the next change.
-  let todoResyncOwed = true;
+  let running = true, lostCounted = false;
   const onePass = !!process.env.FLEET_REPORTER_ONE_PASS;
   /* THE LOOPS' SLEEP ENDS EARLY WHEN THE PROCESS STOPS. Several loops share this process, and a stop —
    * a signal, or ownership lost in any lane — must not wait out another loop's K.FLUSH_MS before the
@@ -5239,67 +5333,11 @@ async function flusherMain() {
     count('flusher_lost_ownership');
     logLine(spool, 'flusher', `lost ownership: ${e.message}; sending nothing more, writing nothing more, exiting`);
   };
-  const persist = (opts) => { foldLocalCounters(state); return saveState(spool, state, opts); };
-
-  const seatPass = (atMs) => {
-    renewLock(spool, state);
-    foldCounterSink(spool, state);
-    foldLocalCounters(state);
-    /* THE FOLD, THE DECISIONS AND THEIR EMITS HOLD THE SEAT WRITE LOCK TOGETHER (§ 11.2,
-     * card#11563): `take()` comes before the fold, and its stamp is the decision clock too. The
-     * 90-minute inferred close then decides against an index holding every hook section that
-     * emitted before it, and its `session.end` cannot be appended ahead of an older event. A hook
-     * that has not emitted yet stamps after this section, so it lands after it in both orders.
-     * `atMs` stays the pass's clock for cadences only. */
-    ix = withSeatWriter(config, spool, (ctx) => {
-      const at = ctx.take();
-      const fx = foldIndex(spool, at, { counting: true });
-      for (const evicted of fx.evicted) reapSessionBoundary(ctx, fx, evicted, 'inferred_silence', 'session_ended', at);
-      expireOpenFacts(ctx, fx, at);
-      // § 6.16 — the section's ONE `todo.progress`, derived LAST, over every record and close above. The
-      // start's re-sync is owed until a fold holding a session sends it.
-      if (emitTodo(ctx, fx, todoResyncOwed)) todoResyncOwed = false;
-      return fx;
-    });
-    writeSnapshot(spool, state, ix);
-    enforceSpoolBounds(spool, state, atMs, sites, config);
-    reapOldBuckets(spool, state, atMs);
-    // FOLD AGAIN, AT THE END. Everything above can raise a counter — a dropped bucket, a
-    // lost quarantine write, a corrupt line — and folding only at the START of a pass leaves
-    // those in process memory until a NEXT pass that a shutdown may never run. The loss is
-    // invisible by construction: the counter that would have reported it is the one lost.
-    persist();
-  };
-
-  const lanes = [];
-  for (const site of sites) {
-    if (site.name === null || lanes.some((l) => l.name === site.name)) continue;
-    /* ONE VERDICT PER SITE, `configOk`, FROM ONE READ (card#9521, card#12180). It decides whether this
-     * lane probes and sends, and it IS that site's heartbeat `config_readable`: the seat's errors and that
-     * site's own, from the read this process started on. Two reads could disagree: a `ca_file` rotation
-     * landing between them left a delivering seat heartbeating `fail` until restart.
-     *
-     * A `ca_file` the seat cannot read is the ONE config error a running flusher outlives (card#9500): what
-     * changes is the file — a delete-and-recreate rotation, a mount that comes up late — and not the config
-     * this process loaded. So while every other rule passes, each pass re-reads it through `readCaFile`, the
-     * read every request makes: the first pass that finds it readable probes and drains, and the first that
-     * finds it gone sends nothing and heartbeats `fail`. Any other config error holds until the flusher
-     * restarts on a corrected config, and so does a `ca_file` that is not an absolute path: its re-check
-     * fails every pass. */
-    lanes.push({
-      site, name: site.name, entry: state.sites[site.name], role: `flusher[${site.name}]`,
-      fingerprint: configFingerprint(config, site),
-      configOk: errors.length === 0 && site.errors.length === 0,
-      caRechecked: errors.length === 0 && site.errors.length === (site.caError ? 1 : 0) && typeof site.ca_file === 'string',
-      attempt: 0, waitUntil: 0, lastHealth: 0, healthEveryMs: K.HEALTH_MS, lastHeartbeat: 0,
-      authStopped: false, maxEvents: K.BATCH_EVENTS,
-      woken: false, rouse: null, gapFrom: 0,
-    });
-  }
+  const lanes = buildLanes(seat);
   const watch = onePass ? null : watchSpool(spool, () => {
     for (const lane of lanes) { lane.woken = true; if (lane.rouse) lane.rouse(); }
   });
-  const ctxOf = { config, spool, state, persist, seatChecks, declaration, ix: () => ix, watch };
+  const ctxOf = { config, spool, state, persist: seat.persist, seatChecks, declaration, ix: () => seat.ix, watch };
 
   const recheckCaFile = (lane) => {
     if (lane.caRechecked) {
@@ -5321,7 +5359,7 @@ async function flusherMain() {
       lane.lastHealth = atMs; renewLock(spool, state);
       const probe = await refreshHealth(lane.site);
       assertOwner(spool, state);   // resumed from an await: see assertOwner's header
-      /* KEEP THE LAST MEASUREMENT (card#9373), per site. The heartbeat carries two values, so a check
+      /* KEEP THE LAST MEASUREMENT, per site. The heartbeat carries two values, so a check
        * held at null rides the wire as `fail` and the seat shows a failure. A probe that measured a
        * check overwrites it, `false` included; a probe that measured nothing for it (a deadline, a
        * dropped kept-alive socket, an answer carrying no set) has falsified nothing, so the value
@@ -5336,7 +5374,7 @@ async function flusherMain() {
       lane.healthEveryMs = unmeasured ? K.HEARTBEAT_MS : K.HEALTH_MS;
       // A probe the ingest refused `401 unauthenticated` is a measured `token_accepted` fail, and it
       // starts the same auth stop a refused batch does (§ 6.14, § 11.5); so does a probe whose CONNECT the
-      // site's proxy answered `407` (card#9498).
+      // site's proxy answered `407`.
       if (probe.proxy_refused) authStop(ctxOf, lane, { status: 407, text: '', body: null }, 'probe');
       else if (probe.checks.token_accepted === false) authStop(ctxOf, lane, { status: probe.http_status, text: probe.text, body: probe.body }, 'probe');
     }
@@ -5398,7 +5436,7 @@ async function flusherMain() {
   /* The seat loop: a pass every K.FLUSH_MS, the tray before the pass's own fold; between passes a delivery wakes it
    * as an append wakes a lane, K.WAKE_LINGER_MS after the file lands (`seat.gapFrom` stays 0, so no gap follows). */
   const trayDrain = async () => { if (inbox && !await serveInbox(inbox, spool, state)) inbox = null; };
-  const seatRound = async () => { await trayDrain(); seatPass(now()); };
+  const seatRound = async () => { await trayDrain(); seatPass(seat, now()); };
   const seatMain = async () => {
     for (let first = true; running; first = false) {
       if (!first && !await attempt(seat, seatRound)) break;
@@ -5408,7 +5446,7 @@ async function flusherMain() {
   };
 
   // The first seat pass runs before any lane starts: a lane's heartbeat reads the index it folds.
-  /* FLEET_REPORTER_SEAT_PASSES — A TEST SEAM beside FLEET_REPORTER_ONE_PASS and as inert (card#12447): under
+  /* FLEET_REPORTER_SEAT_PASSES — A TEST SEAM beside FLEET_REPORTER_ONE_PASS and as inert: under
    * ONE_PASS it runs that many seat passes back to back in this one process, so the suite can see what a
    * long-running flusher's LATER passes do (§ 6.16: no change, no emit) without a ten-second nap. It
    * changes no logic inside a pass, and without ONE_PASS it is not read. */
@@ -5438,9 +5476,9 @@ async function flusherMain() {
 
 /* Every open HARNESS fact has a ceiling, and each one's expiry is a WIRE EVENT this reporter
  * emits — an entry edge with no exit event is not a state, it is a one-way trapdoor (§ 6.12).
- * An attention request is the one open fact with NO ceiling (§ 6.13, card#9527): it is a wait on a
- * human, and "Mezzanine should assume agent is stuck until it gets another status update from that
- * agent". Its exits are all observed edges, and D2 closes the trapdoor when the waiting session ends or a
+ * An attention request is the one open fact with NO ceiling (§ 6.13): it is a wait on a
+ * human, and the agent is taken to be stuck until its next
+ * status update. Its exits are all observed edges, and D2 closes the trapdoor when the waiting session ends or a
  * session of the seat starts — so this loop neither times it out nor lets the silence close below end its
  * session. */
 function expireOpenFacts(ctx, ix, atMs) {
@@ -5451,7 +5489,7 @@ function expireOpenFacts(ctx, ix, atMs) {
   for (const [sid, s] of [...ix.sessions]) {
     // A session waiting on a human is silent BECAUSE it is waiting, which is not the silence
     // § 6.2's 90 minutes infers a dead session from. Closing it would hand D2 a `session.end` that
-    // reads as the agent going away while it still waits (§ 6.2, card#9527).
+    // reads as the agent going away while it still waits (§ 6.2).
     if (ix.attention.has(sid)) continue;
     if (atMs - Date.parse(s.last_active || s.opened_at || atMs) > K.SILENCE_MS) {
       /* § 6.2 — the 90-minute `inferred_silence` close is NOT the reap path and emits NO
@@ -5466,7 +5504,7 @@ function expireOpenFacts(ctx, ix, atMs) {
   }
 }
 
-/* § 6.15 (card#12451) — THE FLUSHER'S READING OF A SUBAGENT'S SILENCE, under the seat write lock, on the
+/* § 6.15 — THE FLUSHER'S READING OF A SUBAGENT'S SILENCE, under the seat write lock, on the
  * pass's own fold. A bound open dispatch is `idle` when no open call is under its child AND the child's
  * kept `last_at` is more than K.SUBAGENT_IDLE_MS behind; it is journaled and emitted on the edge. THE
  * REPAIR is the same rule read the other way: a dispatch journaled `idle` for which the rule no longer
@@ -5474,7 +5512,7 @@ function expireOpenFacts(ctx, ix, atMs) {
  * before the `idle` record landed, which a rule reading only "a call is open" misses) — is journaled and
  * emitted `working`. Only OPEN dispatch entries are read, so no `working` goes out for a call this fold
  * holds closed or tombstoned. An unbound dispatch is never judged (no hook can be attributed to it), and
- * a bound one whose child has no kept instant yet (bound before this build) waits for its next hook. */
+ * a bound one whose child has no kept instant yet (bound by a build that kept none) waits for its next hook. */
 function judgeSubagents(ctx, ix, atMs) {
   const busy = new Set();
   for (const e of ix.calls.values()) if (e.agent_scope_id) busy.add(e.agent_scope_id);
@@ -5501,8 +5539,8 @@ function judgeSubagents(ctx, ix, atMs) {
  * heartbeat: a timer due meanwhile is deferred to the request built on the disposal. The retry IS the
  * persisted request: the send window may delay it and never shortens it, a bucket drop never touches it,
  * and a restart resends it. The one disposal that re-uses `next_seq` is a `413` to a request's FIRST
- * attempt, which the ingest answers before any write. Rounds 1–3 of this card's review each patched a
- * route by which a retry REBUILT from the spool differed from its attempt; there is no rebuild left. */
+ * attempt, which the ingest answers before any write. Apart from that `413`, nothing rebuilds a sent request
+ * from the spool, so a retry cannot differ from its attempt. */
 
 /* The trailing send window (§ 11.5): per-minute counts of every event a request to the site CLAIMED,
  * recorded before the request — what `RateLimiter::check` counts at step 5, the heartbeat, a retry's
@@ -5544,7 +5582,7 @@ const markerLine = (siteName, res, count) =>
   + `${count === undefined ? '' : ` events=${count}`} body=${redactSecrets(String(res.text || '').slice(0, 512))}`;
 
 /* THE AUTH STOP (§ 11.5): the ingest's own `401 unauthenticated` or `403 identity_mismatch`, to a batch or
- * (the `401`) to the probe — or the site's proxy answering its CONNECT `407`, to either (card#9498). The
+ * (the `401`) to the probe — or the site's proxy answering its CONNECT `407`, to either. The
  * bytes are not what was refused, so the cursor and the persisted request stay and nothing is quarantined;
  * the marker and the log say which, and the lane sends nothing and probes nothing until the flusher
  * restarts — every recovery is a config write, so a restart is the one thing that can lift it. The ingest's
@@ -5733,13 +5771,12 @@ async function laneDrain(c, lane, rounds) {
 /* GET /api/ingest/health — the accepted schema-version set is read from the RUNNING ingest, and
  * this document deliberately restates no accepted set anywhere (VERSIONING.md rule 2).
  *
- * THE ONE PROBE BEHIND THE THREE NETWORK CHECKS, per site, for each lane's heartbeat and for the one-shot
- * `selftest` alike (card#9373: the one-shot used to run none, so `schema_version_accepted` read
- * false and the install-time verification exited 1 on every correctly configured seat). It returns the
+ * THE ONE PROBE BEHIND THE THREE NETWORK CHECKS (and the installer's `health` check, which reads `body`), per site,
+ * for each lane's heartbeat and for the one-shot `selftest` alike. It returns the
  * probe, whose `checks` is the MEASUREMENT; each caller decides what to do with it (the one-shot
  * reports it as it stands, a lane keeps a previous value over a null). It asks through
  * `ingestRequest`, the sender's own primitive, so it takes the site's route — `proxy_url` included —
- * and its deadlines (card#9473). Each check is true, false, or null — NOT MEASURED, which
+ * and its deadlines. Each check is true, false, or null — NOT MEASURED, which
  * § 6.14 keeps distinct from a fail:
  *   - tls_verify: an HTTP answer arrived with verification on ⇒ reached. A connection to the ingest
  *     (through a proxy: a CONNECT answered 200) whose TLS handshake failed ⇒ refused (false). No such
@@ -5749,7 +5786,7 @@ async function laneDrain(c, lane, rounds) {
  *   - schema_version_accepted: a 200 carrying an `accepted_schema_versions` array ⇒ whether it holds
  *     SCHEMA_VERSION. Any other answer (a 401 for a refused token, an outage page) carries no set, so
  *     it cannot refuse the version ⇒ null.
- *   - token_accepted (card#12180): the health route is authenticated, so a 200 ⇒ the site's token
+ *   - token_accepted: the health route is authenticated, so a 200 ⇒ the site's token
  *     resolves there; a 401 WHOSE BODY'S `error` IS `unauthenticated` — the one 401 the ingest emits ⇒
  *     it does not; any other answer or none ⇒ null, because a 5xx page, or a 401/403 something in front of
  *     the ingest gave, says nothing about the token. The route compares no identity, so a token bound to
@@ -5782,11 +5819,10 @@ function refreshHealth(site) {
  * SELFTEST (§ 2.1, § 6.14, and § 6.0's SELFTEST-MUST)
  *
  * The checks of § 6.14's member table this build implements — the SAME set the heartbeat reports pass/fail
- * for, so the subcommand and the wire object cannot drift apart. Two of them are the guards
- * this design's own history argues for: `sanitizer_fixtures`, because a fixture set that only
- * ever passes proves the harness runs and nothing else; and `harness_payload_keys`, because a
- * schema transcribed from another product is only as good as the check that reds when it moves,
- * and D1 shipped that transcription wrong twice.
+ * for, so the subcommand and the wire object cannot drift apart. Two of them need a word: `sanitizer_fixtures`, because a fixture set that only
+ * ever passes proves the harness runs and nothing else; and `harness_payload_keys`, which compares what
+ * this file reads with the hook fixtures shipped beside it. It cannot see a harness that has moved until
+ * those fixtures are captured again.
  * ════════════════════════════════════════════════════════════════════════════════════════════ */
 
 /* § 7.5's RED fixtures for the `descriptor` profile and for `purpose` (`purpose: true`), verbatim,
@@ -5810,7 +5846,7 @@ const SANITIZER_FIXTURES = [
   { n: 11, tool: 'Bash', input: { command: 'mysql -pS3cr3tP@ss -h db1 mezz' }, rules: [5], out: 'Bash: mysql -p\u2039redacted\u203a -h db1 mezz' },
   { n: 12, tool: 'Read', input: { file_path: '/var/www/app/Http/Controllers/HealthController.php' }, rules: [6], out: 'Read: /\u2026/Controllers/HealthController.php' },
   { n: 13, tool: 'Read', input: { file_path: '/opt/verylongdirectoryname/application.php' }, rules: [7], out: 'Read: /\u2039redacted:blob\u203a.php' },
-  // card#11292 — the secret and hostname shapes the pre-install audit found passing through.
+  // Secret and hostname shapes: a keyword anywhere in a name, headers, JWTs, flags, bare hosts, mixed-case blobs.
   { n: 18, tool: 'Bash', input: { command: 'PGPASSWORD=hunter2 psql -h db mezz' }, rules: [4], out: 'Bash: PGPASSWORD=\u2039redacted\u203a psql -h db mezz' },
   { n: 19, tool: 'Bash', input: { command: 'MYSQL_PWD=hunter2 mysql mezz' }, rules: [4], out: 'Bash: MYSQL_PWD=\u2039redacted\u203a mysql mezz' },
   { n: 20, tool: 'Bash', input: { command: 'export SECRET_KEY=abc123def456' }, rules: [4], out: 'Bash: export SECRET_KEY=\u2039redacted\u203a' },
@@ -5827,7 +5863,7 @@ const SANITIZER_FIXTURES = [
   { n: 31, tool: 'Agent', input: { description: 'check PGPASSWORD=hunter2 on db01.internal.example.com' }, rules: [4, 9], out: 'Agent: check PGPASSWORD=\u2039redacted\u203a on \u2039redacted:host\u203a' },
   { n: 32, tool: 'Bash', input: { command: 'echo Zx9-Ab3dEf6hIj9kLm2n_Op5qRs8tUv1wXy4z-Q7r | base64 -d' }, rules: [7], out: 'Bash: echo \u2039redacted:blob\u203a | base64 -d' },
   { n: 33, tool: 'Bash', input: { command: 'python3 setup.py && ./run.sh README.md && node app.js' }, rules: [], out: 'Bash: python3 setup.py && ./run.sh README.md && node app.js' },
-  // card#11292 review round 1 — JSON-body keys, `pw`, more provider prefixes, user-only URLs, IPv6.
+  // JSON-body keys, `pw`, more provider prefixes, user-only URLs, IPv6.
   { n: 34, tool: 'Bash', input: { command: `curl -d '{"password":"zq9w8kabc"}' "$URL"` }, rules: [4], out: `Bash: curl -d '{"password":"\u2039redacted\u203a"}' "$URL"` },
   { n: 35, tool: 'Bash', input: { command: `curl -d '{"token": "zq9w8kabc", "user": "bob"}' "$URL"` }, rules: [4], out: `Bash: curl -d '{"token": "\u2039redacted\u203a", "user": "bob"}' "$URL"` },
   { n: 36, tool: 'Bash', input: { command: `curl -d "{'secret': 'zq9w8kabc'}" "$URL"` }, rules: [4], out: `Bash: curl -d "{'secret': '\u2039redacted\u203a'}" "$URL"` },
@@ -5905,7 +5941,7 @@ function checkSanitizerFixtures() {
 
 /* § 6.0's SELFTEST-MUST. For EVERY hook in the subscription table, load that hook's vendored
  * fixture and assert that every payload key this reporter READS for that hook is present, and
- * that every closed-enum value it recognises is a member of the declared set. A MISSING FIXTURE
+ * that every value a fixture carries in a closed-enum field is a member of the declared set. A MISSING FIXTURE
  * IS A FAIL, NEVER A SKIP — a check that silently skips a hook with no fixture is the same
  * false-clean the whole rule is about. The reach is one-directional and deliberately so: the
  * harness ADDING a field is the additive case and must not red a seat, so an extra key in the
@@ -5940,9 +5976,8 @@ function checkHarnessPayloadKeys() {
     const present = new Set();
     for (const shape of fx.shapes) for (const k of Object.keys(shape)) present.add(k);
     const missing = spec.keys.filter((k) => !present.has(k));
-    // The VALUE-SET half. The key check alone let a wrong value set through three of D1's
-    // review rounds, so every enum value this reporter recognises for that hook's enum fields
-    // must be a member of the set D1 declares — and the fixture's own value must be in it too.
+    // The VALUE-SET half: a set transcribed wrong passes the key check, so the value each fixture
+    // shape carries in an enum field must be a member of the set this file declares for it.
     const badEnums = [];
     for (const [field, set] of Object.entries(spec.enums)) {
       for (const shape of fx.shapes) {
@@ -5957,9 +5992,9 @@ function checkHarnessPayloadKeys() {
   return { ok, detail };
 }
 
-/* Every predicate in § 9.4's table must be present in `predicates` AND have a criterion its own
- * volume can reach. An alarm threshold above a predicate's own evaluation rate is an alarm that
- * can never fire, which is a decoration rather than a check. */
+/* The predicates this source evaluates and § 9.4's table (`PREDICATES`) must be the same set of names: one
+ * evaluated and undeclared never reaches the heartbeat's `predicates`, and one declared and never evaluated
+ * can raise no alarm. It compares names only, never whether an alarm's threshold is within reach. */
 function checkPredicateDiscrimination() {
   const declared = new Set(PREDICATES);
   const emitted = new Set();
@@ -5975,7 +6010,7 @@ function checkPredicateDiscrimination() {
  * verification-disabling spelling anywhere. */
 function checkTlsPosture() {
   // COMMENTS ARE STRIPPED FIRST, and the needles are ASSEMBLED rather than written out. Both
-  // are load-bearing and both were defects on the first run of this check: a lint that scans
+  // are load-bearing: a lint that scans
   // its own literal needles reports every source containing the lint as unsafe, and a lint
   // that cannot tell code from prose forbids the file from NAMING the thing it forbids.
   const src = fs.readFileSync(__filename, 'utf8')
@@ -5998,7 +6033,7 @@ let TLS_POSTURE = null;
 function tlsPosture() { return TLS_POSTURE || (TLS_POSTURE = checkTlsPosture()); }
 function tlsVerifyResult(reached) { return tlsPosture().ok ? reached : false; }
 
-/* `config` and `errors` are the caller's own `loadConfig` read, never a second one (card#9521): the
+/* `config` and `errors` are the caller's own `loadConfig` read, never a second one: the
  * flusher decides whether to send from that read, and its heartbeat's `config_readable` must be the
  * same verdict. */
 function runSelftestChecks(config, cp, errors) {
@@ -6030,7 +6065,7 @@ function runSelftestChecks(config, cp, errors) {
       read_via: declaration.via, roster_error: declaration.error, roster_names: declaration.roster_names,
       roster_role: declaration.roster_role, malformed_declaration: declaration.malformed }
     : { declared: null, protocol_agent_name_check: null, reason: 'no readable config' };
-  // § 6.14's `rt_name_ok` (card#12239): `fail` on `disagreed` and on a malformed declaration, and on
+  // § 6.14's `rt_name_ok`: `fail` on `disagreed` and on a malformed declaration, and on
   // nothing else — `protocol_agent_name_in_roster`'s rule, against the config's `cross_project.identity`.
   const rt = declaration ? declaration.roundtable : null;
   results.rt_name_ok = rt ? rt.check !== 'disagreed' && rt.malformed === null : null;
@@ -6038,7 +6073,7 @@ function runSelftestChecks(config, cp, errors) {
     ? { declared: rt.name, roundtable_agent_name_check: rt.check, config: rt.config ?? null,
       cross_project_identity: rt.identity ?? null, read_error: rt.read_error ?? null, malformed_declaration: rt.malformed }
     : { declared: null, roundtable_agent_name_check: null, reason: 'no readable config' };
-  // § 3.1's board declaration (card#12447): DETAIL ONLY, never a check — the `selftest` object's cap is
+  // § 3.1's board declaration: DETAIL ONLY, never a check — the `selftest` object's cap is
   // exempt from a reduction rule on arithmetic a tenth member would break (§ 6.14). The base is shown
   // by its scheme and host alone, and a malformed pair by the KEY that is wrong.
   const bd = declaration ? declaration.board : null;
@@ -6058,11 +6093,11 @@ async function selftestMain() {
   registerConfigSecrets(config);   // null-guarded internally
   const errors = allConfigErrors(loaded);
   const { results, detail } = runSelftestChecks(config, cp, errors);
-  /* PER SITE (§ 6.14, card#12180): every site the config carries gets a block, keyed by its name (its
+  /* PER SITE (§ 6.14): every site the config carries gets a block, keyed by its name (its
    * index where it has no valid one), with its own `config_readable` and the three network checks its own
    * probe measures — the flusher's probe (the sender's route and TLS path — `proxy_url`, `ca_file` — and
-   * deadlines, card#9473), once, and only for a site whose config passed: an invalid one names no ingest
-   * this command may trust with the token (card#9373). `checks` keeps its shape and aggregates the four by
+   * deadlines), once, and only for a site whose config passed: an invalid one names no ingest
+   * this command may trust with the token. `checks` keeps its shape and aggregates the four by
    * one rule — `fail` when any site fails, else `not_measured` when any is unmeasured, else `pass`. */
   const sites = nameMap(), siteDetail = nameMap();
   for (const site of loaded.sites) {
@@ -6075,7 +6110,7 @@ async function selftestMain() {
       Object.assign(r, probe.checks);
       Object.assign(d, { reached: probe.reached, probe_error: probe.error, http_status: probe.http_status, accepted_schema_versions: probe.accepted_schema_versions });
       // The proxy refused `proxy_url`'s credential: a config failure the flusher stops on (`authStop`), so the
-      // site's `config_readable` fails here, its error naming the field and never the value (card#9498).
+      // site's `config_readable` fails here, its error naming the field and never the value.
       if (probe.proxy_refused) {
         const e = `${site.label}proxy_url: the proxy answered CONNECT 407 — its credential is missing from proxy_url's userinfo, wrong, or needs a scheme other than Basic (§ 3.5)`;
         r.config_readable = false; d.errors = d.errors.concat([e]); detail.config_readable.errors = detail.config_readable.errors.concat([e]);
@@ -6149,7 +6184,7 @@ module.exports = { sanitize, buildDescriptor, buildCounters, buildDegraded,
   /* Rule 6a, exported for the acceptance suite, which gives it to the build it compares the other rules with. */
   HOME_DIR_RE, shortHome,
   /* `loadConfig`, `parseConfig`, `atomicWrite`, `siteKey`, `REPORTER_VERSION` and `procStartTicks` are exported for ONE
-   * caller, the installer (`install.js`, card#12571): it validates the config it is about to write with
+   * caller, the installer (`install.js`): it validates the config it is about to write with
    * the reader's own rules, so the two cannot disagree about a valid site, a duplicate name or URL, or
    * both forms present (§ 3.1, *The installer's writer*); it writes every file through the one
    * temp-and-rename primitive; it keys a site as the reader does; and it reads a process's start ticks as the
@@ -6159,9 +6194,12 @@ module.exports = { sanitize, buildDescriptor, buildCounters, buildDegraded,
   /* `inboxDir` and `inboxRefusal` are exported for the installer's light hooks (§ 2.4): the tray its hook commands
    * name is the one the flusher drains, and the check it makes before wiring them is the flusher's. */
   inboxDir, inboxRefusal,
-  /* `LOCK_BEGAN_AT_KEY` is exported for the installer's holder check alone (card#12476): the lock key it judges a
+  /* `LOCK_BEGAN_AT_KEY` is exported for the installer's holder check alone: the lock key it judges a
    * holder's build by, read from the INSTALLED artifact, so an artifact that predates the key exports none. */
   LOCK_BEGAN_AT_KEY,
-  /* `spawnFlusher` is exported for the installer's Windows start alone (card#12471): one spawn, one set of
+  /* `refreshHealth` is exported for the installer's `health` check alone, which runs it from the INSTALLED artifact:
+   * the check then reaches a site by the route the seat's batches take, its `proxy_url` included. */
+  refreshHealth,
+  /* `spawnFlusher` is exported for the installer's Windows start alone: one spawn, one set of
    * P-7 options and one working directory for every flusher a seat starts. */
   spawnFlusher };

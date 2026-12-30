@@ -43,7 +43,8 @@ observable read off the preload's acknowledgement file — instead of sleeping, 
 clock. Nothing is read off the wall clock except what is about the wall clock: the seat write lock's ages (the
 reporter measures those on the filesystem's clock, and the preload leaves them there), process spawns, and the
 P-5 latency figures, whose hooks run with no preload at all (`clock="off"`) so they time the reporter a seat runs,
-and AT-27's cron-line run, whose subject is the bare environment cron gives a flusher. A wait on a process is a hang bound (`TestClock.HANG_S`), never a timing: a verdict does not
+AT-27's cron-line run, whose subject is the bare environment cron gives a flusher, and R8 in § 25b, whose subject is
+the machine's own start. A wait on a process is a hang bound (`TestClock.HANG_S`), never a timing: a verdict does not
 depend on how long anything took. The wrapped status line's spawnSync timeout, a wall-clock bound node enforces
 itself, is widened by the preload to a hang bound. § 0 proves the clock — what the reporter reads, which native
 timeouts it sets, that a slow pinned hook stamps its pin and a slow wrapped status line passes through, that the
@@ -442,6 +443,10 @@ class Seat:
         # resolution — so an inherited one would put THIS box's coordination roster into every
         # assertion. § 19 passes the variable explicitly where a case needs it.
         e.pop("COORD_CONFIG", None)
+        # THE MACHINE HAS BEEN UP SINCE BEFORE EVERY TRACE: a flusher's start closes the calls older than the machine's
+        # own (§ 8.3), and a trace on a pinned clock has no relation to how long this box has been up. A case about a
+        # machine restart passes its own instant; `""` leaves the reporter its real reading.
+        e["FLEET_REPORTER_BOOT_MS"] = "0"
         e.update({k: str(v) for k, v in extra.items()})
         # THE FREEZE BELONGS HERE, at the one place that knows the invocation's clock, and it is
         # re-applied PER `env()` CALL rather than once per seat. Once per seat also expires: a
@@ -1194,7 +1199,7 @@ print("== 0. THE TEST CLOCK — the reporter processes here read a clock the sui
 # later however slow it runs, that the write lock's deliberate wall-clock reads are left on the wall clock, and
 # that every native (wall-clock) timeout in the reporter is either widened by the file or classified here.
 CLOCK_READ_RE = re.compile(r"\bDate\.now\(|\bnew Date\(\)|(?<![\w.])Date\(\)|\bperformance\.now\b|\bprocess\.hrtime\b"
-                           r"|\bprocess\.uptime\(|\bsetInterval\(|\bsetImmediate\(")
+                           r"|\bprocess\.uptime\(|\bos\.uptime\(|\bsetInterval\(|\bsetImmediate\(")
 TOP_DECL_RE = re.compile(r"^(?:async\s+)?function\s+(\w+)|^const\s+(\w+)\s*=")
 SEAT_CLOCK_READERS = {"CLOCK_OFFSET", "now"}       # FLEET_REPORTER_NOW_MS's offset, and `now()` built on it
 # Clock reads other than Date.now() that stay on the wall clock, by (declaration, read), each with its reason.
@@ -1203,6 +1208,9 @@ WALL_CLOCK_SOURCES = {
         "the time since this process began, subtracted from now() for flusher.lock's `began_at`; only the "
         "installer reads that key (install.js `holderRuns`), and install.selftest.py runs the reporter on the wall "
         "clock, so no case in this suite compares it with anything",
+    ("machineStartMs", "os.uptime("):
+        "the machine's uptime, read once at a flusher's start for the start-up close; it stays on the wall clock because "
+        "it is the machine's, and every rig replaces it through FLEET_REPORTER_BOOT_MS except R8, which reads it on purpose",
     ("drainInbox", "setImmediate("):
         "a yield to the event loop between two batches of the tray's deliveries: it waits for no time to pass",
 }
@@ -1706,7 +1714,7 @@ eq("  … and the event is kept: with the file restored, the next pass delivers 
 # FAST_K) so the passes before and after the file appears take milliseconds, not K.FLUSH_MS each.
 CA_APPEARS_PASSES = 20                                  # passes run on the missing file before it is created
 CA_APPEARS_WITHIN_PASSES = 2                            # the recovery: the next pass after the file appears delivers
-# The flusher's own start-time refusal line (`flusherMain`), which no hook writes (card#12631): the hook above logs
+# The flusher's own start-time refusal line (`claimSeat`), which no hook writes (card#12631): the hook above logs
 # a `config invalid` line too, so only this phrase says the FLUSHER read its config with the file missing.
 FLUSHER_REFUSED = "— spooling, sending nothing to the site(s) each error scopes to"
 
@@ -3529,6 +3537,33 @@ flush(s6r, reporter=p_throw)
 eq("RED: a parser that throws on the batch delivers NOTHING — the wedge this rule prevents",
    0, len(INGEST.events()))
 
+# AT-9, INVALID UTF-8 — a write torn inside a multibyte character leaves a byte that is not UTF-8, and the next append
+# is glued to it. That byte decodes to a three-byte replacement character, so a cursor measured on the decoded text
+# lands past the line's end, and the next pass starts inside the line appended after it.
+def torn_character(name: str, reporter: Path = REPORTER) -> dict:
+    """Two passes over one bucket: a torn line and a good one, then two good lines appended after the cursor is saved."""
+    s, at = seat(name), rig_clock_ms()
+    spool_file = s.spool / f"{time.strftime('%Y%m%d%H', time.gmtime(at / 1000))}.jsonl"
+    spool_file.write_bytes('{"v":1,"t":"2026-08-24T00:00:00.000Z","e":{"kind":"tool.start","data":{"pad":"é'.encode()[:-1])
+    spool_events(s, 1, at, tag="glue")
+    good = spool_events(s, 1, at, tag="good")
+    fl(s, at, reporter)
+    good += spool_events(s, 2, at, tag="late")
+    fl(s, at, reporter)
+    sent = [e["event_id"] for b in s.posted() for e in b["events"] if e["kind"] == "tool.start"]
+    return {"not_delivered": [good.index(e) for e in good if e not in sent], "sent": len(sent),
+            "corrupt": s.site_counters().get("spool_corrupt_lines", 0),
+            "cursor_past_end": s.entry()["cursors"][spool_file.stem] - spool_file.stat().st_size}
+
+
+eq("AT-9: every good line after a line with invalid UTF-8 is delivered once, the bad line is counted once, and the "
+   "cursor ends at the file's byte length",
+   {"not_delivered": [], "sent": 3, "corrupt": 1, "cursor_past_end": 0}, torn_character("torn-character"))
+p_decoded = plant_src((re.escape("end: start + nl + 1 }"), "end: start + Buffer.byteLength(buf.toString('utf8', 0, nl)) + 1 }"))
+eq("RED: a line end measured on the decoded text loses the first line appended after the cursor is saved, and counts it "
+   "corrupt", {"not_delivered": [1], "sent": 2, "corrupt": 2}, {k: v for k, v in
+   torn_character("torn-character-red", p_decoded).items() if k != "cursor_past_end"})
+
 # AT-10 — concurrent append at line granularity.
 # The bound a hook burst is given before its one lock freeze could age out (`Seat.env`'s `burst_s`): a hang
 # bound, not a timing (the bursts' measured ages are in `Seat.env`).
@@ -4122,6 +4157,41 @@ eq("with no statusLine integration the field is an honest null, never fabricated
 eq("  … and context_sample_stale counts it", 1, s9n.counters().get("context_sample_stale"))
 eq("  … while custom_instructions never transits", True,
    "custom_instructions" not in json.dumps(csn))
+
+# § 6.10 — two terminals of one seat compacting at once: each session's signals close its own compaction.
+SID_BESIDE = "11111111-2222-4333-8444-0000000000c1"
+
+
+def two_compactions(name: str, reporter: Path = REPORTER) -> dict:
+    """A opens a compaction, then B opens and finishes one, then A finishes. The `compaction.end` each closing hook put
+    on the wire as (session, source, duration), and what `compaction_double_close` read after it."""
+    s, t0, out = seat(name), rig_clock_ms(), {}
+    for step, hook_name, sid, at, extra in (
+            ("A opens", "PreCompact", SID, 0, {"trigger": "manual"}),
+            ("B opens", "PreCompact", SID_BESIDE, 10_000, {"trigger": "manual"}),
+            ("B starts", "SessionStart", SID_BESIDE, 30_000, {"source": "compact"}),
+            ("B finishes", "PostCompact", SID_BESIDE, 31_000, {"trigger": "manual"}),
+            ("A finishes", "PostCompact", SID, 60_000, {"trigger": "manual"})):
+        before = len(s.events())
+        hook(s, hook_name, {"session_id": sid, "hook_event_name": hook_name, **extra}, reporter=reporter,
+             FLEET_REPORTER_NOW_MS=t0 + at)
+        out[step] = ([({SID: "A", SID_BESIDE: "B"}[e["session_id"]], e["data"]["close_source"], e["data"]["duration_ms"])
+                      for e in s.events()[before:] if e["kind"] == "compaction.end"],
+                     s.counters().get("compaction_double_close", 0))
+    return out
+
+
+tc = two_compactions("compaction-two-terminals")
+eq("a SessionStart(compact) closes its own session's compaction and leaves the other terminal's open",
+   ([("B", "session_start_compact", 20_000)], 0), tc["B starts"])
+eq("  … that session's PostCompact is the second signal, dropped and counted", ([], 1), tc["B finishes"])
+eq("  … and the other terminal's PostCompact closes its own, with its own duration, and counts nothing",
+   ([("A", "post_compact", 60_000)], 1), tc["A finishes"])
+tcr = two_compactions("compaction-two-terminals-red", plant(
+    ("if (source === 'compact') closeCompaction(ctx, ix, sid, 'session_start_compact', atMs);",
+     "if (source === 'compact') for (const [s] of ix.compactions) { closeCompaction(ctx, ix, s, 'session_start_compact', atMs); break; }")))
+eq("RED: closing the first open compaction whatever its session ends A's early, and A's own PostCompact finds none",
+   (([("A", "session_start_compact", 30_000)], 0), ([], 1)), (tcr["B starts"], tcr["A finishes"]))
 
 
 print("\n== 12. THE HEADLINE TRACE: a /clear during a subagent's Bash call (§ 8.7, AT-1) ==")
@@ -4724,10 +4794,17 @@ w = Waiting("restart")
 w.opens("a"); w.asks()
 flush(w.s, FLEET_REPORTER_NOW_MS=w.at + 60_000)
 w.note("restart"); w.at += 120_000
-eq("a restarted flusher reaps the waiting command and leaves the wait up", (["ask: #1 asks"], ["reap_reporter_restart"]),
+eq("a restarted flusher closes nothing and leaves the wait up", (["ask: #1 asks"], []),
    (w.log, [e["data"]["close_source"] for e in w.s.events() if e["kind"] == "tool.end"]))
 w.closes("a")
 eq("  … until the command's own close arrives", ["ask: #1 asks", "a closes: #1 granted by call_close"], w.log)
+
+w = Waiting("machine-restart")
+w.opens("a"); w.asks()
+flush(w.s, FLEET_REPORTER_NOW_MS=w.at + 60_000, FLEET_REPORTER_BOOT_MS=w.at + 30_000)
+w.note("machine restart")
+eq("a machine restart closes the waiting command and leaves the wait up", (["ask: #1 asks"], ["reap_reporter_restart"]),
+   (w.log, [e["data"]["close_source"] for e in w.s.events() if e["kind"] == "tool.end"]))
 
 w = Waiting("from-an-earlier-version")
 w.opens("a"); w.asks()
@@ -6268,52 +6345,47 @@ def stop(sid, *agents, **kw):
 
 
 CSTEPS = {
-    "prompt": lambda s, r, t, b: sh(s, "UserPromptSubmit", BGSID, r, t, prompt="go"),
-    "pre1": lambda s, r, t, b: sp(s, "PreToolUse", bg_pre("toolu_D1"), r, t),
-    "start1": lambda s, r, t, b: sh(s, "SubagentStart", BGSID, r, t, agent_id=AG1, agent_type="coder"),
-    "launch1": lambda s, r, t, b: sp(s, "PostToolUse", bg_post("toolu_D1", AG1), r, t),
-    "inner1": lambda s, r, t, b: sp(s, "PreToolUse", pre(tool="Bash", ti={"command": "ls"}, tuid="toolu_I1",
+    "prompt": lambda s, r, t: sh(s, "UserPromptSubmit", BGSID, r, t, prompt="go"),
+    "pre1": lambda s, r, t: sp(s, "PreToolUse", bg_pre("toolu_D1"), r, t),
+    "start1": lambda s, r, t: sh(s, "SubagentStart", BGSID, r, t, agent_id=AG1, agent_type="coder"),
+    "launch1": lambda s, r, t: sp(s, "PostToolUse", bg_post("toolu_D1", AG1), r, t),
+    "inner1": lambda s, r, t: sp(s, "PreToolUse", pre(tool="Bash", ti={"command": "ls"}, tuid="toolu_I1",
                                                           session_id=BGSID, agent_id=AG1), r, t),
-    "stop_bg1": lambda s, r, t, b: sh(s, "Stop", BGSID, r, t, **stop(BGSID, AG1)),
-    "clear_end": lambda s, r, t, b: sh(s, "SessionEnd", BGSID, r, t, reason="clear"),
-    "clear_start": lambda s, r, t, b: sh(s, "SessionStart", NEWSID, r, t, source="clear"),
-    "inner1_new": lambda s, r, t, b: sp(s, "PreToolUse", pre(tool="Bash", ti={"command": "ls"}, tuid="toolu_I1N",
+    "stop_bg1": lambda s, r, t: sh(s, "Stop", BGSID, r, t, **stop(BGSID, AG1)),
+    "clear_end": lambda s, r, t: sh(s, "SessionEnd", BGSID, r, t, reason="clear"),
+    "clear_start": lambda s, r, t: sh(s, "SessionStart", NEWSID, r, t, source="clear"),
+    "inner1_new": lambda s, r, t: sp(s, "PreToolUse", pre(tool="Bash", ti={"command": "ls"}, tuid="toolu_I1N",
                                                               session_id=NEWSID, agent_id=AG1), r, t),
-    "sstop1_new": lambda s, r, t, b: sh(s, "SubagentStop", NEWSID, r, t, agent_id=AG1, agent_type="coder", **stop(NEWSID)),
-    "sstop1_old": lambda s, r, t, b: sh(s, "SubagentStop", BGSID, r, t, agent_id=AG1, agent_type="coder", **stop(BGSID)),
-    "stop_new_none": lambda s, r, t, b: sh(s, "Stop", NEWSID, r, t, **stop(NEWSID)),
-    "stop_new_bg1": lambda s, r, t, b: sh(s, "Stop", NEWSID, r, t, **stop(NEWSID, AG1)),
-    "end_new": lambda s, r, t, b: sh(s, "SessionEnd", NEWSID, r, t, reason="other"),
-    # A flusher pass of a flusher that STARTED BEFORE these calls opened — the realistic long-running
-    # one. Its clock is pinned to the trace's base minus 1 s so its start-up reap (§ 8.3's last row,
-    # `reporter_restart`, which selects entries older than the flusher's start) selects nothing, and
-    # the pass is only what this case is about: a fold and a snapshot write between the two signals.
-    "flush": lambda s, r, t, b: flush(s, reporter=r, FLEET_REPORTER_NOW_MS=b - 1000),
-    # A flusher pass on the trace's OWN clock: the counting fold that decides, once a pairing window has
-    # passed, that a clear's half went unpaired (card#12013 F3, option C).
-    "flush_now": lambda s, r, t, b: flush(s, reporter=r, FLEET_REPORTER_NOW_MS=t),
+    "sstop1_new": lambda s, r, t: sh(s, "SubagentStop", NEWSID, r, t, agent_id=AG1, agent_type="coder", **stop(NEWSID)),
+    "sstop1_old": lambda s, r, t: sh(s, "SubagentStop", BGSID, r, t, agent_id=AG1, agent_type="coder", **stop(BGSID)),
+    "stop_new_none": lambda s, r, t: sh(s, "Stop", NEWSID, r, t, **stop(NEWSID)),
+    "stop_new_bg1": lambda s, r, t: sh(s, "Stop", NEWSID, r, t, **stop(NEWSID, AG1)),
+    "end_new": lambda s, r, t: sh(s, "SessionEnd", NEWSID, r, t, reason="other"),
+    # A flusher pass on the trace's clock: a fold and a snapshot write between two steps, and the counting
+    # fold that decides, once a pairing window has passed, that a clear's half went unpaired.
+    "flush_now": lambda s, r, t: flush(s, reporter=r, FLEET_REPORTER_NOW_MS=t),
     # An upgrade from a build whose snapshot carries no `clear_tally`: the key is stripped from every
     # entry of the snapshot the last pass wrote.
-    "strip_tally": lambda s, r, t, b: strip_tally(s),
+    "strip_tally": lambda s, r, t: strip_tally(s),
     # The second terminal: session SID2, dispatch D2 bound to AG2, inner call I2 inside it.
-    "start_t2": lambda s, r, t, b: sh(s, "SessionStart", SID2, r, t, source="startup"),
-    "prompt2": lambda s, r, t, b: sh(s, "UserPromptSubmit", SID2, r, t, prompt="go", prompt_id="p2"),
-    "pre2": lambda s, r, t, b: sp(s, "PreToolUse", bg_pre("toolu_D2", "second"), r, t, session_id=SID2, prompt_id="p2"),
-    "start2": lambda s, r, t, b: sh(s, "SubagentStart", SID2, r, t, agent_id=AG2, agent_type="coder", prompt_id="p2"),
-    "launch2": lambda s, r, t, b: sp(s, "PostToolUse", bg_post("toolu_D2", AG2, desc="second"), r, t,
+    "start_t2": lambda s, r, t: sh(s, "SessionStart", SID2, r, t, source="startup"),
+    "prompt2": lambda s, r, t: sh(s, "UserPromptSubmit", SID2, r, t, prompt="go", prompt_id="p2"),
+    "pre2": lambda s, r, t: sp(s, "PreToolUse", bg_pre("toolu_D2", "second"), r, t, session_id=SID2, prompt_id="p2"),
+    "start2": lambda s, r, t: sh(s, "SubagentStart", SID2, r, t, agent_id=AG2, agent_type="coder", prompt_id="p2"),
+    "launch2": lambda s, r, t: sp(s, "PostToolUse", bg_post("toolu_D2", AG2, desc="second"), r, t,
                                      session_id=SID2, prompt_id="p2"),
-    "inner2": lambda s, r, t, b: sp(s, "PreToolUse", pre(tool="Bash", ti={"command": "ls"}, tuid="toolu_I2",
+    "inner2": lambda s, r, t: sp(s, "PreToolUse", pre(tool="Bash", ti={"command": "ls"}, tuid="toolu_I2",
                                                           session_id=SID2, agent_id=AG2, prompt_id="p2"), r, t),
-    "stop2_bg2": lambda s, r, t, b: sh(s, "Stop", SID2, r, t, prompt_id="p2", **stop(SID2, AG2)),
-    "sstop2": lambda s, r, t, b: sh(s, "SubagentStop", SID2, r, t, agent_id=AG2, agent_type="coder", **stop(SID2)),
-    "clear2_end": lambda s, r, t, b: sh(s, "SessionEnd", SID2, r, t, reason="clear"),
-    "clear_start2": lambda s, r, t, b: sh(s, "SessionStart", N2SID, r, t, source="clear"),
-    "stop_n2_none": lambda s, r, t, b: sh(s, "Stop", N2SID, r, t, **stop(N2SID)),
-    "stop_n2_bg2": lambda s, r, t, b: sh(s, "Stop", N2SID, r, t, **stop(N2SID, AG2)),
-    "sstop2_n2": lambda s, r, t, b: sh(s, "SubagentStop", N2SID, r, t, agent_id=AG2, agent_type="coder", **stop(N2SID)),
+    "stop2_bg2": lambda s, r, t: sh(s, "Stop", SID2, r, t, prompt_id="p2", **stop(SID2, AG2)),
+    "sstop2": lambda s, r, t: sh(s, "SubagentStop", SID2, r, t, agent_id=AG2, agent_type="coder", **stop(SID2)),
+    "clear2_end": lambda s, r, t: sh(s, "SessionEnd", SID2, r, t, reason="clear"),
+    "clear_start2": lambda s, r, t: sh(s, "SessionStart", N2SID, r, t, source="clear"),
+    "stop_n2_none": lambda s, r, t: sh(s, "Stop", N2SID, r, t, **stop(N2SID)),
+    "stop_n2_bg2": lambda s, r, t: sh(s, "Stop", N2SID, r, t, **stop(N2SID, AG2)),
+    "sstop2_n2": lambda s, r, t: sh(s, "SubagentStop", N2SID, r, t, agent_id=AG2, agent_type="coder", **stop(N2SID)),
     # Fold units: a record journaled out of decision order.
-    "dup_open_new": lambda s, r, t, b: index_append(s, t, {"k": "session_open", "session_id": NEWSID, "source": "clear"}),
-    "late_carry": lambda s, r, t, b: index_append(s, t, {"k": "carry", "call_id": spawn_id(s), "from_session_id": BGSID}),
+    "dup_open_new": lambda s, r, t: index_append(s, t, {"k": "session_open", "session_id": NEWSID, "source": "clear"}),
+    "late_carry": lambda s, r, t: index_append(s, t, {"k": "carry", "call_id": spawn_id(s), "from_session_id": BGSID}),
 }
 
 
@@ -6323,8 +6395,7 @@ def clear_trace(name, steps, reporter=REPORTER):
     s = seat(name)
     # One minute into an hour (`rig_clock_ms`): a trace of a few seconds then never straddles an hour boundary,
     # which would split its index journal across two buckets and let a flusher pass reap the first.
-    base = rig_clock_ms()
-    t = base
+    t = rig_clock_ms()
     sh(s, "SessionStart", BGSID, reporter, t, source="startup")
     per = {}
     for st in steps:
@@ -6333,7 +6404,7 @@ def clear_trace(name, steps, reporter=REPORTER):
             continue
         t += 100
         before = len(s.events())
-        CSTEPS[st](s, reporter, t, base)
+        CSTEPS[st](s, reporter, t)
         per.setdefault(st, []).extend(s.events()[before:])
     return s, s.events(), s.counters(), s.predicates(), per
 
@@ -6566,7 +6637,7 @@ for k, w in dict(TT_WANT, previous=BGSID).items():
     eq(f"C9b (two terminals, SessionStart first) {k}", w, v9b[k])
 
 # C10 — a flusher pass (fold + snapshot write) between the two signals loses nothing.
-s, ev, ctr, prd, per = clear_trace("clear-c10", C1[:-1] + ["flush"] + C1[-1:], )
+s, ev, ctr, prd, per = clear_trace("clear-c10", C1[:-1] + ["flush_now"] + C1[-1:])
 got = c1_view(ev, ctr, prd, per)
 eq("C10: with a flusher pass between the signals the outcome is C1's exactly", C1_WANT, got)
 snap = snapshot(s)
@@ -6674,7 +6745,7 @@ eq("C14: after a duplicate session_open, another terminal's clear does NOT pair 
 
 # C15 (F8b) — a `carry` folded AFTER the pairing re-keyed the entry names a session the entry no
 # longer belongs to, and does nothing. Read off the snapshot the next flusher pass persists.
-C15 = C1 + ["late_carry", "flush"]
+C15 = C1 + ["late_carry", "flush_now"]
 s, ev, _, _, _ = clear_trace("clear-c15", C15)
 C15_WANT = [(NEWSID, None)]
 c15_got = lambda s: [(e.get("session_id"), e.get("carried_from")) for e in snapshot(s).get("entries", [])
@@ -7282,7 +7353,7 @@ def case_a(tag: str, reporter: Path = REPORTER) -> dict:
          "wall_ms": {k: round(statistics.median(v)) for k, v in walls.items()}}
     fl(m, reporter=reporter)
     fl(m, reporter=reporter)   # a second pass: a spooled heartbeat, if one were spooled, is read by it
-    # Read after the passes: the flusher's start spools closes of its own (§ 8.3's reporter_restart reap).
+    # Read after the passes: a flusher spools events of its own (§ 6.16's re-sync at its start).
     spooled = {e["event_id"] for e in m.events() if e["kind"] != "reporter.heartbeat"}
     for nm, st in (("sa", sa), ("sb", sb)):
         d[nm] = {"ids": {e["event_id"] for e in st.events() if e["kind"] != "reporter.heartbeat"},
@@ -9418,10 +9489,8 @@ eq("each subcommand or flag that needs a value, given none, exits 1 naming what 
 
 print("\n== 25. A QUIET SUBAGENT IS REPORTED IDLE AT THE SEAT, AND ITS NEXT HOOK REPORTS IT WORKING (AT-29, D1 § 6.15, § 8.5, card#12451) ==")
 # Every hook and every flusher pass below runs on ONE pinned clock, so the threshold is crossed exactly
-# where a case says. A one-pass flusher reaps every call older than its own start (§ 8.3's last row),
-# which is right for a restart and wrong for the long-running flusher that is the only one ever to judge a
-# subagent's silence — so `p.flush()` pins that start BEFORE the trace (FLEET_REPORTER_FLUSHER_START_MS,
-# a timing-only seam that can only narrow the reap), and `p.restart()` is a genuine restart.
+# where a case says. Every pass is a flusher START, which closes no call of a machine that has stayed up
+# (§ 8.3's last row): `p.flush()` is a pass and a restart at once.
 IDLE_MS, FLUSH_MS, TOMBSTONES = k_ms("SUBAGENT_IDLE_MS"), k_ms("FLUSH_MS"), k_ms("TOMBSTONES")
 _d1_615 = (HERE.parent / "docs/design/EVENT-SCHEMA.md").read_text(encoding="utf-8")
 _m = re.search(r"^\| Subagent idle threshold \| \*\*(\d+)\*\* s \|", _d1_615, re.M)
@@ -9438,7 +9507,7 @@ class P29:
 
     def __init__(self, name, reporter=REPORTER):
         self.s, self.r = seat(name), reporter
-        self.base = self.t = rig_clock_ms()
+        self.t = rig_clock_ms()
         self.hk("SessionStart", source="startup")
         self.hk("UserPromptSubmit", prompt="go")
 
@@ -9451,18 +9520,19 @@ class P29:
         base.update(kw)
         return hook(self.s, name, base, reporter=self.r, FLEET_REPORTER_NOW_MS=self.t)
 
-    def dispatch(self, tuid, *, typ="coder", desc="probe the ingest", background=True, sid=A29):
+    def dispatch(self, tuid, *, typ="coder", desc="probe the ingest", background=True, sid=A29, by=None):
+        """The dispatch call, made by the main agent or by the helper `by`."""
         self.tick()
         ti = {"description": desc, "subagent_type": typ, "prompt": "x"}
         if background:
             ti["run_in_background"] = True
-        return hook(self.s, "PreToolUse", pre(tool="Agent", ti=ti, tuid=tuid, session_id=sid),
+        return hook(self.s, "PreToolUse", pre(tool="Agent", ti=ti, tuid=tuid, session_id=sid, agent_id=by),
                     reporter=self.r, FLEET_REPORTER_NOW_MS=self.t)
 
-    def launch(self, tuid, agent, sid=A29):
+    def launch(self, tuid, agent, sid=A29, by=None):
         self.tick()
         p = bg_post(tuid, agent)
-        p["session_id"] = sid
+        p.update(session_id=sid, agent_id=by)
         return hook(self.s, "PostToolUse", p, reporter=self.r, FLEET_REPORTER_NOW_MS=self.t)
 
     def inner(self, tuid, agent, *, close=True, sid=A29):
@@ -9486,21 +9556,18 @@ class P29:
     def sstop(self, agent, typ="coder", sid=A29):
         return self.hk("SubagentStop", sid=sid, agent_id=agent, agent_type=typ, **stop(sid))
 
-    def flush(self):
-        return flush(self.s, reporter=self.r, FLEET_REPORTER_NOW_MS=self.t,
-                     FLEET_REPORTER_FLUSHER_START_MS=self.base - 1000)
-
-    def restart(self):
-        return flush(self.s, reporter=self.r, FLEET_REPORTER_NOW_MS=self.t)
+    def flush(self, **envx):
+        """One flusher start and pass; returns the events it spooled."""
+        before = len(self.s.events())
+        flush(self.s, reporter=self.r, FLEET_REPORTER_NOW_MS=self.t, **envx)
+        return self.s.events()[before:]
 
     def passes(self, n, step=None):
         """`n` flusher passes `step` ms apart; returns, per pass, the subagent.activity events it spooled."""
         out = []
         for _ in range(n):
             self.tick(step or FLUSH_MS)
-            before = len(self.s.events())
-            self.flush()
-            out.append([(e["data"]["call_id"], e["data"]["activity_state"]) for e in self.s.events()[before:]
+            out.append([(e["data"]["call_id"], e["data"]["activity_state"]) for e in self.flush()
                         if e["kind"] == "subagent.activity"])
         return out
 
@@ -9545,13 +9612,8 @@ def at29_first(name, reporter=REPORTER):
     before = len(p.ev())
     p.inner("toolu_X3", XA, close=False)
     out["second_hook"] = [e["kind"] for e in p.ev()[before:]]
-    before = len(p.ev())
     p.tick(FLUSH_MS)
-    p.restart()
-    tail = p.ev()[before:]
-    out["restart_acts"] = [e for e in tail if e["kind"] == "subagent.activity"]
-    out["restart_reaped_dispatch"] = [e["data"]["close_source"] for e in tail
-                                      if e["kind"] == "tool.end" and e["data"]["call_id"] == D]
+    out["restart"] = [e["kind"] for e in p.flush() if e["kind"] in ("subagent.activity", "tool.end", "subagent.stop")]
     out["acts"] = p.acts()
     out["caps"] = max(len(json.dumps({"v": 1, "t": "x", "e": e})) for e in p.ev())
     return out
@@ -9568,8 +9630,8 @@ eq("  … a later pass by a NEW flusher process re-emits nothing: the `activity`
 eq("  … the next PreToolUse under the subagent spools `working` BEFORE its own tool.start",
    ["subagent.activity", "tool.start"], f29["resume_order"])
 eq("  … and a second PreToolUse spools no second `working`", ["tool.start"], f29["second_hook"])
-eq("  … a genuine flusher restart reaps the dispatch (§ 8.3's last row) and emits no activity at all",
-   ([], ["reap_reporter_restart"]), (f29["restart_acts"], f29["restart_reaped_dispatch"]))
+eq("  … a flusher restart closes nothing and emits no activity at all: the kept dispatch folds with the state "
+   "the wire was last told", [], f29["restart"])
 eq("  … every event under the 4 KiB cap, every activity_state one of the two members",
    (True, {"working", "idle"}), (f29["caps"] <= 4096, {a[1] for a in f29["acts"]}))
 
@@ -9822,11 +9884,243 @@ eq("  … both of one type: neither bound (agent_bind_ambiguous +2), and neither
    (0, 0, 2, []), (t3["sole"], t3["type"], t3["ambiguous"], t3["acts"]))
 
 
+print("\n== 25b. A FLUSHER RESTART LEAVES EVERY CALL OPEN, AND A MACHINE RESTART CLOSES THEM ALL (AT-33, D1 § 8.3) ==")
+# Every flusher pass is a flusher START, so `p.flush()` is the restart, and FLEET_REPORTER_BOOT_MS is the instant the
+# machine started: 0 unless a case names one. Every step after a restart is a hook process of its own, so what a
+# case reads went through the index the restarted flusher left.
+YB = "a0000000000000c29"
+MIN_MS = 60_000
+
+
+def out29(name, reporter, *agents, stopped=True):
+    """A turn that ends with each of `agents` still at work: the rig, and the dispatch of each."""
+    p = P29(name, reporter)
+    for a in agents:
+        p.dispatch(f"toolu_D{a}")
+        p.start(a)
+        p.launch(f"toolu_D{a}", a)
+    if stopped:
+        p.hk("Stop", **stop(A29, *agents))
+    return p, [x["call_id"] for x in p.spawns()]
+
+
+def ended(evs):
+    """Each call or helper these events end: (kind, call, outcome, abort_reason, close_source)."""
+    return [(e["kind"], *(e["data"][k] for k in ("call_id", "outcome", "abort_reason", "close_source"))) for e in evs
+            if e["kind"] in ("tool.end", "subagent.stop")]
+
+
+def call29(p, tuid):
+    return [e["data"]["call_id"] for e in p.ev() if e["kind"] == "tool.start" and e["data"]["harness_call_ref"] == tuid][0]
+
+
+def close29(p, tuid):
+    """How the call `tuid` closed: (outcome, close_source, match), one per close."""
+    return dispatch_closes(p.ev(), call29(p, tuid))
+
+
+def parent29(p, tuid, agent, sid=A29):
+    """The dispatch that a new command of `agent` names."""
+    p.inner(tuid, agent, sid=sid)
+    return [e["data"]["parent_call_id"] for e in p.ev() if e["kind"] == "tool.start" and e["data"]["harness_call_ref"] == tuid]
+
+
+def waits29(p):
+    return [(e["data"]["resolution"], e["data"]["resolution_source"]) for e in p.ev() if e["kind"] == "attention.resolved"]
+
+
+def lost29(p):
+    return [k for k in ("agent_bind_unresolved", "subagent_stop_unmatched") if k in p.s.counters()]
+
+
+KEPT = ("completed", "subagent_stop_hook", "agent_id")
+
+
+def r1(name, reporter=REPORTER, *, clear=False):
+    p, (d,) = out29(name, reporter, XA)
+    sid = A29
+    if clear:
+        sid = A29N
+        p.hk("SessionEnd", reason="clear")
+        p.hk("SessionStart", sid=sid, source="clear")
+    p.tick(1000)
+    at_restart = ended(p.flush())
+    parents = {tuple(parent29(p, f"toolu_W{i}", XA, sid)) for i in range(12)}
+    before = len(p.ev())
+    p.sstop(XA, sid=sid)
+    return {"background_tasks_open": [e["data"]["background_tasks_open"] for e in p.ev() if e["kind"] == "turn.end"],
+            "carried": [e["data"]["carried_call_ids"] == [d] for e in p.ev() if e["kind"] == "session.end"],
+            "at_restart": at_restart, "parents_are_the_dispatch": parents == {(d,)}, "lost": lost29(p),
+            "stop": [(k, c == d, *rest) for k, c, *rest in ended(p.ev()[before:])]}
+
+
+R1_WANT = {"background_tasks_open": [1], "carried": [], "at_restart": [], "parents_are_the_dispatch": True, "lost": [],
+           "stop": [("tool.end", True, "completed", None, "subagent_stop_hook"),
+                    ("subagent.stop", True, "completed", None, "subagent_stop_hook")]}
+eq("R1: a helper outlives its agent's turn and a flusher restart: nothing closes at the restart, its twelve commands each "
+   "name its dispatch, and its stop closes the dispatch `completed`", R1_WANT, r1("restart-r1"))
+eq("R1c: the same with a /clear between the turn's end and the restart: the dispatch is carried, and stays the helper's",
+   {**R1_WANT, "carried": [True]}, r1("restart-r1c", clear=True))
+
+
+def r2(name, reporter=REPORTER):
+    p, (d,) = out29(name, reporter, XA)
+    p.inner("toolu_W", XA, close=False)
+    p.hk("Notification", notification_type="permission_prompt", message="m")
+    p.tick(1000)
+    at_restart = ended(p.flush())
+    p.tick(20 * MIN_MS)
+    p.post("toolu_W", XA)
+    return at_restart, close29(p, "toolu_W"), waits29(p), dispatch_closes(p.ev(), d), parent29(p, "toolu_N", XA) == [d]
+
+
+eq("R2: a helper's command waits for a person across a restart and is approved 20 minutes on: it closes by its own "
+   "reference, the wait ends `granted`, and the dispatch is still open and still the helper's",
+   ([], [("completed", "post_tool_use", "harness_ref")], [("granted", "call_close")], [], True), r2("restart-r2"))
+
+
+def r3(name, reporter=REPORTER):
+    p = P29(name, reporter)
+    before_opens = p.t
+    p.dispatch("toolu_D")
+    p.start(XA)
+    p.launch("toolu_D", XA)
+    p.inner("toolu_W", XA, close=False)
+    p.inner("toolu_M", None, close=False)
+    calls = [call29(p, x) for x in ("toolu_M", "toolu_W", "toolu_D")]
+    p.tick(1000)
+    boot = p.t
+    p.tick(1000)
+    running = ended(p.flush(FLEET_REPORTER_BOOT_MS=boot, FLEET_REPORTER_FLUSHER_START_MS=before_opens))
+    dead = ("aborted", "reporter_restart", "reap_reporter_restart")
+    return (running, ended(p.flush(FLEET_REPORTER_BOOT_MS=boot)),
+            [*[("tool.end", c, *dead) for c in calls], ("subagent.stop", calls[-1], *dead)])
+
+
+r3_running, r3_restarted, R3_WANT = r3("restart-r3")
+eq("R3: the machine restarted after the opens: a flusher start closes every open call `aborted` / `reporter_restart`, the "
+   "calls inside the dispatch before the dispatch", R3_WANT, r3_restarted)
+eq("  … and none that opened after the flusher's own start, whatever the machine's start reads", [], r3_running)
+
+
+def r4(name, reporter=REPORTER):
+    p, (d,) = out29(name, reporter, XA)
+    p.hk("UserPromptSubmit", prompt="and this")
+    p.inner("toolu_M", None, close=False)
+    p.tick(1000)
+    at_restart = ended(p.flush())
+    p.tick(20 * MIN_MS)
+    p.post("toolu_M", None)
+    return at_restart, close29(p, "toolu_M"), dispatch_closes(p.ev(), d), parent29(p, "toolu_N", XA) == [d]
+
+
+eq("R4: the main agent's command, open across a restart, closes by its own reference 20 minutes on, and the idle helper "
+   "beside it keeps its dispatch", ([], [("completed", "post_tool_use", "harness_ref")], [], True), r4("restart-r4"))
+
+
+def r5(name, reporter=REPORTER):
+    p, ds = out29(name, reporter, XA, YA, stopped=False)
+    p.dispatch("toolu_DN", by=XA)
+    p.start(YB)
+    p.launch("toolu_DN", YB, by=XA)
+    p.hk("Stop", **stop(A29, XA, YA, YB))
+    ds.append(call29(p, "toolu_DN"))
+    closed = []
+    for _ in range(2):
+        p.tick(1000)
+        closed += ended(p.flush())
+    return closed, [parent29(p, f"toolu_N{a}", a) == [d] for a, d in zip((XA, YA, YB), ds)], lost29(p)
+
+
+eq("R5: two helpers and a helper's own helper, two restarts back to back: neither closes anything, and a command under "
+   "each names its own dispatch", ([], [True] * 3, []), r5("restart-r5"))
+
+
+def r6(name, reporter=REPORTER):
+    p, (d,) = out29(name, reporter, XA)
+    p.inner("toolu_W", XA, close=False)
+    w, before = call29(p, "toolu_W"), len(p.ev())
+    p.hk("SessionEnd", reason="other")
+    gone = ("aborted", "session_ended", "reap_session_boundary")
+    at_end, want = ended(p.ev()[before:]), [("tool.end", w, *gone), ("tool.end", d, *gone), ("subagent.stop", d, *gone)]
+    p.tick(1000)
+    return at_end == want, ended(p.flush())
+
+
+eq("R6: a terminal closed before the restart: its session's end closes the helper and its command, and the restart finds "
+   "nothing to close", (True, []), r6("restart-r6"))
+
+# The build before the machine's start decided a restart's closes, read out of git history as § 23's Case F reads its own.
+RESTART_REAPS_ALL = "3f4d16633926f9ac909f8c6588f662271e8a66eb"
+_reaps_all = subprocess.run(["git", "-C", str(HERE), "show", f"{RESTART_REAPS_ALL}:fleet-reporter/fleet-reporter.js"],
+                            capture_output=True, text=True)
+
+
+def r7(name, reporter=REPORTER):
+    old = tmpdir("fr-prev-build-") / "fleet-reporter.js"
+    old.write_text(_reaps_all.stdout, encoding="utf-8")
+    p, (d,) = out29(name, old, XA)
+    p.r = reporter
+    p.tick(1000)
+    return ended(p.flush()), parent29(p, "toolu_N", XA) == [d]
+
+
+if _reaps_all.returncode != 0:
+    (bad if os.environ.get("CI") else skip)(
+        f"R7 needs the previous build from git history ({RESTART_REAPS_ALL[:8]}), which this checkout lacks — NOT measured, "
+        "and that is not a pass")
+else:
+    eq("R7: the update itself: calls the previous build opened are left open by this build's first start, and the helper's "
+       "next command names its dispatch", ([], True), r7("restart-r7"))
+
+
+def machine_up_s() -> float:
+    """How long this machine has been up, read here and not through the reporter."""
+    if sys.platform == "linux":
+        return float(Path("/proc/uptime").read_text().split()[0])
+    return float(subprocess.run(["node", "-p", "require('os').uptime()"], capture_output=True, text=True).stdout)
+
+
+def r8(name, reporter=REPORTER):
+    s = seat(name, ingest=DEAD)
+    started = int(time.time() * 1000 - machine_up_s() * 1000)
+    for tuid, at in (("toolu_B", started - 10_000), ("toolu_A", started + 10_000)):
+        hook(s, "PreToolUse", pre(tuid=tuid), reporter=reporter, FLEET_REPORTER_NOW_MS=at)
+    opened = {e["data"]["call_id"]: e["data"]["harness_call_ref"] for e in s.events() if e["kind"] == "tool.start"}
+    flush(s, reporter=reporter, clock="off", FLEET_REPORTER_BOOT_MS="")
+    return sorted(opened.values()), [(opened[c], *rest) for _, c, *rest in ended(s.events())]
+
+
+if machine_up_s() <= 20:
+    bad(f"R8 places an open ten seconds after the machine's start, and this machine has been up {machine_up_s():.0f} s: NOT measured")
+else:
+    eq("R8: on the machine's REAL start, read by the reporter itself: a call opened ten seconds before it closes, and one "
+       "opened ten seconds after it does not",
+       (["toolu_A", "toolu_B"], [("toolu_B", "aborted", "reporter_restart", "reap_reporter_restart")]), r8("restart-r8"))
+
+
+def r9(name, reporter=REPORTER):
+    p, (d,) = out29(name, reporter, XA)
+    p.inner("toolu_W", XA, close=False)
+    w = call29(p, "toolu_W")
+    p.hk("Notification", notification_type="permission_prompt", message="m")
+    p.tick(1000)
+    at_restart, before = ended(p.flush()), len(p.ev())
+    p.sstop(XA)
+    want = [("tool.end", w, "aborted", "turn_boundary", "reap_turn_boundary"),
+            ("tool.end", d, "completed", None, "subagent_stop_hook"), ("subagent.stop", d, "completed", None, "subagent_stop_hook")]
+    at_stop = ended(p.ev()[before:])
+    return at_restart, at_stop == want or at_stop, waits29(p), lost29(p)
+
+
+eq("R9: a helper's command waits for a person across a restart and is refused: the helper's stop closes the command and "
+   "the dispatch, and ends the wait", ([], True, [("human_input", "call_close")], []), r9("restart-r9"))
+
+
 print("\n== 26. THE TO-DO TIER SAYS WHAT THE AGENT TURNED TO, DERIVED AND ENDED BY ONE WRITER; A BOARD DECLARATION RIDES EVERY HEARTBEAT (AT-30, AT-31, D1 § 3.1, § 6.16, card#12447) ==")
 # Every hook and pass below runs on ONE pinned clock. A one-pass flusher is a flusher START, so its first
 # fold always re-syncs (§ 6.16); FLEET_REPORTER_SEAT_PASSES runs further passes in the same process, which
-# is the only place "nothing changed, nothing emitted" can be seen. `p.flush()` pins the flusher's start
-# before the trace, as § 25 does, so no pass reaps the calls the trace opened.
+# is the only place "nothing changed, nothing emitted" can be seen.
 T30A = "77777777-3333-4333-8444-0000000000c1"
 T30B = "77777777-3333-4333-8444-0000000000c2"
 T30C = "77777777-3333-4333-8444-0000000000c3"
@@ -9844,7 +10138,7 @@ class P30:
 
     def __init__(self, name, reporter=REPORTER, sid=T30A, start=True):
         self.s, self.r = seat(name, ingest=DEAD), reporter
-        self.base = self.t = rig_clock_ms()
+        self.t = rig_clock_ms()
         if start:
             self.hk("SessionStart", sid=sid, source="startup")
 
@@ -9891,8 +10185,7 @@ class P30:
 
     def flush(self, passes=1, **kw):
         self.tick()
-        return flush(self.s, reporter=self.r, FLEET_REPORTER_FLUSHER_START_MS=self.base - 1000,
-                     FLEET_REPORTER_SEAT_PASSES=passes, **self.env(**kw))
+        return flush(self.s, reporter=self.r, FLEET_REPORTER_SEAT_PASSES=passes, **self.env(**kw))
 
     def todos(self):
         return [(e["session_id"], e["data"]["title"], e["data"]["tool_name"], e["event_time"])

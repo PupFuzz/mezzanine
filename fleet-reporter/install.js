@@ -621,7 +621,8 @@ const STEPS = {
     if (!['full', 'paths', 'none'].includes(v)) refuse('set-descriptors takes full, paths or none: NOTHING WRITTEN');
     step('set-descriptors');
     writeConfig({ mode: 'set-descriptors', config: c.T.config, descriptors: v, platform: c.T.platform });
-    say('descriptors = ' + v + ': every hook reads the config when it fires, so nothing restarts');
+    restart(c);   // the running flusher holds the value it started with; the next one clears a title this value does not send
+    say('descriptors = ' + v + ': the hooks and the flusher use it from now on');
     return 0;
   },
   'light-hooks': (c) => lightSwitch(c),

@@ -113,6 +113,10 @@ is a close on the wire. The helper works on, but its later commands find no open
 carry `parent_call_id: null`. The floor has lost that helper whatever the server's ceiling says, and
 this plan does not change that. Two helper rows in the sample were closed this way.
 
+**Note, 2026-12-30 (card#16156).** From reporter `0.11.6` a starting flusher closes only the calls opened before the machine's last start
+([`plan-16156-binding-survives-restart.md`](plan-16156-binding-survives-restart.md)). A running helper keeps its dispatch across a
+reporter restart, and its commands go on naming it, so the paragraph above holds for a seat before that version.
+
 **Across a context clear.** The reporter carries a bound helper into the new session and sends no
 close (D1 § 8.3, *a `/clear` does not end a running subagent*). The server leaves a carried call open
 (`Projector.php:279-284`). The helper's commands are matched by its agent id, in any session

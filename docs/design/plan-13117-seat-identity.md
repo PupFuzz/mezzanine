@@ -940,10 +940,11 @@ Windows paths follow the platform table's `%APPDATA%`/`%LOCALAPPDATA%` roots wit
 suffix. The seat id is a slug (`[a-z0-9-]`), so it is a safe path segment on every platform.
 
 **Why one flusher per seat and not one flusher with a lane per seat** (the card's candidate): the flusher is one
-closure over `(config, spool, state)` (`flusherMain()`, `fleet-reporter.js:4611` on) with ownership, the seat write
-lock, the index fold and the site lanes all keyed on that one spool; a per-seat lane is that closure parameterised
-and re-entered N times in one process, with lost-ownership in one lane having to stop one lane rather than the
-process (`lost()`, `:4680`). One process per seat gets every one of those properties from the OS for the cost of a
+process over one `(config, spool, state)` (the `seat` object `claimSeat()` returns, which `seatPass()`, `buildLanes()`
+and `flusherMain()`'s loops share) with ownership, the seat write
+lock, the index fold and the site lanes all keyed on that one spool; a per-seat lane is that
+work re-entered N times in one process, with lost-ownership in one lane having to stop one lane rather than the
+process (`flusherMain()`'s `lost()`). One process per seat gets every one of those properties from the OS for the cost of a
 label suffix and a flock name, and a seat's flusher dying takes one seat dark, not N. **Cost:** N processes napping
 on `K.FLUSH_MS`; at the two-to-four seats the card describes that is not a figure worth a design.
 

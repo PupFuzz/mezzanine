@@ -3006,22 +3006,24 @@ that terminal. So it can stay up after the answer: with a command a guard hook b
 and the pennant stays until the turn ends or they next type there. With two helpers out, one approved after ten seconds while the other
 is two minutes into a five-minute test, it stays three more minutes. When a prompt is answered "no" with what to do instead typed in the
 prompt's own comment field, the agent carries on and the pennant stays until that turn ends, or until a person types an instruction into
-the terminal itself. The same happens when the seat's reporter restarts while a command waits on its prompt and the command finishes more than
-15 minutes later. **It can also come down early:**
+the terminal itself. **It can also come down early:**
 
 - a person types into the main conversation while a background helper's prompt is still waiting (that the terminal permits it is not verified);
 - a scheduled task fires in that terminal, because its prompt reads as a person's;
 - a second terminal starts on the seat, because it reads the same as a restart;
-- a command that was running when the reporter restarted finishes more than 15 minutes later: the reporter no longer holds its id, matches
-  it to another command by a guess, and can drop the wait of an agent whose prompt is still on screen;
 - a turn ends on an API error, which makes the reporter forget the background helpers it launched: when one then asks for input with no
   command open, the pennant comes down when the main agent's next turn ends. That the harness raises that notice for a background helper is
   not verified;
-- the reporter restarts, which loses track of background helpers in the same way and rests on the same unverified notice;
 - the harness submits a prompt of its own of a kind the reporter does not recognise, which reads as a person's.
 
 A helper reporting back, a card or build event arriving from a webhook and a message from another session do not take it down. The next
-prompt raises it again. A seat on a reporter before `0.11.5` still has some waits ended early by that reporter.
+prompt raises it again. A seat on a reporter before `0.11.5` still has some waits ended early by that reporter. On a seat before
+`0.11.6` a restart of the reporter closes every command and helper open at the time, so a wait standing then can outlast its answer or
+come down early, and each helper leaves the floor.
+
+**A reporter update takes no helper off the floor** (card#16156, reporter `0.11.6`): a running helper keeps its place, its commands stay
+its own, and it leaves when it stops. A helper that waits in silence still leaves an hour after its last command and comes back at its
+next, until card#16149 changes that.
 
 ⭐ **The strap — a stop that prompting the agent again will not end.** A stalled desk — `isStuck()` in
 `server/public/js/wire/needs-person.js` — whose error is one of [§ 7.6](#76-the-three-remaining-member-sets-published-so-membership-is-testable)'s
@@ -6384,8 +6386,9 @@ runs after a newer one has finished. A call is a helper's when `action.agent_sco
 set, either alone, by the one test the monitor's *a subagent's call* marker makes (`isHelperCall()`). An agent waiting on
 helpers shows the folder, whatever the helpers are running (the operator's answer of 2026-12-29). A helper's open call is enough
 with `subagents_open` at 0, because a helper can be at work with no dispatch call open: one the server let go after an hour of
-silence or while its agent was out of contact, whose awaited command runs on before it starts its next; one whose call a reporter
-restart closed; and one never bound to its call.
+silence or while its agent was out of contact, whose awaited command runs on before it starts its next; one whose call the reporter
+closed at its start, which follows a machine restart or, on a seat before `0.11.6`, any restart of the reporter; and one never bound to
+its call.
 
 **3. Row 8 says neither *blocked* nor *busy*.** The seat turns `blocked` when the harness's notice arrives, some seconds after the
 question or, on a session that sends none, never. Until then a moving prop would say *busy* over an agent that is waiting, so

@@ -48,6 +48,8 @@ REDs plant their own defect in a copy and need no outside plant; those say so wh
   R-all-27  PermissionRequest is not wired, on any platform's command form; a re-run takes the reporter's own entry for
             a hook outside the set out of settings.json, leaving another program's, in the same matcher group too.
   R-all-28  every name `install.js` or a module of `install/` takes from a module is one that module exports.
+  R-all-29  `health` reaches a site through its `proxy_url`, and a whole run on a seat whose only route is that proxy
+            ends ALREADY CURRENT; a proxy that is down, and an installed reporter without the probe's export, read NOT MEASURED.
   R-lin-1   the crontab block is the runbook's at 188e5fce for the same inputs, with the live-lock test ahead of each
             start; cron's start; a hook's flusher holding the lock reads UNVERIFIED in ancestry, never FAIL.
   R-lin-2   the crontab line starts no node while flusher.lock was touched inside the last minute, and starts it for
@@ -80,6 +82,7 @@ import re
 import secrets
 import shutil
 import signal
+import socket
 import ssl
 import stat
 import subprocess
@@ -245,6 +248,45 @@ INGEST2 = Ingest("site-b", host="localhost")
 INGEST3 = Ingest("site-c")
 
 
+class ConnectProxy:
+    """An HTTP CONNECT proxy on 127.0.0.1 that carries every tunnel to one port, whatever address it was asked for,
+    and records the CONNECT lines. A seat whose `ingest_url` answers nothing directly is reachable through it alone."""
+
+    def __init__(self, upstream_port: int) -> None:
+        self.upstream_port = upstream_port
+        self.connects: list[str] = []
+        self.lsock = socket.create_server(("127.0.0.1", 0))
+        self.url = f"http://127.0.0.1:{self.lsock.getsockname()[1]}"
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self) -> None:
+        while True:
+            conn, _ = self.lsock.accept()
+            threading.Thread(target=self.serve, args=(conn,), daemon=True).start()
+
+    def serve(self, conn: socket.socket) -> None:
+        head = b""
+        while not head.endswith(b"\r\n\r\n"):         # the client sends nothing past the head before the 200
+            chunk = conn.recv(4096)
+            if not chunk:
+                return conn.close()
+            head += chunk
+        self.connects.append(head.split(b"\r\n", 1)[0].decode("latin-1"))
+        up = socket.create_connection(("127.0.0.1", self.upstream_port))
+        conn.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+        threading.Thread(target=self.pump, args=(up, conn), daemon=True).start()
+        self.pump(conn, up)
+
+    @staticmethod
+    def pump(src: socket.socket, dst: socket.socket) -> None:
+        try:
+            while chunk := src.recv(65536):
+                dst.sendall(chunk)
+            dst.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass                                       # an end closed first, as either may
+
+
 # ── a seat: a throwaway home, its stubs, and the runs ────────────────────────────────────────────────
 CRON_SEATS: list = []
 CRON_PROCS: list = []
@@ -275,6 +317,7 @@ class Seat:
             self.env = {"HOME": str(self.home), "PATH": f"{self.stub}:{node_dir}:/usr/bin:/bin", "USER": os.environ.get("USER", "seat"),
                         "LOGNAME": os.environ.get("USER", "seat"), "LANG": "C.UTF-8"}
         self.env["NODE_EXTRA_CA_CERTS"] = str(INGEST.crt)
+        self.env["FLEET_REPORTER_BOOT_MS"] = "0"    # the machine has been up since before every trace (D1 § 8.3's last row)
         if IS_WIN:
             self.env["FLEET_REPORTER_INSTALL_TRACE"] = "1"      # a stall there names its call (install.js's trace)
         if IS_LIN:
@@ -794,7 +837,7 @@ console.log(JSON.stringify(out));
               len(u) == 5 and all(v == want_u for v in u.values()), r.stdout + r.stderr)
 
     if want("R-all-4", "R-all-5", "R-all-6", "R-all-7", "R-all-8", "R-all-9", "R-all-10", "R-all-16", "R-all-17",
-            "R-all-18", "R-all-23", "R-all-24", "R-all-26", "R-all-27", "R-lin-1", "R-win-1", "R-win-2", "R-win-3", "R-mac-1", "R-mac-2", "R-mac-3"):
+            "R-all-18", "R-all-23", "R-all-24", "R-all-26", "R-all-27", "R-all-29", "R-lin-1", "R-win-1", "R-win-2", "R-win-3", "R-mac-1", "R-mac-2", "R-mac-3"):
         print("== a fresh install: one sentence's worth — a token file and nothing else ==")
         A = Seat("seat-a", home_name="seat home" if IS_WIN else "home")
         INGEST.accepted.add(A_TOK)
@@ -1433,9 +1476,12 @@ console.log(JSON.stringify(out));
         before = Path(A.T["config"]).read_bytes()
         r = A.node("set-descriptors", "most")
         check("R-all-18", "set-descriptors outside the three: refused, config byte-equal", r.returncode == 1 and Path(A.T["config"]).read_bytes() == before, tail(r))
+        old = A.wait_flusher()
         r = A.node("set-descriptors", "paths")
-        check("R-all-18", "set-descriptors paths: the one key rewritten, mode kept, nothing restarted",
-              r.returncode == 0 and A.config()["descriptors"] == "paths" and "step `restart`" not in r.stdout
+        new = A.wait_flusher()
+        check("R-all-18", "set-descriptors paths: the one key rewritten, mode kept, the flusher restarted",
+              r.returncode == 0 and A.config()["descriptors"] == "paths" and "PASS: the lock holder runs the artifact" in r.stdout
+              and None not in (old, new) and new != old and not pid_alive(old)
               and (IS_WIN or oct(Path(A.T["config"]).stat().st_mode & 0o777) == "0o600"), tail(r))
         A.node("set-descriptors", "full")
         # statusline
@@ -1464,6 +1510,48 @@ console.log(JSON.stringify(out));
             check("R-all-18", "statusline on a seat that has no statusLine at all: the wrap applied, nothing else changed, "
                   "wrapped_statusline null", r.returncode == 0 and N.settings() == {"permissions": {"allow": []}, "statusLine": {"type": "command", "command": f"node {N.T['js']} statusline"}}
                   and N.config()["wrapped_statusline"] is None, tail(r))
+        A.wait_flusher()
+
+    # ── R-all-29: the health check on a seat whose only route to its site is a proxy ──────────────────
+    if A and want("R-all-29"):
+        print("== R-all-29: health on a proxied site ==")
+        cfg_file, js_file = Path(A.T["config"]), Path(A.T["js"])
+        cfg_before, js_before, js_stat = cfg_file.read_bytes(), js_file.read_bytes(), js_file.stat()
+        cfg = A.config()
+        site = cfg["sites"][0]
+        proxy = ConnectProxy(INGEST.port)
+        site["ingest_url"] = "https://127.0.0.1:9/api/ingest/events"        # nothing listens there: the proxy is the only route
+        cfg_file.write_text(json.dumps(cfg))
+        h = A.node("health")
+        check("R-all-29", "precondition: with no proxy_url the site is out of reach, NOT MEASURED naming the error, rc 2",
+              h.returncode == 2 and f"{site['name']}: no answer (ECONNREFUSED): NOT MEASURED" in h.stdout, tail(h))
+        site["proxy_url"] = proxy.url
+        cfg_file.write_text(json.dumps(cfg))
+        h = A.node("health")
+        good = f"{site['name']}: installed {VERSION}, server current {VERSION}: current"
+        check("R-all-29", "with proxy_url set, health reads the server's current version through the proxy, rc 0",
+              h.returncode == 0 and good in h.stdout and proxy.connects == ["CONNECT 127.0.0.1:9 HTTP/1.1"], f"{proxy.connects} {tail(h)}")
+        anchor = "  const { http_status: status, body, error } = await refreshHealth(s);\n"
+        red = planted_copy("health-skips-proxy", ("install/checks.js", anchor, "  if (s.proxy_url !== null) return unmeasured('proxied: NOT MEASURED');\n" + anchor))
+        h = A.node("health", install=red / "install.js")
+        check("R-all-29", "RED: a check that skips a proxied site reads NOT MEASURED, rc 2", h.returncode == 2 and good not in h.stdout, tail(h))
+        r0 = A.node("restart")
+        r = A.node()
+        check("R-all-29", "the whole run on the proxied seat ends ALREADY CURRENT, exit 0, every check rc=0", r0.returncode == 0 and r.returncode == 0
+              and "selftest rc=0 · health rc=0 · arrival rc=0" in r.stdout and "ALREADY CURRENT" in r.stdout, tail(r0) + tail(r))
+        js_file.write_bytes(js_before + b"\ndelete module.exports.refreshHealth;\n")
+        h = A.node("health")
+        js_file.write_bytes(js_before)
+        os.utime(js_file, ns=(js_stat.st_atime_ns, js_stat.st_mtime_ns))    # the holder check dates the artifact by it
+        check("R-all-29", "an installed reporter without the probe's export: NOT MEASURED naming it, rc 2, no crash",
+              h.returncode == 2 and f"the installed reporter {VERSION} does not export the probe" in h.stdout and "health rc=2" in h.stdout, tail(h))
+        site["proxy_url"] = "http://127.0.0.1:9"
+        cfg_file.write_text(json.dumps(cfg))
+        h = A.node("health")
+        check("R-all-29", "a proxy that refuses the connection: NOT MEASURED naming the proxy, rc 2", h.returncode == 2
+              and f"{site['name']}: no answer (proxy: " in h.stdout, tail(h))
+        cfg_file.write_bytes(cfg_before)
+        A.node("restart")
         A.wait_flusher()
 
     # ── R-all-17: the checkout's reporter validates the write ─────────────────────────────────────────
