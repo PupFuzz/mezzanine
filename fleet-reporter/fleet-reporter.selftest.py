@@ -4131,6 +4131,41 @@ eq("  … and context_sample_stale counts it", 1, s9n.counters().get("context_sa
 eq("  … while custom_instructions never transits", True,
    "custom_instructions" not in json.dumps(csn))
 
+# § 6.10 — two terminals of one seat compacting at once: each session's signals close its own compaction.
+SID_BESIDE = "11111111-2222-4333-8444-0000000000c1"
+
+
+def two_compactions(name: str, reporter: Path = REPORTER) -> dict:
+    """A opens a compaction, then B opens and finishes one, then A finishes. The `compaction.end` each closing hook put
+    on the wire as (session, source, duration), and what `compaction_double_close` read after it."""
+    s, t0, out = seat(name), rig_clock_ms(), {}
+    for step, hook_name, sid, at, extra in (
+            ("A opens", "PreCompact", SID, 0, {"trigger": "manual"}),
+            ("B opens", "PreCompact", SID_BESIDE, 10_000, {"trigger": "manual"}),
+            ("B starts", "SessionStart", SID_BESIDE, 30_000, {"source": "compact"}),
+            ("B finishes", "PostCompact", SID_BESIDE, 31_000, {"trigger": "manual"}),
+            ("A finishes", "PostCompact", SID, 60_000, {"trigger": "manual"})):
+        before = len(s.events())
+        hook(s, hook_name, {"session_id": sid, "hook_event_name": hook_name, **extra}, reporter=reporter,
+             FLEET_REPORTER_NOW_MS=t0 + at)
+        out[step] = ([({SID: "A", SID_BESIDE: "B"}[e["session_id"]], e["data"]["close_source"], e["data"]["duration_ms"])
+                      for e in s.events()[before:] if e["kind"] == "compaction.end"],
+                     s.counters().get("compaction_double_close", 0))
+    return out
+
+
+tc = two_compactions("compaction-two-terminals")
+eq("a SessionStart(compact) closes its own session's compaction and leaves the other terminal's open",
+   ([("B", "session_start_compact", 20_000)], 0), tc["B starts"])
+eq("  … that session's PostCompact is the second signal, dropped and counted", ([], 1), tc["B finishes"])
+eq("  … and the other terminal's PostCompact closes its own, with its own duration, and counts nothing",
+   ([("A", "post_compact", 60_000)], 1), tc["A finishes"])
+tcr = two_compactions("compaction-two-terminals-red", plant(
+    ("if (source === 'compact') closeCompaction(ctx, ix, sid, 'session_start_compact', atMs);",
+     "if (source === 'compact') for (const [s] of ix.compactions) { closeCompaction(ctx, ix, s, 'session_start_compact', atMs); break; }")))
+eq("RED: closing the first open compaction whatever its session ends A's early, and A's own PostCompact finds none",
+   (([("A", "session_start_compact", 30_000)], 0), ([], 1)), (tcr["B starts"], tcr["A finishes"]))
+
 
 print("\n== 12. THE HEADLINE TRACE: a /clear during a subagent's Bash call (§ 8.7, AT-1) ==")
 # This is the reporter half of AT-1 — the gate on trusting the signal at all. The full test

@@ -70,7 +70,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.6';
+const REPORTER_VERSION = '0.11.7';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
@@ -2927,9 +2927,8 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
         const twin = findTwinForStart(ix, atMs);
         if (twin) pairClear(ctx, ix, twin.session_id, sid, twin);
       }
-      if (source === 'compact') {
-        for (const [s] of ix.compactions) { closeCompaction(ctx, ix, s, 'session_start_compact', atMs); break; }
-      }
+      // § 6.10 — this session's own compaction, never another terminal's. With none open there is nothing to end.
+      if (source === 'compact') closeCompaction(ctx, ix, sid, 'session_start_compact', atMs);
       emit('session.start', sid, {
         source, project_label: projectLabel(payload), harness_label: harnessLabel(ctx.config),
         previous_session_id: previous,
