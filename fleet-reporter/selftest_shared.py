@@ -54,13 +54,12 @@ class StubHandler(http.server.BaseHTTPRequestHandler):
         return gzip.decompress(raw) if self.headers.get("Content-Encoding") == "gzip" else raw
 
     def answer(self, status: int, body, headers: "dict | None" = None) -> None:
-        """Answer `body`: bytes and text as they are, anything else as JSON. `headers` are sent after the stub's own
-        Content-Type and never replace it."""
+        """Answer `body`: bytes and text as they are, anything else as JSON. The answer is `application/json` unless
+        `headers` names its own Content-Type."""
         text = body if isinstance(body, (bytes, str)) else json.dumps(body)
         raw = text.encode() if isinstance(text, str) else text
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        for k, v in (headers or {}).items():
+        for k, v in {"Content-Type": "application/json", **(headers or {})}.items():
             self.send_header(k, v)
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()

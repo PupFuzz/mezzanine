@@ -284,7 +284,7 @@ What the desk shows while helpers are out:
 | the last helper returns and the agent thinks | `open_calls == 0`, `open_turn` | row 5: it leans back at once; the folder stands still for what is left of its dwell, then goes |
 | a helper's command waits for a person's permission | `render_state` is `blocked`: the reporter opens the request for the session, whichever agent's command raised it (`openAttention()` in `fleet-reporter/fleet-reporter.js`) | row 2: the pennant, and no prop, until the request ends ([§ 4.6](#46-the-waiting-signal), *how long it stands*) |
 | a second helper's command finishes while the first still waits for permission | the request stays open: the second helper has moved on and the first has not, so `render_state` stays `blocked` (card#16008) | row 2: the pennant, and no prop. On a reporter before `0.11.5` the request ends here and row 14 is drawn over the waiting command ([§ 4.6](#46-the-waiting-signal)) |
-| a helper with no open dispatch call is between commands: the server let it go after 60 minutes of silence or 15 out of contact, a reporter restart closed its call, or it was never bound to one (one the server let go is back from its next command, card#16148) | no dispatch call is open, so `open_calls` is 0 and `subagents_open` no longer counts the helper | row 5 if the agent's turn is open: it leans back. If the turn has ended the seat is `unknown` (row 3). The next helper command brings row 14 back |
+| a helper with no open dispatch call is between commands: the server let it go after 60 minutes of silence or 15 out of contact, the reporter closed its call at its start (after a machine restart or, on a seat before `0.11.6`, any restart of the reporter), or it was never bound to one (one the server let go is back from its next command, card#16148) | no dispatch call is open, so `open_calls` is 0 and `subagents_open` no longer counts the helper | row 5 if the agent's turn is open: it leans back. If the turn has ended the seat is `unknown` (row 3). The next helper command brings row 14 back |
 
 Notes that make the table one answer rather than several:
 
@@ -496,20 +496,19 @@ the existing `neutral` face. The faces are the second pull request of the slice
   guard hook blocked earlier in the turn, until the turn ends or the person next types there; with two
   helpers out and the other two minutes into a five-minute test, three more minutes; after a "no" answered
   with what to do instead in the prompt's own comment field, until that turn ends or the person types in the
-  terminal itself; and, when the seat's reporter restarted while the command waited and the command finishes
-  more than 15 minutes later, the same. **It can also come down early:** a person types into the main
+  terminal itself. **It can also come down early:** a person types into the main
   conversation while a background helper's prompt is still waiting; a scheduled task fires in that terminal;
-  a second terminal starts on the seat; a command that was running when the reporter restarted finishes more
-  than 15 minutes later, and the reporter, which no longer holds its id, matches it by a guess to another
-  agent's command whose prompt is still on screen; a turn that ends on an API error makes the reporter
+  a second terminal starts on the seat; a turn that ends on an API error makes the reporter
   forget the background helpers it launched, so that when one then asks for input with no command open the
   pennant comes down at the end of the main agent's next turn (that the harness raises that notice for a
-  background helper is not verified); the reporter restarts, which loses track of background helpers in the
-  same way and rests on the same unverified notice; and the harness submits a prompt of its own of a kind the
+  background helper is not verified); and the harness submits a prompt of its own of a kind the
   reporter does not recognise, which reads as a person's. A helper reporting back, a card or build event arriving from a webhook
   and a message from another session do not take it down, and the next prompt raises it again. **On a seat whose
   reporter is before `0.11.5`** that reporter still ends some waits early: with two commands open in a
-  session, one finishing can take the pennant down while the other still waits. The pennant, the alert, the
+  session, one finishing can take the pennant down while the other still waits. **On a seat before `0.11.6`** a
+  restart of the reporter closes every command and helper open at the time, so a wait standing then can outlast
+  its answer or come down early; **on a seat before `0.11.13`** a command that finishes long after the floor gave
+  up on it can take a waiting pennant down. The pennant, the alert, the
   wall screen, the notice board and the pet all read the one predicate, so all of them share these limits. **Not verified:** that the harness fires its permission hook for a helper's prompt
   under the parent's session; the reporter's code is keyed on the session and would open the request if it
   does.
@@ -1096,7 +1095,7 @@ text: they already print the step.
 | The prop, drawn in front of the sitter, hides the character's body | the same screenshot, per species size |
 | The bubble says the agent's last command while the folder says it waits | by design ([§ 4.1](#41-the-act-table)); the first real screenshot |
 | A command waiting for a person is drawn as busy: a wait that clears early drops the pennant, and row 14 can show a moving folder over the waiting command | not caught by anything in this plan. The cases left, and a seat on a reporter before `0.11.5`, are in [§ 4.6](#46-the-waiting-signal)'s *how long it stands*; they are the limits card#16008's plan states, and every waiting signal here under-reports in them |
-| A helper at work with no open dispatch call (let go after an hour of silence or while its agent was out of contact, closed by a reporter restart, or never bound) flickers between row 14 and a leaning-back or `unknown` desk in the gaps between its commands; one the server let go does so only until its next command, which puts it back | the second sample, taken before card#16106 renewed the ceiling of a working helper, counts it: 21316 of 63614 helper-command moments had no dispatch open. Seen on a real floor in the first screenshot of a long-running helper. The bound is the server's; the desk draws what it is given |
+| A helper at work with no open dispatch call (let go after an hour of silence or while its agent was out of contact, closed at the reporter's start after a machine restart or, on a seat before `0.11.6`, any restart of the reporter, or never bound) flickers between row 14 and a leaning-back or `unknown` desk in the gaps between its commands; one the server let go does so only until its next command, which puts it back | the second sample, taken before card#16106 renewed the ceiling of a working helper, counts it: 21316 of 63614 helper-command moments had no dispatch open. Seen on a real floor in the first screenshot of a long-running helper. The bound is the server's; the desk draws what it is given |
 | Row 14 is drawn over an agent that is not waiting: helpers run in the background, a person prompts, and the agent is writing its reply with a call still open, so row 5 cannot match | the second sample: the main turn was open in 5009 of 70370 waiting moments, which is this case and an agent waiting inside a foreground dispatch together. The wire does not separate them; the `watching` face is then wrong for the first |
 | A kept prop disagrees with the bubble long enough to confuse |
 | A reporter that sends no `step` at all | an open call of its own still draws its act, from `action`; with none, row 14 or 15; nothing breaks |
