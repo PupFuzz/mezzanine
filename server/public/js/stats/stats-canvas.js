@@ -10,6 +10,8 @@ import { svgShape } from '../wire/svg-shape.js';
 export function chartCanvas(svg) {
     const doc = svg.ownerDocument;
     const ring = svgShape(doc, { el: 'rect', attrs: { class: 'stats-ring', rx: 6, visibility: 'hidden' } });
+    /** What was last pressed, while it is what was last told, or `null`. */
+    let tapped = null;
 
     return {
         /** A drawing in place of the last, under the ring: its size in CSS pixels, its name, and `wire/svg-shape.js`'s shapes. */
@@ -27,6 +29,10 @@ export function chartCanvas(svg) {
                 ring.setAttribute(name, String(value));
             }
         },
+        /** Nothing is tapped any more: what was belongs to a chart that is no longer drawn. */
+        forget() {
+            tapped = null;
+        },
         /**
          * Tells `point` what a pointer moves over or presses, as `at(x, y)` finds it in the drawing, and `null` once it
          * has left; nothing of either while what was last told `stays()`. A finger leaves the moment it lifts, and so may a
@@ -41,9 +47,6 @@ export function chartCanvas(svg) {
 
                 return at(event.clientX - left, event.clientY - top);
             };
-
-            /** What was last pressed, while it is what was last told, or `null`. */
-            let tapped = null;
 
             svg.addEventListener('pointerdown', (event) => {
                 tapped = under(event);
