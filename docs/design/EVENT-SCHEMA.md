@@ -5086,8 +5086,10 @@ call count; a seat exceeding it has a harness anomaly worth surfacing).
 server stays open until the server's timeout ([§ 12.5](#125-late-completions-and-orphan-timeouts)). Its `open` record stays
 in the journal until a snapshot passes it, so the index **holds the call again** once enough others have closed to fit under
 the cap. If its turn ends then, before the next flusher pass, the turn's reap closes it: `aborted_call_ids` names a call that
-had finished, and the desk reads *unknown*, not *idle*, until the seat's next turn starts. That is accepted: the
-reporter cannot tell that a call it lost at the cap has finished.
+had finished, and the desk reads *unknown*, not *idle*, until the seat's next turn starts (driven once through the real ingest
+and fold, 2026-12-30; AT-34's L6 holds the reporter's half, and no test drives the server's). That is accepted: the
+reporter cannot tell that a call it lost at the cap has finished. A wait on a person that recorded the evicted call
+outlasts its answer for the same reason ([§ 6.13](#613-attentionresolved)).
 
 **The same cap-plus-eviction applies to sessions, and it is what makes `open_sessions`' 0…16 bound
 real.** The index holds at most **16 open sessions**; session 17 evicts the least-recently-active one
@@ -5140,7 +5142,9 @@ pair. The count of open calls stays exact and the count of closed calls is one t
 own, so where the server holds nothing else open the desk reads *working* for an instant, and if it was *idle* the
 lobby counts **one finished turn too many** ([`FLEET-STATE.md` § 8.2.5](FLEET-STATE.md#825-the-headlines)). That can happen while the reporter itself still holds a
 call: a helper's command approved more than an hour after a `/clear`, when the server has already closed the silent helper
-(read from the code, not driven through a server).
+(driven once through the real ingest and fold, 2026-12-30, with the approval 70 minutes after the `/clear`: exactly one finished
+turn is added. That rig sent no heartbeats, so its desk read *offline*, not *idle*, just before the pair. No test drives it, and
+no browser has drawn it).
 
 **Both heuristics can mis-attribute**, and the bound on the damage is stated rather than hidden. It depends on
 whether the call that finished is still in the index:

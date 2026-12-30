@@ -5,9 +5,10 @@ means before the build. The operator answered *Build it* to the question of
 [§ 10](#10-questions-that-are-the-product-owners) (register item `opq-1798654596-e5e9`, 2026-12-30): an
 earlier ruling accepted this guess as a stated limit of the *needs a person* sign, and this plan narrows that limit to
 closes that carry no id. The question [§ 8](#8-the-build) left open is answered: the whole reporter suite was run against the
-build, and no existing case turned red. One reporter change in one pull request, with its documents. No change to the
-server's code (one server test is added), no wire field, no event kind, no `schema_version` move, nothing new on
-disk.
+build, and no existing case turned red. Amended 2026-12-30 after the pull request's review: the third outcome in
+[§ 4](#4-route-2-on-its-own-the-cap), and what a server shows for the other two, each driven once. One reporter
+change in one pull request, with its documents. No change to the server's code (one server test is added), no
+wire field, no event kind, no `schema_version` move, nothing new on disk.
 
 **Scope:** the rule by which the reporter matches a command's close to the command it closes
 (`EVENT-SCHEMA.md` § 8.2, the match table). Today a close whose command the reporter no longer holds is
@@ -51,11 +52,13 @@ measured on the development host on 2026-12-30 with the programs described in
   event (459 bytes) than today, and the command it used to hit writes one fewer when it ends.
 - **Limit.** A seat shows the new behaviour once its reporter is updated. A seat on an older reporter keeps
   today's behaviour; the server cannot correct it.
-- **Two places where the floor reads worse than today, both accepted in this plan.** A seat with more
+- **Three places where the floor reads worse than today, all accepted in this plan.** A seat with more
   commands open than the reporter's cap can end a turn reading *unknown* where today it reads *idle*, until
-  its next turn ([§ 4](#4-route-2-on-its-own-the-cap)). And a helper's command approved more than an hour
+  its next turn ([§ 4](#4-route-2-on-its-own-the-cap)). On such a seat a command that waits on a person can be
+  dropped at the cap, and its *needs a person* sign then stays up after the answer, until the turn ends or
+  someone types in that terminal (same section). And a helper's command approved more than an hour
   after a `/clear` adds one finished turn to the lobby's count that today is not added
-  ([§ 13](#13-seen-and-left-alone)). Neither is on this seat's record.
+  ([§ 13](#13-seen-and-left-alone)). None is on this seat's record.
 - **One question is yours** ([§ 10](#10-questions-that-are-the-product-owners)): ruling 4 of card#16008
   accepted "the guessed close" as a limit of the *needs a person* sign and had nothing built for it. This
   card found that the same guess also ends running commands and removes working helpers. Building this plan
@@ -236,7 +239,7 @@ where all six meet, and after this change none of them can reach a running call.
 | **Where the guess is right today:** the ordinary close | `harness_ref` | `harness_ref`. The rule is not reached |
 | A close inside the tombstone's life (`r1_14`, and across a reporter restart, `restart14`) | `tombstone_ref` | `tombstone_ref`. Unchanged |
 | A late close with nothing open (`none_open`) | `synthesized` pair | the same pair. Unchanged, and now counted |
-| A start recorded **without** a reference and a finish **with** one (`open_noref_close_ref`) | `sole_open`, which is right | a `synthesized` pair; the open call waits for its turn's end and is reaped there. **This is the one case that gets worse.** No captured payload produces it: one reader serves both hooks (`toolCallOf()`), so it needs a harness that sends the id on the finish and not on the start. [§ 11](#11-what-was-validated-and-what-was-not) says what would show it |
+| A start recorded **without** a reference and a finish **with** one (`open_noref_close_ref`) | `sole_open`, which is right | a `synthesized` pair; the open call waits for its turn's end and is reaped there. **This case gets worse too.** No captured payload produces it: one reader serves both hooks (`toolCallOf()`), so it needs a harness that sends the id on the finish and not on the start. [§ 11](#11-what-was-validated-and-what-was-not) says what would show it |
 
 ### 3.3 What the reporter does with a close it will not match
 
@@ -285,8 +288,8 @@ timeout.
 
 **Does the rule make it harmless without a tombstone?** Harmless to every other call, yes: driven with 66
 open, the evicted call's close is a `synthesized` pair and the 66th closes by its own reference. What is left
-is the evicted call's own record. On the server its row stays open until the server's timeout closes it as a
-guess, and its real finish is a second, synthesized row. Observed up to the open row; the timeout itself was
+is the evicted call's own record, and a wait on a person that recorded that call (below). On the server its row
+stays open until the server's timeout closes it as a guess, and its real finish is a second, synthesized row. Observed up to the open row; the timeout itself was
 not driven ([§ 5](#5-the-server-and-the-desk-observed)).
 
 **An evicted call is not gone from the reporter, and that is where the rule costs something.** The cap
@@ -308,7 +311,9 @@ carries the evicted call in `aborted_call_ids` and `open_calls_at_end: 1`, and a
 as *aborted*. On the server the only rule that gives *idle* needs a turn that ended with nothing aborted
 (`app/Fold/Derivation.php:72-76`), so **the desk reads *unknown* where today it reads *idle*, until the
 seat's next turn starts**, and the lobby does not count that turn as finished. The reporter's half is
-driven; the server's half is read from that rule, not run. With a flusher pass between steps 1 and 2
+driven by `capback`; the server's half was driven once in review, through the real ingest and fold: the desk
+reads *unknown* at the turn's end and recovers on the next turn. No test in the suite drives the server's
+half. With a flusher pass between steps 1 and 2
 (`capsnap`) the snapshot has passed the `open` record, the evicted call does not come back, and the turn
 ends clean; so on a seat whose flusher is running, steps 1 to 4 have to fall between two of its passes.
 
@@ -321,6 +326,14 @@ eviction, so the fold does not bring the call back. It is not built: the fold ca
 have to report what it drops to the hook that folded, which is the work the next paragraphs decline for the
 tombstone. `open_call_index_overflow` on the heartbeat says when a seat reaches the cap.
 
+**A wait on a person whose command was evicted outlasts its answer, and that is accepted too.** A command
+waits on a permission answer; other calls open until the seat holds more than `K.OPEN_CALLS`, and the cap
+drops the waiting one; the person answers, and the command finishes as a synthesized pair of its own, whose new
+id is in no request. The wait then ends only at the turn's end (resolved `human_input`) or when someone types in
+that terminal, as `EVENT-SCHEMA.md` § 6.13 states. Before this change the same trace ended `granted` once a
+guess happened to land on the waiting call. Driven once in review, with real hooks; no test in the suite
+drives it.
+
 **Should an evicted call leave a tombstone?** It would let the evicted call's close match exactly
 (`tombstone_ref`) for 15 minutes, and the server would close the right row. The cost at the cap, measured on
 the entry shape the fold builds (`:1953-1958`):
@@ -332,7 +345,8 @@ the entry shape the fold builds (`:1953-1958`):
 | in the journal | nothing, if the fold mints it; one line per eviction if a hook journals it |
 
 **Recommendation: not in this change.** Three reasons. The rule already removes the harm to other calls,
-which is the card; what it leaves is the *unknown* above, on the evicted call's own turn. A tombstone minted inside the fold is dated by whichever process folds, so a seat with no
+which is the card; what it leaves is the *unknown* and the standing wait above, both the evicted call's own.
+A tombstone minted inside the fold is dated by whichever process folds, so a seat with no
 flusher re-dates it on every hook and it never expires; doing it properly means the cap reports what it
 drops and the caller reaps it, as the session cap does, and a reap needs a reason on the wire, which is a
 new enum value. And at the cap the seat has a larger problem this would not touch: the oldest entries are
@@ -362,10 +376,12 @@ A's late finish today, and is still open after it with the change. Nothing in th
 server ends a request on the reporter's `attention.resolved` (card#16008), and the change is that the
 reporter no longer sends one.
 
-**Not observed:** the server's orphan timeout closing the evicted call's row in `cap66`; what the desk reads
-when an evicted call is reaped at its turn's end (`capback`, [§ 4](#4-route-2-on-its-own-the-cap)) or when a
-synthesized pair arrives after the server has closed a silent helper
-([§ 13](#13-seen-and-left-alone)), both of which are read from the fold and not run; a browser drawing
+**Driven once in review, 2026-12-30, through the real ingest and fold, and in no test of the suite:** what the
+desk reads when an evicted call is reaped at its turn's end (`capback`, [§ 4](#4-route-2-on-its-own-the-cap)),
+and what the lobby counts when a synthesized pair arrives after the server has closed a silent helper
+([§ 13](#13-seen-and-left-alone)).
+
+**Not observed:** the server's orphan timeout closing the evicted call's row in `cap66`; a browser drawing
 any of this. The desk states are the `render_state` the fold wrote, which is what the floor draws from.
 
 ## 6. Every sequence a person produces
@@ -390,7 +406,7 @@ with an end and no known start.
 | 13 | A downgrade: an older reporter runs on an index the new one wrote | — | it guesses again, from that moment |
 | 14 | The seat is **out of contact** across the gap | the server closes what it holds open on a guess; the backlog then carries the mis-matched close | the backlog carries each command's own close, which replaces the server's guess, and the synthesized row (observed, [§ 5](#5-the-server-and-the-desk-observed)) |
 | 15 | Two terminals on one seat; terminal 1's late close arrives while terminal 2 works | terminal 2's command is ended by terminal 1's hook | terminal 2 is untouched |
-| 16 | More commands open than the cap; an evicted one finishes | the newest is ended, and so on down the line (`cap66`) | a synthesized row, and nothing else open is touched. The evicted command's own row closes at the server's timeout, or, when the other commands finish and the turn ends before a flusher pass, at that turn's end as *aborted*: the desk then reads *unknown* where today it reads *idle*, until the next turn (`capback`, [§ 4](#4-route-2-on-its-own-the-cap)) |
+| 16 | More commands open than the cap; an evicted one finishes | the newest is ended, and so on down the line (`cap66`) | a synthesized row, and nothing else open is touched. The evicted command's own row closes at the server's timeout, or, when the other commands finish and the turn ends before a flusher pass, at that turn's end as *aborted*: the desk then reads *unknown* where today it reads *idle*, until the next turn (`capback`, [§ 4](#4-route-2-on-its-own-the-cap)). If the evicted command was waiting on a person, the wait stands after the answer until the turn ends or someone types in that terminal (same section) |
 | 17 | A close that carries **no reference** | matched by the guess | matched by the guess. If its own call is no longer held, it can still end another: nothing in such a payload says which call it is. This is the residue, and it needs a harness that omits the id |
 
 ## 7. The reporter's cost, measured
@@ -534,9 +550,10 @@ is not `Strict`:
   a guess that was right left the sign up. The rule here removes the guess for a finish that names its
   command: that finish is matched to its own command or to none. The waiting command's own finish names it
   and is matched exactly, so the sign comes down when the person answers (driven: `r1_wait`,
-  [§ 5](#5-the-server-and-the-desk-observed)). The one case where a sign would stay up to the turn's end is
-  a command whose start carried no id and whose finish carries one, which no captured payload is
-  ([§ 3.2](#32-the-rule-on-each-case), last row).
+  [§ 5](#5-the-server-and-the-desk-observed)). A sign still stays up to the turn's end in two cases: a
+  command whose start carried no id and whose finish carries one, which no captured payload is
+  ([§ 3.2](#32-the-rule-on-each-case), last row), and a waiting command dropped at the reporter's cap
+  ([§ 4](#4-route-2-on-its-own-the-cap)).
 - **What stands as you accepted it.** A finish that carries no id is still matched by the guess, and for it
   the limit is unchanged. No captured payload is one either.
 - **The ruling's own example** began with a reporter restart, which at the time reaped every running
@@ -564,6 +581,8 @@ does. What it gives up, all of it accepted in this plan:
 - a seat with more commands open than the reporter's cap, whose evicted command finishes and whose turn
   then ends before the reporter's next housekeeping pass, reads *unknown* where today it reads *idle*,
   until its next turn ([§ 4](#4-route-2-on-its-own-the-cap));
+- on such a seat, a *needs a person* sign whose command was dropped at the cap stays up after the answer,
+  until the turn ends or someone types in that terminal ([§ 4](#4-route-2-on-its-own-the-cap));
 - the lobby's count of finished turns can rise by one where today it does not, as follows.
 
 *A consequence to know.* When a late finish arrives and the server holds nothing open on that seat, the
@@ -573,7 +592,7 @@ route to it.** A helper's command asks for approval; the person types `/clear`; 
 than an hour later. By then the server has closed the silent helper and the desk reads *idle*, while the
 reporter still holds the helper. Today the late finish is guessed onto the helper and the count does not
 move. After, it is recorded as a finished command with no start, and the lobby counts one finished turn
-that did not happen. The reporter's side was driven; the server's side is read from the code, not run; and
+that did not happen. Both sides were driven, the server's once, in review, through the real ingest and fold; and
 the route needs the same unverified harness step as the example above
 ([§ 13](#13-seen-and-left-alone)).
 
@@ -595,6 +614,9 @@ it was not read for this plan.
 - The cost figures of [§ 7](#7-the-reporters-cost-measured) (A.3).
 - This seat's record of how closes were matched and how late the late ones were
   ([§ 2.5](#25-what-this-seats-own-record-shows), A.4).
+- In review, once each, on the built reporter (2026-12-30): `capback`, and `seq9` with the approval at 70 minutes,
+  through the real ingest and fold; the wait whose command the cap dropped, with real hooks
+  ([§ 4](#4-route-2-on-its-own-the-cap), [§ 13](#13-seen-and-left-alone)).
 - Which hook payloads carry a reference, from the fixtures; what each branch is for, from the commits and
   the decision row named in [§ 2.1](#21-the-match-branch-by-branch).
 - Every `path:line` above was read at this commit while writing.
@@ -604,9 +626,9 @@ it was not read for this plan.
 | Item | What would verify it |
 |---|---|
 | That a real harness ever lets a `Stop` reap a main-agent command that then runs on (the card's route 1 as written). This seat's record has none | a capture of one; or `tombstone_ref` closes in a seat's spool whose reap was `reap_turn_boundary` on a `main`-scope call (A.4 prints the split) |
-| Sequence 9 of [§ 6](#6-every-sequence-a-person-produces) as something a person can do: an approval twenty minutes after a `/clear`. The reporter's half is driven with written hooks (`seq9`); that the harness keeps a helper's prompt on screen across a `/clear` is not captured, and the trace was not put through a server | a trace on an interactive seat that shows prompts; test L3 covers the reporter's half |
-| What the desk reads when an evicted call is held again and reaped at its turn's end ([§ 4](#4-route-2-on-its-own-the-cap)): *unknown* where today's wire gives *idle*. The reporter's events are driven (`capback`); the desk state is read from `Derivation.php:72-76`, not run | `capback`'s two spools through A.2's method, reading `render_state` after each `turn.end` |
-| The extra finished turn when a helper's command is approved more than 60 minutes after a `/clear` ([§ 13](#13-seen-and-left-alone), first item). The reporter's events are driven (`seq9`, with the approval at 20 and at 70 minutes); that the desk is *idle* by then, and that today's guessed close of the helper's launch moves nothing on the server, are read from the lines cited there, not run | `seq9`'s two spools at 70 minutes through A.2's method, with the sweep run past the helper's ceiling before the approval, reading the transitions and `Headlines::build()` |
+| Sequence 9 of [§ 6](#6-every-sequence-a-person-produces) as something a person can do: an approval twenty minutes after a `/clear`. The reporter's half is driven with written hooks (`seq9`); that the harness keeps a helper's prompt on screen across a `/clear` is not captured, and the trace with the approval at twenty minutes was not put through a server | a trace on an interactive seat that shows prompts; test L3 covers the reporter's half |
+| That the three accepted outcomes stay as they were seen in review ([§ 4](#4-route-2-on-its-own-the-cap), [§ 13](#13-seen-and-left-alone)): no test in the suite drives the server's half of the first and the last, or the standing wait at the cap | a feature test folding `capback`'s events, and `seq9`'s at 70 minutes with the sweep run past the helper's ceiling; a reporter case for the wait |
+| That the desk reads *idle* just before the late pair on the route of [§ 13](#13-seen-and-left-alone), first item. The review's rig sent no heartbeats, so its desk read *offline* there; and that a guessed close of the helper's launch moves nothing on the server is read from the lines cited there, not run | `seq9`'s two spools at 70 minutes through A.2's method, with heartbeats and the sweep, reading the transitions |
 | That no real harness sends `tool_use_id` on a finish and not on its start, or a different one ([§ 3.2](#32-the-rule-on-each-case), last row) | on any seat: `close_ref_unheld` rising with every close while `harness_ref` falls, and desks reading *unknown* at each turn's end |
 | Which existing suite cases pass today on a guessed match | one run of the whole reporter suite against the built reporter ([§ 8](#8-the-build)) |
 | The server's orphan timeout closing an evicted call's row, and a browser drawing any state in [§ 5](#5-the-server-and-the-desk-observed) | the first: `Sweep::orphanCloses()` (`app/Sweep/Sweep.php:289`) driven past `ORPHAN_ORDINARY_MS` on `cap66`'s events. The second: a browser check on the built change |
@@ -629,7 +651,8 @@ it was not read for this plan.
   the payload can prevent it, and it needs a harness that omits the id, which no capture shows.
 - **The evicted call's own record** ([§ 4](#4-route-2-on-its-own-the-cap)): its row on the server, and its
   return to the reporter's index when the open calls fit under the cap again, which can end a turn *unknown*
-  that today ends *idle*.
+  that today ends *idle*; and a wait on a person that recorded it, which stands until the turn ends or someone
+  types in that terminal.
 - **A finished turn the lobby counts for a synthesized pair at an idle desk**, on the route this plan adds
   ([§ 13](#13-seen-and-left-alone), first item). The count is the server's reading of a pair it has always
   been sent when a start was lost; changing that reading is a server change.
@@ -663,8 +686,10 @@ Reported to the card's owner, not changed here.
   the desk reads *idle*, while the reporter still holds the launch. Today the approval's close ends that
   launch by `sole_open`, a `tool.end` for a row the server has already closed. After, it is a synthesized
   pair: *idle*, *working*, *idle*, and one more finished turn in the lobby. The reporter's half is driven
-  with the approval at 20 and at 70 minutes (`seq9`); the server's half is read from those lines, not run;
-  that a harness keeps the prompt up across a `/clear` is not captured.
+  with the approval at 20 and at 70 minutes (`seq9`); the server's half was driven once in review at 70
+  minutes, through the real ingest and fold, and added exactly one finished turn to the lobby's count. That rig
+  sent no heartbeats, so its desk read *offline* and not *idle* just before the pair. No test in the suite
+  drives it, and that a harness keeps the prompt up across a `/clear` is not captured.
 - **Past the cap, the oldest entry is dropped in silence, and it can be a helper's launch.** `capIndex()`
   (`:2043`) drops by age and sends nothing. A seat with enough helpers out, each with a command open, reaches
   the cap, and the entries dropped first are the launches. Read from the code, not driven.

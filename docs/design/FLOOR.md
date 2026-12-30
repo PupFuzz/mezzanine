@@ -3006,7 +3006,8 @@ that terminal. So it can stay up after the answer: with a command a guard hook b
 and the pennant stays until the turn ends or they next type there. With two helpers out, one approved after ten seconds while the other
 is two minutes into a five-minute test, it stays three more minutes. When a prompt is answered "no" with what to do instead typed in the
 prompt's own comment field, the agent carries on and the pennant stays until that turn ends, or until a person types an instruction into
-the terminal itself. **It can also come down early:**
+the terminal itself. It lasts as long when more than 64 calls are open on the seat and the reporter drops the waiting one
+before it is answered ([D1 § 6.13](EVENT-SCHEMA.md#613-attentionresolved)). **It can also come down early:**
 
 - a person types into the main conversation while a background helper's prompt is still waiting (that the terminal permits it is not verified);
 - a scheduled task fires in that terminal, because its prompt reads as a person's;
