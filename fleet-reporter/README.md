@@ -14,6 +14,7 @@ restates none of it.** Where a rule is cited below it is cited by section, never
 | `fixed-clock.cjs` | the acceptance suite's test clock, preloaded into the reporter processes the suite starts (§ Running the acceptance suite says which). Not installed on the seat, and `fleet-reporter.js` does not read it |
 | `install.js`, `install/`, `INSTALL.md`, `AGENT-INSTALL.md` | the install on Linux, Windows and macOS: the one node installer (its entry point and the modules it requires), the reference for what each of its steps does on each OS, and the guide a Claude Code agent follows to run it. None is installed on the seat |
 | `install.selftest.py` | the installer's hermetic suite, run on Linux, Windows and macOS: every RED of D6 § 7 the suite owns, in throwaway homes against TLS stubs and a stub `crontab` or `launchctl` |
+| `selftest_shared.py` | what the suites share: `plant`, which puts a defect at an anchor found exactly once, for all three, and the TLS ingest stub the acceptance and install suites build their sites on. Not installed on the seat |
 | `INSTALL-LINUX.md` | a redirect stub to `INSTALL.md`, kept because every Linux seat's crontab block names it |
 | `UPDATES.md` | one row per `REPORTER_VERSION` saying what an upgrading seat must apply, and the template an update is announced with. Not installed on the seat |
 
@@ -162,7 +163,8 @@ block — never as a pass.
 **A new or changed check is shown failing once, by hand**, by whoever builds it: the case is driven on a
 deliberately defective copy of the reporter (`plant()`, handed to the case as `reporter=`) and must go RED.
 The copy need not be committed. The properties whose RED the suite does keep are printed as a RED/GREEN
-evidence block at the end. A plant that matches nothing raises rather than passing.
+evidence block at the end. An anchor `plant()` does not find exactly once stops the run, by name
+(`selftest_shared.py`).
 
 ## What D1 left open, and what was chosen
 

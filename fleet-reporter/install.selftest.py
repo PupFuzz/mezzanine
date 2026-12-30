@@ -75,7 +75,6 @@ from __future__ import annotations
 import argparse
 import atexit
 import hashlib
-import http.server
 import json
 import os
 import re
@@ -83,7 +82,6 @@ import secrets
 import shutil
 import signal
 import socket
-import ssl
 import stat
 import subprocess
 import sys
@@ -91,6 +89,8 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+
+import selftest_shared as shared
 
 HERE = Path(__file__).resolve().parent
 # Every file this suite reads or writes is UTF-8 (the reporter's source included); on Windows Python's default
@@ -172,36 +172,17 @@ SECRETS.add(BOARD_TOKEN)
 BOARD_ANSWER: list = [200, {"data": {"id": 14}}]
 
 
-class Ingest:
+class Ingest(shared.IngestStub):
+    """A Mezzanine site that knows the tokens in `accepted` and refuses any other, and the board, on one address."""
+
     def __init__(self, name: str, host: str = "127.0.0.1") -> None:
         self.accepted: set = set()
         self.posts: list[str] = []
         self.batches: list = []             # (the bearer token, the batch) of every POST the site accepted
-        self.key, self.crt = TMP / f"{name}.key", TMP / f"{name}.crt"
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(self.key), "-out", str(self.crt),
-                        "-days", "2", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost"],
-                       check=True, capture_output=True)
         outer = self
 
-        class H(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *a):
-                pass
-
-            def handle(self):
-                try:
-                    super().handle()
-                except (BrokenPipeError, ConnectionResetError, ssl.SSLError, OSError):
-                    pass
-
-            def answer(self, status: int, body: dict) -> None:
-                raw = json.dumps(body).encode()
-                self.send_response(status)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(raw)))
-                self.end_headers()
-                self.wfile.write(raw)
+        class H(shared.StubHandler):
+            CLIENT_GONE = OSError         # a dropped connection has other names on Windows
 
             def authed(self) -> bool:
                 return self.headers.get("Authorization", "").removeprefix("Bearer ") in outer.accepted
@@ -217,11 +198,7 @@ class Ingest:
                                   "min_reporter_version": "0.1.0", "current_reporter_version": VERSION})
 
             def do_POST(self):
-                n = int(self.headers.get("Content-Length", 0))
-                raw = self.rfile.read(n) if n else b""
-                if self.headers.get("Content-Encoding") == "gzip":
-                    import gzip
-                    raw = gzip.decompress(raw)
+                raw = self.read_body()
                 outer.posts.append(self.path)
                 if not self.authed():
                     return self.answer(401, {"error": "unauthenticated"})
@@ -233,14 +210,9 @@ class Ingest:
                 self.answer(202, {"batch_id": batch.get("batch_id"), "accepted": len(batch.get("events", [])), "duplicates": 0,
                                   "ignored_unknown_kinds": 0, "coerced_enum_values": 0, "server_time": "2026-10-29T00:00:00.000Z"})
 
-        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(str(self.crt), str(self.key))
-        self.httpd.socket = ctx.wrap_socket(self.httpd.socket, server_side=True)
-        self.port = self.httpd.server_address[1]
-        self.site = f"https://{host}:{self.port}"
-        self.url = self.site + "/api/ingest/events"
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        key, crt = TMP / f"{name}.key", TMP / f"{name}.crt"
+        shared.tls_cert(key, crt, "IP:127.0.0.1,DNS:localhost")
+        super().__init__(H, key, crt, host)
 
 
 INGEST = Ingest("site-a")
@@ -591,16 +563,13 @@ def with_lock_test(block: str, spool: str) -> str:
 
 
 def planted_copy(name: str, *edits) -> Path:
-    """A copy of the checkout with each (file, old, new) edit applied; an edit whose text is absent raises, so
-    a plant that matches nothing can never pass as a RED."""
+    """A copy of the checkout with each (file, old, new) edit applied by the suites' shared plant, which stops the run at
+    text the file does not hold exactly once."""
     d = TMP / f"plant-{name}"
     shutil.copytree(CO, d, ignore=shutil.ignore_patterns("*.selftest.py", "__pycache__"))
     for f, old, new in edits:
         p = d / f
-        t = p.read_text(encoding="utf-8")
-        if old not in t:
-            raise AssertionError(f"the plant {name} does not match {f}: {old[:80]!r}")
-        p.write_text(t.replace(old, new, 1), encoding="utf-8")
+        p.write_text(shared.plant(p.read_text(encoding="utf-8"), (old, new), where=f"{f} (plant {name})"), encoding="utf-8")
     return d
 
 
