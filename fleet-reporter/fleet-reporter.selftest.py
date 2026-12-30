@@ -4174,32 +4174,22 @@ hook(s87, "SessionStart", {"session_id": NEW, "hook_event_name": "SessionStart",
                            "source": "clear", "cwd": "/home/agent/mezzanine"})
 ev = s87.events()
 kinds = [e["kind"] for e in ev]
-# Since card#11817 the /clear CARRIES the bound dispatch A (its subagent survives the clear,
-# MEASURED at 2.1.296) — so § 8.7's rows 5 and 6 (A's tool.end, its subagent.stop) do not occur,
-# row 7 names only B, row 8 carries `carried_call_ids: [A]`, and row 9 names the session it paired.
-eq("§ 8.7 rows 1-9 as amended by card#11817 arrive in exactly this order: B is reaped, A is carried",
+# The /clear CARRIES the bound dispatch A, whose subagent survives it, and B, which that subagent is running: so § 8.7's rows
+# 4 to 6 (the two calls' closes) do not occur, row 7 names no call, row 8 carries both, and row 9 names the session it paired.
+eq("§ 8.7's trace as a /clear that carries both calls sends it, in exactly this order",
    ["session.start", "turn.start", "tool.start", "subagent.spawn", "tool.start",
-    "tool.end", "turn.end", "session.end", "session.start"], kinds)
+    "turn.end", "session.end", "session.start"], kinds)
 A = ev[2]["data"]["call_id"]
 B = ev[4]["data"]["call_id"]
 eq("  the subagent's inner call names its parent dispatch call", A, ev[4]["data"]["parent_call_id"])
 eq("  … and is labelled agent_scope `subagent`", "subagent", ev[4]["data"]["agent_scope"])
-eq("  the ONE close at the clear is the inner call B, aborted / session_cleared / reap_session_boundary / reap",
-   (B, "aborted", "session_cleared", "reap_session_boundary", "reap"),
-   (ev[5]["data"]["call_id"], ev[5]["data"]["outcome"], ev[5]["data"]["abort_reason"],
-    ev[5]["data"]["close_source"], ev[5]["data"]["match"]))
-eq("  … and NO close and no subagent.stop for the carried dispatch A",
-   [], [e for e in ev if e["kind"] in ("tool.end", "subagent.stop") and e["data"]["call_id"] == A])
 te = [e for e in ev if e["kind"] == "turn.end"][0]["data"]
-eq("  turn.end: end_reason session_cleared, open_calls_at_end 1, aborted_call_ids [B] — the carried "
-   "A is neither counted nor named", ("session_cleared", 1, [B]),
+eq("  turn.end: end_reason session_cleared, and the carried calls are neither counted nor named", ("session_cleared", 0, []),
    (te["end_reason"], te["open_calls_at_end"], te["aborted_call_ids"]))
-eq("  … and NO tool.end anywhere reports completed or failed — the whole point of the ledger",
-   [], [e for e in ev if e["kind"] == "tool.end" and e["data"]["outcome"] != "aborted"])
 eq("  … and NO turn.end reports stop_hook, so D2-MUST #1 can never mint idle here",
    [], [e for e in ev if e["kind"] == "turn.end" and e["data"]["end_reason"] == "stop_hook"])
 se87 = [e for e in ev if e["kind"] == "session.end"][0]["data"]
-eq("  session.end: clear, 1 aborted call, carried_call_ids [A]", ("clear", 1, [A]),
+eq("  session.end: clear, 0 aborted calls, carried_call_ids [A, B]", ("clear", 0, [A, B]),
    (se87["end_reason"], se87["aborted_calls"], se87.get("carried_call_ids")))
 eq("  the SECOND /clear signal finds nothing and says so exactly once", 1,
    s87.counters().get("reap_noop_second_signal"))
@@ -4210,8 +4200,6 @@ eq("  … and the new session.start names no previous session in this order — 
    None, [e for e in ev if e["kind"] == "session.start"][-1]["data"]["previous_session_id"])
 eq("  … while the two signals still paired, internally, exactly once", 1,
    s87.counters().get("clear_signals_paired"))
-eq("  … with no call closed twice", len({e["data"]["call_id"] for e in ev if e["kind"] == "tool.end"}),
-   len([e for e in ev if e["kind"] == "tool.end"]))
 
 # The reverse hook order must put the same event SET on the wire. Since card#11817 SessionStart
 # reaps nothing, so in this order its session.start comes FIRST; it still names the session it
@@ -4227,9 +4215,9 @@ hook(s87r, "SessionEnd", {"session_id": OLD, "hook_event_name": "SessionEnd", "r
 evr = s87r.events()
 eq("SessionStart-first produces the same kinds, with the new session.start BEFORE the boundary set",
    ["session.start", "turn.start", "tool.start", "subagent.spawn", "tool.start",
-    "session.start", "tool.end", "turn.end", "session.end"],
+    "session.start", "turn.end", "session.end"],
    [e["kind"] for e in evr])
-eq("  … the reap still happened EXACTLY once", 1,
+eq("  … the boundary set was sent EXACTLY once", 1,
    len([e for e in evr if e["kind"] == "session.end"]))
 eq("  … and the second signal (SessionEnd this time) counted the no-op", 1,
    s87r.counters().get("reap_noop_second_signal"))
@@ -6139,6 +6127,37 @@ eq("a live pid on a lock 10 s old — a reused pid, or a holder hung far past an
    "broken and counted", (1, None), (s19g_aged.counters().get("write_lock_broken"),
                                      s19g_aged.counters().get("write_lock_timeout")))
 
+# A full disk creates the lock file and then refuses the pid that goes in it. The suite cannot fill a disk, so a preload
+# refuses the one write made to the lock's descriptor.
+LOCK_FULL = """'use strict';
+const fs = require('fs'), open = fs.openSync, write = fs.writeSync;
+let lock = null;
+fs.openSync = function (file, ...rest) { const fd = open.call(fs, file, ...rest); if (String(file).endsWith('write.lock')) lock = fd; return fd; };
+fs.writeSync = function (fd, ...rest) {
+  if (fd !== lock) return write.call(fs, fd, ...rest);
+  lock = null;
+  throw Object.assign(new Error('simulated'), { code: 'ENOSPC' });
+};
+"""
+lock_full_js = TMP / "lock-full.cjs"
+lock_full_js.write_text(LOCK_FULL, encoding="utf-8")
+
+
+def lock_refused(name: str, reporter: Path = REPORTER) -> dict:
+    """One hook that cannot write its pid into the lock: whether the lock is left behind, and what the hook spooled."""
+    s = seat(name, ingest=DEAD)
+    r = hook(s, "PreToolUse", pre(tuid="wl_full"), reporter=reporter,
+             NODE_OPTIONS=s.env()["NODE_OPTIONS"] + f' --require "{lock_full_js.as_posix()}"')
+    return {"hook": (r.returncode, r.stdout, r.stderr), "lock left": (s.spool / "write.lock").exists(),
+            "starts": [k for _, k in spool_times(s)].count("tool.start")}
+
+
+UNLOCKED = {"hook": (0, "", ""), "lock left": False, "starts": 1}
+eq("a lock whose pid cannot be written is removed, so the seat's next writer does not wait it out; the event is still spooled",
+   UNLOCKED, lock_refused("write-lock-full"))
+eq("RED: a writer that leaves it behind locks the next one out", {**UNLOCKED, "lock left": True},
+   lock_refused("write-lock-full-red", plant(("    fs.rmSync(lock, { force: true });\n", ""))))
+
 
 print("\n== 20. A BACKGROUND DISPATCH STAYS OPEN UNTIL ITS SubagentStop (§ 8.5, card#11799) ==")
 # The floor draws an intern for every OPEN dispatch call. The harness now runs a dispatched
@@ -6494,7 +6513,7 @@ def c1_view(ev, ctr, prd, per):
         "end_kinds": kinds(per["clear_end"]),
         "end_closes": [(e["data"]["call_id"] == I, e["data"]["outcome"], e["data"]["abort_reason"])
                        for e in per["clear_end"] if e["kind"] == "tool.end"],
-        "aborted_calls": se.get("aborted_calls"), "carried": se.get("carried_call_ids") == [D],
+        "aborted_calls": se.get("aborted_calls"), "carried": se.get("carried_call_ids") == [D, I],
         "start_kinds": kinds(per["clear_start"]),
         "previous": only(per["clear_start"], "session.start").get("previous_session_id"),
         "counters": (ctr.get("dispatch_carried_across_clear"), ctr.get("dispatch_rekeyed_to_new_session"),
@@ -6508,8 +6527,8 @@ def c1_view(ev, ctr, prd, per):
 # the values a reporter BEFORE card#11817 put on the wire for this trace: a wire field keeps its
 # meaning (VERSIONING wire rule 4). The pairing is internal and read off `clear_signals_paired`.
 C1_WANT = {
-    "end_kinds": ["tool.end", "session.end"], "end_closes": [(True, "aborted", "session_cleared")],
-    "aborted_calls": 1, "carried": True, "start_kinds": ["session.start"], "previous": None,
+    "end_kinds": ["session.end"], "end_closes": [], "aborted_calls": 0, "carried": True,
+    "start_kinds": ["session.start"], "previous": None,
     "counters": (1, 1, 1, 1), "predicate": {"true": 1, "false": 0}, "paired": 1,
 }
 s, ev, ctr, prd, per = clear_trace("clear-c1", C1)
@@ -6547,8 +6566,8 @@ D = spawn_id(s)
 eq("C3 (SessionStart first): the start emits ONLY its session.start, still naming the session it "
    "selected (its value before card#11817)",
    (["session.start"], BGSID), (kinds(per["clear_start"]), only(per["clear_start"], "session.start").get("previous_session_id")))
-eq("  … the end reaps the inner call and carries the dispatch",
-   (["tool.end", "session.end"], [D]), (kinds(per["clear_end"]), only(per["clear_end"], "session.end").get("carried_call_ids")))
+eq("  … the end reaps nothing: it carries the dispatch and the call open inside it",
+   (["session.end"], [D, call_of(ev, "Bash", BGSID)]), (kinds(per["clear_end"]), only(per["clear_end"], "session.end").get("carried_call_ids")))
 C3_WANT = (1, None, {"true": 0, "false": 1}, [(BGSID, NEWSID)])
 c3_got = lambda s, ctr, prd: (ctr.get("reap_noop_second_signal"), ctr.get("clear_second_signal_found_nothing"),
                               prd.get("clear_reap_by_session_end"), pairs(s))
@@ -10364,6 +10383,357 @@ eq("L8 (e): a late close with nothing open is one pair with no known start, and 
    l8_nothing_open("late-l8e"))
 eq("  RED (the guess for every close): the same pair, not counted", ([*REAPED34, *LATE34], {}),
    l8_nothing_open("late-l8e-red", P1_GUESS))
+
+
+print("\n== 25d. A HELPER'S COMMAND THAT IS RUNNING AT A /clear IS RECORDED AS IT REALLY ENDED (AT-35, D1 § 8.3, § 6.6) ==")
+# `P29`'s rig and clock. D is a helper's launch bound to X, and A a command X runs. Each case answers with what the trace
+# put on the wire, each call under the reference its own start carried and each session as the clear made it.
+A29NN, B29, B29N = (f"77777777-2222-4333-8444-0000000000{n}" for n in ("a3", "b1", "b2"))
+SIDS35 = {A29: "old", A29N: "new", A29NN: "newest", B29: "other old", B29N: "other new"}
+COUNTED35 = ("command_carried_across_clear", "dispatch_carried_across_clear", "dispatch_rekeyed_to_new_session",
+             "tombstone_late_close", "close_ref_unheld", "kill_close_after_carry", "kill_close_same_session")
+CARRIED35 = {"command_carried_across_clear": 1, "dispatch_carried_across_clear": 1, "dispatch_rekeyed_to_new_session": 1}
+SWEPT35 = {"dispatch_carried_across_clear": 1, "dispatch_rekeyed_to_new_session": 1, "tombstone_late_close": 1}
+SWEPT_A = ("A", "aborted", "session_cleared", "reap", "old")
+
+CARRY_COND = "helpers.has(e.child_agent_id) || helpers.has(e.agent_scope_id)"
+KILL_COND = "(exit137 && (crossSession || crossedClear))"
+P1_LAUNCHES_ONLY = plant((CARRY_COND, "helpers.has(e.child_agent_id)"))
+P2_MARK_UNREAD = plant(("const crossedClear = entry.crossed_clear === true;", "const crossedClear = false;"))
+P3_ANY_137 = plant((KILL_COND, "exit137"))
+P4_REKEY_LAUNCHES = plant(("if (e.carried_from === r.old_session_id) {", "if (e.is_dispatch && e.carried_from === r.old_session_id) {"))
+P5_CARRY_ALL = plant((CARRY_COND, "abortReason === 'session_cleared'"))
+P6_ANY_END = plant(("abortReason === 'session_cleared' ? boundHelpers(ix) : new Set()", "boundHelpers(ix)"))
+P7_OWN_SESSION = plant((CARRY_COND, "helpers.has(e.child_agent_id) || [...ix.calls.values()].some((d) => d.session_id === sessionId "
+                                    "&& d.child_agent_id && d.child_agent_id === e.agent_scope_id)"))
+P8_COUNT_CARRIED = plant(("    if (e.is_dispatch) dispatches += 1;\n", "    dispatches += 1;\n"))
+P9_COUNT_REKEYED = plant(("filter((e) => e.is_dispatch && e.carried_from === oldSid)", "filter((e) => e.carried_from === oldSid)"))
+P10_NO_REPORT = plant(("  return report ? report[1] === '137' : EXIT_137_RE.test(error);", "  return EXIT_137_RE.test(error);"))
+P11_NO_FALLBACK = plant(("report[1] === '137' : EXIT_137_RE.test(error);", "report[1] === '137' : false;"))
+P12_NO_HUMAN = plant(("  if (harnessKind === null) resolveAttention(ctx, ix, sid, 'human_input', 'user_prompt_submit', atMs);\n",
+                      "  if (harnessKind === null) { /* planted */ }\n"))
+P13_MARK_ALONE = plant((KILL_COND, "(exit137 && crossSession) || crossedClear"))
+
+
+def helper35(name, reporter):
+    p = P29(name, reporter)
+    p.dispatch("D")
+    p.start(XA)
+    p.launch("D", XA)
+    return p
+
+
+def clear35(p, old=A29, new=A29N, *, start_first=False):
+    signals = [lambda: p.hk("SessionEnd", old, reason="clear"), lambda: p.hk("SessionStart", new, source="clear")]
+    for signal in reversed(signals) if start_first else signals:
+        signal()
+
+
+def fails35(p, ref, error, *, by=XA, sid=A29N):
+    p.hk("PostToolUseFailure", sid, tool_name="Bash", tool_input={"command": "ls"}, tool_use_id=ref, agent_id=by,
+         error=error, is_interrupt=False)
+
+
+def seen35(p, since=0):
+    """What the trace sent: `ends`, every close in order; `clears`, each session end's count of aborted calls and the calls it
+    carried; `helpers`, each helper that left; and the counters the cases name."""
+    refs = {e["data"]["call_id"]: e["data"]["harness_call_ref"] for e in p.ev() if e["kind"] == "tool.start"}
+    out = {"ends": [], "clears": [], "helpers": []}
+    for e in p.ev()[since:]:
+        d = e["data"]
+        if e["kind"] == "tool.end":
+            out["ends"].append((refs[d["call_id"]], d["outcome"], d["abort_reason"], d["match"], SIDS35[e["session_id"]]))
+        elif e["kind"] == "session.end":
+            out["clears"].append((d["aborted_calls"], [refs[c] for c in d["carried_call_ids"]]))
+        elif e["kind"] == "subagent.stop":
+            out["helpers"].append((refs[d["call_id"]], d["outcome"], d["abort_reason"]))
+    counted = p.s.counters()
+    return {**out, "counted": {k: counted[k] for k in COUNTED35 if k in counted}}
+
+
+def carried35(*ends, clears=((0, ["D", "A"]),), helpers=(), **counted):
+    """What `seen35` answers for a clear that carried D and A, and then `ends`."""
+    return {"ends": list(ends), "clears": list(clears), "helpers": list(helpers), "counted": {**CARRIED35, **counted}}
+
+
+def c1_35(name, reporter=REPORTER, *, start_first=False):
+    p = helper35(name, reporter)
+    opens34(p, "A", by=XA)
+    clear35(p, start_first=start_first)
+    p.tick(MIN_MS)
+    closes34(p, "A", by=XA, sid=A29N)
+    turns = [(e["data"]["open_calls_at_end"], e["data"]["aborted_call_ids"]) for e in p.ev() if e["kind"] == "turn.end"]
+    return {**seen35(p), "turns": turns}
+
+
+FINISHED35 = ("A", "completed", None, "harness_ref", "new")
+C1_35 = {**carried35(FINISHED35), "turns": [(0, [])]}
+eq("C1: a helper's command runs on past the clear: nothing ends it at the clear, the session's end names it as carried beside "
+   "the launch, and it ends once, completed, in the new session", C1_35, c1_35("clear-cmd-c1"))
+eq("C2: the same events with the clear's two signals the other way round", C1_35, c1_35("clear-cmd-c2", start_first=True))
+for tag, start_first in (("c1", False), ("c2", True)):
+    red = c1_35(f"clear-cmd-{tag}-red", P1_LAUNCHES_ONLY, start_first=start_first)
+    eq(f"  RED (P1, only launches carried) {tag}: the command is stopped at the clear and its real finish is a second close",
+       ([SWEPT_A, ("A", "completed", None, "tombstone_ref", "new")], [(1, ["D"])], SWEPT35),
+       (red["ends"], red["clears"], red["counted"]))
+for what, defect, counter in (("P8, every carried call counted as a launch", P8_COUNT_CARRIED, "dispatch_carried_across_clear"),
+                              ("P9, every re-keyed call counted as a launch", P9_COUNT_REKEYED, "dispatch_rekeyed_to_new_session")):
+    eq(f"  RED ({what}): {counter} reads 2 for one launch", 2,
+       c1_35(f"clear-cmd-{what[:2].lower()}", defect)["counted"][counter])
+
+
+def c3_35(name, reporter=REPORTER, *, when="after"):
+    """The clear kills A; its report comes `between` the two signals, `after` both, or after both and a flusher's `restart`."""
+    p = helper35(name, reporter)
+    opens34(p, "A", by=XA)
+    p.hk("SessionEnd", reason="clear")
+    if when == "between":
+        fails35(p, "A", "Exit code 137")
+    p.hk("SessionStart", A29N, source="clear")
+    if when == "restart":
+        p.flush()
+    if when != "between":
+        fails35(p, "A", "Exit code 137")
+    return seen35(p)
+
+
+KILLED35 = ("A", "aborted", "interrupted", "harness_ref", "new")
+for tag, when in (("a", "between"), ("b", "after"), ("c", "restart")):
+    want = carried35(KILLED35, kill_close_after_carry=1)
+    green, red = c3_35(f"clear-cmd-c3{tag}", when=when), c3_35(f"clear-cmd-c3{tag}-red", P2_MARK_UNREAD, when=when)
+    eq(f"C3 ({tag}): the clear killed the command, reported {when}: stopped, interrupted, and counted", want, green)
+    eq("  RED (P2, the mark is not read): " + ("the kill is not counted" if when == "between" else "the kill reads as a failure"),
+       (KILLED35[1] if when == "between" else "failed", None), (red["ends"][0][1], red["counted"].get("kill_close_after_carry")))
+
+
+def c4_35(name, error, reporter=REPORTER, *, cleared=True):
+    p = helper35(name, reporter)
+    opens34(p, "A", by=XA)
+    if cleared:
+        clear35(p)
+    p.tick(MIN_MS)
+    fails35(p, "A", error, sid=A29N if cleared else A29)
+    return seen35(p)
+
+
+FAILED35 = ("A", "failed", None, "harness_ref", "new")
+C4_35 = [
+    ("a", "a carried command that fails in the ordinary way is a failure", "Exit code 1", True, carried35(FAILED35),
+     "P13, the mark alone read as a kill", P13_MARK_ALONE, KILLED35),
+    ("b", "exit 137 on a command that crossed no clear is a failure", "Exit code 137", False,
+     {"ends": [("A", "failed", None, "harness_ref", "old")], "clears": [], "helpers": [], "counted": {"kill_close_same_session": 1}},
+     "P3, exit 137 alone read as a kill", P3_ANY_137, ("A", "aborted", "interrupted", "harness_ref", "old")),
+    ("c", "a carried command that fails with 137 in its output, a minute after the clear, is a failure",
+     "Exit code 1\nnot ok 3\n  at a.test.js:137\n", True, carried35(FAILED35),
+     "P10, the reported exit code is not read", P10_NO_REPORT, KILLED35),
+    ("d", "a report in other words that names 137 is still read as the kill", "command terminated, status 137", True,
+     carried35(KILLED35, kill_close_after_carry=1), "P11, no broad match", P11_NO_FALLBACK, FAILED35),
+]
+for tag, what, error, cleared, want, defect, broken, red in C4_35:
+    eq(f"C4 ({tag}): {what}", want, c4_35(f"clear-cmd-c4{tag}", error, cleared=cleared))
+    eq(f"  RED ({defect})", [red], c4_35(f"clear-cmd-c4{tag}-red", error, broken, cleared=cleared)["ends"])
+
+
+def c5_35(name, reporter=REPORTER):
+    p = helper35(name, reporter)
+    opens34(p, "A", by=XA)
+    clear35(p)
+    p.sstop(XA, sid=A29N)
+    return seen35(p)
+
+
+def c6_35(name, reporter=REPORTER):
+    p = helper35(name, reporter)
+    opens34(p, "A", by=XA)
+    clear35(p)
+    p.hk("SessionEnd", A29N, reason="other")
+    return seen35(p)
+
+
+STOPPED35 = ("A", "aborted", "turn_boundary", "reap", "new")
+D_DONE = ("D", "completed", None, "agent_id", "new")
+eq("C5: the helper stops with the command open: the command ends at the stop, and then the launch",
+   carried35(STOPPED35, D_DONE, helpers=[("D", "completed", None)]), c5_35("clear-cmd-c5"))
+eq("  RED (P4, the pairing moves launches only): the command ends in the old session", [(*STOPPED35[:4], "old"), D_DONE],
+   c5_35("clear-cmd-c5-red", P4_REKEY_LAUNCHES)["ends"])
+eq("C6: the new session ends for another reason: the command ends with it and is counted in it",
+   carried35(("A", "aborted", "session_ended", "reap", "new"), ("D", "aborted", "session_ended", "reap", "new"),
+             clears=[(0, ["D", "A"]), (2, [])], helpers=[("D", "aborted", "session_ended")]), c6_35("clear-cmd-c6"))
+red = c6_35("clear-cmd-c6-red", P4_REKEY_LAUNCHES)
+eq("  RED (P4, the pairing moves launches only): the session's end leaves the command open",
+   (["D"], [(0, ["D", "A"]), (1, [])]), ([e[0] for e in red["ends"]], red["clears"]))
+
+
+def c7_35(name, reporter=REPORTER, *, case):
+    """What a session's end still takes: (a) the main agent's own command; (b) a command of a helper whose launch nothing bound,
+    and (d) that launch; (c) a carried helper's command, when the session ends for another reason."""
+    if case == "bd":
+        p = P29(name, reporter)
+        p.dispatch("D")
+    else:
+        p = helper35(name, reporter)
+    opens34(p, "A", by=None if case == "a" else XA)
+    p.hk("SessionEnd", reason="other" if case == "c" else "clear")
+    return {k: v for k, v in seen35(p).items() if k != "counted"}
+
+
+D_SWEPT = ("D", "aborted", "session_cleared", "reap", "old")
+C7_35 = [
+    ("a", "the main agent's own command is stopped by the clear, and the helper is carried",
+     {"ends": [SWEPT_A], "clears": [(1, ["D"])], "helpers": []}, "P5, every call carried", P5_CARRY_ALL, [(0, ["D", "A"])]),
+    ("bd", "the main agent's unbound launch is stopped by the clear with the command of its helper",
+     {"ends": [SWEPT_A, D_SWEPT], "clears": [(2, [])], "helpers": [("D", "aborted", "session_cleared")]},
+     "P5, every call carried", P5_CARRY_ALL, [(0, ["D", "A"])]),
+    ("c", "a session that ends for another reason takes the helper and its command",
+     {"ends": [("A", "aborted", "session_ended", "reap", "old"), ("D", "aborted", "session_ended", "reap", "old")],
+      "clears": [(2, [])], "helpers": [("D", "aborted", "session_ended")]},
+     "P6, the rule applied to every session's end", P6_ANY_END, [(0, ["D", "A"])]),
+]
+for case, what, want, defect, broken, red in C7_35:
+    eq(f"C7 ({case}): {what}", want, c7_35(f"clear-cmd-c7{case}", case=case))
+    eq(f"  RED ({defect})", red, c7_35(f"clear-cmd-c7{case}-red", broken, case=case)["clears"])
+
+
+def c8_35(name, reporter=REPORTER):
+    """Two terminals clear together, so nothing pairs; X starts B in its new session, which is then cleared."""
+    p = helper35(name, reporter)
+    opens34(p, "A", by=XA)
+    p.hk("SessionStart", B29, source="startup")
+    p.hk("SessionEnd", reason="clear")
+    p.hk("SessionEnd", B29, reason="clear")
+    p.hk("SessionStart", A29N, source="clear")
+    p.hk("SessionStart", B29N, source="clear")
+    opens34(p, "B", by=XA, sid=A29N)
+    p.tick(MIN_MS)
+    clear35(p, A29N, A29NN)
+    closes34(p, "A", "B", by=XA, sid=A29NN)
+    out = seen35(p)
+    return out["ends"], out["clears"], p.s.counters().get("clear_pair_ambiguous")
+
+
+A_NEWEST, B_NEWEST = (("completed", None, "harness_ref", "newest"),) * 2
+eq("C8: a clear that never paired leaves the launch under the old session: the next clear still carries the helper's later "
+   "command, and both end by their own reference",
+   ([("A", *A_NEWEST), ("B", *B_NEWEST)], [(0, ["D", "A"]), (0, []), (0, ["B"])], 2), c8_35("clear-cmd-c8"))
+eq("  RED (P7, launches read from the cleared session only): the later command is stopped at the second clear",
+   ("B", "aborted", "session_cleared", "reap", "new"), c8_35("clear-cmd-c8-red", P7_OWN_SESSION)[0][0])
+
+
+def c9_35(name, reporter=REPORTER):
+    p = helper35(name, reporter)
+    p.dispatch("E", by=XA)
+    p.start(YA)
+    p.launch("E", YA, by=XA)
+    opens34(p, "A", by=YA)
+    clear35(p)
+    return seen35(p)
+
+
+NESTED35 = {**CARRIED35, "dispatch_carried_across_clear": 2, "dispatch_rekeyed_to_new_session": 2}
+eq("C9: a helper's own helper in the middle of a command: both launches and the command are carried",
+   {"ends": [], "clears": [(0, ["D", "E", "A"])], "helpers": [], "counted": NESTED35}, c9_35("clear-cmd-c9"))
+red = c9_35("clear-cmd-c9-red", P1_LAUNCHES_ONLY)
+eq("  RED (P1, only launches carried): the inner helper's command is stopped", ([SWEPT_A], [(1, ["D", "E"])]),
+   (red["ends"], red["clears"]))
+
+
+def c10_35(name, minutes, reporter=REPORTER):
+    """A waits for a person's approval across the clear, and the approval comes `minutes` later."""
+    p = helper35(name, reporter)
+    turn_ends34(p, XA)
+    opens34(p, "A", by=XA)
+    p.hk("Notification", notification_type="permission_prompt", message="m")
+    clear35(p)
+    p.tick(minutes * MIN_MS)
+    closes34(p, "A", by=XA, sid=A29N)
+    return seen35(p)
+
+
+for minutes in (20, 70):
+    eq(f"C10: a command approved {minutes} minutes after the clear ends by its own reference", carried35(FINISHED35),
+       c10_35(f"clear-cmd-c10-{minutes}", minutes))
+    eq("  RED (P1, only launches carried): it was stopped at the clear, and its finish is a pair with no known start",
+       ([SWEPT_A, ("A", "completed", None, "synthesized", "new")], 1),
+       (lambda r: (r["ends"], r["counted"].get("close_ref_unheld")))(c10_35(f"clear-cmd-c10-{minutes}-red", minutes, P1_LAUNCHES_ONLY)))
+
+
+def c11_35(name, reporter=REPORTER):
+    """X is launching a helper of its own, Y, at the clear: Y starts, works and stops in the new session, and then X stops."""
+    p = helper35(name, reporter)
+    p.dispatch("E", by=XA)
+    clear35(p)
+    p.start(YA, sid=A29N)
+    opens34(p, "B", by=YA, sid=A29N)
+    closes34(p, "B", by=YA, sid=A29N)
+    p.sstop(YA, sid=A29N)
+    p.sstop(XA, sid=A29N)
+    return seen35(p), [x for x in log34(p)[0] if x.startswith("B starts")]
+
+
+Y_ENDS = [("B", "completed", None, "harness_ref", "new"), ("E", "completed", None, "agent_id", "new"), D_DONE]
+eq("C11: a launch in progress inside a carried helper is carried, bound when its helper starts, and closed by that helper's stop",
+   ({"ends": Y_ENDS, "clears": [(0, ["D", "E"])], "helpers": [("E", "completed", None), ("D", "completed", None)],
+     "counted": {"dispatch_carried_across_clear": 2, "dispatch_rekeyed_to_new_session": 2}}, ["B starts under E"]),
+   c11_35("clear-cmd-c11"))
+red, under = c11_35("clear-cmd-c11-red", P1_LAUNCHES_ONLY)
+eq("  RED (P1, only bound launches carried): it is stopped at the clear, and its helper works on under nobody",
+   ([("E", *D_SWEPT[1:]), Y_ENDS[0], D_DONE], ["B starts under nobody"]), (red["ends"], under))
+
+
+def c12_35(name, reporter=REPORTER, *, held=True):
+    """X holds a command that never reports a finish (or none), and then nothing happens for two minutes after the clear."""
+    p = helper35(name, reporter)
+    if held:
+        opens34(p, "A", by=XA)
+    p.inner("B", XA)
+    clear35(p)
+    p.tick(2 * MIN_MS)
+    states = [e["data"]["activity_state"] for e in p.flush() if e["kind"] == "subagent.activity"]
+    since = len(p.ev())
+    p.sstop(XA, sid=A29N)
+    return states, seen35(p, since)["ends"]
+
+
+eq("C12: a helper that holds an open command is not reported idle after the clear, and the command ends at the helper's stop",
+   ([], [STOPPED35, D_DONE]), c12_35("clear-cmd-c12"))
+eq("  (control) with no command held, the same pass reports it idle", (["idle"], [D_DONE]), c12_35("clear-cmd-c12-ctl", held=False))
+eq("  RED (P1, only launches carried): the clear took the command, so the helper is reported idle", (["idle"], [D_DONE]),
+   c12_35("clear-cmd-c12-red", P1_LAUNCHES_ONLY))
+
+
+def c13_35(name, reporter=REPORTER, *, ends_by):
+    """The main agent's question is answered 20 seconds after the clear while X holds A: whether the wait ended at the answer,
+    and what ends it once A finishes (`close`), X stops (`stop`) or a person types (`prompt`)."""
+    p = helper35(name, reporter)
+    opens34(p, "A", by=XA)
+    clear35(p)
+    opens34(p, "M", sid=A29N)
+    p.hk("Notification", A29N, notification_type="permission_prompt", message="m")
+    p.tick(20_000)
+    closes34(p, "M", sid=A29N)
+    at_answer = waits29(p)
+    p.tick(MIN_MS if ends_by == "prompt" else 4 * MIN_MS)
+    if ends_by == "close":
+        closes34(p, "A", by=XA, sid=A29N)
+    elif ends_by == "stop":
+        p.sstop(XA, sid=A29N)
+    else:
+        p.hk("UserPromptSubmit", A29N, prompt="go on")
+    return at_answer, waits29(p)
+
+
+ANSWERED = [("granted", "call_close")]
+C13_35 = [
+    ("a", "close", "that command's finish", ANSWERED, P1_LAUNCHES_ONLY, (ANSWERED, ANSWERED)),
+    ("b", "stop", "that helper's stop", ANSWERED, P1_LAUNCHES_ONLY, (ANSWERED, ANSWERED)),
+    ("c", "prompt", "a person typing", [("human_input", "user_prompt_submit")], P12_NO_HUMAN, ([], [])),
+]
+for tag, ends_by, what, want, broken, red in C13_35:
+    eq(f"C13 ({tag}): the main agent's question is answered while a helper holds a command: the wait ends at {what}",
+       ([], want), c13_35(f"clear-cmd-c13{tag}", ends_by=ends_by))
+    eq("  RED (" + ("P12, a person's prompt resolves nothing): the wait outlives it" if tag == "c"
+                    else "P1, only launches carried): the wait ends at the answer"),
+       red, c13_35(f"clear-cmd-c13{tag}-red", broken, ends_by=ends_by))
 
 
 print("\n== 26. THE TO-DO TIER SAYS WHAT THE AGENT TURNED TO, DERIVED AND ENDED BY ONE WRITER; A BOARD DECLARATION RIDES EVERY HEARTBEAT (AT-30, AT-31, D1 § 3.1, § 6.16, card#12447) ==")

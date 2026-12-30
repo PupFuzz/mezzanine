@@ -3023,6 +3023,13 @@ prompt raises it again. A seat on a reporter before `0.11.5` still has some wait
 come down early, and each helper leaves the floor. On a seat before `0.11.13` a command that finishes long after the floor gave up on
 it can take a waiting pennant down, end a command that is still running, or take a working helper off the floor.
 
+**After a `/clear` the pennant can wait on a command a helper brought with it** (card#16177, reporter `0.11.15`). A helper that works on
+past the `/clear` keeps the commands it has open, and the pennant waits on them as in a terminal nobody clears, for the main agent's own
+answered prompt as well as for a helper's. In two measured runs the main agent's prompt was answered after 20 seconds: the pennant then
+stood 4 minutes while a helper's command was really running, and 20 minutes while a helper held a command that never reported a finish,
+such as one a guard hook blocked. It comes down when that command finishes, when that helper stops, or when a person types an
+instruction into that terminal. A seat on an earlier reporter ends those commands at the `/clear`, so there the pennant comes down at the answer.
+
 **A reporter update takes no helper off the floor** (card#16156, reporter `0.11.6`): a running helper keeps its place, its commands stay
 its own, and it leaves when it stops.
 
@@ -3036,7 +3043,8 @@ stops leaves at its stop. **A helper can still be missing beside a waiting desk*
   which leaves an hour after the first wait since its last command (or after the second, when it died in a command it started while the desk was
   already waiting) and does not come back; a helper that thinks for more than an hour across two waits; one whose command started before
   the last wait began, ran all through it and only then needs a person; one whose command started in the earlier part of a wait made of two terminals'
-  overlapping requests; and one carried across a `/clear` that ended the wait, whose running command the reporter closed then;
+  overlapping requests; and, on a seat before reporter `0.11.15`, one carried across a `/clear` that ended the wait, whose running command
+  the reporter closed then (from `0.11.15` that command is carried with it, card#16177);
 - the machine restarted during the wait, or, on a seat before `0.11.6`, the reporter did: it leaves for good;
 - the seat's reporting was switched off for a time during the wait, and its hour was up then.
 
