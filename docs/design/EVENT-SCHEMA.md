@@ -6605,7 +6605,7 @@ and the anomaly is flagged rather than silently producing a negative open-call c
 | Case | Rule | Observable |
 |---|---|---|
 | Trailing bytes with **no** final `\n` | **Not consumed.** The flusher reads only up to and including the last `\n`; a partial line is a write in progress and is picked up next pass | none — the normal case |
-| A `\n`-terminated line that fails `JSON.parse` | append it to `quarantine/corrupt.jsonl`, advance the cursor past it, **continue the batch** | `spool_corrupt_lines`, badge `lossy` |
+| A `\n`-terminated line that fails `JSON.parse` | append it to `quarantine/corrupt.jsonl`, advance the cursor past it, **continue the batch**. The cursor is the line's end in the file's **bytes**, never a length of the decoded text: a byte that is not UTF-8 decodes to a three-byte character, and a cursor measured there lands inside the next line | `spool_corrupt_lines`, badge `lossy` |
 | A line that parses but fails schema validation | same as above | `spool_corrupt_lines` |
 | A line longer than 4 KiB | quarantine | `spool_corrupt_lines` |
 | An entire bucket file unreadable | record the filename in `quarantine/corrupt.jsonl`, skip it, continue | **`spool_dropped_events`** += the bucket's estimated line count (its byte size ÷ the ~500 B typical event size, [§ 4.4](#44-size-caps-and-their-derivations)); badge `lossy` |
@@ -7512,6 +7512,10 @@ recorded here because they are what a re-run will hit first:
   intact after it is completed on the next pass.
 - **RED:** make the parser throw on the batch → nothing is delivered, which is the wedge this rule
   exists to prevent.
+- **Invalid UTF-8:** a line torn inside a multibyte character with the next line glued to it, a good
+  line, one pass, then two more good lines and a second pass. **GREEN:** the three good lines are
+  delivered, `spool_corrupt_lines == 1`, and the cursor is the file's byte length. **RED:** measure a
+  line's end on the decoded text → the first line of the second pass is lost and counted corrupt.
 
 ### AT-10 concurrent append and index integrity
 

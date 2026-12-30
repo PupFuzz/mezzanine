@@ -70,7 +70,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.8';
+const REPORTER_VERSION = '0.11.9';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
@@ -2089,22 +2089,34 @@ function listBuckets(dir) {
 }
 
 /* THE COMPLETE LINES OF AN APPEND-ONLY FILE FROM BYTE `from`, and the byte offset just past the last of
- * them — the primitive the index-journal fold and the counter-sink fold both cut through (§ 11.4).
- * Trailing bytes with no final LF are a write in progress and are NOT consumed: `end` stops before them,
- * so the next read starts at the head of that line and reads it once it is complete (card#12465). The cut
- * is found in the BYTES, never in the decoded string: a string index counts UTF-16 code units, so a cut
- * taken there over a line carrying multibyte text lands the cursor inside a line. `end` is `from` when
- * nothing new is complete. Throws when the file cannot be opened or read; the caller decides what that
+ * them — the one reader behind the index-journal fold, the counter-sink fold, the spool's pending lines and
+ * its lag (§ 11.4). Trailing bytes with no final LF are a write in progress and are NOT consumed: `end` stops
+ * before them, so the next read starts at the head of that line and reads it once it is complete (card#12465).
+ * `end` is `from` when nothing new is complete. `buf` is every byte read, those trailing bytes included.
+ * `lines` is the decoded text of all of them at once, which is what a fold wants; `walk` gives one line at a
+ * time, undecoded, with its own `start` and `end` in the file, for a caller that may stop at any line.
+ * EVERY OFFSET IS FOUND IN THE BYTES, never in the decoded string: a string index counts UTF-16 code units,
+ * and a byte that is not UTF-8 decodes to a three-byte replacement character, so an offset taken there lands
+ * the cursor inside a line. Throws when the file cannot be opened or read; the caller decides what that
  * costs. */
 function readCompleteLines(file, from) {
   const fd = fs.openSync(file, 'r');
   try {
     const size = fs.fstatSync(fd).size;
     const start = Math.min(from, size);
-    const buf = Buffer.alloc(size - start);
-    const got = buf.length ? fs.readSync(fd, buf, 0, buf.length, start) : 0;
-    const nl = buf.subarray(0, got).lastIndexOf(0x0A);
-    return { end: start + nl + 1, lines: nl < 0 ? [] : buf.toString('utf8', 0, nl).split('\n') };
+    const all = Buffer.alloc(size - start);
+    const buf = all.subarray(0, all.length ? fs.readSync(fd, all, 0, all.length, start) : 0);
+    const cut = buf.lastIndexOf(0x0A) + 1;
+    return {
+      end: start + cut, buf,
+      get lines() { return cut ? buf.toString('utf8', 0, cut - 1).split('\n') : []; },
+      * walk() {
+        for (let at = 0, nl; at < cut; at = nl + 1) {
+          nl = buf.indexOf(0x0A, at);
+          yield { bytes: buf.subarray(at, nl), start: start + at, end: start + nl + 1 };
+        }
+      },
+    };
   } finally { fs.closeSync(fd); }
 }
 
@@ -4238,20 +4250,11 @@ function collectPending(spool, entry, siteName, fingerprint, limit) {
   for (const f of buckets) {
     const b = f.slice(0, 10);
     const from = entry.cursors[b] || 0;
-    let text = '', size = 0;
+    let read, size = 0;
     // A bucket this site already has every line of is nothing it can lose, readable or not: the size is
     // read before the open, so an unreadable bucket counts only on the sites that had not received it.
     try { size = fs.statSync(path.join(spool, f)).size; if (size <= from) continue; } catch (e) { /* the open below says why */ }
-    try {
-      const fd = fs.openSync(path.join(spool, f), 'r');
-      try {
-        size = fs.fstatSync(fd).size;
-        if (size <= from) continue;
-        const buf = Buffer.alloc(size - from);
-        fs.readSync(fd, buf, 0, buf.length, from);
-        text = buf.toString('utf8');
-      } finally { fs.closeSync(fd); }
-    } catch (e) {
+    try { read = readCompleteLines(path.join(spool, f), from); } catch (e) {
       /* § 11.4 — an entire bucket unreadable: record it, skip it, continue. Counted into this site's
        * spool_dropped_events (an ESTIMATE that says so) and NOT into spool_corrupt_lines,
        * which counts LINES the flusher read and could not use — one loss, one counter.
@@ -4263,15 +4266,10 @@ function collectPending(spool, entry, siteName, fingerprint, limit) {
       entry.cursors[b] = Number.MAX_SAFE_INTEGER;
       continue;
     }
-    const nl = text.lastIndexOf('\n');
-    if (nl < 0) continue;
-    let pos = from;
-    for (const line of text.slice(0, nl).split('\n')) {
-      const start = pos;
-      const end = pos + Buffer.byteLength(line, 'utf8') + 1;
-      pos = end;
-      if (!line) continue;
-      if (Buffer.byteLength(line, 'utf8') > K.EVENT_CAP) {
+    for (const { bytes: raw, start, end } of read.walk()) {
+      if (!raw.length) continue;
+      const line = raw.toString('utf8');
+      if (raw.length > K.EVENT_CAP) {
         items.push({ skip: true, raw: line, bucket: b, start, endOffset: end }); continue;
       }
       let rec;
@@ -4750,18 +4748,13 @@ function spoolLag(spool, entry) {
     const b = f.slice(0, 10);
     const from = entry.cursors[b] || 0;
     try {
-      const size = fs.statSync(path.join(spool, f)).size;
-      if (size <= from) continue;
-      const fd = fs.openSync(path.join(spool, f), 'r');
-      try {
-        const buf = Buffer.alloc(size - from);
-        fs.readSync(fd, buf, 0, buf.length, from);
-        for (let i = 0; i < buf.length; i++) if (buf[i] === 0x0A) lines += 1;
-        if (oldest === null) {
-          const m = /"t":"([^"]+)"/.exec(buf.slice(0, 512).toString('utf8'));
-          if (m) oldest = m[1];
-        }
-      } finally { fs.closeSync(fd); }
+      if (fs.statSync(path.join(spool, f)).size <= from) continue;
+      const read = readCompleteLines(path.join(spool, f), from);
+      for (const _ of read.walk()) lines += 1;
+      if (oldest === null) {
+        const m = /"t":"([^"]+)"/.exec(read.buf.toString('utf8', 0, 512));
+        if (m) oldest = m[1];
+      }
     } catch (e) { /* raced away; the next pass sees it */ }
   }
   return { lines, oldest };
