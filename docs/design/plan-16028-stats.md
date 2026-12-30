@@ -139,7 +139,9 @@ stated in § 13.
 *What it means in practice, stated:*
 
 - **A helper that sends nothing for 60 minutes reads as gone from the 60-minute mark of its
-  silence**, because the server drops it from the floor then (§ 5.2). If its agent's own turn has
+  silence**, because the server drops it from the floor then (§ 5.2) — unless its agent is waiting for a
+  person and it was launched, or started a command, since that agent's last wait ended
+  (`FLEET-STATE.md` § 4.6, card#16149): the floor keeps it, and it counts, through the wait. If its agent's own turn has
   ended, the agent reads *finished* or *unsure* from that mark too. It counts again from its next
   command, which puts it back on the floor (card#16148). Until card#16106 the 60 minutes
   ran from the helper's start, so figures collected before it count a helper for at most its first
@@ -463,7 +465,10 @@ call has no close and most calls no such transition; a missing one is left out o
 `opened_received_at` and was never on the floor. `orphan_due_at` is the server's ceiling: 60 minutes after the call opened or
 after the last command its helper started (`Projector::toolStart()`, `ORPHAN_DISPATCH_MS`; a helper's
 activity reports do not renew it), and the sweep closes a still-open helper at its next pass after it
-(`Sweep::orphanCloses()`). A helper the server let go comes back at its next command
+(`Sweep::orphanCloses()`). While the agent waits for a person the sweep instead moves the ceiling an hour ahead,
+for a helper launched, or that started a command, since the agent's last wait ended, and the end of the wait sets
+it to an hour after that end (`FLEET-STATE.md` §§ 4.6, 6.5, card#16149); so the ceiling is still when the floor lets the
+helper go. A helper the server let go comes back at its next command
 (`Projector::helperStartedACommand()`, card#16148): the call is open again with a new ceiling, and the
 absence, from when the floor dropped the helper to when the fold put it back, is a `helper_returns` row.
 So a helper that works three hours counts for three, and one that falls silent counts for 60
@@ -496,7 +501,8 @@ Because a bucket is final once collected, all the job needs besides is what a ru
 its stretch: the `offline_quiesce` transition that ended a helper still counted in it. That transition follows
 15 minutes with no batch from the agent and bounds only a helper that has not come back since, so the helper's ceiling is at
 most 45 minutes after the transition, and the transition less than 45 minutes before the stretch. The
-60 minutes held is the dispatch ceiling (§ 5.2). A rebuild of the agent can move the ceiling later; the
+60 minutes held is the dispatch ceiling (§ 5.2); a wait for a person writes no ceiling further ahead than that, and moves
+none of a helper the server let go. A rebuild of the agent can move the ceiling later; the
 transition is then held by the 14-day retention alone, which matters only to a collection stopped for longer.
 
 **What enforces it:** `App\Sweep\Purge::deletable()` takes, for **every event-derived plan
@@ -1090,9 +1096,11 @@ Top to bottom:
 All time charts share one horizontal axis and move together.
 
 **The page says what its figures mean**, in one standing line under the controls: *These charts
-record what the floor showed at the time. A helper that says nothing for an hour, or whose agent is
-cut off for 15 minutes, leaves the floor until its next command. Older figures count a helper for at most its first 60
-minutes. An agent that was away counts as not working.* The third sentence is about the rows collected
+record what the floor showed at the time. A helper that says nothing for an hour leaves the floor until its
+next command. While its agent waits for a person it stays, if it was launched or started a command after that
+agent's previous wait ended, or was still running a command it had started during that wait. A helper whose
+agent is cut off for 15 minutes leaves until its next command. Older figures count a helper for at most its first 60
+minutes. An agent that was away counts as not working.* The sentence on older figures is about the rows collected
 before card#16106. It carries no date, because nothing on a site records when that site took the change.
 
 ### 10.3 The interactions that were asked for
@@ -1443,7 +1451,8 @@ and one stylesheet; each adds its rules in a block of its own.
 
 **Known costs, stated and not defended.**
 
-- **What *as shown* means**, in § 4.1.2: a helper gone after 60 minutes of silence until its next command,
+- **What *as shown* means**, in § 4.1.2: a helper gone after 60 minutes of silence until its next command, unless its
+  agent waits for a person and it was launched, or started a command, since that agent's last wait ended,
   delayed reports counted on arrival while the stretch reads *away*, and a stalled fold recorded
   as the state it froze. A helper whose stop was lost likewise counts to its ceiling.
 - **Away time counts as not working** in every average, and an agent whose reporter is switched
@@ -1519,7 +1528,7 @@ the dispatching seat, not edited here.
 | (route A) A metrics request belongs to the seat its token names | the installer, which writes the header | the receipt, by the token | that the settings file was not copied to another machine: the same limit the batch ingest has |
 | (route A) Identifying attributes are not kept | the receipt's allowlist | § 11's fixture | what the harness sends in transit; only the installer's variables reduce that |
 | (route A) The harness asks the headers helper for the token at session start and every 29 minutes | the vendor's reference | M3 | when a running session next asks: up to 29 minutes after a rotation it still sends the old token |
-| A helper leaves the floor at its ceiling | the fold, which writes `orphan_due_at`, and the sweep, which closes on it | the job reads the column and assumes the sweep honoured it | a sweep that was not running: the helper stayed on the floor past the ceiling, and the stats count it to the ceiling |
+| A helper leaves the floor at its ceiling | the fold and the sweep, which both write `orphan_due_at`, and the sweep, which closes on it | the job reads the column and assumes the sweep honoured it | a sweep that was not running: the helper stayed on the floor past the ceiling, and the stats count it to the ceiling |
 | A helper was off the floor between `left_at` and `returned_at` | the fold, which writes `helper_returns` from the call's close and its own clock | the job reads it and assumes the sweep closed the call within a pass of `left_at` | a sweep that was not running |
 | (route A) Each usage request is delivered once | the harness's exporter | nobody: the server adds what arrives | a lost request, and a retry of one already taken (§ 7.5) |
 | The job has finished a stretch before the purge deletes it | `stats_collected_through` | the purge's clamp | — |

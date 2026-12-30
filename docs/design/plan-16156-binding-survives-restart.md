@@ -267,11 +267,11 @@ exists today and is how a dead helper leaves on a seat whose reporter never rest
 | 4 | the machine restarted, and the runtime's uptime restarted with it | the start-up close, by the new test | [§ 3.1](#31-the-new-test) |
 | 5 | the terminal was killed outright and the machine stayed up; **or** the machine restarted on a seat whose uptime did not restart with it (5a and 5b below) | nothing from the seat. The server lets the helper go an hour after its last command, or after 15 minutes out of contact | `app/Fold/Projector.php:59-61`, `:641-643`; `app/Fold/ServerClose.php:21`; `Sweep::orphanCloses()`, `app/Sweep/Sweep.php:289-318` |
 
-Row 5 is the only one with a wait, and it is the wait a killed terminal has on any day. Today the
-server's hour runs whether or not the helper's desk says it needs a person: `orphanCloses()` closes
-every row past its ceiling and reads no fact about a wait. card#16149's plan, which is not merged,
-holds a helper for as long as its desk waits (its ruling 3); when that ships, its open defect § 3.7
-(a dead helper renewed by later waits) applies to a row-5 helper as to any other dead one.
+Row 5 is the only one with a wait, and it is the wait a killed terminal has on any day. When this was
+written the server's hour ran whether or not the helper's desk said it needs a person. Since card#16149
+the server holds a helper while its desk waits, if it was launched, or started a command, since that desk's
+last wait ended (`plan-16149-keep-showing-wait.md` § 3.7); a row-5 helper is held so as any other dead one is,
+through one wait, or two when it died in the middle of a command it started during the first.
 
 **Where a restart is not read as one.** The test asks the runtime how long the machine has been up.
 On the two kinds of seat below the answer does not restart when the agents' machine does, so the
@@ -666,7 +666,7 @@ That a machine restart still closes everything is not a choice either: after it 
 | `reap_reporter_restart` means the seat's machine restarted, from this version; from an older reporter it means any flusher start | the reporter; the heartbeat carries the version | nobody. No server rule reads the difference | which of the two an old event meant |
 | The machine's start is read correctly | the operating system, through the runtime | the reporter's R8, on the suite's machine: the unit, and both sides of the real start | whether the figure restarts with the agents' machine on a seat not tested: sleep, a container that shows its host's uptime, a Windows shutdown with Fast Startup ([§ 4.2](#42-what-takes-a-dead-helper-off), [§ 12](#12-what-was-validated-and-what-was-not)) |
 | The events S1 folds have the shape an updated reporter sends | the reporter's R1 and R1c, which assert that shape on the spool | nobody mechanically: S1's events are written by hand | that the two stay alike. A reporter change that alters the shape reds R1 or R1c, and the person changing them is the check on S1 |
-| A helper waiting for a person is held past the server's hour | card#16149's server change, not merged | nobody in this change | when it ships. Until then a waiting helper leaves an hour after its last command |
+| A helper waiting for a person is held past the server's hour | card#16149's server change, built | nobody in this change | that the desk's request is open for as long as the prompt waits |
 | A seat is on this version | the seat's operator, by updating | the site's *reporter outdated* notice (`SchemaVersions::CURRENT_REPORTER_VERSION`) | — |
 
 ---

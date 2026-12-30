@@ -71,6 +71,9 @@ class Projector
      * on the event tells the server which.
      *
      * `isReporterInference()` and `RESTART_SOURCES` narrow the two kinds further.
+     *
+     * The seat's helpers follow the request, here as at the reporter's resolution: they stay while it is
+     * open, and have an hour from its end (`renewHelpersAfterAWait()`).
      */
     private const SEAT_ACTIVITY_KINDS = ['session.start', 'session.end'];
 
@@ -258,15 +261,15 @@ class Projector
         // to the new session — so the reporter CARRIES its open dispatch call and names it here. Those
         // calls are the seat's still-running interns, not orphans of this session: the close below
         // leaves them open, and they close on their own `tool.end` under the new session or at the
-        // dispatch ceiling, 60 minutes after the last command their helper started. Absent (an older
-        // reporter) reads as nothing carried.
+        // dispatch ceiling, 60 minutes after the last command their helper started or after the end of a
+        // wait that kept it. Absent (an older reporter) reads as nothing carried.
         $raw = Wire::field($e->data, 'carried_call_ids');
         $carried = is_array($raw) ? array_values(array_filter($raw, [Wire::class, 'isUlid'])) : [];
 
         // § 4.3: a `session.end` clears `C`, so every call of the session still open closes with it,
         // whether or not a turn was open. NOT a helper's call on `inferred_silence`: that end is the flusher's
         // guess, it reaps no call, and the reporter goes on naming the dispatch in the helper's later commands
-        // (D1 § 6.2). The dispatch ceiling bounds the helper.
+        // (D1 § 6.2). The dispatch ceiling bounds the helper, once the seat waits for nobody.
         $orphans = DB::table('calls')
             ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('closed_at')
             ->when($resumed, $beforeExit)->whereNotIn('call_id', $carried)
@@ -331,6 +334,7 @@ class Projector
                     ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('resolved_at')
                     ->when($resumed, $beforeExit),
                 $e->eventTime,
+                $e->receivedAt,
                 'session_ended',
                 'session_end',
             );
@@ -392,23 +396,33 @@ class Projector
                 ->where('seat_ref', $e->seatRef)->where('session_id', $e->sessionId)->value('id'));
         }
 
-        $this->resolveRequests($e->seatRef, $open, $e->eventTime, 'seat_activity', 'server_seat_activity');
+        $this->resolveRequests($e->seatRef, $open, $e->eventTime, $e->receivedAt, 'seat_activity', 'server_seat_activity');
     }
 
     /**
      * The one write-site for a SERVER-side resolution — the session close and the seat-activity
      * exit — so the `waited_ms` arithmetic and § 7.2's `attention_long_wait` count are stated once.
      * The wire's resolution has its own path (`attentionResolved()`), because it carries the
-     * reporter's `waited_ms` and the LWW triple; it counts the long wait through the same helper.
+     * reporter's `waited_ms` and the LWW triple; it counts the long wait and renews the helpers through the
+     * same two helpers.
      */
     private function resolveRequests(
         int $seatRef,
         Builder $open,
         string $at,
+        string $receivedAt,
         string $resolution,
         string $source,
     ): void {
-        foreach ($open->get(['id', 'opened_at']) as $request) {
+        $requests = $open->get(['id', 'opened_at', 'opened_received_at']);
+
+        if ($requests->isEmpty()) {
+            return;
+        }
+
+        $lastWait = SignOfLife::lastWait($seatRef);
+
+        foreach ($requests as $request) {
             $waited = max(0, Clock::toMs($at) - Clock::toMs($request->opened_at));
 
             DB::table('attention_requests')->where('id', $request->id)->update([
@@ -419,7 +433,44 @@ class Projector
             ]);
 
             $this->countLongWait($seatRef, $waited);
+            $this->renewHelpersAfterAWait($seatRef, $request, $receivedAt, $lastWait);
         }
+    }
+
+    /**
+     * A request's FIRST resolution gives the seat's helpers an hour from its receipt: the end of a wait is the
+     * last thing the server heard about them. It covers what a hold of the sweep's left, which can be a minute,
+     * and it is how a rebuild, which runs no sweep, reaches the ceiling the live row has (§ 6.6).
+     *
+     * Only a helper with a sign of life since the wait BEFORE this one, so `$lastWait` is read before the
+     * resolution is written. And only one the floor had during this wait:
+     *   - its ceiling had not passed when the request arrived. A replay finds a helper open that the sweep had
+     *     let go before then;
+     *   - it is open, or the seat closed it during the wait. The sweep had moved that row's ceiling past its
+     *     close and a replay had not, and the Stats count to the earlier of the two. One the SERVER let go
+     *     keeps its ceiling, which `Collector::LOOKBACK_MS` needs within an hour of that close.
+     *
+     * `closed_at >= opened_at` changes no figure. It keeps the read to the calls closed since the request.
+     *
+     * @param  object  $request  the request as it was before its resolution
+     * @param  object{began: string, ended: string}|null  $lastWait
+     */
+    private function renewHelpersAfterAWait(int $seatRef, object $request, string $receivedAt, ?object $lastWait): void
+    {
+        $helpers = DB::table('calls')
+            ->where('seat_ref', $seatRef)->where('is_dispatch', true)
+            ->where('orphan_due_at', '>=', $request->opened_received_at)
+            ->where(fn (Builder $had) => $had
+                ->whereNull('closed_at')
+                ->orWhere(fn (Builder $closed) => $closed
+                    ->where('closed_at', '>=', $request->opened_at)
+                    ->whereNotIn('close_source', ServerClose::GUESSES)))
+            ->get(['id', 'call_id', 'opened_at']);
+
+        ServerClose::putOff(
+            SignOfLife::since($lastWait, $seatRef, $helpers),
+            Clock::fromMs(Clock::toMs($receivedAt) + self::ORPHAN_DISPATCH_MS),
+        );
     }
 
     /** § 7.2's `attention_long_wait` — counted on a request's FIRST resolution only. */
@@ -635,9 +686,9 @@ class Projector
         // § 4.7's MATERIALIZED due-time, written onto the row by the fold — so the sweeper is one
         // indexed range scan, and so that changing the constant later does not retroactively
         // rewrite history. An ordinary call keeps the one written here; a dispatch's is renewed below,
-        // by each command its helper starts. Measured from `received_at`: a timeout is a statement
-        // about how long WE have waited, and a +10-minute skewed seat's calls must not expire on
-        // arrival.
+        // by each command its helper starts, and by a wait for a person (`SignOfLife`). Measured from
+        // `received_at`: a timeout is a statement about how long WE have waited, and a +10-minute
+        // skewed seat's calls must not expire on arrival.
         $open['orphan_due_at'] = Clock::fromMs(
             Clock::toMs($e->receivedAt) + ($open['is_dispatch'] ? self::ORPHAN_DISPATCH_MS : self::ORPHAN_ORDINARY_MS)
         );
@@ -684,8 +735,9 @@ class Projector
      * back a helper the server let go on a guess (§ 6.5). A call the SEAT closed stays closed, with its ceiling:
      * a command folded after the helper's stop must not bring it back.
      *
-     * The new ceiling is counted from the command's receipt, so a rebuild, which meets no server close and only
-     * renews, reaches the same one (§ 6.6).
+     * The new ceiling is counted from the command's receipt, so a rebuild reaches the same one: it runs no sweep,
+     * so it finds open a row the sweep had closed, and only renews it (§ 6.6). The one close of the server's a
+     * replay does make is `server_session_close`, which no command undoes.
      */
     private function helperStartedACommand(FoldEvent $e, string $dispatchCallId): void
     {
@@ -1163,6 +1215,8 @@ class Projector
         $waited = $e->int('waited_ms')
             ?? max(0, Clock::toMs($e->eventTime) - Clock::toMs($request->opened_at));
 
+        $lastWait = $request->resolved_at === null ? SignOfLife::lastWait($e->seatRef) : null;
+
         DB::table('attention_requests')->where('id', $request->id)->update([
             'resolved_at' => $e->eventTime,
             'resolution' => $e->enum('resolution'),
@@ -1173,10 +1227,11 @@ class Projector
             'applied_seq' => $e->seq,
         ]);
 
-        // A RELABEL IS NOT A SECOND WAIT: the long wait is counted on the request's first
-        // resolution, whichever path wrote it.
+        // A RELABEL IS NOT A SECOND WAIT: the long wait is counted, and the helpers' hour starts, on the
+        // request's first resolution, whichever path wrote it.
         if ($request->resolved_at === null) {
             $this->countLongWait($e->seatRef, $waited);
+            $this->renewHelpersAfterAWait($e->seatRef, $request, $e->receivedAt, $lastWait);
         }
     }
 

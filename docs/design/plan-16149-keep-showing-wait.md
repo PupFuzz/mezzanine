@@ -1,6 +1,8 @@
 # Plan — a helper waiting for a person keeps showing the wait until it is answered (card#16149)
 
-**Status:** design, not built. It designs the answer the product owner gave on 2026-12-29 to Question B
+**Status:** pull request 1 of [§ 10](#10-the-build) is built: the hold, the hour at a wait's end and the rule of
+[§ 3.7](#37-one-sign-of-life-per-wait), with T1 to T18. Pull request 2 is not. The text below is the design as it was
+reviewed, and where it says *today* it means before the build. It designs the answer the product owner gave on 2026-12-29 to Question B
 of [`plan-16106-helper-ceiling.md`](plan-16106-helper-ceiling.md) § 11 (option `keep-showing-wait`,
 recorded on card#16106, comments 24560 and 24562). It amends no ratified document here: every
 amendment lands with the build ([§ 11](#11-the-documents-the-change-makes-wrong)). Revised twice after

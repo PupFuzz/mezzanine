@@ -11,7 +11,8 @@ product owner's
 `come-back`; B, `keep-showing-wait`; C, `keep-flag`. The answer to A is designed in
 [`plan-16148-helper-comes-back.md`](plan-16148-helper-comes-back.md), which replaces
 [§ 4.1](#41-the-chosen-shape)'s second condition, [§ 4.2](#42-what-a-replay-reproduces-and-what-it-does-not)
-and [§ 6](#6-the-stats-plan)'s *is not shown again* when it is built.
+and [§ 6](#6-the-stats-plan)'s *is not shown again* when it is built. The answer to B is designed in
+[`plan-16149-keep-showing-wait.md`](plan-16149-keep-showing-wait.md).
 
 **Scope:** one card, one server change. No reporter change, no wire change, no schema change.
 
@@ -747,6 +748,7 @@ belongs to its own note.
   part may make B a reporter change. A request also does not say which helper is waiting: its
   `call_id` is filled only when exactly one call is open in the session
   (`fleet-reporter.js:3307-3317`), and it was null on 47 of the 60 requests in the sample.
+  B is designed in [`plan-16149-keep-showing-wait.md`](plan-16149-keep-showing-wait.md).
 - *For C.* The flag is one predicate read by three surfaces
   ([§ 7.1](#71-the-long-call-flag-after-the-fix)). Two tests plant defects in the code a change would
   touch: `tests/Feature/Floor/TheDirectoryPlaqueReadsWhatTheClientHoldsTest.php` and
