@@ -3006,7 +3006,8 @@ that terminal. So it can stay up after the answer: with a command a guard hook b
 and the pennant stays until the turn ends or they next type there. With two helpers out, one approved after ten seconds while the other
 is two minutes into a five-minute test, it stays three more minutes. When a prompt is answered "no" with what to do instead typed in the
 prompt's own comment field, the agent carries on and the pennant stays until that turn ends, or until a person types an instruction into
-the terminal itself. **It can also come down early:**
+the terminal itself. It lasts as long when more than 64 calls are open on the seat and the reporter drops the waiting one
+before it is answered ([D1 § 6.13](EVENT-SCHEMA.md#613-attentionresolved)). **It can also come down early:**
 
 - a person types into the main conversation while a background helper's prompt is still waiting (that the terminal permits it is not verified);
 - a scheduled task fires in that terminal, because its prompt reads as a person's;
@@ -3019,7 +3020,8 @@ the terminal itself. **It can also come down early:**
 A helper reporting back, a card or build event arriving from a webhook and a message from another session do not take it down. The next
 prompt raises it again. A seat on a reporter before `0.11.5` still has some waits ended early by that reporter. On a seat before
 `0.11.6` a restart of the reporter closes every command and helper open at the time, so a wait standing then can outlast its answer or
-come down early, and each helper leaves the floor.
+come down early, and each helper leaves the floor. On a seat before `0.11.13` a command that finishes long after the floor gave up on
+it can take a waiting pennant down, end a command that is still running, or take a working helper off the floor.
 
 **A reporter update takes no helper off the floor** (card#16156, reporter `0.11.6`): a running helper keeps its place, its commands stay
 its own, and it leaves when it stops. A helper that waits in silence still leaves an hour after its last command and comes back at its
@@ -6387,8 +6389,8 @@ set, either alone, by the one test the monitor's *a subagent's call* marker make
 helpers shows the folder, whatever the helpers are running (the operator's answer of 2026-12-29). A helper's open call is enough
 with `subagents_open` at 0, because a helper can be at work with no dispatch call open: one the server let go after an hour of
 silence or while its agent was out of contact, whose awaited command runs on before it starts its next; one whose call the reporter
-closed at its start, which follows a machine restart or, on a seat before `0.11.6`, any restart of the reporter; and one never bound to
-its call.
+closed at its start, which follows a machine restart or, on a seat before `0.11.6`, any restart of the reporter; one whose call the
+reporter of a seat before `0.11.13` took for the call of a command that finished late; and one never bound to its call.
 
 **3. Row 8 says neither *blocked* nor *busy*.** The seat turns `blocked` when the harness's notice arrives, some seconds after the
 question or, on a session that sends none, never. Until then a moving prop would say *busy* over an agent that is waiting, so

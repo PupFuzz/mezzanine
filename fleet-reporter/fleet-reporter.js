@@ -69,7 +69,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.12';
+const REPORTER_VERSION = '0.11.13';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
@@ -1992,8 +1992,7 @@ function applyIndexRecord(ix, r, nowMs) {
         // § 8.5 — a dispatch call closed by its SubagentStop keeps its harness reference for the
         // tombstone window, so the dispatch call's OWN close, when it is the second of the two
         // signals, matches it exactly and is absorbed. Without it that close would match nothing
-        // and fall through to the heuristics: a phantom synthesized `Agent` pair, or a
-        // `sole_open` close of some unrelated running call. Not an abort: `closed_by` is what
+        // and send a phantom synthesized `Agent` pair. Not an abort: `closed_by` is what
         // tells the PostToolUse handler this entry was closed `completed` by the other signal.
         if (r.close_source === 'subagent_stop_hook' && e.harness_call_ref) {
           ix.tombstones.set(r.call_id, Object.assign({}, e, { closed_at: r.at, closed_by: 'subagent_stop_hook' }));
@@ -2184,15 +2183,17 @@ function foldIndex(spool, nowMs, opts = {}) {
   return ix;
 }
 
-/* § 8.2's match order for a harness close. Both EXACT keys outrank both heuristics, and a
- * tombstone match beats `sole_open`: after a reap the only open call is frequently a
- * different, NEWER call, so ranking sole_open above the tombstone would attribute call A's
- * completion to call B — closing a running call and leaving a reaped one permanently aborted,
- * which is worse than either error alone. */
+/* § 8.2's match for a harness close. A close that carries a call reference is matched to the open call that
+ * holds it, else to the tombstone that holds it, else to nothing: its call was reaped and the tombstone has
+ * gone, a cap dropped it, or its start was never seen, and whatever is still open is another call. Only a
+ * close that carries no reference is matched by a guess, the only open call or the newest of its tool,
+ * because it does not say which call it is. */
 function matchClose(ix, toolName, harnessRef) {
   if (harnessRef) {
     for (const e of ix.calls.values()) if (e.harness_call_ref && e.harness_call_ref === harnessRef) return { entry: e, match: 'harness_ref', tombstone: false };
     for (const t of ix.tombstones.values()) if (t.harness_call_ref && t.harness_call_ref === harnessRef) return { entry: t, match: 'tombstone_ref', tombstone: true };
+    count('close_ref_unheld');
+    return { entry: null, match: 'synthesized', tombstone: false };
   }
   const open = [...ix.calls.values()];
   if (open.length === 1) return { entry: open[0], match: 'sole_open', tombstone: false };
