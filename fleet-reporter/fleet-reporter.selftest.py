@@ -4799,6 +4799,13 @@ eq("a restarted flusher closes nothing and leaves the wait up", (["ask: #1 asks"
 w.closes("a")
 eq("  … until the command's own close arrives", ["ask: #1 asks", "a closes: #1 granted by call_close"], w.log)
 
+w = Waiting("machine-restart")
+w.opens("a"); w.asks()
+flush(w.s, FLEET_REPORTER_NOW_MS=w.at + 60_000, FLEET_REPORTER_BOOT_MS=w.at + 30_000)
+w.note("machine restart")
+eq("a machine restart closes the waiting command and leaves the wait up", (["ask: #1 asks"], ["reap_reporter_restart"]),
+   (w.log, [e["data"]["close_source"] for e in w.s.events() if e["kind"] == "tool.end"]))
+
 w = Waiting("from-an-earlier-version")
 w.opens("a"); w.asks()
 flush(w.s, FLEET_REPORTER_NOW_MS=w.at + 60_000)
