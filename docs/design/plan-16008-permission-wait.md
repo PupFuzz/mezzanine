@@ -311,8 +311,9 @@ counts which answer real seats give ([§ 5.4](#54-what-the-reporter-counts)). Th
 | **F** | **The request waits on agents, not on calls** (chosen) | the reporter already knows which agent opened each call (`agent_scope_id`). The request records every agent that could be the one waiting, and an agent drops out when its recorded calls have closed or its turn has ended | both card routes; a helper waiting after its parent's turn ended; several calls in one message | stays up after the answer wherever a recorded call never closes or another recorded agent's call is still open. **Ruling 2 bounds that by the person's next typed instruction** |
 
 **Why F.** A prompt waits either on a call that has not come back or on an agent whose turn has not ended.
-So two events prove an agent is not the one waiting: every call recorded for it has closed by its own hook,
-or its turn has ended. Each is a hook the harness fires, never something the reporter infers.
+So two events prove an agent is not the one waiting: every call recorded for it has had a close hook matched
+to it, or its turn has ended. Each is a hook the harness fires. Which call a close hook is of is exact while the
+reporter holds the call's id and a guess once it does not ([§ 5.1](#51-the-reporter)).
 
 ### 4.2 Which prompts are a person's
 
@@ -416,7 +417,7 @@ the orphan ceiling, the session cap's eviction):
 
 | Event | Hook | Why it proves the agent is not waiting |
 |---|---|---|
-| **C**: each call recorded for it has closed by its own hook, where it has any | `PostToolUse`, `PostToolUseFailure`, and the two other sites that call `grantOnClose()` today: a background dispatch's launch (`:3094`), and a dispatch's close arriving after its `SubagentStop` (`:3078`) | everything it could have been asking about came back |
+| **C**: each call recorded for it has had a close hook matched to it, where it has any | `PostToolUse`, `PostToolUseFailure`, and the two other sites that call `grantOnClose()` today: a background dispatch's launch (`:3094`), and a dispatch's close arriving after its `SubagentStop` (`:3078`) | everything it could have been asking about came back |
 | **T**: its turn ends | `Stop` or `StopFailure` for `main`; `SubagentStop` for a helper; or its parent's `Stop` reaping the dispatch bound to that helper, the existing backstop for a `SubagentStop` that never arrives (`turnReapScope()`, `:2593-2602`) | an agent that has finished responding is not waiting on a prompt |
 
 **Which call a close is of** is `matchClose()`'s answer: the call whose id the close carries, open or closed by
@@ -428,7 +429,7 @@ good as the match ([§ 7.2](#72-where-it-can-drop-while-a-prompt-waits)).
 
 | # | Exit | Sent | Rule of [§ 1](#1-what-the-product-should-do) |
 |---|---|---|---|
-| 1 | `waits` is empty | `granted` if any recorded call closed by its own hook, other than `aborted`, since the ask; else `human_input`: no recorded call ran and every recorded agent's turn ended, which is a person refusing or dismissing. Both with `resolution_source: call_close` | 3 |
+| 1 | `waits` is empty | `granted` if a close hook was matched to any recorded call, other than as `aborted`, since the ask; else `human_input`: no recorded call ran and every recorded agent's turn ended, which is a person refusing or dismissing. Both with `resolution_source: call_close` | 3 |
 | 2 | **a person's prompt in that session** | `human_input`, `user_prompt_submit`, before the `turn.start`, as today | 4 |
 | 3 | `PermissionDenied` in that session | `denied`, as today | — |
 | 4 | that session's end, or any reap of it | `session_ended`, as today | — |
@@ -473,7 +474,7 @@ appends what it saw, with the request's `request_id`, and the fold applies the r
 
 - `attention_join`: the agents a second ask adds, each with its calls. The fold leaves out a call the
   index does not hold open at that point in the journal.
-- `attention_drop`: a call that closed by its own hook (with whether it ran), or an agent whose turn
+- `attention_drop`: a call a close hook was matched to (with whether it ran), or an agent whose turn
   ended.
 
 An agent recorded with calls is in `waits` until every one has a drop or its turn-end drop arrives; one
@@ -602,7 +603,8 @@ prompt in that terminal, a denial, the session's end, a session starting on the 
 background tasks, so its reap closes the dispatch of a background helper that is still running, and an ask
 that follows does not record that helper unless it has a call open: a limit the operator accepted in ruling 4
 ([§ 7.2](#72-where-it-can-drop-while-a-prompt-waits)). A flusher's restart closes every open dispatch, with the
-same effect on that record; that is read from the code and was not driven.
+same effect on that record for every helper that opens no command after it; that is read from the code, was not
+driven and was not put to the operator.
 
 No row is without an exit: every session ends, and every terminal a person can reach can be typed into.
 
@@ -628,7 +630,7 @@ closes is the server's `seat_activity`, as today, and counts as not answered, as
 | Reporter | Server | What a viewer gets |
 |---|---|---|
 | old | old | today's defect |
-| old | new | **safe, and the state the build passes through.** The old reporter still sends `granted` early and `human_input` at every prompt, a helper's report included: today's defect on that seat until it updates, and it already shows `update_required` (`docs/VERSIONING.md § The reporter's own version`). Slower than today wherever the old reporter sends nothing and the old server used to clear at the next finished command or ended turn: a refused command the agent carries on from, a foreground launch that asked (for its helper's whole run), and a command approved and then interrupted. Each then stays until the next prompt in that terminal or its session's end |
+| old | new | **safe, and the state the build passes through.** The old reporter still sends `granted` early and `human_input` at every prompt, a helper's report included: today's defect on that seat until it updates, and it already shows `update_required` (`docs/VERSIONING.md § The reporter's own version`). Slower than today wherever the old reporter sends nothing and the old server used to clear at the next finished command or ended turn: a refused command the agent carries on from, a foreground launch that asked (for its helper's whole run), and a command approved and then interrupted. The launch's wait ends when that helper finishes, which closes the launch; the other two stay until the next prompt in that terminal, its session's end or a session starting |
 | new | old | **worse than today in one case, so it is never a merged state.** The old server clears the desk at the session's next `tool.end`, `turn.end` or `turn.start` while the reporter still holds the request; a second prompt then joins it and sends nothing |
 | new | new | the rule of [§ 1](#1-what-the-product-should-do), with [§ 7](#7-limits-and-what-could-falsify-this)'s limits |
 
@@ -651,8 +653,8 @@ long turn it can still be an hour"*, and *"Situation 1 goes away: the sign drops
 other script instead'"*. That covers the first row, and the second row only when the refusal stops the
 turn. **It does not cover the third row**, which is that same situation answered through the prompt's
 comment field: the operator accepted that row as a limit in ruling 3. The next four rows are consequences
-of the same rule that neither option named, and the last two were found by the reviews of pull requests 1 and
-2. Each row but the last ends by itself.
+of the same rule that neither option named, and the last three were found by the reviews of pull requests 1,
+2 and 3. Each row but the last ends by itself.
 
 | Case | How long, with nobody typing | Standing | What shows it |
 |---|---|---|---|
@@ -664,6 +666,7 @@ of the same rule that neither option named, and the last two were found by the r
 | An ask that is not a permission prompt and is answered in a dialog, or a permission ask that finds no call (sequence 18) | until every agent alive at the ask has closed its recorded calls or, having none, ended its turn | follows from ruling 1; not named by ruling 2 | long `waited_ms` on `elicitation`; `attention_request_no_call` |
 | A recorded helper ends with no `SubagentStop` | until its parent's next `Stop` reaps the dispatch bound to it; with no such `Stop`, until the session's end or exit 2 | a lost hook; not named by ruling 2 | a desk `blocked` across work, dated by `blocked_since` |
 | **An approval after a flusher restart** (sequence 32): the asker's command was open when the flusher restarted, which closes it in the reporter's ledger, and it finishes more than 15 minutes later, when the reporter has let its id go | until that agent's turn ends. A finish inside the 15 minutes still finds the id and clears the sign | found by review of pull request 2 and reproduced there; not put to the operator, and it errs toward showing a wait | `match` of `synthesized` on the command's `tool.end`, or a guessed one where another call is open |
+| **A guess that lands on another terminal's call.** `matchClose()` searches every open call of the seat, so a finish whose id is no longer held can be matched to a command of another terminal that waits on its prompt. The drop touches only the request of the session whose hook fired, so that other wait stays up; but the guessed command leaves the index, so its own later finish cannot drop it | until that agent's turn ends | read from the code (`matchClose()`, `dropFromWaits()`) and not driven; not put to the operator, and it errs toward showing a wait | `match` of `sole_open` or `lifo_tool_name` on a `tool.end` of one session for a command of another |
 | **A terminal killed while its prompt waits, beside a living terminal of the same seat** | until a session of the seat starts fresh, resumes or forks. The killed terminal can no longer be typed in, and the living one compacting or clearing no longer clears it, as it did before the build | follows from [§ 5.2](#52-the-server)'s narrowed exit; found by review of pull request 1 | a desk `blocked` across the living terminal's work, dated by `blocked_since` |
 
 **Typing shortens these rows inside a running turn, measured.** An instruction a person types while the
@@ -682,8 +685,9 @@ anything about a turn stopped at a prompt: this seat shows no prompts.
 | The same, by `/clear` in that terminal: the session ends and a running helper is carried to the new one (`fleet-reporter.js:2678-2685`) | today's behaviour, unchanged, and the same act: a person typing in that terminal | `session_ended` |
 | **A second terminal starts on a seat while the first waits on a prompt** (sequence 21) | **today's behaviour, kept, and accepted by the operator in ruling 3** (`opq-1798554486-7fcc`). This plan designs no mechanism for it. It is another terminal's activity taking a sign down, against rule 2 of [§ 1](#1-what-the-product-should-do). The reporter and server cannot tell a second terminal's start from a restart after a kill, and that start is the only thing that frees a wait whose harness died ([§ 4.3](#43-what-frees-a-wait-whose-harness-died-and-the-fifth-reviews-defect), fix N). The first terminal's next prompt raises the sign again. This seat's record holds 4 `startup` in five and a half days | `attention_closed_at_session_start` |
 | **A scheduled task fires in a terminal while a prompt waits there** (sequence 28) | **a measured limit, accepted by the operator in ruling 3** (`opq-1798554486-7fcc`), and not defended. Its prompt is the text the task was given, with no tag, so it is read as a person's and ends that terminal's wait. On this seat's record: 8 of 1200 prompts in five and a half days, 3 of them with no turn running and a helper dispatch open ([§ 2.5](#25-who-submits-the-prompts-on-this-seat-measured)). It needs a seat that both schedules tasks and prompts; the next prompt raises the sign again | nothing: it counts as `prompt_from_harness` `false`, beside the person's own |
-| **The guessed close** (sequence 30). A command or a foreground helper's launch was open when the flusher restarted, and finishes more than 15 minutes later: the reporter no longer holds its id, matches the finish to the only open call, or to the latest open call of the same tool, and drops the wait recorded for that call. When it belongs to another agent whose prompt is on screen, the sign comes down | **accepted by the operator in ruling 4** (`opq-1798576049-cf66`). This plan designs no mechanism for it. Where a third agent is still recorded the sign stays until that one has moved on too. The review drove it with synthetic hooks; on this seat's spool for 24 to 29 December, 24,607 closes were matched by exact id and none by a guess. The next prompt raises the sign again | `match` of `sole_open` or `lifo_tool_name` on a `tool.end` |
+| **The guessed close** (sequence 30). A command or a foreground helper's launch was open when the flusher restarted, and finishes more than 15 minutes later: the reporter no longer holds its id, matches the finish to the only call open on the seat, or to the seat's latest open call of the same tool, and drops that call from the request of the session that finished. When it belongs to another agent of that session whose prompt is on screen, the sign comes down. A guess that lands on another terminal's call takes no sign down ([§ 7.1](#71-where-the-sign-stays-up-after-the-answer)) | **accepted by the operator in ruling 4** (`opq-1798576049-cf66`). This plan designs no mechanism for it. Where a third agent is still recorded the sign stays until that one has moved on too. The review drove it with synthetic hooks; on this seat's spool for 24 to 29 December, 24,607 closes were matched by exact id and none by a guess. The next prompt raises the sign again | `match` of `sole_open` or `lifo_tool_name` on a `tool.end` |
 | **The failed turn** (sequence 31). A turn ending in `StopFailure` makes the reporter forget the background helpers it launched, because that payload does not list what still runs. A helper that then raises `agent_needs_input` with no command open is not recorded; the request waits on `main` alone and ends with the main agent's next turn, which a prompt of the harness's own can start | **accepted by the operator in ruling 4** (`opq-1798576049-cf66`). This plan designs no mechanism for it. **That the harness ever raises that notice for a background helper is unverified**: the hook reference names a background session, a teammate's question and a classifier-charge notice. A permission prompt on an open command is not affected, because the command records its agent | nothing names it |
+| **A flusher restart makes the reporter forget helpers as a failed turn does.** The restart closes every open dispatch in the reporter's ledger. A background helper that opens no command after it and then raises `agent_needs_input` is not recorded, and the request ends with the main agent's next turn | **not put to the operator**, and nothing is designed for it. It rests on the same **unverified** step as the failed turn: that the harness raises that notice for a background helper. Read from the code; not driven | nothing names it |
 | A prompt of the harness's whose opening is not on the list: a kind this seat's record does not hold, or one of the 56 prompts in 1200 the measurement could not classify | read as a person's, so it ends that terminal's wait | nothing names it: `prompt_from_harness` `false` rises |
 | The harness changes one of the four openings, or the hook's text is not what the transcripts hold | that kind ends a wait again, today's behaviour on that route ([§ 4.2](#42-which-prompts-are-a-persons), *When the list is wrong*). The two entries on thin records, `helper_handback` and `session_message`, are the likeliest | that kind's `prompt_harness_kind.<kind>` stops; unalarmed |
 | A seat on a reporter before `0.11.5` | today's defect on that seat ([§ 6](#6-compatibility)) | `update_required` |
@@ -726,21 +730,24 @@ note says what the server stopped ending a wait on, and that the rest arrives wi
 > terminal itself. The same happens when the seat's reporter restarts while a command waits for you, and the
 > command finishes more than 15 minutes later: the pennant stays until the turn ends or you type there.
 >
-> It comes down early in five cases. You type into the main conversation while a background helper's prompt
+> It can also come down early. You type into the main conversation while a background helper's prompt
 > is still waiting. A scheduled task fires in that terminal. A second terminal starts on the seat. A
 > command that was running when the reporter restarted finishes more than 15 minutes later: the reporter no
 > longer holds its id, matches it to another command by a guess, and can drop the wait of an agent whose
-> prompt is still on screen. And a turn that ends on an API error makes the reporter forget the background
+> prompt is still on screen. A turn that ends on an API error makes the reporter forget the background
 > helpers it launched: if one then asks for your input with no command open, the pennant comes down when the
-> main agent's next turn ends. Whether Claude Code raises that notice for a background helper is not
-> verified. A helper reporting back, a card or build event arriving from a webhook, and
+> main agent's next turn ends. A restart of the reporter loses track of background helpers in the same way.
+> Whether Claude Code raises that notice for a background helper is not verified. And Claude Code submits a
+> prompt of its own of a kind the reporter does not recognise, which reads as you typing. A helper reporting back, a card or build event arriving from a webhook, and
 > a message from another session do not take it down. The next prompt raises it again.
 
 **The comment-field sentence, the scheduled-task case and the second-terminal case are the three limits
 the operator accepted in ruling 3** (`opq-1798554486-7fcc`), whose option has the floor documentation
-state all three plainly. **The last two early cases, the guess and the failed turn, are the two of ruling 4**
-(`opq-1798576049-cf66`), stated beside them. These paragraphs are that statement: pull request 2's note and
-pull request 3's text carry each of the five, in these terms.
+state all three plainly. **The guess and the failed turn are the two of ruling 4**
+(`opq-1798576049-cf66`), stated beside them. Typing past a helper's prompt is ruling 2's own consequence. The
+rest were not put to the operator: the second helper's open command, the approval after a restart, the restart
+that loses track of helpers and the unrecognised prompt. These paragraphs are that statement: pull request 2's note and
+pull request 3's text carry each of them, in these terms.
 
 ---
 
@@ -1028,8 +1035,9 @@ sequence 24 as a case that can happen, which is not verified.
 
 **Downstream.** The operator's answer on card#16106 (register item `opq-1798549087-ac1b`): a helper waiting
 on a person, and its desk, keep showing the wait until it is answered, built after this card. This plan
-gives it the wait that no longer clears on another agent's activity; sequence 24 is the one place a
-waiting helper's sign can still come down.
+gives it the wait that no longer clears on another agent's activity. A waiting helper's sign can still
+come down early in the cases of [§ 7.2](#72-where-it-can-drop-while-a-prompt-waits): sequences 21, 24, 28, 30
+and 31 among them.
 
 ---
 
@@ -1078,6 +1086,7 @@ Six design reviews, the reviews of pull requests 1 and 2 and four rulings are re
 | Ruling 3 | build the rule with the three cases stated as limits | the three are accepted limits in [§ 1](#1-what-the-product-should-do), [§ 7](#7-limits-and-what-could-falsify-this) and [§ 10](#10-the-rulings-and-what-is-still-asked); pull request 2's brief no longer waits on the answer; pull request 3 states the three in `FLOOR.md § 5.1` (test D2, and [§ 9](#9-amendments-to-ratified-documents)) |
 | Review of pull request 1 | two statements outside the amendments list still described the old exits, and a terminal killed beside a living one was not listed | [§ 9](#9-amendments-to-ratified-documents)'s rows for `FLEET-STATE.md § 4.11` and `FLOOR.md § 14`; [§ 7.1](#71-where-the-sign-stays-up-after-the-answer)'s last row |
 | Reviews of pull request 2 | a failed turn released a background helper's wait; an approval long after a flusher restart does not clear the sign; two routes drop a wait early | the first is fixed: a `StopFailure` ends only the turn of the agent that failed. The second is [§ 7.1](#71-where-the-sign-stays-up-after-the-answer)'s row for sequence 32. The two routes went to the operator |
+| Review of pull request 3 | the early cases were counted as five, which left out the flusher restart and the unrecognised prompt; a guess can land on another terminal's call; an old reporter does end a foreground launch's wait | the count is gone and both cases are in [§ 7.2](#72-where-it-can-drop-while-a-prompt-waits) and [§ 7.4](#74-the-wording-a-viewer-and-an-installer-read); [§ 7.1](#71-where-the-sign-stays-up-after-the-answer)'s row on another terminal's call; [§ 6](#6-compatibility)'s second row |
 | Ruling 4 | the guessed close and the failed turn are stated limits | [§ 1](#1-what-the-product-should-do), [§ 5.5](#55-every-request-against-every-exit), [§ 7.2](#72-where-it-can-drop-while-a-prompt-waits), [§ 7.4](#74-the-wording-a-viewer-and-an-installer-read) and [§ 10](#10-the-rulings-and-what-is-still-asked); pull request 3 states both in `FLOOR.md § 5.1` |
 
 ---

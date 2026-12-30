@@ -735,7 +735,7 @@ belongs to its own note.
   [§ 4.2](#42-what-a-replay-reproduces-and-what-it-does-not)'s exception both exist because a closed
   helper stays closed, and the Stats collector assumes a helper is on the floor for one stretch.
 - *For B.* Three things ended the picture of a wait in the sample, in this order: the request was cleared
-  early (card#16008, since built: it now ends early only in the cases that plan's § 7.2 states); the helper's ceiling passes at 60 minutes; the reporter ends the session after 90
+  early (card#16008, since built: it now ends early only in the cases [`plan-16008-permission-wait.md`](plan-16008-permission-wait.md) §§ 7.2 and 7.3 state); the helper's ceiling passes at 60 minutes; the reporter ends the session after 90
   silent minutes (`fleet-reporter.js:5323-5337`, skipped only while a request is open in that
   session) and `Projector::sessionEnd()` closes the helper with it. In three of the seven waits that
   session end came hours before the answer, and 10.9 of the 18.1 hours lie after it. A change that
