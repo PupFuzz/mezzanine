@@ -8258,8 +8258,8 @@ operator ruling.
 1. **✅ CLOSED — the flusher's `inferred_silence` `session.end` carries no `turn.end`.**
    D1 § 6.0's kind table lists `turn.end` as hook-emitted, and § 6.2's turn-closing reap is on the
    `SessionEnd` **hook** path; the flusher's 90-minute close is neither, and
-   [D1 § 6.2](EVENT-SCHEMA.md#62-sessionend) now says so outright — the flusher holds no call index
-   to walk and observes no turn ending, so the server closes the turn. **Closed at** D1 § 6.2, the
+   [D1 § 6.2](EVENT-SCHEMA.md#62-sessionend) now says so outright — that close walks none of the calls
+   the flusher's index holds and observes no turn ending, so the server closes the turn. **Closed at** D1 § 6.2, the
    paragraph beginning *"The flusher's 90-minute `inferred_silence` close is not that path"*, which
    points back at [§ 4.6.1](#461-the-turn-has-no-timer-of-its-own). The ruling's reason is the one
    this item offered: a hook-path exception on the flusher buys nothing the idempotent server close

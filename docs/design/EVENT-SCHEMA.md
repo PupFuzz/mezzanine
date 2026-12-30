@@ -2661,9 +2661,9 @@ turn was open, so the spool order at a session boundary is: aborted `tool.end`s 
 `subagent.stop`s), then `turn.end`, then `session.end`.
 
 **The flusher's 90-minute `inferred_silence` close is not that path, and emits no `turn.end`.** It is
-neither a hook nor a reap: it fires in the flusher, which holds no call index to walk, and it fires
-precisely because the seat has said nothing for 90 minutes — so there is no observation of a turn
-ending for it to report. **D2:** the server closes any turn still open at that boundary itself and
+neither a hook nor a reap: it fires in the flusher, which walks none of the calls its index holds for the
+session, and it fires precisely because the seat has said nothing for 90 minutes — so there is no
+observation of a turn ending for it to report. **D2:** the server closes any turn still open at that boundary itself and
 derives `unknown` from a session closed with a turn open
 ([D2 § 4.6.1](FLEET-STATE.md#461-the-turn-has-no-timer-of-its-own)). It closes the session's ordinary calls too and
 leaves its dispatch calls open, because this close reaps none and the reporter goes on naming them. A hook-path exception on the
@@ -3723,7 +3723,7 @@ once. It can also end early, and nothing is built against any of these (card#160
 - at a second terminal starting on the seat (*Why there is no timer*, below);
 - **at a close matched by a guess,** on a reporter before `0.11.6`: a call reaped by a flusher's restart finishes more
   than 15 minutes later, and its close is matched to the call of another agent of the same session, whose prompt is
-  still on screen. From `0.11.6` such a call is still held and closes by its own reference;
+  still on screen. From `0.11.6` such a call is still held and closes by its own reference. A call closed by a `Stop`'s reap, or dropped by the index caps, can still be matched this way on any version (§ 8.2);
 - **after a failed turn:** a background helper a `StopFailure` made the reporter forget asks for input with no
   call open, and the request ends with the main agent's next turn. That the harness raises
   `agent_needs_input` for a background helper is **UNVERIFIED**;
@@ -5128,11 +5128,22 @@ expected to win essentially always and the fleet-wide `match` distribution is a 
 expectation rather than an assumption: a seat whose `harness_ref` share drops is telling you the
 harness contract moved.
 
-**The `lifo_tool_name` fallback can mis-attribute**, and the bound on the damage is stated rather than
-hidden: it can only swap two *concurrently open calls of the same tool on the same seat*, in one session or in two, and it
-swaps their `call_id`s and durations, not their existence or their outcome. The counts of open, closed
-and aborted calls stay exact, so **`D2-MUST` #1's idle rule is unaffected by a mis-match** — which is
-the property that matters. **A wait on a person is affected**: the match searches every open call of the
+**Both heuristics can mis-attribute**, and the bound on the damage is stated rather than hidden. It depends on
+whether the call that finished is still in the index:
+
+- **It is still held.** `lifo_tool_name` can then only swap two *concurrently open calls of the same tool on the
+  same seat*, in one session or in two: it swaps their `call_id`s and durations, and the counts of open, closed and
+  aborted calls stay exact.
+- **It is no longer held** — a reap (a `Stop`'s, for one) closed it while it ran on, and it finished more than 15 minutes later, when its
+  tombstone had expired; or the 64-entry caps of the index dropped it or its tombstone (`open_call_index_overflow`), after which a finish at any time is guessed. The close is then matched, by either heuristic, to a call that is still running: the
+  reporter closes that call, and the count of open calls is **one too low** until the call finishes. Its own close
+  then matches nothing, or takes another running call in the same way; matching nothing, it is `synthesized` under a
+  fresh `call_id`, so the count of closed calls ends one too high (MEASURED by driving the hooks at reporter
+  `0.11.12`).
+
+So **a swap leaves `D2-MUST` #1's idle rule unaffected, and the second case does not**: a turn that ends while the
+wrongly closed call still runs reaps nothing, so its `aborted_call_ids` is empty and the desk can read *idle*. **A wait on a person is
+affected** in both: the match searches every open call of the
 seat, and the drop touches only the request of the session whose hook fired. A close matched by either heuristic to
 a call of its own session drops that call, which can end the request while the call's prompt is still on screen
 ([§ 6.13](#613-attentionresolved)). One matched to another session's call ends no request, but it takes that call out
@@ -6444,8 +6455,9 @@ is a line from a process that counted nothing per site, which is every line befo
 
 > **The bucket-deletion precondition — one rule, applied identically to all four trees.**
 > A bucket may be deleted only when **`now ≥ bucket_end + grace`**, with **`grace = 5 s`**, and only
-> after it has been fully folded (or, for the spool, fully drained and acknowledged). The delete
-> tolerates `ENOENT` and `EBUSY` by leaving the bucket for the next pass rather than throwing. And,
+> after it has been fully folded. A spool bucket waits for no delivery: the two bounds of
+> [§ 11.3](#113-rotation-and-the-overflow-policy) drop it by age or by size, and the lines a site had not received are
+> counted `spool_dropped_events` on that site. The delete tolerates `ENOENT` and `EBUSY` by leaving the bucket for the next pass rather than throwing. And,
 > on the writer's side: **every writer re-derives its bucket name from the clock immediately before
 > the `writeSync`**, never at process entry.
 >
