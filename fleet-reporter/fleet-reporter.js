@@ -70,7 +70,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.9';
+const REPORTER_VERSION = '0.11.10';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
@@ -2897,456 +2897,491 @@ function reviveDispatch(ctx, ix, sid, agentId, payload, atMs) {
   count('subagent_revived');
 }
 
+/* ── ONE FUNCTION PER HOOK (§ 6) ──────────────────────────────────────────────────────────────
+ * Each takes the one object `handleHook` builds, and its signature names what it reads of it. The helpers of one
+ * hook stand above it. */
+
+/* ── SessionStart (§ 6.1) — one of the two /clear signals (§ 8.4) ─────────────────────── */
+function onSessionStart({ ctx, payload, ix, sid, atMs, emit }) {
+  const source = coerceEnum(key(payload, 'source'), ENUM.session_start_source, 'unknown', 'session.start.source');
+  let previous = null;
+  // Registered FIRST, so a `pair` this hook writes finds the new session in the index. A `resume` is
+  // journaled too (card#12447): it restores the session's to-do contribution (§ 6.16).
+  touchSession(ctx, ix, sid, source === 'clear' || source === 'resume' ? source : null);
+  // § 6.16 — a /clear's new session starts with no list.
+  if (source === 'clear') appendTodo(ctx, ix, { k: 'todo_end', session_id: sid, tool_name: 'SessionStart' });
+  if (source === 'clear') {
+    /* § 8.4 — SessionStart(clear) carries only its own (new) session_id; this build sends no
+     * previous_session_id key (MEASURED). Two separate jobs, and since card#11824 NEITHER reaps:
+     *
+     * 1. THE SELECTION, unchanged from before card#11817: the seat's most-recently-active open
+     *    session other than its own. It sets `previous_session_id`, the predicate's `false`
+     *    branch, and — when it selects none — `reap_noop_second_signal` and
+     *    `clear_second_signal_found_nothing`, exactly as it always has (§ 6.1). It used to REAP
+     *    what it selected; in the measured order the cleared session is already closed, so on a
+     *    seat with a second terminal it selected that terminal and ended it. It now only names.
+     * 2. THE PAIRING (reporter-internal): the latest unpaired clear-closed session, whose carried
+     *    dispatches move to this session. */
+    let pick = null;
+    for (const [x, rec] of ix.sessions) {
+      if (x === sid) continue;
+      if (!pick || Date.parse(rec.last_active || 0) > Date.parse(ix.sessions.get(pick).last_active || 0)) pick = x;
+    }
+    if (pick) {
+      previous = pick;
+      predicate('clear_reap_by_session_end', false);
+    } else {
+      count('reap_noop_second_signal');
+      count('clear_second_signal_found_nothing');
+    }
+    const twin = findTwinForStart(ix, atMs);
+    if (twin) pairClear(ctx, ix, twin.session_id, sid, twin);
+  }
+  // § 6.10 — this session's own compaction, never another terminal's. With none open there is nothing to end.
+  if (source === 'compact') closeCompaction(ctx, ix, sid, 'session_start_compact', atMs);
+  emit('session.start', sid, {
+    source, project_label: projectLabel(payload), harness_label: harnessLabel(ctx.config),
+    previous_session_id: previous,
+  });
+  if (RESTART_SOURCES.includes(source)) forgetAttentionBefore(ctx, ix, ctx.take(), atMs);
+}
+
+/* ── SessionEnd (§ 6.2) — an OBSERVATION, never an inference ──────────────────────────── */
+function onSessionEnd({ ctx, payload, ix, sid, atMs }) {
+  const reason = coerceEnum(key(payload, 'reason'), ENUM.session_end_reason, 'other', 'session.end.end_reason');
+  if (reason === 'clear' && !ix.sessions.has(sid) && ix.sessionsClosed.has(sid)) {
+    // This session's boundary set is already on the wire, and a second one would double-close
+    // every call it named. Since SessionStart(clear) stopped reaping (card#11817) only three
+    // things reach here: a duplicate delivery of this hook, a /clear of a session the flusher
+    // already closed as `inferred_silence`, and one the 16-session cap evicted within the last
+    // K.TOMBSTONE_MS.
+    count('reap_noop_second_signal');
+    return;
+  }
+  touchSession(ctx, ix, sid);
+  reapSessionBoundary(ctx, ix, sid, reason, reason === 'clear' ? 'session_cleared' : 'session_ended', atMs);
+  // § 6.16 (card#12447) — the session's to-do contribution ends, whatever the reason.
+  appendTodo(ctx, ix, { k: 'todo_end', session_id: sid, tool_name: 'SessionEnd' });
+  if (reason === 'clear') {
+    // The counter and predicate keep their pre-card#11817 values: before, a SessionStart that
+    // came first had already reaped this session, and this hook counted the no-op instead of
+    // evaluating the predicate. Now the start reaps nothing, and the twin it left is what says it
+    // came first.
+    const twin = findTwinForEnd(ix, atMs);
+    if (twin) { pairClear(ctx, ix, sid, twin.session_id, twin); count('reap_noop_second_signal'); }
+    else predicate('clear_reap_by_session_end', true);
+  }
+}
+
+/* ── UserPromptSubmit (§ 6.3) ─────────────────────────────────────────────────────────── */
+function onUserPromptSubmit({ ctx, payload, ix, sid, atMs, emit }) {
+  const prompt = typeof payload.prompt === 'string' ? payload.prompt : null;
+  // A human typing is a human present (§ 6.13); a prompt the harness submits is not one, and withholds
+  // the resolution — the second carve-out to § 6.0 rule 2, counted on both branches and per kind.
+  // D1-SILENT on the order of the two events; the resolution is emitted FIRST, matching every other
+  // close-before-trigger ordering in § 8.3 and putting the human's presence before the turn it starts.
+  const harnessKind = harnessPromptKind(prompt);
+  predicate('prompt_from_harness', harnessKind !== null);
+  if (harnessKind === null) resolveAttention(ctx, ix, sid, 'human_input', 'user_prompt_submit', atMs);
+  else count(`prompt_harness_kind.${harnessKind}`);
+  touchSession(ctx, ix, sid);
+  journal(ctx, { k: 'turn_open', session_id: sid, prompt_id: payload.prompt_id || null });
+  applyIndexRecord(ix, { k: 'turn_open', session_id: sid, prompt_id: payload.prompt_id || null, at: rfc3339(atMs) }, atMs);
+  emit('turn.start', sid, {
+    // Only the LENGTH transits — a size, not content (§ 6.3). The prompt text never does.
+    prompt_chars: prompt === null ? null : clampInt(prompt.length, 0, 1000000, 'turn.start.prompt_chars'),
+    project_label: projectLabel(payload),
+    console_url: consoleUrl(payload, ctx.config),
+  });
+}
+
+/* ── Stop / StopFailure (§ 6.4) — the turn reap ────────────────────────────────────────── */
+function onStop({ ctx, hookName, payload, ix, sid, agentId, atMs }) {
+  const isFailure = hookName === 'StopFailure';
+  const scope = agentId || 'main';
+  // A dispatch whose subagent the payload lists as a running background task is not part of
+  // the turn that ended — it is neither reaped nor counted in `open_calls_at_end`.
+  const inScope = turnReapScope(ix, payload, (e) => e.session_id === sid && (e.agent_scope_id || 'main') === scope);
+  const openBefore = [...ix.calls.values()].filter(inScope).length;
+  // A StopFailure lists no background tasks, so a dispatch it reaps says nothing about its helper: the
+  // failure ends the turn of the agent that failed, and a helper's wait stays up (§ 6.13).
+  const ended = isFailure ? [scope] : agentsEndedWith(ix, scope, inScope);
+  const aborted = reap(ctx, ix, inScope, isFailure ? 'api_error' : 'turn_boundary', 'reap_turn_boundary', atMs);
+  // § 8.3 — turn.end is emitted ONLY when the triggering payload carries no agent_id: a
+  // subagent finishing is not the turn ending.
+  if (!agentId) {
+    emitTurnEnd(ctx, ix, sid, isFailure ? 'api_error' : 'stop_hook',
+      isFailure ? coerceEnum(key(payload, 'error'), ENUM.stopfailure_error, 'unrecognised', 'turn.end.api_error_type') : null,
+      openBefore, aborted, payload, atMs);
+  }
+  dropFromWaits(ctx, ix, sid, { agent_ids: ended }, atMs);
+}
+
+/* ── PreToolUse (§ 6.5, § 6.7) ─────────────────────────────────────────────────────────── */
+
+/* The dispatch call that launched the subagent this hook runs under, or null: one whose binding is not known is counted. */
+function parentCallOf(ix, agentId) {
+  let parentCallId = null;
+  if (agentId) {
+    for (const e of ix.calls.values()) if (e.child_agent_id === agentId) { parentCallId = e.call_id; break; }
+    if (!parentCallId) count('agent_bind_unresolved');
+  }
+  return parentCallId;
+}
+
+/* § 6.15 (card#12451) — THE RESUME: a hook under a subagent THIS fold holds `idle` says it works
+ * again, journaled first and emitted immediately BEFORE this call's tool.start. The fold may be
+ * stale (it is made outside the lock, and the lock can lapse): a duplicate `working` carries the
+ * value the server already holds and moves nothing, and the flusher's next pass repairs any
+ * `idle` this fold did not see — so the resume is self-healing, never exact (§ 6.15). */
+function resumeSubagent(ctx, ix, sid, parentCallId) {
+  if (parentCallId && ix.calls.get(parentCallId).activity === 'idle') {
+    journal(ctx, { k: 'activity', call_id: parentCallId, state: 'working' });
+    ix.calls.get(parentCallId).activity = 'working';
+    ctx.emit('subagent.activity', sid, { call_id: parentCallId, activity_state: 'working' });
+  }
+}
+
+/* What a dispatch call says of its subagent: its title, sanitized, and its type. Both null on any other call. */
+function dispatchLabels(isDispatch, ti, mode) {
+  // § 6.7 — the title is the dispatch's free-text description, so only `descriptors: "full"` sends it.
+  const title = isDispatch && mode === 'full' && typeof ti.description === 'string' ? sanitize(`${ti.description}`, K.TITLE_CAP) : null;
+  const st = isDispatch && typeof ti.subagent_type === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(ti.subagent_type) ? ti.subagent_type : null;
+  return { title, st };
+}
+
+function emitSpawn(ctx, sid, toolName, callId, title, st) {
+  // § 6.7 — the dispatch tool's PAYLOAD tool_name is "Agent" at 2.1.240; "Task" is the
+  // model-facing name. Both are matched, because a design keyed on "Task" alone would
+  // emit no subagent.spawn on any seat running this build — a whole feature reading zero
+  // forever, from one transcribed string. Which one fired is counted.
+  count(`dispatch_tool_name.${toolName}`);
+  if (title) countSanitizer(title);
+  ctx.emit('subagent.spawn', sid, {
+    call_id: callId, title: title ? title.text : null,
+    title_truncated: title ? title.truncated : false, subagent_type: st,
+  });
+}
+
+function onPreToolUse({ ctx, payload, ix, sid, agentId, atMs, emit }) {
+  touchSession(ctx, ix, sid);
+  const { toolName, ref } = toolCallOf(payload);
+  const ti = payload.tool_input && typeof payload.tool_input === 'object' ? payload.tool_input : {};
+  const mode = descriptorMode(ctx.config);
+  const d = buildDescriptor(toolName, ti, mode);
+  predicate('descriptor_allowlisted', d.allowlisted);
+  const p = buildPurpose(toolName, ti, mode);
+  // § 9.4 — a call with no description is ordinary, so it is read past `key()`, whose counter says the
+  // harness contract moved. The predicate reads the payload, not `p`: `mode` must not make it constant.
+  if (toolName === 'Bash') predicate('bash_description_present', typeof ti.description === 'string');
+  // § 6.5 — agent_scope is labelled from the harness's own agent_id PAYLOAD FIELD and from
+  // nothing else. Both branches ride the heartbeat as the `agent_scope_subagent` predicate,
+  // so a harness that starts sending agent_id everywhere (constant true) or stops sending
+  // it (constant false) is an alarm rather than a silent re-meaning. It LABELS; nothing in
+  // the pipeline gates on it.
+  predicate('agent_scope_subagent', !!agentId);
+  const parentCallId = parentCallOf(ix, agentId);
+  resumeSubagent(ctx, ix, sid, parentCallId);
+  const isDispatch = toolName === 'Agent' || toolName === 'Task';
+  const callId = ulid(atMs);
+  const openBefore = ix.calls.size;
+  const { title, st } = dispatchLabels(isDispatch, ti, mode);
+  const rec = {
+    k: 'open', call_id: callId, session_id: sid, tool_name: toolName, harness_call_ref: ref,
+    is_dispatch: isDispatch, agent_scope_id: agentId, prompt_id: payload.prompt_id || null,
+  };
+  // The dispatch's own title and type ride its open record (§ 8.5): the revival re-sends them and
+  // the SubagentStart tie-break reads the type. Exactly what the spawn below sends, never more.
+  if (isDispatch) Object.assign(rec, { title: title ? title.text : null, title_truncated: title ? title.truncated : false, subagent_type: st });
+  journal(ctx, rec);
+  applyIndexRecord(ix, Object.assign({}, rec, { at: rfc3339(atMs) }), atMs);
+  emit('tool.start', sid, {
+    call_id: callId, tool_name: toolName, descriptor: d.descriptor,
+    descriptor_truncated: d.truncated, purpose: p.purpose, purpose_truncated: p.truncated,
+    agent_scope: agentId ? 'subagent' : 'main',
+    parent_call_id: parentCallId, harness_call_ref: ref,
+    open_calls_before: Math.min(openBefore, K.OPEN_CALLS),
+  });
+  if (isDispatch) emitSpawn(ctx, sid, toolName, callId, title, st);
+}
+
+/* ── PostToolUse / PostToolUseFailure (§ 6.6) — the trigger IS the outcome ─────────────── */
+
+/* The call of a close that matched none, its `tool.start` emitted here. */
+function synthesizeOpen(ctx, ix, sid, agentId, payload, toolName, ref, atMs) {
+  // § 6.6 — a close matching no open call SYNTHESIZES the pair, so the ledger never
+  // contains a close without an open. That keeps every consumer's open-call arithmetic
+  // total and makes the anomaly a visible flag rather than a silent negative count.
+  const callId = ulid(atMs);
+  ctx.emit('tool.start', sid, {
+    call_id: callId, tool_name: toolName, descriptor: null, descriptor_truncated: false,
+    agent_scope: agentId ? 'subagent' : 'main', parent_call_id: null,
+    harness_call_ref: ref, open_calls_before: Math.min(ix.calls.size, K.OPEN_CALLS),
+    synthesized: true,
+  });
+  return { call_id: callId, session_id: sid, tool_name: toolName, started_at: rfc3339(atMs), is_dispatch: false, prompt_id: payload.prompt_id || null };
+}
+
+function keepLaunchedOpen(ctx, ix, sid, entry, launch, atMs) {
+  count('dispatch_background_launch');
+  if (launch.agentId && entry.child_agent_id !== launch.agentId) {
+    // The EXACT binding: the tool names the subagent it launched, so this outranks
+    // SubagentStart's sole-unbound rule and corrects it where that rule guessed.
+    journal(ctx, { k: 'bind', call_id: entry.call_id, child_agent_id: launch.agentId });
+    entry.child_agent_id = launch.agentId;
+    count('agent_bind_launch_ref');
+  }
+  dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: true }, atMs);
+}
+
+/* § 6.6's KILL SIGNATURE — two independent signals, and NEITHER MAY BE PROMOTED TO A SOLE
+ * RULE. `is_interrupt` is the harness's own kill-vs-fail discriminator, but it is MEASURED
+ * `false` on the headline kill (a `/clear` SIGKILL reports `Exit code 137` with
+ * `is_interrupt: false`, card #7337 at 2.1.245), so it alone misses that kill and mints the
+ * false idle this ledger exists to prevent. Exit 137 alone is SIGKILL in general — an OOM
+ * kill is a GENUINE failure the agent reads and carries on from, and reading it as `aborted`
+ * would block *idle* on a turn that legitimately finished, the same defect wearing the other
+ * hat. So the second leg is exit 137 AND a session boundary, which is § 8.6's structural
+ * fact: a call belongs to the session it was opened in.
+ *
+ * IT IS EVALUATED ONCE THE CLOSE HAS FOUND ITS CALL, and not on the payload alone —
+ * the boundary is a property of the CALL, so it is unknowable until the match is made. */
+function failureOutcome(payload, sid, entry) {
+  let outcome = 'failed', abortReason = null;
+  const ii = payload.is_interrupt;
+  if (typeof ii !== 'boolean') count('payload_key_missing.is_interrupt');
+  const err = key(payload, 'error');
+  const exit137 = typeof err === 'string' && EXIT_137_RE.test(err);
+  // BOTH ids must be real for the comparison to mean anything: a null session_id is
+  // `bad_session_id`'s artifact (§ 3.2), not a boundary, and a SYNTHESIZED entry carries
+  // this hook's own session because the open was never seen — in both cases the leg cannot
+  // fire, which the counter below then says out loud rather than assuming away.
+  const crossSession = typeof sid === 'string' && typeof entry.session_id === 'string'
+    && entry.session_id !== sid;
+  if (ii === true || (exit137 && crossSession)) { outcome = 'aborted'; abortReason = 'interrupted'; }
+  else if (exit137) {
+    // § 6.6's STATED RESIDUAL, made visible instead of assumed away: a SIGKILL whose close
+    // did not cross a session boundary closes `failed`. An OOM kill increments this
+    // legitimately, so § 9.3 reads it as a rate rather than an alarm; a `/clear` kill
+    // appearing here is the close beating both `/clear` signals.
+    count('kill_close_same_session');
+  }
+  return { outcome, abortReason };
+}
+
+/* The close a tool's own hook reports: the ledger's, unless a reap already wrote it, and the events of it. */
+function closeFromHook(ctx, ix, sid, payload, { entry, tombstone, matchKind, toolName, failed, outcome, abortReason }, atMs) {
+  const d = durationFor(entry, payload, atMs);
+  if (!tombstone) {
+    journal(ctx, { k: 'close', call_id: entry.call_id, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use', outcome });
+    applyIndexRecord(ix, { k: 'close', call_id: entry.call_id, outcome, at: rfc3339(atMs) }, atMs);
+  }
+  ctx.emit('tool.end', sid, {
+    call_id: entry.call_id, tool_name: entry.tool_name || toolName, outcome,
+    abort_reason: abortReason, duration_ms: d.duration_ms, duration_source: d.duration_source,
+    close_source: failed ? 'post_tool_use_failure' : 'post_tool_use', match: matchKind,
+  });
+  if (entry.is_dispatch) {
+    ctx.emit('subagent.stop', sid, {
+      call_id: entry.call_id, outcome, abort_reason: abortReason,
+      duration_ms: d.duration_ms, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use',
+    });
+  }
+  dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: outcome !== 'aborted' }, atMs,
+    entry.is_dispatch && outcome === 'completed');
+}
+
+function onPostToolUse({ ctx, hookName, payload, ix, sid, agentId, atMs }) {
+  touchSession(ctx, ix, sid);
+  const failed = hookName === 'PostToolUseFailure';
+  // § 6.16 (card#12447) — a MAIN-AGENT close of a to-do tool appends one record and emits nothing:
+  // the flusher derives the title, because a hook that read the map and emitted would be the
+  // read-modify-write § 8.2 forbids.
+  if (!failed && !agentId) todoFromClose(ctx, ix, sid, payload);
+  const { toolName, ref } = toolCallOf(payload);
+  const m = matchClose(ix, toolName, ref);
+  let entry = m.entry, matchKind = m.match;
+  if (!entry) {
+    entry = synthesizeOpen(ctx, ix, sid, agentId, payload, toolName, ref, atMs);
+    matchKind = 'synthesized';
+  } else if (m.tombstone && entry.closed_by === 'subagent_stop_hook') {
+    // § 8.5 — the dispatch call's own close arriving SECOND: its SubagentStop already closed
+    // it and put the close on the wire. A second close for one call_id is a duplicate, so
+    // nothing is emitted; only what it says of an open request is honoured (§ 6.13).
+    count('dispatch_close_after_subagent_stop');
+    dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: payload.is_interrupt !== true }, atMs, true);
+    return;
+  } else if (m.tombstone) {
+    count('tombstone_late_close');   // the reap was too eager for this call
+  }
+  // § 8.5 — a dispatch whose tool returned on LAUNCH stays open: its SubagentStop closes it.
+  const launch = !failed && !m.tombstone && entry.is_dispatch ? asyncLaunch(payload) : null;
+  if (launch) {
+    keepLaunchedOpen(ctx, ix, sid, entry, launch, atMs);
+    return;
+  }
+  const { outcome, abortReason } = failed ? failureOutcome(payload, sid, entry) : { outcome: 'completed', abortReason: null };
+  closeFromHook(ctx, ix, sid, payload, { entry, tombstone: m.tombstone, matchKind, toolName, failed, outcome, abortReason }, atMs);
+}
+
+/* ── SubagentStart (§ 8.5) — a BINDING, not an event ──────────────────────────────────── */
+function onSubagentStart({ ctx, payload, ix, sid, agentId, atMs }) {
+  touchSession(ctx, ix, sid);
+  if (!agentId) { count('payload_key_missing.agent_id'); return; }
+  // There is NO exact-reference binding row, because the payload carries no reference to
+  // bind on: SubagentStart's complete key set at 2.1.240 has no tool_use_id and no
+  // parent_tool_use_id (MEASURED). prompt_id does not discriminate — parent and subagent
+  // share it. So the sole-unbound rule is this hook's only rule, and its ambiguous case is
+  // counted rather than guessed. The EXACT binding comes from elsewhere: a background
+  // launch's own PostToolUse names the agent it launched (§ 8.5, card#11799), and a call it
+  // already bound to THIS agent_id must not have some other call bound to it as well.
+  if ([...ix.calls.values()].some((e) => e.child_agent_id === agentId)) return;
+  // § 8.5's REVIVAL (card#12451): a SubagentStart for a subagent whose dispatch its SubagentStop
+  // closed is that subagent revived by a message (MEASURED at 2.1.311: the same agent_id, no
+  // PreToolUse(Agent)). The closed call never reopens (§ 8.6), so the revival is a NEW dispatch,
+  // synthesized here and bound at once — exact by construction, so it outranks the rules below.
+  if (ix.revivable.has(agentId)) { reviveDispatch(ctx, ix, sid, agentId, payload, atMs); return; }
+  const unbound = [...ix.calls.values()].filter((e) => e.session_id === sid && e.is_dispatch && !e.child_agent_id);
+  // The tie-break (round 2, finding 7): `agent_type` is the one key a SubagentStart shares with its
+  // dispatch's input (MEASURED equal on every capture), so where several are unbound and exactly one
+  // is of that type, that one is the subagent's. Two of one type stay a guess, and are not bound.
+  const agentType = typeof payload.agent_type === 'string' ? payload.agent_type : null;
+  const typed = unbound.length > 1 && agentType ? unbound.filter((e) => e.subagent_type === agentType) : [];
+  const pick = unbound.length === 1 ? unbound[0] : typed.length === 1 ? typed[0] : null;
+  if (pick) {
+    journal(ctx, { k: 'bind', call_id: pick.call_id, child_agent_id: agentId });
+    pick.child_agent_id = agentId;
+    count(unbound.length === 1 ? 'agent_bind_sole_unbound' : 'agent_bind_type_match');
+  } else if (unbound.length > 1) {
+    count('agent_bind_ambiguous');   // no guess is written
+  }
+}
+
+/* ── SubagentStop (§ 8.5) — one payload value, two lookups, in this order ──────────────── */
+function onSubagentStop({ ctx, payload, ix, sid, agentId, atMs, emit }) {
+  touchSession(ctx, ix, sid);
+  if (agentId) {
+    // 1. SCOPE — reap the subagent's own inner calls. This is the ONLY rule in the design
+    //    that ever closes a call opened inside a subagent, because Stop does not fire
+    //    there (MEASURED). Without it, a call refused by the permission layer — which
+    //    fires PreToolUse and then no close hook of any kind — had no close rule at all
+    //    before its session ended. Inner calls close FIRST so a consumer never sees a
+    //    parent close while its children are still open.
+    //    A dispatch this subagent launched that the payload lists as a running background task
+    //    is exempt, by the same rule as the Stop reap (card#11799).
+    //    Scoped by agent_id ALONE, in any session: an agent_id is the subagent's own, and after a
+    //    /clear re-homed the subagent its inner calls were opened under a later session_id than
+    //    the one this stop may arrive under (card#11817).
+    const inScope = turnReapScope(ix, payload, (e) => e.agent_scope_id === agentId);
+    const ended = agentsEndedWith(ix, agentId, inScope);
+    reap(ctx, ix, inScope, 'turn_boundary', 'reap_turn_boundary', atMs);
+    dropFromWaits(ctx, ix, sid, { agent_ids: ended }, atMs);
+  }
+  // 2. BINDING — close the dispatch call this subagent belongs to.
+  let entry = null, matchKind = null;
+  if (agentId) for (const e of ix.calls.values()) if (e.child_agent_id === agentId) { entry = e; matchKind = 'agent_id'; break; }
+  if (!entry) {
+    // Not a defence against a missing agent_id — the key is always there. It is the
+    // recovery path for a LOST bind record (a torn index-journal line), without which that
+    // call would sit open to its 60-minute orphan ceiling. So it considers UNBOUND calls
+    // only: a call bound to another agent_id is that agent's by construction, and the
+    // harness fires SubagentStop for agents no dispatch launched far more often than for
+    // dispatches (card#11799) — with a background dispatch open for minutes, an unrestricted
+    // rule closed it at the first such stop.
+    const dispatches = [...ix.calls.values()].filter((e) => e.is_dispatch && !e.child_agent_id);
+    if (dispatches.length === 1) { entry = dispatches[0]; matchKind = 'sole_open'; }
+  }
+  if (!entry) { count('subagent_stop_unmatched'); return; }
+  const d = durationFor(entry, {}, atMs);
+  const closeRec = { k: 'close', call_id: entry.call_id, close_source: 'subagent_stop_hook', outcome: 'completed' };
+  journal(ctx, closeRec);
+  applyIndexRecord(ix, closeRec, atMs);
+  // The payload carries agent_id, agent_type, agent_transcript_path, last_assistant_message,
+  // stop_hook_active, background_tasks and session_crons — and NO error indicator of any
+  // kind (MEASURED). The hook genuinely cannot distinguish a subagent that succeeded from
+  // one that failed, so reporting the transition it DOES observe is the only honest option;
+  // close_source is what tells a consumer this came from the secondary signal.
+  emit('tool.end', sid, {
+    call_id: entry.call_id, tool_name: entry.tool_name, outcome: 'completed',
+    abort_reason: null, duration_ms: d.duration_ms, duration_source: d.duration_source,
+    close_source: 'subagent_stop_hook', match: matchKind,
+  });
+  emit('subagent.stop', sid, {
+    call_id: entry.call_id, outcome: 'completed', abort_reason: null,
+    duration_ms: d.duration_ms, close_source: 'subagent_stop_hook',
+  });
+}
+
+/* ── PreCompact / PostCompact (§ 6.9, § 6.10) ─────────────────────────────────────────── */
+function onPreCompact({ ctx, payload, ix, sid, atMs, emit }) {
+  touchSession(ctx, ix, sid);
+  const trigger = coerceEnum(key(payload, 'trigger'), ENUM.precompact_trigger, 'unknown', 'compaction.start.trigger');
+  const sample = readSample(ctx, sid, atMs);
+  journal(ctx, { k: 'compaction_open', session_id: sid });
+  // custom_instructions is present on this payload and NEVER transits: human-authored prose
+  // about the session's content, which § 1 excludes from the wire outright.
+  emit('compaction.start', sid, {
+    trigger,
+    context_used_pct: sample ? sample.used_pct : null,
+    context_used_pct_age_s: sample ? Math.round((atMs - Date.parse(sample.at)) / 1000) : null,
+    open_calls: Math.min(ix.calls.size, K.OPEN_CALLS),
+  });
+}
+
+function onPostCompact({ ctx, ix, sid, atMs }) {
+  touchSession(ctx, ix, sid);
+  // compact_summary — the whole model-authored summary of the conversation — is the single
+  // largest and most content-bearing field the harness offers any hook. It is not read, not
+  // sanitized and not logged.
+  if (!closeCompaction(ctx, ix, sid, 'post_compact', atMs)) count('compaction_double_close');
+}
+
+/* ── The attention pair (§ 6.12, § 6.13) ──────────────────────────────────────────────── */
+// Not subscribed (§ 6.0): only a settings.json an earlier version wrote still delivers this one, until the
+// installer takes the entry out. It opens the request its Notification would.
+function onPermissionRequest({ ctx, ix, sid, agentId, atMs }) {
+  touchSession(ctx, ix, sid);
+  openAttention(ctx, ix, sid, 'permission_request_hook', 'permission_required', agentId, atMs);
+}
+
+function onPermissionDenied({ ctx, ix, sid, atMs }) {
+  touchSession(ctx, ix, sid);
+  // `denied` means AUTO MODE denied it. A human clicking "no" fires nothing at all: that request
+  // ends at their next prompt, or when the agents that could have asked have ended their turns (§ 6.13).
+  resolveAttention(ctx, ix, sid, 'denied', 'permission_denied_hook', atMs);
+}
+
+function onNotification({ ctx, payload, ix, sid, agentId, atMs }) {
+  touchSession(ctx, ix, sid);
+  const type = typeof payload.notification_type === 'string' ? payload.notification_type : null;
+  const kind = type ? NOTIFICATION_KIND[type] : undefined;
+  if (kind) { openAttention(ctx, ix, sid, 'notification_hook', kind, agentId, atMs); return; }
+  // ONE OF THE TWO CARVE-OUTS to § 6.0 rule 2, and it is never silent; `harnessPromptKind()` decides
+  // the other. Most Notification types are not attention requests at all (auth_success, agent_completed, the quota_auto_resume_*
+  // family); emitting for them would put EVERY seat into a false *blocked* — the exact
+  // mirror of the false-idle defect this design exists to prevent. Every suppressed type is
+  // counted INDIVIDUALLY, and a type the table has never seen is counted separately again,
+  // so "a type we chose not to emit for" and "a type we have never seen" are never one
+  // number. A rising `enum_value_unknown.notification_type` is the trigger for an edit.
+  count(`notification_not_attention.${type === null ? 'null' : type}`);
+  if (type === null || !NOTIFICATION_NOT_ATTENTION.includes(type)) count('enum_value_unknown.notification_type');
+}
+
+/* A Map, so a hook named like a member of every object, `constructor`, is one nobody subscribed to. */
+const HOOK_HANDLERS = new Map([
+  ['SessionStart', onSessionStart], ['SessionEnd', onSessionEnd], ['UserPromptSubmit', onUserPromptSubmit],
+  ['Stop', onStop], ['StopFailure', onStop],
+  ['PreToolUse', onPreToolUse], ['PostToolUse', onPostToolUse], ['PostToolUseFailure', onPostToolUse],
+  ['SubagentStart', onSubagentStart], ['SubagentStop', onSubagentStop],
+  ['PreCompact', onPreCompact], ['PostCompact', onPostCompact],
+  ['PermissionRequest', onPermissionRequest], ['PermissionDenied', onPermissionDenied], ['Notification', onNotification],
+]);
 function handleHook(ctx, hookName, payload, ix, atMs) {
   const sid = validSessionId(payload.session_id);
-  const emit = ctx.emit;
   const agentId = typeof payload.agent_id === 'string' ? payload.agent_id : null;
-
-  switch (hookName) {
-    /* ── SessionStart (§ 6.1) — one of the two /clear signals (§ 8.4) ─────────────────────── */
-    case 'SessionStart': {
-      const source = coerceEnum(key(payload, 'source'), ENUM.session_start_source, 'unknown', 'session.start.source');
-      let previous = null;
-      // Registered FIRST, so a `pair` this hook writes finds the new session in the index. A `resume` is
-      // journaled too (card#12447): it restores the session's to-do contribution (§ 6.16).
-      touchSession(ctx, ix, sid, source === 'clear' || source === 'resume' ? source : null);
-      // § 6.16 — a /clear's new session starts with no list.
-      if (source === 'clear') appendTodo(ctx, ix, { k: 'todo_end', session_id: sid, tool_name: 'SessionStart' });
-      if (source === 'clear') {
-        /* § 8.4 — SessionStart(clear) carries only its own (new) session_id; this build sends no
-         * previous_session_id key (MEASURED). Two separate jobs, and since card#11824 NEITHER reaps:
-         *
-         * 1. THE SELECTION, unchanged from before card#11817: the seat's most-recently-active open
-         *    session other than its own. It sets `previous_session_id`, the predicate's `false`
-         *    branch, and — when it selects none — `reap_noop_second_signal` and
-         *    `clear_second_signal_found_nothing`, exactly as it always has (§ 6.1). It used to REAP
-         *    what it selected; in the measured order the cleared session is already closed, so on a
-         *    seat with a second terminal it selected that terminal and ended it. It now only names.
-         * 2. THE PAIRING (reporter-internal): the latest unpaired clear-closed session, whose carried
-         *    dispatches move to this session. */
-        let pick = null;
-        for (const [x, rec] of ix.sessions) {
-          if (x === sid) continue;
-          if (!pick || Date.parse(rec.last_active || 0) > Date.parse(ix.sessions.get(pick).last_active || 0)) pick = x;
-        }
-        if (pick) {
-          previous = pick;
-          predicate('clear_reap_by_session_end', false);
-        } else {
-          count('reap_noop_second_signal');
-          count('clear_second_signal_found_nothing');
-        }
-        const twin = findTwinForStart(ix, atMs);
-        if (twin) pairClear(ctx, ix, twin.session_id, sid, twin);
-      }
-      // § 6.10 — this session's own compaction, never another terminal's. With none open there is nothing to end.
-      if (source === 'compact') closeCompaction(ctx, ix, sid, 'session_start_compact', atMs);
-      emit('session.start', sid, {
-        source, project_label: projectLabel(payload), harness_label: harnessLabel(ctx.config),
-        previous_session_id: previous,
-      });
-      if (RESTART_SOURCES.includes(source)) forgetAttentionBefore(ctx, ix, ctx.take(), atMs);
-      break;
-    }
-
-    /* ── SessionEnd (§ 6.2) — an OBSERVATION, never an inference ──────────────────────────── */
-    case 'SessionEnd': {
-      const reason = coerceEnum(key(payload, 'reason'), ENUM.session_end_reason, 'other', 'session.end.end_reason');
-      if (reason === 'clear' && !ix.sessions.has(sid) && ix.sessionsClosed.has(sid)) {
-        // This session's boundary set is already on the wire, and a second one would double-close
-        // every call it named. Since SessionStart(clear) stopped reaping (card#11817) only three
-        // things reach here: a duplicate delivery of this hook, a /clear of a session the flusher
-        // already closed as `inferred_silence`, and one the 16-session cap evicted within the last
-        // K.TOMBSTONE_MS.
-        count('reap_noop_second_signal');
-        break;
-      }
-      touchSession(ctx, ix, sid);
-      reapSessionBoundary(ctx, ix, sid, reason, reason === 'clear' ? 'session_cleared' : 'session_ended', atMs);
-      // § 6.16 (card#12447) — the session's to-do contribution ends, whatever the reason.
-      appendTodo(ctx, ix, { k: 'todo_end', session_id: sid, tool_name: 'SessionEnd' });
-      if (reason === 'clear') {
-        // The counter and predicate keep their pre-card#11817 values: before, a SessionStart that
-        // came first had already reaped this session, and this hook counted the no-op instead of
-        // evaluating the predicate. Now the start reaps nothing, and the twin it left is what says it
-        // came first.
-        const twin = findTwinForEnd(ix, atMs);
-        if (twin) { pairClear(ctx, ix, sid, twin.session_id, twin); count('reap_noop_second_signal'); }
-        else predicate('clear_reap_by_session_end', true);
-      }
-      break;
-    }
-
-    /* ── UserPromptSubmit (§ 6.3) ─────────────────────────────────────────────────────────── */
-    case 'UserPromptSubmit': {
-      const prompt = typeof payload.prompt === 'string' ? payload.prompt : null;
-      // A human typing is a human present (§ 6.13); a prompt the harness submits is not one, and withholds
-      // the resolution — the second carve-out to § 6.0 rule 2, counted on both branches and per kind.
-      // D1-SILENT on the order of the two events; the resolution is emitted FIRST, matching every other
-      // close-before-trigger ordering in § 8.3 and putting the human's presence before the turn it starts.
-      const harnessKind = harnessPromptKind(prompt);
-      predicate('prompt_from_harness', harnessKind !== null);
-      if (harnessKind === null) resolveAttention(ctx, ix, sid, 'human_input', 'user_prompt_submit', atMs);
-      else count(`prompt_harness_kind.${harnessKind}`);
-      touchSession(ctx, ix, sid);
-      journal(ctx, { k: 'turn_open', session_id: sid, prompt_id: payload.prompt_id || null });
-      applyIndexRecord(ix, { k: 'turn_open', session_id: sid, prompt_id: payload.prompt_id || null, at: rfc3339(atMs) }, atMs);
-      emit('turn.start', sid, {
-        // Only the LENGTH transits — a size, not content (§ 6.3). The prompt text never does.
-        prompt_chars: prompt === null ? null : clampInt(prompt.length, 0, 1000000, 'turn.start.prompt_chars'),
-        project_label: projectLabel(payload),
-        console_url: consoleUrl(payload, ctx.config),
-      });
-      break;
-    }
-
-    /* ── Stop / StopFailure (§ 6.4) — the turn reap ────────────────────────────────────────── */
-    case 'Stop':
-    case 'StopFailure': {
-      const isFailure = hookName === 'StopFailure';
-      const scope = agentId || 'main';
-      // A dispatch whose subagent the payload lists as a running background task is not part of
-      // the turn that ended — it is neither reaped nor counted in `open_calls_at_end`.
-      const inScope = turnReapScope(ix, payload, (e) => e.session_id === sid && (e.agent_scope_id || 'main') === scope);
-      const openBefore = [...ix.calls.values()].filter(inScope).length;
-      // A StopFailure lists no background tasks, so a dispatch it reaps says nothing about its helper: the
-      // failure ends the turn of the agent that failed, and a helper's wait stays up (§ 6.13).
-      const ended = isFailure ? [scope] : agentsEndedWith(ix, scope, inScope);
-      const aborted = reap(ctx, ix, inScope, isFailure ? 'api_error' : 'turn_boundary', 'reap_turn_boundary', atMs);
-      // § 8.3 — turn.end is emitted ONLY when the triggering payload carries no agent_id: a
-      // subagent finishing is not the turn ending.
-      if (!agentId) {
-        emitTurnEnd(ctx, ix, sid, isFailure ? 'api_error' : 'stop_hook',
-          isFailure ? coerceEnum(key(payload, 'error'), ENUM.stopfailure_error, 'unrecognised', 'turn.end.api_error_type') : null,
-          openBefore, aborted, payload, atMs);
-      }
-      dropFromWaits(ctx, ix, sid, { agent_ids: ended }, atMs);
-      break;
-    }
-
-    /* ── PreToolUse (§ 6.5, § 6.7) ─────────────────────────────────────────────────────────── */
-    case 'PreToolUse': {
-      touchSession(ctx, ix, sid);
-      const { toolName, ref } = toolCallOf(payload);
-      const ti = payload.tool_input && typeof payload.tool_input === 'object' ? payload.tool_input : {};
-      const mode = descriptorMode(ctx.config);
-      const d = buildDescriptor(toolName, ti, mode);
-      predicate('descriptor_allowlisted', d.allowlisted);
-      const p = buildPurpose(toolName, ti, mode);
-      // § 9.4 — a call with no description is ordinary, so it is read past `key()`, whose counter says the
-      // harness contract moved. The predicate reads the payload, not `p`: `mode` must not make it constant.
-      if (toolName === 'Bash') predicate('bash_description_present', typeof ti.description === 'string');
-      // § 6.5 — agent_scope is labelled from the harness's own agent_id PAYLOAD FIELD and from
-      // nothing else. Both branches ride the heartbeat as the `agent_scope_subagent` predicate,
-      // so a harness that starts sending agent_id everywhere (constant true) or stops sending
-      // it (constant false) is an alarm rather than a silent re-meaning. It LABELS; nothing in
-      // the pipeline gates on it.
-      predicate('agent_scope_subagent', !!agentId);
-      let parentCallId = null;
-      if (agentId) {
-        for (const e of ix.calls.values()) if (e.child_agent_id === agentId) { parentCallId = e.call_id; break; }
-        if (!parentCallId) count('agent_bind_unresolved');
-      }
-      // § 6.15 (card#12451) — THE RESUME: a hook under a subagent THIS fold holds `idle` says it works
-      // again, journaled first and emitted immediately BEFORE this call's tool.start. The fold may be
-      // stale (it is made outside the lock, and the lock can lapse): a duplicate `working` carries the
-      // value the server already holds and moves nothing, and the flusher's next pass repairs any
-      // `idle` this fold did not see — so the resume is self-healing, never exact (§ 6.15).
-      if (parentCallId && ix.calls.get(parentCallId).activity === 'idle') {
-        journal(ctx, { k: 'activity', call_id: parentCallId, state: 'working' });
-        ix.calls.get(parentCallId).activity = 'working';
-        emit('subagent.activity', sid, { call_id: parentCallId, activity_state: 'working' });
-      }
-      const isDispatch = toolName === 'Agent' || toolName === 'Task';
-      const callId = ulid(atMs);
-      const openBefore = ix.calls.size;
-      // § 6.7 — the title is the dispatch's free-text description, so only `descriptors: "full"` sends it.
-      const title = isDispatch && mode === 'full' && typeof ti.description === 'string' ? sanitize(`${ti.description}`, K.TITLE_CAP) : null;
-      const st = isDispatch && typeof ti.subagent_type === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(ti.subagent_type) ? ti.subagent_type : null;
-      const rec = {
-        k: 'open', call_id: callId, session_id: sid, tool_name: toolName, harness_call_ref: ref,
-        is_dispatch: isDispatch, agent_scope_id: agentId, prompt_id: payload.prompt_id || null,
-      };
-      // The dispatch's own title and type ride its open record (§ 8.5): the revival re-sends them and
-      // the SubagentStart tie-break reads the type. Exactly what the spawn below sends, never more.
-      if (isDispatch) Object.assign(rec, { title: title ? title.text : null, title_truncated: title ? title.truncated : false, subagent_type: st });
-      journal(ctx, rec);
-      applyIndexRecord(ix, Object.assign({}, rec, { at: rfc3339(atMs) }), atMs);
-      emit('tool.start', sid, {
-        call_id: callId, tool_name: toolName, descriptor: d.descriptor,
-        descriptor_truncated: d.truncated, purpose: p.purpose, purpose_truncated: p.truncated,
-        agent_scope: agentId ? 'subagent' : 'main',
-        parent_call_id: parentCallId, harness_call_ref: ref,
-        open_calls_before: Math.min(openBefore, K.OPEN_CALLS),
-      });
-      if (isDispatch) {
-        // § 6.7 — the dispatch tool's PAYLOAD tool_name is "Agent" at 2.1.240; "Task" is the
-        // model-facing name. Both are matched, because a design keyed on "Task" alone would
-        // emit no subagent.spawn on any seat running this build — a whole feature reading zero
-        // forever, from one transcribed string. Which one fired is counted.
-        count(`dispatch_tool_name.${toolName}`);
-        if (title) countSanitizer(title);
-        emit('subagent.spawn', sid, {
-          call_id: callId, title: title ? title.text : null,
-          title_truncated: title ? title.truncated : false, subagent_type: st,
-        });
-      }
-      break;
-    }
-
-    /* ── PostToolUse / PostToolUseFailure (§ 6.6) — the trigger IS the outcome ─────────────── */
-    case 'PostToolUse':
-    case 'PostToolUseFailure': {
-      touchSession(ctx, ix, sid);
-      const failed = hookName === 'PostToolUseFailure';
-      // § 6.16 (card#12447) — a MAIN-AGENT close of a to-do tool appends one record and emits nothing:
-      // the flusher derives the title, because a hook that read the map and emitted would be the
-      // read-modify-write § 8.2 forbids.
-      if (!failed && !agentId) todoFromClose(ctx, ix, sid, payload);
-      const { toolName, ref } = toolCallOf(payload);
-      const m = matchClose(ix, toolName, ref);
-      let entry = m.entry, matchKind = m.match;
-      if (!entry) {
-        // § 6.6 — a close matching no open call SYNTHESIZES the pair, so the ledger never
-        // contains a close without an open. That keeps every consumer's open-call arithmetic
-        // total and makes the anomaly a visible flag rather than a silent negative count.
-        const callId = ulid(atMs);
-        emit('tool.start', sid, {
-          call_id: callId, tool_name: toolName, descriptor: null, descriptor_truncated: false,
-          agent_scope: agentId ? 'subagent' : 'main', parent_call_id: null,
-          harness_call_ref: ref, open_calls_before: Math.min(ix.calls.size, K.OPEN_CALLS),
-          synthesized: true,
-        });
-        entry = { call_id: callId, session_id: sid, tool_name: toolName, started_at: rfc3339(atMs), is_dispatch: false, prompt_id: payload.prompt_id || null };
-        matchKind = 'synthesized';
-      } else if (m.tombstone && entry.closed_by === 'subagent_stop_hook') {
-        // § 8.5 — the dispatch call's own close arriving SECOND: its SubagentStop already closed
-        // it and put the close on the wire. A second close for one call_id is a duplicate, so
-        // nothing is emitted; only what it says of an open request is honoured (§ 6.13).
-        count('dispatch_close_after_subagent_stop');
-        dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: payload.is_interrupt !== true }, atMs, true);
-        break;
-      } else if (m.tombstone) {
-        count('tombstone_late_close');   // the reap was too eager for this call
-      }
-      // § 8.5 — a dispatch whose tool returned on LAUNCH stays open: its SubagentStop closes it.
-      const launch = !failed && !m.tombstone && entry.is_dispatch ? asyncLaunch(payload) : null;
-      if (launch) {
-        count('dispatch_background_launch');
-        if (launch.agentId && entry.child_agent_id !== launch.agentId) {
-          // The EXACT binding: the tool names the subagent it launched, so this outranks
-          // SubagentStart's sole-unbound rule and corrects it where that rule guessed.
-          journal(ctx, { k: 'bind', call_id: entry.call_id, child_agent_id: launch.agentId });
-          entry.child_agent_id = launch.agentId;
-          count('agent_bind_launch_ref');
-        }
-        dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: true }, atMs);
-        break;
-      }
-      /* § 6.6's KILL SIGNATURE — two independent signals, and NEITHER MAY BE PROMOTED TO A SOLE
-       * RULE. `is_interrupt` is the harness's own kill-vs-fail discriminator, but it is MEASURED
-       * `false` on the headline kill (a `/clear` SIGKILL reports `Exit code 137` with
-       * `is_interrupt: false`, card #7337 at 2.1.245), so it alone misses that kill and mints the
-       * false idle this ledger exists to prevent. Exit 137 alone is SIGKILL in general — an OOM
-       * kill is a GENUINE failure the agent reads and carries on from, and reading it as `aborted`
-       * would block *idle* on a turn that legitimately finished, the same defect wearing the other
-       * hat. So the second leg is exit 137 AND a session boundary, which is § 8.6's structural
-       * fact: a call belongs to the session it was opened in.
-       *
-       * IT IS EVALUATED HERE, after the close has found its call, and not on the payload alone —
-       * the boundary is a property of the CALL, so it is unknowable until the match is made. */
-      let outcome = failed ? 'failed' : 'completed', abortReason = null;
-      if (failed) {
-        const ii = payload.is_interrupt;
-        if (typeof ii !== 'boolean') count('payload_key_missing.is_interrupt');
-        const err = key(payload, 'error');
-        const exit137 = typeof err === 'string' && EXIT_137_RE.test(err);
-        // BOTH ids must be real for the comparison to mean anything: a null session_id is
-        // `bad_session_id`'s artifact (§ 3.2), not a boundary, and a SYNTHESIZED entry carries
-        // this hook's own session because the open was never seen — in both cases the leg cannot
-        // fire, which the counter below then says out loud rather than assuming away.
-        const crossSession = typeof sid === 'string' && typeof entry.session_id === 'string'
-          && entry.session_id !== sid;
-        if (ii === true || (exit137 && crossSession)) { outcome = 'aborted'; abortReason = 'interrupted'; }
-        else if (exit137) {
-          // § 6.6's STATED RESIDUAL, made visible instead of assumed away: a SIGKILL whose close
-          // did not cross a session boundary closes `failed`. An OOM kill increments this
-          // legitimately, so § 9.3 reads it as a rate rather than an alarm; a `/clear` kill
-          // appearing here is the close beating both `/clear` signals.
-          count('kill_close_same_session');
-        }
-      }
-      const d = durationFor(entry, payload, atMs);
-      if (!m.tombstone) {
-        journal(ctx, { k: 'close', call_id: entry.call_id, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use', outcome });
-        applyIndexRecord(ix, { k: 'close', call_id: entry.call_id, outcome, at: rfc3339(atMs) }, atMs);
-      }
-      emit('tool.end', sid, {
-        call_id: entry.call_id, tool_name: entry.tool_name || toolName, outcome,
-        abort_reason: abortReason, duration_ms: d.duration_ms, duration_source: d.duration_source,
-        close_source: failed ? 'post_tool_use_failure' : 'post_tool_use', match: matchKind,
-      });
-      if (entry.is_dispatch) {
-        emit('subagent.stop', sid, {
-          call_id: entry.call_id, outcome, abort_reason: abortReason,
-          duration_ms: d.duration_ms, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use',
-        });
-      }
-      dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: outcome !== 'aborted' }, atMs,
-        entry.is_dispatch && outcome === 'completed');
-      break;
-    }
-
-    /* ── SubagentStart (§ 8.5) — a BINDING, not an event ──────────────────────────────────── */
-    case 'SubagentStart': {
-      touchSession(ctx, ix, sid);
-      if (!agentId) { count('payload_key_missing.agent_id'); break; }
-      // There is NO exact-reference binding row, because the payload carries no reference to
-      // bind on: SubagentStart's complete key set at 2.1.240 has no tool_use_id and no
-      // parent_tool_use_id (MEASURED). prompt_id does not discriminate — parent and subagent
-      // share it. So the sole-unbound rule is this hook's only rule, and its ambiguous case is
-      // counted rather than guessed. The EXACT binding comes from elsewhere: a background
-      // launch's own PostToolUse names the agent it launched (§ 8.5, card#11799), and a call it
-      // already bound to THIS agent_id must not have some other call bound to it as well.
-      if ([...ix.calls.values()].some((e) => e.child_agent_id === agentId)) break;
-      // § 8.5's REVIVAL (card#12451): a SubagentStart for a subagent whose dispatch its SubagentStop
-      // closed is that subagent revived by a message (MEASURED at 2.1.311: the same agent_id, no
-      // PreToolUse(Agent)). The closed call never reopens (§ 8.6), so the revival is a NEW dispatch,
-      // synthesized here and bound at once — exact by construction, so it outranks the rules below.
-      if (ix.revivable.has(agentId)) { reviveDispatch(ctx, ix, sid, agentId, payload, atMs); break; }
-      const unbound = [...ix.calls.values()].filter((e) => e.session_id === sid && e.is_dispatch && !e.child_agent_id);
-      // The tie-break (round 2, finding 7): `agent_type` is the one key a SubagentStart shares with its
-      // dispatch's input (MEASURED equal on every capture), so where several are unbound and exactly one
-      // is of that type, that one is the subagent's. Two of one type stay a guess, and are not bound.
-      const agentType = typeof payload.agent_type === 'string' ? payload.agent_type : null;
-      const typed = unbound.length > 1 && agentType ? unbound.filter((e) => e.subagent_type === agentType) : [];
-      const pick = unbound.length === 1 ? unbound[0] : typed.length === 1 ? typed[0] : null;
-      if (pick) {
-        journal(ctx, { k: 'bind', call_id: pick.call_id, child_agent_id: agentId });
-        pick.child_agent_id = agentId;
-        count(unbound.length === 1 ? 'agent_bind_sole_unbound' : 'agent_bind_type_match');
-      } else if (unbound.length > 1) {
-        count('agent_bind_ambiguous');   // no guess is written
-      }
-      break;
-    }
-
-    /* ── SubagentStop (§ 8.5) — one payload value, two lookups, in this order ──────────────── */
-    case 'SubagentStop': {
-      touchSession(ctx, ix, sid);
-      if (agentId) {
-        // 1. SCOPE — reap the subagent's own inner calls. This is the ONLY rule in the design
-        //    that ever closes a call opened inside a subagent, because Stop does not fire
-        //    there (MEASURED). Without it, a call refused by the permission layer — which
-        //    fires PreToolUse and then no close hook of any kind — had no close rule at all
-        //    before its session ended. Inner calls close FIRST so a consumer never sees a
-        //    parent close while its children are still open.
-        //    A dispatch this subagent launched that the payload lists as a running background task
-        //    is exempt, by the same rule as the Stop reap (card#11799).
-        //    Scoped by agent_id ALONE, in any session: an agent_id is the subagent's own, and after a
-        //    /clear re-homed the subagent its inner calls were opened under a later session_id than
-        //    the one this stop may arrive under (card#11817).
-        const inScope = turnReapScope(ix, payload, (e) => e.agent_scope_id === agentId);
-        const ended = agentsEndedWith(ix, agentId, inScope);
-        reap(ctx, ix, inScope, 'turn_boundary', 'reap_turn_boundary', atMs);
-        dropFromWaits(ctx, ix, sid, { agent_ids: ended }, atMs);
-      }
-      // 2. BINDING — close the dispatch call this subagent belongs to.
-      let entry = null, matchKind = null;
-      if (agentId) for (const e of ix.calls.values()) if (e.child_agent_id === agentId) { entry = e; matchKind = 'agent_id'; break; }
-      if (!entry) {
-        // Not a defence against a missing agent_id — the key is always there. It is the
-        // recovery path for a LOST bind record (a torn index-journal line), without which that
-        // call would sit open to its 60-minute orphan ceiling. So it considers UNBOUND calls
-        // only: a call bound to another agent_id is that agent's by construction, and the
-        // harness fires SubagentStop for agents no dispatch launched far more often than for
-        // dispatches (card#11799) — with a background dispatch open for minutes, an unrestricted
-        // rule closed it at the first such stop.
-        const dispatches = [...ix.calls.values()].filter((e) => e.is_dispatch && !e.child_agent_id);
-        if (dispatches.length === 1) { entry = dispatches[0]; matchKind = 'sole_open'; }
-      }
-      if (!entry) { count('subagent_stop_unmatched'); break; }
-      const d = durationFor(entry, {}, atMs);
-      const closeRec = { k: 'close', call_id: entry.call_id, close_source: 'subagent_stop_hook', outcome: 'completed' };
-      journal(ctx, closeRec);
-      applyIndexRecord(ix, closeRec, atMs);
-      // The payload carries agent_id, agent_type, agent_transcript_path, last_assistant_message,
-      // stop_hook_active, background_tasks and session_crons — and NO error indicator of any
-      // kind (MEASURED). The hook genuinely cannot distinguish a subagent that succeeded from
-      // one that failed, so reporting the transition it DOES observe is the only honest option;
-      // close_source is what tells a consumer this came from the secondary signal.
-      emit('tool.end', sid, {
-        call_id: entry.call_id, tool_name: entry.tool_name, outcome: 'completed',
-        abort_reason: null, duration_ms: d.duration_ms, duration_source: d.duration_source,
-        close_source: 'subagent_stop_hook', match: matchKind,
-      });
-      emit('subagent.stop', sid, {
-        call_id: entry.call_id, outcome: 'completed', abort_reason: null,
-        duration_ms: d.duration_ms, close_source: 'subagent_stop_hook',
-      });
-      break;
-    }
-
-    /* ── PreCompact / PostCompact (§ 6.9, § 6.10) ─────────────────────────────────────────── */
-    case 'PreCompact': {
-      touchSession(ctx, ix, sid);
-      const trigger = coerceEnum(key(payload, 'trigger'), ENUM.precompact_trigger, 'unknown', 'compaction.start.trigger');
-      const sample = readSample(ctx, sid, atMs);
-      journal(ctx, { k: 'compaction_open', session_id: sid });
-      // custom_instructions is present on this payload and NEVER transits: human-authored prose
-      // about the session's content, which § 1 excludes from the wire outright.
-      emit('compaction.start', sid, {
-        trigger,
-        context_used_pct: sample ? sample.used_pct : null,
-        context_used_pct_age_s: sample ? Math.round((atMs - Date.parse(sample.at)) / 1000) : null,
-        open_calls: Math.min(ix.calls.size, K.OPEN_CALLS),
-      });
-      break;
-    }
-    case 'PostCompact': {
-      touchSession(ctx, ix, sid);
-      // compact_summary — the whole model-authored summary of the conversation — is the single
-      // largest and most content-bearing field the harness offers any hook. It is not read, not
-      // sanitized and not logged.
-      if (!closeCompaction(ctx, ix, sid, 'post_compact', atMs)) count('compaction_double_close');
-      break;
-    }
-
-    /* ── The attention pair (§ 6.12, § 6.13) ──────────────────────────────────────────────── */
-    // Not subscribed (§ 6.0): only a settings.json an earlier version wrote still delivers this one, until the
-    // installer takes the entry out. It opens the request its Notification would.
-    case 'PermissionRequest': {
-      touchSession(ctx, ix, sid);
-      openAttention(ctx, ix, sid, 'permission_request_hook', 'permission_required', agentId, atMs);
-      break;
-    }
-    case 'PermissionDenied': {
-      touchSession(ctx, ix, sid);
-      // `denied` means AUTO MODE denied it. A human clicking "no" fires nothing at all: that request
-      // ends at their next prompt, or when the agents that could have asked have ended their turns (§ 6.13).
-      resolveAttention(ctx, ix, sid, 'denied', 'permission_denied_hook', atMs);
-      break;
-    }
-    case 'Notification': {
-      touchSession(ctx, ix, sid);
-      const type = typeof payload.notification_type === 'string' ? payload.notification_type : null;
-      const kind = type ? NOTIFICATION_KIND[type] : undefined;
-      if (kind) { openAttention(ctx, ix, sid, 'notification_hook', kind, agentId, atMs); break; }
-      // ONE OF THE TWO CARVE-OUTS to § 6.0 rule 2, and it is never silent; `harnessPromptKind()` decides
-      // the other. Most Notification types are not attention requests at all (auth_success, agent_completed, the quota_auto_resume_*
-      // family); emitting for them would put EVERY seat into a false *blocked* — the exact
-      // mirror of the false-idle defect this design exists to prevent. Every suppressed type is
-      // counted INDIVIDUALLY, and a type the table has never seen is counted separately again,
-      // so "a type we chose not to emit for" and "a type we have never seen" are never one
-      // number. A rising `enum_value_unknown.notification_type` is the trigger for an edit.
-      count(`notification_not_attention.${type === null ? 'null' : type}`);
-      if (type === null || !NOTIFICATION_NOT_ATTENTION.includes(type)) count('enum_value_unknown.notification_type');
-      break;
-    }
-    default:
-      count(`payload_key_missing.unsubscribed_hook.${hookName}`);
-      break;
-  }
+  const on = HOOK_HANDLERS.get(hookName);
+  if (on) on({ ctx, hookName, payload, ix, sid, agentId, atMs, emit: ctx.emit });
+  else count(`payload_key_missing.unsubscribed_hook.${hookName}`);
 }
 
 /* ── WHICH AGENTS AN OPEN REQUEST WAITS ON (§ 6.13) ───────────────────────────────────────────
