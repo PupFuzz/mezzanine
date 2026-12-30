@@ -1,10 +1,12 @@
 # Plan — a command that finishes late never ends another command that is still running (card#16167)
 
-**Status:** design, not built. One reporter change in one pull request, with its documents. No change to the
+**Status:** built, in reporter `0.11.13`. The text below is the design as it was reviewed, and where it says *today* it
+means before the build. The operator answered *Build it* to the question of
+[§ 10](#10-questions-that-are-the-product-owners) (register item `opq-1798654596-e5e9`, 2026-12-30): an
+earlier ruling accepted this guess as a stated limit of the *needs a person* sign, and this plan narrows that limit to
+closes that carry no id. One reporter change in one pull request, with its documents. No change to the
 server's code (one server test is added), no wire field, no event kind, no `schema_version` move, nothing new on
-disk. **The build waits on one answer from the operator** ([§ 10](#10-questions-that-are-the-product-owners)): an
-earlier ruling accepted this guess as a stated limit of the *needs a person* sign. This plan narrows the
-accepted limit to closes that carry no id, and changing what the operator accepted is the operator's.
+disk.
 
 **Scope:** the rule by which the reporter matches a command's close to the command it closes
 (`EVENT-SCHEMA.md` § 8.2, the match table). Today a close whose command the reporter no longer holds is

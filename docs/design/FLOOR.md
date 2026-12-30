@@ -3019,7 +3019,8 @@ the terminal itself. **It can also come down early:**
 A helper reporting back, a card or build event arriving from a webhook and a message from another session do not take it down. The next
 prompt raises it again. A seat on a reporter before `0.11.5` still has some waits ended early by that reporter. On a seat before
 `0.11.6` a restart of the reporter closes every command and helper open at the time, so a wait standing then can outlast its answer or
-come down early, and each helper leaves the floor.
+come down early, and each helper leaves the floor. On a seat before `0.11.13` a command that finishes long after the floor gave up on
+it can take a waiting pennant down, end a command that is still running, or take a working helper off the floor.
 
 **A reporter update takes no helper off the floor** (card#16156, reporter `0.11.6`): a running helper keeps its place, its commands stay
 its own, and it leaves when it stops. A helper that waits in silence still leaves an hour after its last command and comes back at its
@@ -6387,8 +6388,8 @@ set, either alone, by the one test the monitor's *a subagent's call* marker make
 helpers shows the folder, whatever the helpers are running (the operator's answer of 2026-12-29). A helper's open call is enough
 with `subagents_open` at 0, because a helper can be at work with no dispatch call open: one the server let go after an hour of
 silence or while its agent was out of contact, whose awaited command runs on before it starts its next; one whose call the reporter
-closed at its start, which follows a machine restart or, on a seat before `0.11.6`, any restart of the reporter; and one never bound to
-its call.
+closed at its start, which follows a machine restart or, on a seat before `0.11.6`, any restart of the reporter; one whose call the
+reporter of a seat before `0.11.13` took for the call of a command that finished late; and one never bound to its call.
 
 **3. Row 8 says neither *blocked* nor *busy*.** The seat turns `blocked` when the harness's notice arrives, some seconds after the
 question or, on a session that sends none, never. Until then a moving prop would say *busy* over an agent that is waiting, so

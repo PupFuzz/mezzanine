@@ -10043,6 +10043,263 @@ eq("R9: a helper's command waits for a person across a restart and is refused: t
    "the dispatch, and ends the wait", ([], True, [("human_input", "call_close")], []), r9("restart-r9"))
 
 
+print("\n== 25c. A COMMAND THAT FINISHES LATE ENDS ONLY ITS OWN COMMAND (AT-34, D1 § 8.2) ==")
+# Every step is a hook process of its own on `P29`'s pinned clock. A case reads `log34`: what the trace put on the wire,
+# each command under the reference its own start carried, so a close that lands on another command names that command.
+P1_GUESS = plant(("    count('close_ref_unheld');\n    return { entry: null, match: 'synthesized', tombstone: false };\n", ""))
+P2_NO_GUESS = plant(("  if (open.length === 1) return { entry: open[0], match: 'sole_open', tombstone: false };\n", ""),
+                    ("  if (same.length) return { entry: same[same.length - 1], match: 'lifo_tool_name', tombstone: false };\n", ""))
+P3_NO_TOMBSTONE = plant(("    for (const t of ix.tombstones.values()) if (t.harness_call_ref && t.harness_call_ref === harnessRef) "
+                         "return { entry: t, match: 'tombstone_ref', tombstone: true };\n", ""))
+COUNTED34 = ("close_ref_unheld", "subagent_stop_unmatched")
+
+
+def call34(p, hook_name, ref, *, by=None, sid=A29, tool="Bash"):
+    """The start or the finish of a command; a `ref` of None leaves the reference out of the payload."""
+    p.hk(hook_name, sid, tool_name=tool, tool_input={"command": "ls"},
+         **({"tool_use_id": ref} if ref else {}), **({"agent_id": by} if by else {}))
+
+
+def opens34(p, *refs, **kw):
+    for ref in refs:
+        call34(p, "PreToolUse", ref, **kw)
+
+
+def closes34(p, *refs, **kw):
+    for ref in refs:
+        call34(p, "PostToolUse", ref, **kw)
+
+
+def turn_ends34(p, *helpers, sid=A29):
+    p.hk("Stop", sid, **stop(sid, *helpers))
+
+
+def reaped34(name, reporter, minutes=16):
+    """A starts, its turn ends under it, and the clock moves on `minutes`: past the tombstone's life at 16, inside it at 14."""
+    p = P29(name, reporter)
+    opens34(p, "A")
+    turn_ends34(p)
+    p.tick(minutes * MIN_MS)
+    p.hk("UserPromptSubmit", prompt="and this")
+    return p
+
+
+def log34(p, since=0):
+    """The trace's events from the `since`th on, and the counters a case names."""
+    names, out = {}, []
+    for i, e in enumerate(p.ev()):
+        d, line = e["data"], None
+        if e["kind"] == "tool.start":
+            names[d["call_id"]] = d["harness_call_ref"] or f"({d['tool_name']})"
+            if d.get("synthesized"):
+                line = f"{names[d['call_id']]} start unknown"
+            elif d["agent_scope"] == "subagent":
+                line = f"{names[d['call_id']]} starts under {names.get(d['parent_call_id'], 'nobody')}"
+        elif e["kind"] == "tool.end":
+            line = f"{names[d['call_id']]} ends: {d['match']}"
+        elif e["kind"] == "subagent.stop":
+            line = f"helper {names[d['call_id']]} leaves: {d['outcome']}"
+        elif e["kind"] == "turn.end":
+            line = f"turn ends: {d['open_calls_at_end']} open, aborted {[names[c] for c in d['aborted_call_ids']]}"
+        elif e["kind"] == "attention.resolved":
+            line = f"wait ends: {d['resolution']} by {d['resolution_source']}"
+        if line and i >= since:
+            out.append(line)
+    counted = p.s.counters()
+    return out, {k: counted[k] for k in COUNTED34 if k in counted}
+
+
+REAPED34 = ["A ends: reap", "turn ends: 1 open, aborted ['A']"]
+LATE34 = ["A start unknown", "A ends: synthesized"]
+ONE_LATE = {"close_ref_unheld": 1}
+
+
+def l1(name, reporter=REPORTER, *, turn_ends_first=False):
+    p = reaped34(name, reporter)
+    opens34(p, "B")
+    closes34(p, "A")
+    steps = [lambda: closes34(p, "B"), lambda: turn_ends34(p)]
+    for step in reversed(steps) if turn_ends_first else steps:
+        step()
+    return log34(p)
+
+
+eq("L1: A finishes 16 minutes after its turn's end reaped it, with B running: a pair with no known start, and B ends by its own "
+   "reference", ([*REAPED34, *LATE34, "B ends: harness_ref", "turn ends: 0 open, aborted []"], ONE_LATE), l1("late-l1"))
+eq("  … and a turn that ends while B runs names B, whose own close then finds it",
+   ([*REAPED34, *LATE34, "B ends: reap", "turn ends: 1 open, aborted ['B']", "B ends: tombstone_ref"], ONE_LATE),
+   l1("late-l1-turn", turn_ends_first=True))
+eq("  RED (the guess for every close): A's close ends B, and the turn ends with nothing open while B runs",
+   ([*REAPED34, "B ends: sole_open", "turn ends: 0 open, aborted []", "B start unknown", "B ends: synthesized"], {}),
+   l1("late-l1-red", P1_GUESS, turn_ends_first=True))
+
+
+def l2(name, reporter=REPORTER):
+    p = reaped34(name, reporter)
+    opens34(p, "B", "C")
+    closes34(p, "A", "C", "B")
+    return log34(p)
+
+
+eq("L2: the same with B and C running, one tool: each ends by its own reference",
+   ([*REAPED34, *LATE34, "C ends: harness_ref", "B ends: harness_ref"], ONE_LATE), l2("late-l2"))
+eq("  RED (the guess for every close): every close lands one command over",
+   ([*REAPED34, "C ends: lifo_tool_name", "B ends: sole_open", "B start unknown", "B ends: synthesized"], {}),
+   l2("late-l2-red", P1_GUESS))
+
+
+def l3(name, reporter=REPORTER):
+    p = P29(name, reporter)
+    opens34(p, "A")
+    p.dispatch("D")
+    p.start(XA)
+    p.launch("D", XA)
+    turn_ends34(p, XA)
+    p.tick(16 * MIN_MS)
+    before = len(p.ev())
+    closes34(p, "A")
+    opens34(p, "B", by=XA)
+    closes34(p, "B", by=XA)
+    p.sstop(XA)
+    return log34(p, before)
+
+
+eq("L3: the main agent's command finishes late while its helper is between commands: the helper stays, its next command is its "
+   "own, and its stop closes its launch",
+   ([*LATE34, "B starts under D", "B ends: harness_ref", "D ends: agent_id", "helper D leaves: completed"], ONE_LATE), l3("late-l3"))
+eq("  RED (the guess for every close): the helper leaves at A's close, and its next command and its stop belong to nobody",
+   (["D ends: sole_open", "helper D leaves: completed", "B starts under nobody", "B ends: harness_ref"],
+    {"subagent_stop_unmatched": 1}), l3("late-l3-red", P1_GUESS))
+
+
+def l4(name, reporter=REPORTER):
+    p = reaped34(name, reporter)
+    opens34(p, "B")
+    p.hk("Notification", notification_type="permission_prompt", message="m")
+    closes34(p, "A")
+    p.tick(2 * MIN_MS)
+    closes34(p, "B")
+    return log34(p)
+
+
+GRANTED34 = "wait ends: granted by call_close"
+eq("L4: B waits for a person when A finishes late: the wait ends at B's own close, and not before",
+   ([*REAPED34, *LATE34, "B ends: harness_ref", GRANTED34], ONE_LATE), l4("late-l4"))
+eq("  RED (the guess for every close): the wait ends at A's close, two minutes before the answer",
+   ([*REAPED34, "B ends: sole_open", GRANTED34, "B start unknown", "B ends: synthesized"], {}), l4("late-l4-red", P1_GUESS))
+
+
+def l5(name, reporter=REPORTER):
+    p = P29(name, reporter)
+    opens34(p, "B")
+    closes34(p, "A", "B")
+    return log34(p)
+
+
+eq("L5: a close for a command whose start was never seen leaves the running one alone",
+   ([*LATE34, "B ends: harness_ref"], ONE_LATE), l5("late-l5"))
+eq("  RED (the guess for every close): it ends the running one",
+   (["B ends: sole_open", "B start unknown", "B ends: synthesized"], {}), l5("late-l5-red", P1_GUESS))
+
+
+CAP34 = k_ms("OPEN_CALLS")
+
+
+def l6(name, reporter=REPORTER):
+    """Two more commands than the cap, the oldest finishing first and the rest newest first, with no flusher pass."""
+    p = P29(name, reporter)
+    refs = [f"c{i:02d}" for i in range(CAP34 + 2)]
+    opens34(p, *refs)
+    p.tick(MIN_MS)
+    closes34(p, refs[0], *reversed(refs[1:]))
+    turn_ends34(p)
+    return log34(p)[0], "open_call_index_overflow" in p.s.counters()
+
+
+eq(f"L6: {CAP34 + 2} commands open, over the index's cap: the evicted oldest's close is a pair with no known start and each other "
+   "command ends by its own reference; the turn's end names the evicted one alone, which the index holds again",
+   (["c00 start unknown", "c00 ends: synthesized", *[f"c{i:02d} ends: harness_ref" for i in range(CAP34 + 1, 0, -1)],
+     "c00 ends: reap", "turn ends: 1 open, aborted ['c00']"], True), l6("late-l6"))
+l6_red, _ = l6("late-l6-red", P1_GUESS)
+eq("  RED (the guess for every close): the evicted one's close ends the newest, that one's ends the next, and the turn's end "
+   "names nothing", ([f"c{CAP34 + 1} ends: lifo_tool_name", f"c{CAP34} ends: lifo_tool_name"], "turn ends: 0 open, aborted []"),
+   (l6_red[:2], l6_red[-1]))
+
+
+def l7(name, reporter=REPORTER):
+    p = P29(name, reporter)
+    opens34(p, "A")
+    turn_ends34(p)
+    p.hk("SessionStart", A29N, source="startup")
+    p.tick(16 * MIN_MS)
+    p.hk("UserPromptSubmit", A29N, prompt="go")
+    opens34(p, "B", sid=A29N)
+    closes34(p, "A")
+    closes34(p, "B", sid=A29N)
+    turn_ends34(p, sid=A29N)
+    return log34(p)
+
+
+eq("L7: a late close in one terminal leaves the command of another alone",
+   ([*REAPED34, *LATE34, "B ends: harness_ref", "turn ends: 0 open, aborted []"], ONE_LATE), l7("late-l7"))
+eq("  RED (the guess for every close): it ends the other terminal's command",
+   ([*REAPED34, "B ends: sole_open", "B start unknown", "B ends: synthesized", "turn ends: 0 open, aborted []"], {}),
+   l7("late-l7-red", P1_GUESS))
+
+
+# ── L8: what a close is matched to as before ──
+def l8_tombstone(name, reporter=REPORTER, *, restart=False):
+    p = P29(name, reporter)
+    opens34(p, "A")
+    turn_ends34(p)
+    p.tick(5 * MIN_MS)
+    if restart:
+        p.flush()
+    p.tick(9 * MIN_MS)
+    opens34(p, "B")
+    closes34(p, "A", "B")
+    return log34(p)
+
+
+def l8_no_ref(name, reporter=REPORTER, *, second=False):
+    p = P29(name, reporter)
+    opens34(p, None)
+    if second:
+        opens34(p, None, tool="Read")
+    closes34(p, None)
+    if second:
+        closes34(p, None, tool="Read")
+    return log34(p)
+
+
+def l8_nothing_open(name, reporter=REPORTER):
+    p = reaped34(name, reporter)
+    closes34(p, "A")
+    return log34(p)
+
+
+for what, restart in (("a close 14 minutes after the reap finds its command's tombstone", False),
+                      ("the same with a flusher's restart in between", True)):
+    tag = "late-l8b" if restart else "late-l8a"
+    eq(f"L8 ({tag[-1]}): {what}", ([*REAPED34, "A ends: tombstone_ref", "B ends: harness_ref"], {}),
+       l8_tombstone(tag, restart=restart))
+    eq("  RED (no tombstone scan): it is a pair with no known start", ([*REAPED34, *LATE34, "B ends: harness_ref"], ONE_LATE),
+       l8_tombstone(f"{tag}-red", P3_NO_TOMBSTONE, restart=restart))
+eq("L8 (c): a start and a finish that carry no reference pair as the only open command", (["(Bash) ends: sole_open"], {}),
+   l8_no_ref("late-l8c"))
+eq("  RED (no guess for any close): the finish is a pair with no known start",
+   (["(Bash) start unknown", "(Bash) ends: synthesized"], {}), l8_no_ref("late-l8c-red", P2_NO_GUESS))
+eq("L8 (d): with a second command of another tool open they pair by the tool's name, then as the only open command",
+   (["(Bash) ends: lifo_tool_name", "(Read) ends: sole_open"], {}), l8_no_ref("late-l8d", second=True))
+eq("  RED (no guess for any close): two pairs with no known start",
+   (["(Bash) start unknown", "(Bash) ends: synthesized", "(Read) start unknown", "(Read) ends: synthesized"], {}),
+   l8_no_ref("late-l8d-red", P2_NO_GUESS, second=True))
+eq("L8 (e): a late close with nothing open is one pair with no known start, and is counted", ([*REAPED34, *LATE34], ONE_LATE),
+   l8_nothing_open("late-l8e"))
+eq("  RED (the guess for every close): the same pair, not counted", ([*REAPED34, *LATE34], {}),
+   l8_nothing_open("late-l8e-red", P1_GUESS))
+
+
 print("\n== 26. THE TO-DO TIER SAYS WHAT THE AGENT TURNED TO, DERIVED AND ENDED BY ONE WRITER; A BOARD DECLARATION RIDES EVERY HEARTBEAT (AT-30, AT-31, D1 § 3.1, § 6.16, card#12447) ==")
 # Every hook and pass below runs on ONE pinned clock. A one-pass flusher is a flusher START, so its first
 # fold always re-syncs (§ 6.16); FLEET_REPORTER_SEAT_PASSES runs further passes in the same process, which
