@@ -3537,6 +3537,33 @@ flush(s6r, reporter=p_throw)
 eq("RED: a parser that throws on the batch delivers NOTHING — the wedge this rule prevents",
    0, len(INGEST.events()))
 
+# AT-9, INVALID UTF-8 — a write torn inside a multibyte character leaves a byte that is not UTF-8, and the next append
+# is glued to it. That byte decodes to a three-byte replacement character, so a cursor measured on the decoded text
+# lands past the line's end, and the next pass starts inside the line appended after it.
+def torn_character(name: str, reporter: Path = REPORTER) -> dict:
+    """Two passes over one bucket: a torn line and a good one, then two good lines appended after the cursor is saved."""
+    s, at = seat(name), rig_clock_ms()
+    spool_file = s.spool / f"{time.strftime('%Y%m%d%H', time.gmtime(at / 1000))}.jsonl"
+    spool_file.write_bytes('{"v":1,"t":"2026-08-24T00:00:00.000Z","e":{"kind":"tool.start","data":{"pad":"é'.encode()[:-1])
+    spool_events(s, 1, at, tag="glue")
+    good = spool_events(s, 1, at, tag="good")
+    fl(s, at, reporter)
+    good += spool_events(s, 2, at, tag="late")
+    fl(s, at, reporter)
+    sent = [e["event_id"] for b in s.posted() for e in b["events"] if e["kind"] == "tool.start"]
+    return {"not_delivered": [good.index(e) for e in good if e not in sent], "sent": len(sent),
+            "corrupt": s.site_counters().get("spool_corrupt_lines", 0),
+            "cursor_past_end": s.entry()["cursors"][spool_file.stem] - spool_file.stat().st_size}
+
+
+eq("AT-9: every good line after a line with invalid UTF-8 is delivered once, the bad line is counted once, and the "
+   "cursor ends at the file's byte length",
+   {"not_delivered": [], "sent": 3, "corrupt": 1, "cursor_past_end": 0}, torn_character("torn-character"))
+p_decoded = plant_src((re.escape("end: start + nl + 1 }"), "end: start + Buffer.byteLength(buf.toString('utf8', 0, nl)) + 1 }"))
+eq("RED: a line end measured on the decoded text loses the first line appended after the cursor is saved, and counts it "
+   "corrupt", {"not_delivered": [1], "sent": 2, "corrupt": 2}, {k: v for k, v in
+   torn_character("torn-character-red", p_decoded).items() if k != "cursor_past_end"})
+
 # AT-10 — concurrent append at line granularity.
 # The bound a hook burst is given before its one lock freeze could age out (`Seat.env`'s `burst_s`): a hang
 # bound, not a timing (the bursts' measured ages are in `Seat.env`).
