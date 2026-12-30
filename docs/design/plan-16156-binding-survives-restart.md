@@ -1,7 +1,7 @@
 # Plan — a running helper stays the same helper when the seat's reporter restarts (card#16156)
 
-**Status:** designed, not built. One reporter change, in one pull request. No server change, no wire
-field, no `schema_version` move, nothing new on disk.
+**Status:** designed, not built. One reporter change, in one pull request. No change to the server's
+code (one server test is added), no wire field, no `schema_version` move, nothing new on disk.
 
 **Scope:** the rule by which a starting flusher closes the calls it finds open
 (`EVENT-SCHEMA.md` § 8.3, last row). Today it closes every call older than the flusher. After this
@@ -20,10 +20,12 @@ move with the host's load.
 ## Summary for the operator
 
 - **What a person sees today.** An agent ends its turn with a background helper still working, and the
-  seat's reporter is updated. From that moment the helper is gone from the floor, every command it runs
-  is counted on the lobby board as a finished turn of the agent, and the desk flips between working and
-  idle. If the helper was waiting for a person to approve a command, it disappears while the desk goes
-  on saying a person is needed, and it is never drawn again.
+  seat's reporter is updated. From that moment the helper is gone from the floor and every command it
+  runs is taken for the agent's own. The desk flips between *working* and *unknown* with each command.
+  If the agent's conversation was cleared (`/clear`) between the end of that turn and the update, the
+  desk flips between *working* and *idle* instead, and every command is counted on the lobby board as a
+  finished turn of the agent. If the helper was waiting for a person to approve a command, it
+  disappears while the desk goes on saying a person is needed, and it is never drawn again.
 - **Why.** When the reporter's background process starts, it assumes that every command and helper it
   has on record from before its own start died with the previous process, and reports them all as
   stopped. That was a fair guess when the process only started with the machine. It is false since an
@@ -32,21 +34,30 @@ move with the host's load.
   has restarted since they began, which is the one case in which they are certainly dead. In every other
   restart it keeps them. A running helper keeps its place, its commands stay its own, and when it stops
   it leaves as it does today.
-- **The card's own example** (one real turn, twelve helper commands, the reporter updated in between):
-  the lobby counts thirteen finished turns today and one after the change
-  ([§ 7](#7-the-two-symptoms-on-the-cards-example)).
+- **The card's own example** (one real turn, twelve helper commands, the reporter updated in between),
+  on two traces ([§ 7](#7-the-two-symptoms-on-the-cards-example)). *With a `/clear` after the turn:*
+  the lobby counts thirteen finished turns today and one after the change. *Without it:* the lobby
+  counts none today and none after, because a turn that ends with a helper out is not counted until
+  the agent's next turn ends; what the change mends there is the desk, which stays *working* while
+  the helper works, and the helper, which stays drawn.
+- **A helper that waits for a person** keeps its place across the update for the hour the server
+  allows any silent helper, and until the answer once card#16149 ships. This change alone does not
+  hold it for hours: the server lets a helper go an hour after its last command, and brings it back at
+  its next ([§ 4.3](#43-every-sequence-a-person-produces) rows 2 and 3).
 - **A helper that really died** while the reporter was restarting leaves the floor by the rules that
   take it off on any other day: its terminal's own closing notice, its agent's next finished turn, a
-  machine restart, or the server's hour of silence ([§ 4.2](#42-what-takes-a-dead-helper-off)).
+  machine restart, or the server's hour of silence ([§ 4.2](#42-what-takes-a-dead-helper-off)). On two
+  kinds of seat a restart is not seen as one (a container that reports its host's uptime, a Windows
+  machine shut down with Fast Startup), and there the server's hour is what takes it off.
 - **Cost to the seat.** Nothing is added to any hook. One reading of the machine's uptime is added to
   each reporter start: a third of a millisecond on the development host, inside a start that takes
   about 185 ms ([§ 5](#5-the-reporters-cost-measured)).
 - **Limit.** A seat shows the new behaviour once its reporter is updated to the version this builds.
   The update itself is the first restart that keeps the helpers. A seat on an older reporter shows
   today's behaviour; the server cannot correct it ([§ 6](#6-the-server-nothing-changes)).
-- **One question is yours** ([§ 11](#11-questions-that-are-the-product-owners)): a terminal that is
-  killed outright during the restart leaves its helper drawn for up to an hour, as a killed terminal
-  does on any other day. The design is built on *yes, that is acceptable*.
+- **No question is left for you.** One consequence to know: a terminal that is killed outright during
+  the restart leaves its helper drawn for up to an hour, as a killed terminal does on any other day
+  ([§ 4.2](#42-what-takes-a-dead-helper-off) row 5).
 
 ---
 
@@ -90,15 +101,21 @@ What follows for a helper that is still running:
 |---|---|---|
 | its next command looks up the dispatch bound to its `agent_id` | `:3034-3038` | none is found; `parent_call_id` is `null`, `agent_bind_unresolved` is counted |
 | the server folds that command | `app/Fold/Projector.php:645-647` | no dispatch is named, so nothing ties the command to a helper; it is an open call of the seat |
-| the command closes | `app/Fold/Derivation.php:56-58`, `app/Fold/SeatFacts.php:88-89` | the seat had one open call and now has none: *working* to *idle* |
-| the lobby counts | `app/Read/Headlines.php:32-44` | one more *turn finished*, for each command |
+| the command closes | `app/Fold/Derivation.php:56-58`, `:72-76`, `app/Fold/SeatFacts.php:88-89` | the seat had one open call and now has none. Where it goes depends on the count of background tasks the agent's last `Stop` carried (`background_tasks_open`, `emitTurnEnd()`, `:2684-2700`): *idle* is allowed only when that count is 0. The `Stop` of this turn listed the helper, so the count is 1 and the desk goes *working* to *unknown*. A session's end sets the count to 0 (`app/Fold/Projector.php:311-314`), so after a `/clear`, which carries the helper's dispatch to the new session (`reapSessionBoundary()`, `:2715-2739`), the desk goes *working* to *idle* |
+| the lobby counts | `app/Read/Headlines.php:32-44` | only *working* to *idle*. Nothing is counted while the count is 1; after a `/clear`, one more *turn finished* at the restart and one for each command |
 | the helper really stops | `:3243-3257` | no entry is bound to its `agent_id`; `subagent_stop_unmatched` is counted and nothing is sent |
 
-**Seen, not only read.** [Appendix A.1](#a1-the-cards-example-against-todays-reporter) drives the
-card's example against the reporter at this commit in a private home: after the restart the spool holds
-the dispatch's `tool.end` and `subagent.stop` with `reap_reporter_restart`, twelve `tool.start` events
-with `parent_call_id: null`, twelve `agent_bind_unresolved` counts, one `subagent_stop_unmatched`, and
-no close for the helper's real stop.
+**Seen, not only read, on the reporter's side.** [Appendix A.1](#a1-the-cards-example-against-todays-reporter)
+drives the card's example against the reporter at this commit in a private home: after the restart the
+spool holds the dispatch's `tool.end` and `subagent.stop` with `reap_reporter_restart`, twelve
+`tool.start` events with `parent_call_id: null`, twelve `agent_bind_unresolved` counts, one
+`subagent_stop_unmatched`, and no close for the helper's real stop.
+[Appendix A.5](#a5-the-cards-example-with-a-clear-before-the-restart) drives the same example with a
+`/clear` before the restart and reads the same after it. The server's two rows above are read from
+the fold's code and agree with a test the suite already has: `At2ClearTraceMintsNoIdleTest`, case
+beta, asserts *working* to *unknown* for a turn that ended with `background_tasks_open: 1`, and
+*idle* once that session has ended. Who drove what through a server is in
+[§ 12](#12-what-was-validated-and-what-was-not).
 
 ### 2.2 Why it was built that way, and whether the constraint is intended
 
@@ -164,7 +181,8 @@ select  = started_at < min(flusher start, bootAt)
 ```
 
 `os.uptime()` is the Node runtime's reading of how long the machine has been up; the reporter already
-loads `os`. `now()` is the seat's clock (`:284`), the clock `started_at` was written on. The `min`
+loads `os`. On two kinds of seat it does not restart with the machine the agents run on, and
+[§ 4.2](#42-what-takes-a-dead-helper-off) says what those seats show. `now()` is the seat's clock (`:284`), the clock `started_at` was written on. The `min`
 keeps the existing bound: nothing opened after the flusher started is ever selected, as today.
 
 Everything else in the block is unchanged: the drain before it, the fold, the seat write lock, the
@@ -238,16 +256,35 @@ exists today and is how a dead helper leaves on a seat whose reporter never rest
 | 1 | the helper finished; its stop fired while the flusher was down | the stop itself: the hook wrote it, or it waited in the tray and is read before the close | `:3224-3276`; `:5192-5194` |
 | 2 | the terminal was closed, and the harness sent its session's end | the session-boundary reap closes every call of that session, helpers included | `reapSessionBoundary()`, `:2715-2739` |
 | 3 | the helper died but its agent lives | the agent's next finished turn: its `Stop` lists the helpers still running, and a dispatch it does not list is closed | `turnReapScope()`, `:2622-2631` |
-| 4 | the machine restarted | the start-up close, by the new test | [§ 3.1](#31-the-new-test) |
-| 5 | the terminal was killed outright and the machine stayed up | nothing from the seat. The server lets the helper go an hour after its last command, or after 15 minutes out of contact | `app/Fold/Projector.php:59-61`, `:641-643`; `app/Fold/ServerClose.php:21` |
+| 4 | the machine restarted, and the runtime's uptime restarted with it | the start-up close, by the new test | [§ 3.1](#31-the-new-test) |
+| 5 | the terminal was killed outright and the machine stayed up; **or** the machine restarted on a seat whose uptime did not restart with it (5a and 5b below) | nothing from the seat. The server lets the helper go an hour after its last command, or after 15 minutes out of contact | `app/Fold/Projector.php:59-61`, `:641-643`; `app/Fold/ServerClose.php:21`; `Sweep::orphanCloses()`, `app/Sweep/Sweep.php:289-318` |
 
-Row 5 is the only one with a wait, and it is the wait a killed terminal has on any day. While the
-helper's desk says it needs a person, card#16149 holds the helper for as long as the desk waits; that
-is its ruling 3, and its open defect § 3.7 (a dead helper renewed by later waits) is the same after
-this plan as before it.
+Row 5 is the only one with a wait, and it is the wait a killed terminal has on any day. Today the
+server's hour runs whether or not the helper's desk says it needs a person: `orphanCloses()` closes
+every row past its ceiling and reads no fact about a wait. card#16149's plan, which is not merged,
+holds a helper for as long as its desk waits (its ruling 3); when that ships, its open defect § 3.7
+(a dead helper renewed by later waits) applies to a row-5 helper as to any other dead one.
 
-**The reporter's own record of row 5** stays in its index until the machine restarts, or the session
-is resumed and its next `Stop` closes it. That is true today of any seat between two flusher starts.
+**Where a restart is not read as one.** The test asks the runtime how long the machine has been up.
+On the two kinds of seat below the answer does not restart when the agents' machine does, so the
+start-up close selects nothing after such a restart and the dead calls fall to row 5.
+
+| # | Seat | What the runtime reports | How far this was verified |
+|---|---|---|---|
+| 5a | a Linux container that does not serve its own `/proc/uptime` (a plain Docker container, as against this host's lxcfs) | the **host's** uptime. A restart of the container kills every agent in it and does not move the figure | the runtime's library reads `/proc/uptime` first and falls back to the kernel's boot clock: read in libuv's `src/unix/linux.c`, `uv_uptime()`, on its `v1.x` branch, 2026-12-30 (Node 22.22.1 here bundles libuv 1.51.0; that tag was not read). That a plain Docker container shows the host's `/proc/uptime` is **inferred**, not measured |
+| 5b | a Windows machine shut down with Fast Startup, then started | the time since the last full boot, which an ordinary *Shut down* with Fast Startup is not | the library returns `GetTickCount64()`: read in libuv's `src/win/util.c`, `uv_uptime()`, same branch and day. That a Fast Startup shutdown does not reset that counter, and that *Restart* does, are **inferred**, not measured |
+
+On those seats, after such a restart: a dead helper is not closed by the starting reporter. The
+server lets it go after 15 minutes out of contact when the restart took that long, and otherwise an
+hour after its last command. This is the same outcome as a killed terminal, and no worse than it; it
+is worse than today's behaviour on those seats only in that today's reporter closes the dead helper
+at once. On this development host (lxcfs) a container restart **is** read as a machine restart
+([§ 12](#12-what-was-validated-and-what-was-not)). No mechanism is added for 5a or 5b: telling them
+apart needs a second source for the machine's start, and row 5 already ends what they leave.
+
+**The reporter's own record of row 5** stays in its index until the machine restarts in a way the
+runtime reports (on 5a the host's restart, on 5b a full boot), or the session is resumed and its next
+`Stop` closes it. That is true today of any seat between two flusher starts.
 What it costs is counted, not hidden: the entry is in the heartbeat's `open_calls` (`:4816`), and an
 index that reaches `K.OPEN_CALLS` entries drops its oldest and counts `open_call_index_overflow`
 (`capIndex()`, `:2052-2053`), which raises the seat's `index_overflow` flag (`:236`). No fold rule reads the
@@ -262,16 +299,16 @@ sequence is untouched by this plan.
 | # | Sequence | Today | After |
 |---|---|---|---|
 | 1 | The reporter restarts while a helper is in the middle of a command | the command and the helper are closed `aborted`. The command's real close arrives and overrides the abort if it is within 15 minutes; the helper is gone; each later command is a turn | nothing is sent at the restart. The command closes by its own reference; the helper stays; the lobby does not move |
-| 2 | A helper waits for a person; the reporter restarts; the person **approves** hours later | the helper leaves at the restart; the pennant stays; on approval the command's close matches nothing or a guess; the helper is never drawn again; the pennant stays until the helper's turn ends or a person types | the helper stays beside the waiting desk. On approval the command closes by its reference and the pennant comes down (`granted`, `call_close`). The helper works on, drawn, and leaves at its stop |
-| 3 | The same, and the person **refuses** | the helper is gone; a refusal fires no hook, so the pennant stays until the helper's turn ends or a person types | the helper stays. The pennant's end is card#16008's rule, unchanged: at the helper's stop, which is now found and sent (`agentsEndedWith()`, `:3389-3391`), or when a person types |
+| 2 | A helper waits for a person; the reporter restarts; the person **approves** hours later | the helper leaves at the restart; the pennant stays; on approval the command's close matches nothing or a guess; the helper is never drawn again; the pennant stays until the helper's turn ends or a person types | nothing is sent at the restart, so the helper stays beside the waiting desk **for the hour the server allows**: an hour after the last command it started, the sweep closes its row as a guess (`server_orphan`, `Sweep::orphanCloses()`, `app/Sweep/Sweep.php:289-318`, which makes no exception for a waiting desk) and it leaves, as a waiting helper does today on a seat whose reporter never restarted. **Once card#16149 ships it stays until the answer.** On approval the command closes by its reference and the pennant comes down (`granted`, `call_close`). The next command the helper starts names its dispatch, which brings it back if the hour had taken it (`app/Fold/Projector.php:690-715`, card#16148), and it leaves at its stop. Today none of that can happen: the row was closed by the seat's own word and the commands name nothing |
+| 3 | The same, and the person **refuses** | the helper is gone; a refusal fires no hook, so the pennant stays until the helper's turn ends or a person types | the helper stays for the hour the server allows, and until the answer once card#16149 ships, as in row 2. The pennant's end is card#16008's rule, unchanged: at the helper's stop, which is now found and sent (`agentsEndedWith()`, `:3389-3391`), or when a person types |
 | 4 | The helper finished during the gap, before its stop was sent on | its stop was written by its hook or read from the tray; the close finds nothing to do | as today. The spooled stop is sent by the new flusher from the saved position |
 | 5 | The terminal was closed during the gap | [§ 4.2](#42-what-takes-a-dead-helper-off) row 2 | as today |
-| 6 | The terminal was killed during the gap, the machine stayed up | the helper leaves at the restart | the helper leaves by [§ 4.2](#42-what-takes-a-dead-helper-off) row 5: up to an hour after its last command. [§ 11](#11-questions-that-are-the-product-owners) |
+| 6 | The terminal was killed during the gap, the machine stayed up | the helper leaves at the restart | the helper leaves by [§ 4.2](#42-what-takes-a-dead-helper-off) row 5: up to an hour after its last command, as for any killed terminal |
 | 7 | Two restarts in a row | the first closes everything; the second finds nothing | neither closes anything. The rule reads no state of its own, so a second start decides as the first did |
 | 8 | Several helpers of one agent are out | all leave; their commands all count as the agent's turns | all stay; each command names its own helper's dispatch |
 | 9 | A helper's own helper | both leave | both stay: each is an entry like any other. That the harness lets a helper dispatch a helper is **unverified** ([§ 12](#12-what-was-validated-and-what-was-not)); the rule does not depend on it |
 | 10 | The seat is out of contact across the restart | the server lets the helper go at 15 minutes. The backlog then carries the restart's `aborted` close, which is the seat's own word, so the helper's next command does not bring it back (`Projector.php:700-714`) | the server lets it go at 15 minutes on its guess. Nothing in the backlog closes it, so its next command brings it back, as card#16148 built |
-| 11 | The machine restarts (with or without a helper waiting) | everything is closed `reporter_restart` | as today. card#16149's route A holds as written |
+| 11 | The machine restarts (with or without a helper waiting) | everything is closed `reporter_restart` | as today, and card#16149's route A holds as written, on a seat whose uptime restarts with the machine. On a seat of [§ 4.2](#42-what-takes-a-dead-helper-off) 5a or 5b nothing is closed at the start: the dead helper leaves by row 5 there, and route A's closing reap is not sent |
 | 12 | **Upgrade**: the index was written by an older reporter, the new one starts | — | the new flusher is the one that starts, so the upgrade itself keeps the helpers. The index format does not change: `child_agent_id` and `started_at` have been in every entry since the versions that introduced them, and the rule reads only `started_at` |
 | 13 | **Downgrade**: an older flusher starts on an index the new one wrote | — | it closes every older call, as it always did. The seat is back to today's behaviour from that start |
 | 14 | A machine wakes from sleep and a hook starts a second flusher | the second flusher closes every older call | it closes nothing: the machine did not restart. What `os.uptime()` reports across a sleep on each operating system is **unverified** ([§ 12](#12-what-was-validated-and-what-was-not)); if it leaves the sleep out, calls opened before a long sleep read as older than the machine and are closed, which is today's behaviour |
@@ -304,7 +341,7 @@ function a hook or a pass runs). Two starts of one build differed by up to 17 ms
 pair shows nothing: A.4 asks for at least twenty alternating rounds and compares medians.
 
 **What grows over time:** an entry of a killed terminal stays in the index until the machine restarts
-([§ 4.2](#42-what-takes-a-dead-helper-off)). The index is capped at `K.OPEN_CALLS` entries and each
+in a way the runtime reports ([§ 4.2](#42-what-takes-a-dead-helper-off), with its cases 5a and 5b). The index is capped at `K.OPEN_CALLS` entries and each
 fold reads all of them, so the fold's cost is bounded by the cap it already has.
 
 ## 6. The server: nothing changes
@@ -316,31 +353,71 @@ fold reads all of them, so the fold's cost is bounded by the cap it already has.
 | Do events an older reporter already sent fold correctly? | yes, as they did. This plan changes no fold rule, so a row closed by an old seat's restart stays closed | — |
 | What does a replay of the event log reproduce? | exactly what it reproduces today. An updated seat's log simply holds no restart close for a call that lived on | `app/Console/Commands/RebuildCommand.php` |
 | `helper_returns` (card#16148) | unchanged. A helper kept across a restart never left, so there is no absence to record. One let go on a guess while its seat was out of contact still returns at its next command, and now does so after a restart too ([§ 4.3](#43-every-sequence-a-person-produces) row 10) | `Projector.php:700-714` |
-| The lobby's count | unchanged code. It counts *working* to *idle* transitions; with the dispatch open the desk stays *working* through the helper's commands | `app/Read/Headlines.php:32-44`; `Derivation.php:56-58` |
+| The lobby's count | unchanged code. It counts *working* to *idle* transitions; with the dispatch open the desk stays *working* through the helper's commands, so none of them can be counted. Whether the helper's stop is then counted is the rule that exists today for any turn that ended with a helper out: not while the last `Stop`'s count of background tasks stands at 1 ([§ 7](#7-the-two-symptoms-on-the-cards-example)) | `app/Read/Headlines.php:32-44`; `Derivation.php:56-58`, `:72-76` |
 | A new wire field? | none. The data that answers the question is the dispatch's own open call, which the reporter now keeps | — |
 
 `CURRENT_REPORTER_VERSION` moves with the reporter's version (`app/Ingest/SchemaVersions.php:63`); that
-is the only server line the build touches.
+is the only line of server code the build touches. The build adds one server test, which pins the
+lobby's figure for the wire an updated seat sends ([§ 8](#8-the-build), S1).
 
 ## 7. The two symptoms, on the card's example
 
 One real turn. The agent dispatches a background helper and ends its turn; the reporter is updated; the
-helper runs twelve commands and stops.
+helper runs twelve commands and stops. What the lobby shows depends on one thing the card's text does
+not state: whether the count of background tasks carried by the agent's last `Stop` still stands when
+the reporter restarts ([§ 2.1](#21-the-start-up-close)). Both traces are given.
+
+**Trace 1, as Appendix A.1 drives it: the `Stop` lists the helper, and nothing else happens before the
+restart.** The count stands at 1, so the desk cannot read *idle* and the lobby counts nothing.
 
 | Moment | Today: desk, helper, lobby | After: desk, helper, lobby |
 |---|---|---|
 | the turn ends, the helper is out | *working*, drawn, 0 | *working*, drawn, 0 |
+| the reporter restarts | *unknown*, gone, 0 | *working*, drawn, 0 |
+| each of the twelve commands starts and ends | *working* then *unknown*, not drawn, 0 | *working*, drawn and busy, 0 |
+| the helper stops | nothing is sent; the desk stays *unknown* | *unknown*, leaves by the elevator, 0 |
+| **total** | **0 turns finished**; the desk flips twelve times and the helper is absent for all its work | **0 turns finished**; the desk is *working* for as long as the helper works |
+
+The lobby's figure is the same before and after on this trace, and it is not the over-count: the one
+real turn is not counted at all until the agent's next turn ends with nothing out. That is today's
+rule for every turn that ends with a helper still running, with or without a restart
+(`Derivation.php:72-76`; its own comment at `:95-112` says the state has no truthful label), and this
+plan does not change it. What the change mends on this trace is the floor.
+
+**Trace 2, as Appendix A.5 drives it: the same, with a `/clear` between the `Stop` and the restart.**
+The cleared session's end sets the count to 0 (`Projector.php:311-314`) and the helper's dispatch is
+carried to the new session, so the desk is *working* on the dispatch alone and reads *idle* the moment
+nothing is open.
+
+| Moment | Today: desk, helper, lobby | After: desk, helper, lobby |
+|---|---|---|
+| the turn ends, the helper is out | *working*, drawn, 0 | *working*, drawn, 0 |
+| the person clears the conversation | *working*, drawn, 0 | *working*, drawn, 0 |
 | the reporter restarts | *idle*, gone, **1** | *working*, drawn, 0 |
 | each of the twelve commands starts and ends | *working* then *idle*, not drawn, **+1 each** | *working*, drawn and busy, 0 |
 | the helper stops | nothing is sent | *idle*, leaves by the elevator, **1** |
 | **total** | **13 turns finished**, the helper absent for all its work | **1 turn finished** |
 
-The wire for both columns is in Appendix A.1 and A.2. The lobby figures are read from the fold's code
-([§ 2.1](#21-the-start-up-close)), and the *13* is the card's own observation; neither column was
-driven through a server here ([§ 12](#12-what-was-validated-and-what-was-not)).
+**Where these figures come from.** The wire of every column was driven here through the reporter
+(A.1, A.2, A.5). The desk states and the lobby figures were **not** driven through a server by this
+plan's author: they are read from `Derivation.php:56-58` and `:72-76`, `Projector.php:311-314` and
+`Headlines.php:32-44`. The plan's reviewer replayed both traces through the real reporter and a
+server with three helper commands in place of twelve, and read *working* / *unknown* with 0 turns
+before and after on trace 1, and *working* / *idle* with 4 turns before (1 + 3) and 1 after on
+trace 2. Test S1 of [§ 8](#8-the-build) is what holds the figures from the build on.
+
+**The card's *13*.** The card takes it from the review record of card#16148's pull request, which
+says its reviewer *ran one turn and 12 commands and read 13*. Thirteen is 1 + 12, the figure of
+trace 2, and of any trace in which the count stands at 0 when the reporter restarts. The record does
+not say which route the reviewer took (a `/clear`, or events written with the count at 0), so the
+route behind the card's figure is **UNVERIFIED**; the figure itself is reproduced by trace 2. The
+first version of this plan put *13* against trace 1, which was wrong.
 
 The second symptom is [§ 4.3](#43-every-sequence-a-person-produces) rows 2 and 3: the waiting helper
-stays beside its desk until the person answers, which is the operator's ruling on card#16149.
+is no longer taken off by the restart, and its commands and its stop are its own again. It stays
+beside its desk for the hour the server allows any silent helper, and until the person answers once
+card#16149 ships; the operator's ruling on card#16149 is met by the two changes together, not by this
+one alone.
 
 **The limit.** A seat on a reporter older than the version this builds keeps today's behaviour in
 every row above: the helper leaves at each restart of that seat's reporter, its later commands count
@@ -357,6 +434,8 @@ implements. Title ends `(closes card#16156)`.
 |---|---|
 | `fleet-reporter/fleet-reporter.js` | the selection of [§ 3.1](#31-the-new-test) in `flusherMain()`'s start-up block, with its comment; the `FLEET_REPORTER_BOOT_MS` seam beside `flusherStartSeam()`; `REPORTER_VERSION` to the next patch version |
 | `server/app/Ingest/SchemaVersions.php` | `CURRENT_REPORTER_VERSION` to the same value |
+| `server/tests/Feature/Read/` | test S1 below, beside `TheHeadlinesAnswerTheLastDayTest` |
+| `fleet-reporter/fleet-reporter.selftest.py`, the clock inventory | `os.uptime()` is a clock source the suite's inventory cannot see today: `CLOCK_READ_RE` (`:1196-1197`) matches `process.uptime(` and not `os.uptime(`, so the new read would be added with no test noticing. The build adds `os.uptime(` to the pattern and one entry to `WALL_CLOCK_SOURCES` (`:1201-1208`) for the declaration the read sits in, with its reason: *the machine's uptime, read once at a flusher's start for the start-up close; it stays on the wall clock because it is the machine's, and every rig replaces it through `FLEET_REPORTER_BOOT_MS` except R8, which reads it on purpose*. Seen red twice: with the pattern widened and the entry left out (`clock_inventory_ok()` reports an unclassified read), and with the entry present and the read removed (it reports an entry the source no longer has) |
 | `fleet-reporter/UPDATES.md` | a ledger row, touch `artifact` (`bin/reporter-version-guard.py` fails the pull request without it) |
 | `docs/changelog.d/16156.md` | one line |
 | the documents of [§ 9](#9-the-documents-the-change-makes-wrong) | in the same change |
@@ -365,22 +444,46 @@ implements. Title ends `(closes card#16156)`.
 and `install.selftest.py` run on pinned clocks, some of them days apart, and a test machine may have
 been up for two minutes. Each rig's environment sets `FLEET_REPORTER_BOOT_MS=0` (*the machine has
 been up since before every trace*) for every process it starts, and the tests of the machine-restart
-case set it to an instant after their opens. One test runs with the seam unset, on the real clock, so
-the reading itself is exercised (R8).
+case set it to an instant after their opens. One test starts its flusher with the seam unset, on the
+real clock, so the reading itself and its unit are exercised (R8).
 
 **New tests,** in `fleet-reporter.selftest.py` beside the AT-29 rigs. Each is seen red on a copy of
 the reporter carrying the planted defect, then green.
 
 | # | Test | Asserts | Planted defect that turns it red |
 |---|---|---|---|
-| R1 | The card's example | a dispatch bound to a helper, the turn ended with the helper listed as running, a flusher restart, twelve commands under the helper, its stop: no `tool.end` at the restart; every command's `parent_call_id` is the dispatch's `call_id`; the stop sends `tool.end` and `subagent.stop`, `completed`, `subagent_stop_hook`; `agent_bind_unresolved` and `subagent_stop_unmatched` are not counted | the old selection (older than the flusher) |
+| R1 | The card's example | a dispatch bound to a helper, the turn ended with the helper listed as running, a flusher restart, twelve commands under the helper, its stop: the turn's `turn.end` carries `background_tasks_open: 1`; no `tool.end` at the restart; every command's `parent_call_id` is the dispatch's `call_id`; the stop sends `tool.end` and `subagent.stop`, `completed`, `subagent_stop_hook`; `agent_bind_unresolved` and `subagent_stop_unmatched` are not counted | the old selection (older than the flusher) |
+| R1c | The card's example with a `/clear` (the trace on which the lobby over-counts) | R1 with a `SessionEnd` of reason `clear` and the new session's `SessionStart` between the `Stop` and the restart, and the helper's later hooks under the new session: the `session.end` names the dispatch in `carried_call_ids`; nothing is closed at the restart; every command's `parent_call_id` is the carried dispatch's `call_id`; the stop closes it `completed`, `subagent_stop_hook` | the old selection: the carried dispatch is closed `reap_reporter_restart` and the commands name nothing |
 | R2 | A waiting helper is answered after a restart | a helper's command open, the permission notice, a restart, then 20 minutes on the clock, then the command's own close: nothing at the restart; the close is `completed` with `match: harness_ref`; `attention.resolved` is `granted` by `call_close`; the dispatch is still open | the old selection: the match is not `harness_ref` and the dispatch is closed |
 | R3 | A machine restart closes everything | the same opens, then a flusher start with the machine's start set after them: every open call closes `aborted` / `reporter_restart` / `reap_reporter_restart`, dispatch included, inner calls first | a selection that is never true (the block deleted) |
 | R4 | The main agent's waiting command does not cost the helper | one helper out and idle, a main-agent command open, a restart, 20 minutes, the command's close: `match: harness_ref`, and the helper's dispatch is still open afterwards | the rejected two-class rule of [§ 3.3](#33-rejected-alternatives): the close is `sole_open` and closes the dispatch |
 | R5 | Two restarts, several helpers | two helpers of one agent and a helper dispatched by a helper, two flusher starts back to back: nothing is closed by either; a command under each names its own dispatch | the old selection |
 | R6 | A terminal closed in the gap | a `SessionEnd` with reason `other` before the restart: the session's calls close `reap_session_boundary`, and the restart closes nothing | none new: it pins [§ 4.2](#42-what-takes-a-dead-helper-off) row 2 against a later change. Seen red by deleting the dispatch from the boundary reap's selection |
 | R7 | An index an older reporter wrote | the opens made by the base's artifact, passed as `reporter=` the way the suite passes its defective copies (`fleet-reporter.selftest.py:22`; `git show <base>:fleet-reporter/fleet-reporter.js` into the test's own folder), then a start of the built reporter: nothing is closed and the next command names the dispatch | the old selection |
-| R8 | The real reading | no clock seam and no start seam: an open made now, a flusher start now, on a machine up longer than the test: nothing is closed | `bootAt` computed as `now()` (uptime dropped): the open is older than it and is closed |
+| R8 | The real reading, and its unit | two opens placed from the machine's **real** start, then one flusher start with no clock seam and no start seam. The test works out the machine's start itself, in its own arithmetic (on Linux, the wall clock less the first field of `/proc/uptime`; elsewhere the runtime's `os.uptime()` in seconds, multiplied in the test), and makes each open with a hook run on a pinned clock (`FLEET_REPORTER_NOW_MS`), which reads no uptime: open **B** ten seconds *before* the machine's start, open **A** ten seconds *after* it. The flusher then starts on the real clock. **B is closed** `aborted` / `reporter_restart` / `reap_reporter_restart`, and **A is not closed**. The test needs a machine that has been up for more than twenty seconds (A must lie in the past, with room), and fails by name, not skips, when it has not. The sessions of both opens can be days old on the flusher's clock; its 90-minute silent-session end closes no call (`:5456-5464`), and the assertions are on the two calls only | **the missing `* 1000`** (`now() - os.uptime()`): the machine's start is then put a thousand times too close to now (the uptime's seconds taken as milliseconds), so A, which opened ten seconds after the real start, is older than it and is closed on any machine up for more than about ten seconds. The first version of this test (one open made now) passed with that defect: an open made a moment ago is kept by it, and one made ten minutes earlier is closed. Also red with `bootAt` computed as `now()` (uptime dropped: A is closed) and with the selection never true (B is kept) |
+| R9 | A waiting helper is refused after a restart | a helper's command open, the permission notice, a restart, then the helper's `SubagentStop` (a refusal fires no hook of its own; the helper's stop is the first the reporter hears): nothing at the restart; the stop closes the waiting command `aborted` / `turn_boundary` / `reap_turn_boundary` and the dispatch `completed` / `subagent_stop_hook`, and the wait ends by card#16008's rule (`agentsEndedWith()`, `dropFromWaits()`, `:3239-3241`) | the old selection: the waiting command is closed at the restart as `reap_reporter_restart`, and the stop finds no dispatch (`subagent_stop_unmatched`) |
+
+**One new server test,** because nothing in R1 to R9 reads the lobby's figure, which is the card's
+title:
+
+| # | Test | Asserts | What turns it red |
+|---|---|---|---|
+| S1 | The lobby counts a helper's work as none of its agent's turns | events in the shape the built reporter sends for R1 and R1c, with three helper commands, folded as the fold's tests fold theirs, then `Headlines::build()`. **(a)** R1c's wire (the dispatch carried and kept, each command naming it, the stop): `turns_finished.total` is 1, and no *working* to *idle* row exists before the stop. **(b)** R1's wire (no `/clear`): the total is 0, the desk is *working* until the stop and *unknown* after it. **(c)** the control, R1c's trace as a seat behind this version sends it (the restart's close pair, then each command with `parent_call_id: null`, no stop): the total is 4, one for the restart and one for each command | it is its own proof that it can fail: (c)'s events under (a)'s assertion read 4 where 1 is asserted. A later fold change that counts a kept helper's commands, or that mints *idle* while the dispatch is open, turns (a) red |
+
+S1's events are written by hand to the shape R1 and R1c assert on the reporter's side; no test feeds
+a real spool to the fold. That hop is in [§ 13](#13-conditions-that-cross-a-boundary).
+
+**Sequences of [§ 4.3](#43-every-sequence-a-person-produces) with no test of their own, and why:**
+
+| Row | Sequence | What stands in for a test |
+|---|---|---|
+| 4 | the helper finished during the gap | the existing drain-before-close test (last row of the next table), re-pointed |
+| 6 | the terminal killed during the gap | nothing can be asserted on the reporter: no hook fires and nothing is sent. The server's hour is `AHelperTheServerLetGoComesBackTest`'s first case |
+| 10 | the seat out of contact across the restart | its two halves are tested apart and never joined: R1 (nothing in the backlog closes the helper) and `AHelperTheServerLetGoComesBackTest::test_a_helper_dropped_when_its_agent_went_quiet_comes_back_at_its_next_command` (a `server_offline` close is undone by the helper's next command). A joined test would need a real spool fed to the fold, which the suite has no rig for |
+| 13 | a downgrade | the old reporter's behaviour is today's, and today's tests are its record; nothing new runs |
+| 14 | a wake from sleep | no rig can sleep a machine. [§ 12](#12-what-was-validated-and-what-was-not) lists the reading as unverified |
+| 4.2, 5a and 5b | a restart the runtime does not report | not reproducible on the suite's machine. With `FLEET_REPORTER_BOOT_MS=0` every rig already runs as such a seat does, so R1, R2 and R5 are also the statement that nothing is closed there; what the server then does is row 6 above |
+
 
 **Existing tests that state the old rule, and change with it:**
 
@@ -391,11 +494,13 @@ the reporter carrying the planted defect, then green.
 | `fleet-reporter.selftest.py:6287-6291`, `:7285`, and the `FLEET_REPORTER_FLUSHER_START_MS` uses of `light-hook.selftest.py:330-341`, `:367`, `:395`, `:560` | pin the start so the close selects nothing | still pass. Their comments name the old rule and are corrected; whether each still needs its pin is the builder's to check, test by test, and a pin that is no longer needed is removed |
 | `plan-15513-light-hook.md:550`'s test (a completion waiting in the tray closes `completed`, not `reporter_restart`) | red when the drain runs after the close | with the new rule it can no longer go red that way on one machine start. It is re-pointed at the machine-restart case, where the drain's order still decides the outcome, and seen red there |
 
-**Server tests:** none change. `AHelperTheServerLetGoComesBackTest`, `TheTurnCarriesOnAfterASilenceTest`
-and `At5BlockedTest` feed `reap_reporter_restart` closes to the fold; the value is still sent after a
-machine restart and still comes from older seats, so they stay as they are.
+**Existing server tests:** none change; S1 is added. `AHelperTheServerLetGoComesBackTest`,
+`TheTurnCarriesOnAfterASilenceTest` and `At5BlockedTest` feed `reap_reporter_restart` closes to the
+fold; the value is still sent after a machine restart and still comes from older seats, so they stay
+as they are.
 
-**Run before the pull request:** the new rigs and the changed ones, `light-hook.selftest.py` and
+**Run before the pull request:** the new rigs and the changed ones, the clock inventory block, S1
+(on a private database, never the shared one), `light-hook.selftest.py` and
 `install.selftest.py` (their rigs gain the pin), `python3 bin/reporter-version-guard.py`,
 `python3 tools/design/verify-event-schema.py`, `verify-fleet-state.py` and `verify-floor.py` (the
 documents below are read by them), and A.4's cost reading. CI runs the whole reporter suite.
@@ -408,13 +513,16 @@ documents below are read by them), and A.4's cost reading. CI runs the whole rep
 | `EVENT-SCHEMA.md` § 8.3 | the carry paragraph's last sentence (`:5254`) | a carry that never pairs is closed by *its own `SubagentStop`, a flusher restart or the server's 60-minute dispatch ceiling* | *a machine restart* in place of *a flusher restart* |
 | `EVENT-SCHEMA.md` § 6.6 | the outcome table (`:3089`) | lists `reap_reporter_restart` as a reap | unchanged text; the value's meaning narrows to a machine restart, which the § 8.3 row states |
 | `EVENT-SCHEMA.md` § 6.13 | `:3692`, `:3713` | a restarted flusher's reap among the reaps that end no wait; a command *open when the flusher restarted* that closes under an id no longer held | the first stays true for a machine restart; the second no longer arises on one machine start and is said to be a seat behind this version |
+| `EVENT-SCHEMA.md` § 6.13 | `:3708-3709` | *An agent the reporter does not know to be alive is not recorded. The helper whose dispatch a `StopFailure` or a flusher's restart reaped is one* | the `StopFailure` half stands. A flusher's restart no longer reaps the dispatch of a running helper, so that helper is known and is recorded; the restart half is kept for a machine restart (where the helper is dead and asks nothing) and for a seat behind this version |
+| `EVENT-SCHEMA.md` § 6.13 | `:3720-3721` | the wait can end early *at a close matched by a guess: a call reaped by a flusher's restart finishes more than 15 minutes later* and is matched to another agent's call | a call open across a flusher's restart is still held and closes by its own reference, so this early end no longer arises on a seat at this version; said to be a seat behind it |
+| `EVENT-SCHEMA.md` § 6.13 | `:3725-3726` | the wait can end early *after a flusher's restart, which closes every open dispatch and so forgets … a helper that opens no call after it* | a flusher's restart closes no dispatch of a running helper and forgets none; the item is removed for a seat at this version and kept, in one clause, for a seat behind it |
 | `EVENT-SCHEMA.md` § 6.15 | `:4226-4227` | *A flusher RESTART emits no activity at all: § 8.3's last row reaps every call older than the flusher's own start, the dispatch among them* | a restart emits no activity because the kept entry carries the state the wire was last told (`fleet-reporter.js:2015-2017`); a machine restart closes the dispatch |
 | `EVENT-SCHEMA.md` AT-29 | `:8522-8526`, `:8558` | *A one-pass flusher reaps every call older than its own start … which is right for a restart*; *a genuine flusher restart reaps the dispatch* | the seam's reason restated for the tests that still need it; the restart assertion as [§ 8](#8-the-build) splits it |
-| `EVENT-SCHEMA.md` § 13, § 14, § 15, § 16 | — | — | an acceptance entry for R1 to R8; the seam in the list of test seams; a decision row with the next free number (read it from the tree: `grep -n "^| [0-9]\+ |" docs/design/EVENT-SCHEMA.md`); the build row |
+| `EVENT-SCHEMA.md` § 13, § 14, § 15, § 16 | — | — | an acceptance entry for R1 to R9 (R1c included), and S1 where the server's tests are listed; the seam in the list of test seams; a decision row with the next free number (read it from the tree: `grep -n "^| [0-9]\+ |" docs/design/EVENT-SCHEMA.md`); the build row |
 | `FLEET-STATE.md` § 4.4 | the *not an exit* row (`:694`) | names `reap_reporter_restart` among closes that do not end a wait | true still; one clause that from this reporter version the value follows a machine restart only |
-| `FLOOR.md` § 5.1 | `:3009-3010`, `:3014-3015`, `:3020` | three limits of the pennant that begin *when the seat's reporter restarts* | removed for a seat on this version, and kept in one sentence for a seat behind it, in the form the paragraph's last sentence already uses for `0.11.5`. If the builder adds a decision row, its number is read from the tree at build time |
+| `FLOOR.md` § 5.1 | `:3009-3010`, `:3014-3015`, `:3020` | three limits of the pennant that begin *when the seat's reporter restarts* | removed for a seat on this version, and kept in one sentence for a seat behind it, in the form the paragraph's last sentence already uses for `0.11.5`. The text must **not** say that a waiting helper now stays until the person answers: what it may say is that a reporter update no longer takes a helper off the floor, and that a helper waiting in silence still leaves an hour after its last command and comes back at its next, until card#16149 changes that. If the builder adds a decision row, its number is read from the tree at build time |
 | `FLOOR.md` § 6.9 | `:6388`, a helper at work with no open dispatch: *… restart closed; and one never bound to its call* | a reporter restart is one of the reasons | kept for a machine restart and for seats behind this version, said so |
-| `fleet-reporter/UPDATES.md` | the ledger | — | the new row: *Fixed: a helper that is running when the reporter is updated stays on the floor and its commands stay its own* |
+| `fleet-reporter/UPDATES.md` | the ledger | — | the new row: *Fixed: a reporter update no longer takes a running helper off the floor, and the helper's commands stay its own.* Nothing in the row says for how long a helper stays: that is the server's hour of silence, which this version does not change |
 | `fleet-reporter/README.md`, `INSTALL.md` | where upgrading is described | — | read at build time for a sentence that says an update drops running helpers; none was found by `grep -n "restart" fleet-reporter/README.md fleet-reporter/INSTALL.md` at this commit, which the builder re-runs |
 | `plan-16106-helper-ceiling.md` | *Across a reporter restart* (`:110-114`) | the floor loses the helper at a restart | a dated note that card#16156 ends this from its reporter version on. The plan is a record; its text is not rewritten |
 | `plan-16148-helper-comes-back.md` | § 3.7 row C9 (`:507`) | a close at flusher start is the reporter's guess and is not undone | the same dated note |
@@ -426,12 +534,23 @@ documents below are read by them), and A.4's cost reading. CI runs the whole rep
 `plan-16149-keep-showing-wait.md` § 3.6 names this card as the owner of *a reporter restart during the
 wait*, and its § 3.7 is the open defect of a dead helper renewed by later waits.
 
-**§ 3.6 is met.** A helper waiting for a person is kept across every reporter restart that is not a
-machine restart, with its waiting command, so the helper stays beside its desk until the person
-answers ([§ 4.3](#43-every-sequence-a-person-produces) rows 2 and 3). The machine-waking-from-sleep
-paragraph of § 3.6 is row 14. Its § 5 row 12 (*the reporter restarts while the harness and the helper
-live on*) becomes *stays*; row 11 (the machine restarts) stays as written, and so does route A of its
-ruling 1 and test U8.
+**§ 3.6's cause is removed; its picture is complete only with card#16149 itself.** A helper waiting
+for a person is kept by the reporter across every restart that is not a machine restart, with its
+waiting command, so the restart no longer takes it off and no longer makes it unreachable
+([§ 4.3](#43-every-sequence-a-person-produces) rows 2 and 3). How long it is then drawn is the
+server's rule: on `dev` today an hour after its last command (`Sweep::orphanCloses()`,
+`app/Sweep/Sweep.php:289-318`, no exception for a waiting desk), and until the person answers once
+card#16149's hold ships. Neither change alone meets the operator's ruling across a restart; the two
+together do. The machine-waking-from-sleep paragraph of § 3.6 is row 14. Its § 5 row 12 (*the reporter
+restarts while the harness and the helper live on*) becomes *stays*, for as long as that plan's own rule holds a
+waiting helper.
+
+**Row 11, route A and test U8 stay as written on a seat whose uptime restarts with the machine,** and
+not on the two kinds of seat of [§ 4.2](#42-what-takes-a-dead-helper-off) 5a and 5b (a container that
+reports its host's uptime; a Windows machine shut down with Fast Startup; both partly inferred, as
+marked there). On those, a restart of the agents' machine sends no `reap_reporter_restart`: route A's
+heartbeat puts the dead helper back, no reap follows to close it, and it is one more dead helper with
+an open row, which leaves by § 3.7's rules. That plan's row 11 and route A should say so in a clause.
 
 **§ 3.7 is untouched, and is not made worse.** What is left of the restart case there is one route: a
 terminal killed outright while the reporter restarts, on a machine that stays up. Before this plan the
@@ -445,7 +564,9 @@ patient one, and does not claim to.
 > machine itself has restarted since the call opened, so a running helper keeps its row, its commands
 > and its stop across a reporter update or crash; a restart therefore neither takes a waiting helper
 > off the floor nor ends a dead one, and a helper whose terminal was killed leaves by the rules of
-> § 3.7 whether or not the reporter restarted in between.
+> § 3.7 whether or not the reporter restarted in between. Where the runtime does not report the
+> machine's restart (a container that shows its host's uptime, a Windows shutdown with Fast Startup),
+> a machine restart is such a case too: no reap is sent, and the dead helper leaves by § 3.7.
 
 Ruling 3's own sentence there reads *unless its seat reports it closed (it stops, its agent's turn or
 session ends with it, or the seat's reporter restarts)*; the last clause becomes *or the seat's
@@ -453,27 +574,23 @@ machine restarts*.
 
 ## 11. Questions that are the product owner's
 
-**Q1. What should the floor show when a terminal is killed outright during a reporter restart, on a
-machine that stays up?**
+**None.** The design is buildable without a ruling.
 
-The reporter cannot tell that helper from a live one: a killed terminal sends nothing, with or without
-a restart.
+The first version of this plan asked here what the floor should show when a terminal is killed
+outright during a reporter restart. That is not a choice: the only other answer is to close every
+helper at every restart, which is the defect this card removes, and the card's brief already rules
+that a dead helper must leave and a live one must stay. It is stated as a consequence instead.
 
-- **It stays as any killed terminal's helper stays (recommended, and what the design builds).**
-  *Example:* a helper last ran a command at 14:00. At 14:05 the reporter is updated and, in the same
-  minute, the terminal's process is killed. The helper is drawn, idle, until 15:00, when the server
-  lets it go. On a day with no update the same kill shows exactly that. If its desk was waiting for a
-  person, card#16149's ruling 3 governs it, as on any day.
-- **It leaves at the restart.** *Example:* the same helper is gone at 14:05. But the only way to do
-  that is to close every helper at every restart, which is today's behaviour: a helper that was alive
-  at 14:05 is gone too, and each command it then runs is counted as a turn. There is no version of
-  this answer that removes only the dead one.
+**The consequence.** A helper whose terminal is killed outright while the reporter restarts, on a
+machine that stays up, is drawn for up to an hour after its last command, as for any killed terminal
+on a day with no restart ([§ 4.2](#42-what-takes-a-dead-helper-off) row 5). *Example:* a helper last
+ran a command at 14:00. At 14:05 the reporter is updated and, in the same minute, the terminal's
+process is killed. The helper is drawn, idle, until 15:00, when the server lets it go. The same holds
+after a restart of the agents' machine on the two kinds of seat where the runtime does not report it
+(§ 4.2, 5a and 5b). When card#16149 ships and that helper's desk was waiting for a person, its
+ruling 3 and its § 3.7 govern the helper, as on any day.
 
-*Recommendation:* the first. It costs a dead helper up to an hour on the floor in a rare case, and it
-is the price of never removing a live one.
-
-No other question is the operator's. That a machine restart still closes everything is not a choice:
-after it nothing is alive.
+That a machine restart still closes everything is not a choice either: after it nothing is alive.
 
 ## 12. What was validated, and what was not
 
@@ -483,19 +600,29 @@ after it nothing is alive.
   card's and card#16149's reading of the code line for line.
 - The rule, driven the same way against a scratch copy with the one selection line changed (A.2).
 - The cost figures of [§ 5](#5-the-reporters-cost-measured) (A.3, A.4).
+- The reporter's wire for the card's example with a `/clear` before the restart, today and with the
+  one line changed (A.5).
 - On the development host, a Linux container, `os.uptime()` equals `/proc/uptime` and counts from the
   container's own start, not the host's (A.3 prints both, and the host kernel's `btime`, which is days
-  earlier). A container restart is therefore read as a machine restart, which is right: no process
-  survives it.
+  earlier). The container's `/proc/uptime` is served by lxcfs (`mount | grep lxcfs`). **On this host**
+  a container restart is therefore read as a machine restart, which is right: no process survives it.
+  That does not carry to a container that does not serve its own `/proc/uptime`
+  ([§ 4.2](#42-what-takes-a-dead-helper-off), 5a).
+- Which source the runtime's library reads for the uptime, at its source, on Linux and on Windows
+  (§ 4.2, 5a and 5b; the branch read is named there).
+- The findings of this plan's review, each against the code, before the text was changed.
 - Every `path:line` above was read at this commit while writing.
 
 **UNVERIFIED**
 
 | Item | What would verify it |
 |---|---|
-| The lobby's figures of [§ 7](#7-the-two-symptoms-on-the-cards-example) (*13* and *1*) were not driven through a server. The *13* is the card's observation; the *1* is read from `Derivation.php:56-58` and `Headlines.php:32-44` | feed A.1's and A.2's spools to a server test and read `Headlines::build()` |
+| The desk states and lobby figures of [§ 7](#7-the-two-symptoms-on-the-cards-example) were not driven through a server by this plan's author. They are read from the fold's code; the plan's reviewer replayed both traces through a server with three commands and read the figures § 7 gives (0 and 0 on trace 1; 4 and 1 on trace 2) | test S1 of [§ 8](#8-the-build) |
+| By which route the card's own *13* was observed. The review record it comes from says *one turn and 12 commands*, and not whether a `/clear` or a count of 0 was in the trace | the events that reviewer fed, if they were kept |
+| That a plain Docker container shows its host's `/proc/uptime` ([§ 4.2](#42-what-takes-a-dead-helper-off), 5a). **Inferred** from the library reading that file first | in such a container: `node -p "os.uptime()"` beside the container's age (`docker inspect`'s start time) |
+| That the libuv bundled with the Node versions seats run reads the uptime as its `v1.x` branch does today | read `uv_uptime()` at the tag `process.versions.uv` prints on a seat |
 | What `os.uptime()` reports across a **sleep**, on Linux, macOS and Windows. The development host does not sleep | on a laptop of each kind: read it, sleep ten minutes, read it again. If the sleep is left out, [§ 4.3](#43-every-sequence-a-person-produces) row 14 falls back to today's behaviour for calls opened before a long sleep |
-| Whether a **Windows shutdown with fast start-up** resets what `os.uptime()` reports. If it does not, calls from before the shutdown are kept though dead, and leave by [§ 4.2](#42-what-takes-a-dead-helper-off) row 5 | read it before and after a shutdown and start on a Windows seat |
+| Whether a **Windows shutdown with Fast Startup** resets what `os.uptime()` reports. **Inferred** that it does not ([§ 4.2](#42-what-takes-a-dead-helper-off), 5b): calls from before the shutdown are then kept though dead, and leave by row 5 | read it before and after a shutdown and start on a Windows seat |
 | That the harness fires `SessionEnd` when a terminal window is **closed** (as against quit from inside), and with which `reason`. The reporter's enum and fixture show the hook exists (`:167`, `fixtures/hooks/SessionEnd.json`), not when it fires | a capture on an interactive seat |
 | That the harness lets a helper dispatch a helper. The reporter's code allows for it (`:3233-3234`); no recorded event in this tree shows one | a capture, or a query of the store for a dispatch row whose `agent_scope` is `subagent` |
 | A machine whose clock was wrong at start and stepped later: calls opened before the step can read as older than the machine (closed, today's behaviour) or younger than it after a restart (kept though dead, [§ 4.2](#42-what-takes-a-dead-helper-off) row 5) | not driven; both directions end in a state the design already has an exit for |
@@ -507,7 +634,11 @@ after it nothing is alive.
 |---|---|
 | The entry is kept but some other path closes the helper wrongly after a restart | R2, R4: the dispatch is still open after the unrelated closes |
 | The machine-restart close stops working | R3, and R8 for the real reading |
-| The suite passes or fails with the test machine's uptime | the rigs pin the seam; R8 is the one test that reads the real value, and it asserts only a just-opened call |
+| The machine's start is computed in the wrong unit, or with the uptime dropped | R8: an open placed ten seconds after the machine's real start must stay, and one ten seconds before it must close |
+| The new clock read goes unseen by the suite's clock inventory | the build widens `CLOCK_READ_RE` and classifies the read; seen red both ways ([§ 8](#8-the-build)) |
+| The lobby counts a kept helper's commands after all | S1 |
+| A waiting helper is taken to stay for hours on the strength of this change alone | not a code hazard; the documents of [§ 9](#9-the-documents-the-change-makes-wrong) are worded so that they do not say it |
+| The suite passes or fails with the test machine's uptime | the rigs pin the seam; R8 is the one test that reads the real value. It places its opens from the machine's real start, needs a machine up for more than twenty seconds, and fails by name when it is not |
 | Dead entries pile up on a seat that never restarts | `open_calls` on the heartbeat, `open_call_index_overflow`, the `index_overflow` flag |
 
 **Deliberately not defended**
@@ -525,14 +656,16 @@ after it nothing is alive.
 |---|---|---|---|
 | A dispatch call that is open on the wire is one the reporter still holds and will name in its helper's commands and close at its stop | the reporter, from this version (`EVENT-SCHEMA.md` § 8.3, § 8.5) | nobody on the server. The fold trusts `parent_call_id` and the stop | whether the helper is alive. The server bounds that with its hour of silence |
 | `reap_reporter_restart` means the seat's machine restarted, from this version; from an older reporter it means any flusher start | the reporter; the heartbeat carries the version | nobody. No server rule reads the difference | which of the two an old event meant |
-| The machine's start is read correctly | the operating system, through the runtime | the reporter's R8, for a call just opened | sleep and fast start-up behaviour on machines not tested ([§ 12](#12-what-was-validated-and-what-was-not)) |
+| The machine's start is read correctly | the operating system, through the runtime | the reporter's R8, on the suite's machine: the unit, and both sides of the real start | whether the figure restarts with the agents' machine on a seat not tested: sleep, a container that shows its host's uptime, a Windows shutdown with Fast Startup ([§ 4.2](#42-what-takes-a-dead-helper-off), [§ 12](#12-what-was-validated-and-what-was-not)) |
+| The events S1 folds have the shape an updated reporter sends | the reporter's R1 and R1c, which assert that shape on the spool | nobody mechanically: S1's events are written by hand | that the two stay alike. A reporter change that alters the shape reds R1 or R1c, and the person changing them is the check on S1 |
+| A helper waiting for a person is held past the server's hour | card#16149's server change, not merged | nobody in this change | when it ships. Until then a waiting helper leaves an hour after its last command |
 | A seat is on this version | the seat's operator, by updating | the site's *reporter outdated* notice (`SchemaVersions::CURRENT_REPORTER_VERSION`) | — |
 
 ---
 
 ## Appendix A — the measurements
 
-All four ran under a private `HOME` and spool in a scratch folder, with `FLEET_REPORTER_CONFIG`
+All five ran under a private `HOME` and spool in a scratch folder, with `FLEET_REPORTER_CONFIG`
 naming a config of three keys (`seat_id`, an absolute `spool_dir`, `enabled: true`) and no site, so
 nothing was sent anywhere. A fresh `flusher.lock` was written before each hook so that no hook
 started a flusher of its own; the only flushers were one-pass (`FLEET_REPORTER_ONE_PASS=1`) and
@@ -581,3 +714,30 @@ On A.2's spool, five rounds of: remove the lock, time one one-pass flusher of th
 commit, remove the lock, time one of the scratch copy, wall time from `date +%s%N` around each. The
 builder repeats it with the built reporter in the second place and at least twenty rounds, and
 compares medians.
+
+### A.5 The card's example with a `/clear` before the restart
+
+A.1's hooks, with two more between the `Stop` and the restart: `SessionEnd` (`reason: clear`) for the
+session, then `SessionStart` (`source: clear`) for a new one. The twelve command pairs and the
+`SubagentStop` then carry the new session's id, as the harness re-homes a running helper
+(`reapSessionBoundary()`'s comment, `:2703-2714`). Run once against the reporter at this commit and
+once against A.2's scratch copy. Before the restart both spools hold `turn.end` with
+`background_tasks_open: 1` and `session.end` with one id in `carried_call_ids`. After it:
+
+```
+today's reporter
+ 1x  tool.end        Agent aborted reap_reporter_restart
+ 1x  subagent.stop   aborted reap_reporter_restart
+12x  tool.start      Bash subagent parent_call_id=null
+12x  tool.end        Bash completed post_tool_use
+     counters: agent_bind_unresolved 12, subagent_stop_unmatched 1; no event for the SubagentStop
+
+the scratch copy
+12x  tool.start      Bash subagent parent_call_id=<the carried dispatch's call_id>
+12x  tool.end        Bash completed post_tool_use
+ 1x  tool.end        Agent completed subagent_stop_hook
+ 1x  subagent.stop   completed subagent_stop_hook
+     nothing at the restart; neither counter raised
+```
+
+Neither spool was fed to a server here ([§ 7](#7-the-two-symptoms-on-the-cards-example) says who did).
