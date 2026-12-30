@@ -460,10 +460,15 @@ go; a dispatch that a session's end closed is a close by the seat to all three, 
 `server_session_close` is in
 read 2's list for one reason: on a command's row it says that the command's session ended, on the
 flusher's guess in the route above, and not that the seat saw the command finish. Live, it changes
-one reading: a command a session's end closed while it was still open, which needs a sweep that was
-not running, or, at a session's real end, the loss of the reporter's own close of that command, which
-is sent before the `session.end` (`reapSessionBoundary()`, `fleet-reporter/fleet-reporter.js:2711-2735`
-at `389eba6f`). Such a command, started during a wait, now keeps its helper through the next wait:
+one reading: a command a session's end closed while it was still open. An ordinary network outage
+reaches that with the sweep running throughout: the seat's flusher keeps writing while offline, so a
+command started in a second terminal and that terminal's silent `session.end` both wait in the spool,
+and when the network returns the command is opened and then closed `server_session_close` before its
+15-minute ceiling can exist. The member therefore matters live as well as on a rebuild: without it
+that helper, still at work, is closed `server_orphan` beside a waiting desk. The other routes to the
+reading are a sweep that was not running and, at a session's real end, the loss of the reporter's own
+close of that command, which is sent before the `session.end` (`reapSessionBoundary()`,
+`fleet-reporter/fleet-reporter.js:2711-2735` at `389eba6f`). Such a command, started during a wait, now keeps its helper through the next wait:
 the cost [§ 3.7](#37-one-sign-of-life-per-wait) states for part 3, and no more.
 
 So an open row, a guessed close and a session's close of a command count alike, and the statement
@@ -1003,8 +1008,9 @@ A command started during that last wait and still running at its end counts
 Rows 1 to 20 are about such a helper: the one that waits is one whenever the command it asks about was
 started after the desk's last wait ended, or during it and was unfinished at its end, which is every
 case but those [§ 3.7](#37-one-sign-of-life-per-wait) lists as not kept. Of those, the ones with a
-command behind them are row 32, the second half of row 6, and a command started in the earlier part
-of a wait made of two terminals' overlapping requests, which has no row here. Rows 21 to 32 are the
+command behind them are row 32, the second half of row 6, rows 4 and 15 to 17 at a later wait (a
+helper whose pennant came down while its prompt still waits), and a command started in the earlier
+part of a wait made of two terminals' overlapping requests, which has no row here. Rows 21 to 32 are the
 sequences in which
 [§ 3.7](#37-one-sign-of-life-per-wait)'s rule decides, and include a helper that is not one. *Leaves at its hour* below means: if it starts no command in that hour, the sweep
 closes it, and its next command brings it back (card#16148).
@@ -1282,7 +1288,7 @@ none: nothing new is drawn, and AT-D3-46, the next free one there, is not taken.
 
 Pull request 1 is one change because the hold without the statement loses a helper just after the
 answer, and the statement without the hold has nothing to end. **It is not started before the rule of
-[§ 3.7](#37-one-sign-of-life-per-wait) has been through a design review**: the operator's decision was given on the terms that the rule is designed, reviewed and then built, and this revision is the first of the three. It may run beside anything that does not edit `Sweep::orphanCloses()`,
+[§ 3.7](#37-one-sign-of-life-per-wait) has been through a design review**: the operator's decision was given on the terms that the rule is designed, reviewed and then built, and the rule has now been designed and reviewed ([§ 15](#15-what-was-validated-and-what-was-not)). It may run beside anything that does not edit `Sweep::orphanCloses()`,
 `Projector::attentionResolved()` or `resolveRequests()`. Pull request 2 follows it because the row it
 puts back is kept by pull request 1's hold. A change that
 lands first and takes a decision row or an acceptance-test number moves this one to the next.
@@ -1724,6 +1730,8 @@ the command fail without the `closed_at IS NULL` arm. The author ran none of thi
 - **No browser check was run.** [§ 4](#4-what-the-helper-shows-on-the-floor) is read from `FLOOR.md`:
   a kept helper is an ordinary element of `subagents[]`, drawn by code this change does not touch.
 - The line numbers are those of `3f4d1663` and are pointers.
+
+**Run by the review of this revision**, in a scratch build of § 3.2, § 3.3 and [§ 3.7](#37-one-sign-of-life-per-wait) on a private database, with a sweep every five minutes: the two-terminal route of § 3.4 rebuilt after the answer and during the wait; the network-outage route of § 3.4; the overlapping-terminals and `/clear` sequences of § 3.7; T7 legs (e) and (f) and T17 leg 4, each seen red on its planted defect. Where a line above says one of these was not run, this paragraph is the later record. Not run by anyone: the reporter itself driving these sequences, and minute-exact times.
 
 ## 16. What the reviews changed
 
