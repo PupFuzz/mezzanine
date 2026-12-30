@@ -4634,7 +4634,7 @@ function classify(status, headers, text) {
   return { kind: 'retryable', status, foreign: true, body: parsed, text };
 }
 
-/* A TIMING-ONLY TEST SEAM, beside FLEET_REPORTER_NOW_MS and as inert (AT-29, card#12451): the instant a
+/* A TIMING-ONLY TEST SEAM, beside FLEET_REPORTER_NOW_MS and as inert (AT-33): the instant a
  * one-pass flusher takes as its OWN START for § 8.3's restart reap, so the suite can drive the pass of a
  * flusher that was already running when the calls it holds were opened. It can only move the start EARLIER
  * (it narrows the reap and never widens it), and gates nothing else. */

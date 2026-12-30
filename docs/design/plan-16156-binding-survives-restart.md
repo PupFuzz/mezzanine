@@ -1,6 +1,9 @@
 # Plan — a running helper stays the same helper when the seat's reporter restarts (card#16156)
 
-**Status:** designed, not built. One reporter change, in one pull request. No change to the server's
+**Status:** built, in reporter `0.11.6`. The text below is the design as it was reviewed, and where it says *today* it
+means before the build. One difference: with the machine's start pinned, no existing test needed its flusher-start
+pin ([§ 3.1](#31-the-new-test), [§ 8](#8-the-build)), so all of them were removed; `flusherStartSeam()` stays for the one new check that
+a call opened after the flusher's start is left alone. One reporter change, in one pull request. No change to the server's
 code (one server test is added), no wire field, no `schema_version` move, nothing new on disk.
 
 **Scope:** the rule by which a starting flusher closes the calls it finds open
