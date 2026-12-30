@@ -6,6 +6,11 @@ pin ([§ 3.1](#31-the-new-test), [§ 8](#8-the-build)), so all of them were remo
 a call opened after the flusher's start is left alone. One reporter change, in one pull request. No change to the server's
 code (one server test is added), no wire field, no `schema_version` move, nothing new on disk.
 
+**Note, 2026-12-30 (card#16167).** From reporter `0.11.13` a close that names a call the reporter no longer holds is a
+synthesized pair and never a guess. So the *keep only helpers* rule of [§ 3.3](#33-rejected-alternatives) would no longer lose the helper to a
+`sole_open` close, and test R4's planted defect fails on the command's own match alone. That row's other reason, two classes of
+call where one rule does, stands.
+
 **Scope:** the rule by which a starting flusher closes the calls it finds open
 (`EVENT-SCHEMA.md` § 8.3, last row). Today it closes every call older than the flusher. After this
 plan it closes every call older than the **machine's last start**, and nothing else.

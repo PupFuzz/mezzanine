@@ -23,6 +23,13 @@
    screen: the guessed close and the failed turn ([§ 7.2](#72-where-it-can-drop-while-a-prompt-waits)).
    Both are stated beside the three of ruling 3, and this plan designs no mechanism for either.
 
+**Note, 2026-12-30 (card#16167).** From reporter `0.11.13` a finish that carries its command's id is matched to that command
+or to none, so the guessed close ends for it wherever this plan states it as a limit: *The sign can drop on a guess* in
+[§ 1](#1-what-the-product-should-do), *Which call a close is of* in [§ 5.1](#51-the-reporter), the restart and other-terminal rows of
+[§ 7.1](#71-where-the-sign-stays-up-after-the-answer), the guessed close of [§ 7.2](#72-where-it-can-drop-while-a-prompt-waits)
+and item 4 of ruling 4. The operator approved it (`opq-1798654596-e5e9`). The limit stands as accepted for a finish that carries
+no id, and on a seat before that version. The text below is the record as it was ruled on.
+
 Read at `dev` `a6d3a048`. Every line number below is that commit's.
 
 ---
