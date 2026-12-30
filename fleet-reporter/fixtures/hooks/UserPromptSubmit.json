@@ -9,6 +9,24 @@
       "permission_mode": "acceptEdits",
       "hook_event_name": "UserPromptSubmit",
       "prompt": "<prompt text, never transits>"
+    },
+    {
+      "session_id": "11111111-2222-4333-8444-000000000000",
+      "transcript_path": "~/.claude/projects/-home-agent-proj/11111111-2222-4333-8444-000000000000.jsonl",
+      "cwd": "/home/agent/proj",
+      "prompt_id": "aaaaaaaa-bbbb-4ccc-8ddd-000000000001",
+      "permission_mode": "acceptEdits",
+      "hook_event_name": "UserPromptSubmit",
+      "prompt": "<task-notification>\n<task-id>a0000000000000000</task-id>\n<report text, never transits>"
+    },
+    {
+      "session_id": "11111111-2222-4333-8444-000000000000",
+      "transcript_path": "~/.claude/projects/-home-agent-proj/11111111-2222-4333-8444-000000000000.jsonl",
+      "cwd": "/home/agent/proj",
+      "prompt_id": "aaaaaaaa-bbbb-4ccc-8ddd-000000000001",
+      "permission_mode": "acceptEdits",
+      "hook_event_name": "UserPromptSubmit",
+      "prompt": "<channel source=\"…\" kind=\"…\" target_id=\"…\"><built from the transcripts' opening, not captured from the hook></channel>"
     }
   ]
 }

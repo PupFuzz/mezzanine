@@ -318,7 +318,8 @@ Code asks for permission on a seat set to run without prompts. Claude Code reads
 
 A permission prompt shows the desk as *blocked* through the `Notification` hook. Claude Code sends that once the prompt
 has waited about six seconds, and in a terminal session each keystroke puts it off, so a prompt answered sooner does not
-show (D1 § 6.12).
+show (D1 § 6.12). The desk stays *blocked* until every agent that could have been the one asking has finished what it
+had open or ended its turn, or until you type an instruction into that terminal (D1 § 6.13).
 
 **The command is pinned per OS**: `node <abs path> hook <Hook>` on POSIX; on Windows
 `node "C:/Users/<u>/AppData/Local/fleet-reporter/fleet-reporter.js" hook <Hook>` — forward slashes,

@@ -1733,8 +1733,10 @@ closed with no log line. Three consequences bind this design:
 2. **Every predicate in the reporter that classifies anything reports both branch counts in the
    heartbeat**, and **D2:** the server alarms when a branch goes constant
    ([§ 9.4](#94-the-predicate-constant-alarm)).
-   Classification predicates *label*; they never suppress. The one exception is statusLine sampling
-   ([§ 6.11](#611-contextsample)), whose suppressions are counted individually.
+   Classification predicates *label*; they never suppress. The exceptions are two: statusLine sampling
+   ([§ 6.11](#611-contextsample)), whose suppressions are counted individually, and
+   `prompt_from_harness`, whose `true` branch withholds an `attention.resolved`
+   ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 2), counted on both branches and per kind.
 3. **The heartbeat plus the staleness alarm is the structural backstop** ([§ 9](#9-liveness-heartbeat-staleness-and-the-predicate-alarm)).
    The incident's real cost was not the wrong predicate — it was that "wrong" and "working" looked
    identical from outside for a month. Liveness must be asserted continuously by the producer and
@@ -2179,14 +2181,15 @@ and then driving real sessions headlessly (`claude -p`) down each path: startup,
 prompt, a succeeding tool call, two genuinely failing tool calls, a subagent dispatch with its own
 inner tool call, a `Write` refused by the permission layer, and `/compact`. **63 payloads across 11
 hook events**, of which
-[§ 17](#17-appendix--the-captured-harness-payloads) reproduces the **18** distinct payload shapes that
-every MEASURED row below is read from. **Read the two numbers differently, because only one of them is
-checkable.** The 18 and their 11 hooks are re-derived from the appendix by
+[§ 17](#17-appendix--the-captured-harness-payloads) reproduces one payload per distinct shape. Beside its
+docs-cited stubs it holds **20** payloads: those, and two later `UserPromptSubmit` ones, a helper's report
+captured at 2.1.358 and a channel event built from the transcripts' opening, each marked there. **Read the
+two numbers differently, because only one of them is checkable.** The 20 and their 11 hooks are re-derived from the appendix by
 `tools/design/verify-harness-facts.py` on every run and every key of every one is asserted against the
 installed binary. The 63 is provenance for the capture *run*: the raw capture files are not committed
 — they carry a real seat's session ids, working directories and prompt text — so no reviewer and no
 tool can falsify a per-hook count taken over them, and this document therefore states its facts
-against the reproduced 18 rather than against a sample size nobody can check. **Committing a sanitized
+against the reproduced payloads rather than against a sample size nobody can check. **Committing a sanitized
 capture set was the named closure act, and it is DECLINED — 2026-08-23, PM ruling.** This repo is
 public and the raw captures carry a real seat's session ids, `cwd` paths and prompt text; sanitizing
 them to a standard that is safe to publish is exactly the judgement a sanitizer cannot be trusted to
@@ -2316,8 +2319,8 @@ reference, the measurement wins and the row says so.
 
 | Fact this design rests on | Verbatim key | State |
 |---|---|---|
-| `session_id`, `transcript_path`, `cwd` on every hook payload | `session_id` | **MEASURED** — present on every one of the **16** payloads [§ 17](#17-appendix--the-captured-harness-payloads) reproduces, and on every payload of the capture run behind them |
-| `hook_event_name` on every hook payload | `hook_event_name` | **MEASURED** — present on all **16** reproduced payloads, and matched `argv[2]` on every payload of the capture run |
+| `session_id`, `transcript_path`, `cwd` on every hook payload | `session_id` | **MEASURED** — present on every payload [§ 17](#17-appendix--the-captured-harness-payloads) reproduces, and on every payload of the capture run behind them |
+| `hook_event_name` on every hook payload | `hook_event_name` | **MEASURED** — present on every reproduced payload, and matched `argv[2]` on every payload of the capture run |
 | `prompt_id` — one UUID correlating a prompt with every event until the next prompt | `prompt_id` | **MEASURED** — present on `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SubagentStart`, `SubagentStop`, `Stop`, `SessionEnd`, `PreCompact`; **absent on `SessionStart`** and absent before the first prompt of a process. This is the turn key [§ 6.4](#64-turnend) uses |
 | `permission_mode` on the tool- and turn-scoped hooks | `permission_mode` | **MEASURED** — e.g. `"acceptEdits"`; read as a label only, never gated on |
 | `tool_input.*` (`.command`, `.file_path`, `.pattern`, `.url`, `.query`, `.description`) | `tool_input` | **MEASURED for `.command`/`.description` (Bash) and `.file_path` (Read/Write)**; `.pattern`/`.url`/`.query` **DOCS-CITED** — the capture seat drove no `Grep`/`Glob`/`WebFetch`/`WebSearch` call and the reference enumerates `tool_input` only for `Bash`. Cost if wrong: those four tools' descriptors are `null` and `payload_key_missing.tool_input.<key>` counts it — a label lost, never an event lost. Closed by one capture per tool |
@@ -2351,7 +2354,9 @@ reference, the measurement wins and the row says so.
 | statusLine payload: `context_window.{used_percentage, total_input_tokens, total_output_tokens, context_window_size, current_usage, remaining_percentage}` | `context_window` | **DOCS-CITED** (binary, 2026-08-23) — **not drivable headlessly**: `claude -p` renders no status line, so no statusLine payload was captured. The binary's own builder computes `total_input_tokens = input_tokens + cache_creation_input_tokens + cache_read_input_tokens` and `used_percentage = round(that / context_window_size × 100)`, clamped to 0…100 — **input-only, output tokens excluded**, which is what makes [§ 6.11](#611-contextsample)'s two branches mean the same thing. `used_percentage` is `null` while `current_usage` is null (early session, and after a `/compact` until the next API call) |
 | statusLine is **event-driven** with a ~300 ms debounce; an in-flight status-line script is **cancelled** when a new trigger arrives; a timed re-render happens only under `refreshInterval` | — | **DOCS-CITED** (reference, 2026-08-23) — why [§ 6.11](#611-contextsample) states a ceiling rather than a reduction ratio, and why statusLine-side counters are a floor ([§ 9.3](#93-degradation-counters)) |
 | hook exit codes: **2 blocks** the operation and feeds stderr to the model; any other non-zero is a non-blocking error; `SessionStart` and `UserPromptSubmit` stdout is added to the model's context | — | **DOCS-CITED** (reference, 2026-08-23) — the mechanism behind P-1 and P-2 ([§ 2.2](#22-rules-that-protect-the-seat)). The per-event sections add that several hooks ignore exit codes and JSON output entirely; P-1 and P-2 are unaffected because they only ever require exit 0 and silence |
-| `UserPromptSubmit.source` ∈ `user` \| `sdk` \| `system` \| `loop_wakeup` \| `schedule_wakeup` \| `poll_event` | `source` | **DOCS-CITED** (binary payload schema, 2026-08-23). **Deliberately not read**: [§ 6.3](#63-turnstart) does not branch on who authored a prompt, and reading it would add a harness-sourced enum with no consumer. Recorded so a future editor knows it exists |
+| `UserPromptSubmit.source` ∈ `user` \| `sdk` \| `system` \| `loop_wakeup` \| `schedule_wakeup` \| `poll_event` | `source` | **DOCS-CITED** (binary payload schema, 2026-08-23). **Deliberately not read**: [§ 6.3](#63-turnstart) does not branch on who authored a prompt, and reading it would add a harness-sourced enum with no consumer. Recorded so a future editor knows it exists. **MEASURED absent at 2.1.358** (headless `claude -p`, 2026-12-29, two runs): neither the prompt passed on the command line nor the one carrying a helper's report has the key. An interactive terminal's payload has not been captured |
+| A background helper's report to the agent that started it arrives as a **`UserPromptSubmit`**, under a new `prompt_id`, whose `prompt` opens with `<task-notification>` | `prompt` | **MEASURED at 2.1.358** (headless, 2026-12-29, two runs; the payload is in [§ 17](#17-appendix--the-captured-harness-payloads)): it fired 58–60 ms after the helper's `SubagentStop`, with the same seven keys as a person's prompt. [§ 6.3](#63-turnstart) reads the opening. Cost if it moves: that prompt reads as a person's and ends a wait |
+| The harness submits other prompts of its own: a channel's event opens with `<channel source=`, a helper's hand-back message with `<agent-message from=`, and another session's message with `<cross-session-message from=`. **A scheduled task's prompt carries no tag**: its text is what the task was given | `prompt` | **Read from this project's seat transcripts at 2.1.331–2.1.358, not captured from the hook** (2026-12-29, the census in [`plan-16008-permission-wait.md`](plan-16008-permission-wait.md) Appendix C): every record of each kind opens so, and the hook's `prompt` is tied to the transcript's text by equal length alone. The hand-back rests on one harness version and the session message on one record. Cost if wrong: as the row above |
 | The harness offers further hook events this design does **not** subscribe: `PermissionRequest`, `PostToolBatch`, `Setup`, `UserPromptExpansion`, `TeammateIdle`, `TaskCreated`, `TaskCompleted`, `Elicitation`, `ElicitationResult`, `ConfigChange`, `InstructionsLoaded`, `WorktreeCreate`, `WorktreeRemove`, `FileChanged`, `DirectoryAdded`, `MessageDisplay`, `CwdChanged` | — | **DOCS-CITED** — all 31 hook events the installed build declares, read from the binary 2026-08-23, minus the ones subscribed above. `PermissionRequest` is the one with a cost of its own: registering it brings permission prompts back on a seat set to run without them. Listed because "we did not subscribe it" and "we did not know it existed" are different states, and only the first is a decision |
 | the `Bash` tool's 10-minute timeout ceiling | — | **UNVERIFIED** against the installed build — the 15-minute orphan timeout ([§ 12.5](#125-late-completions-and-orphan-timeouts)) is derived from it and moves with it. Cost if wrong: a long `Bash` call is orphan-closed server-side before it returns, then re-opened by its late close. Closed by reading the installed build's Bash timeout |
 | nginx `client_max_body_size` on the actual deploy host | — | **UNVERIFIED** — nothing has been deployed to the prod host yet (`docs/PLAN.md` D-08). Cost if wrong: a `413` on every batch over the real limit, retried once at half size ([§ 11.5](#115-retry-and-backoff)), so a tighter limit degrades throughput rather than losing events. Read it at first deploy ([§ 4.4](#44-size-caps-and-their-derivations)) |
@@ -2415,14 +2420,14 @@ wired: an unsubscribed hook costs nothing, a subscribed one costs latency on the
 |---|---|---|
 | `SessionStart` | when `source == "clear"`, reap the seat's other live session ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) | `session.start` |
 | `SessionEnd` | reap that session's open calls | `tool.end`(s), `turn.end` if open, `session.end` |
-| `UserPromptSubmit` | resolve an open attention request | `turn.start`, maybe `attention.resolved` |
-| `Stop` | reap that session's open calls | `tool.end`(s), `turn.end` |
-| `StopFailure` | reap that session's open calls — a turn that ended on an API error | `tool.end`(s), `turn.end` (`api_error`) |
+| `UserPromptSubmit` | resolve the session's open attention request, unless the harness submitted the prompt itself ([§ 6.3](#63-turnstart)) | `turn.start`, maybe `attention.resolved` |
+| `Stop` | reap that session's open calls | `tool.end`(s), `turn.end`, maybe `attention.resolved` |
+| `StopFailure` | reap that session's open calls — a turn that ended on an API error | `tool.end`(s), `turn.end` (`api_error`), maybe `attention.resolved` |
 | `PreToolUse` | open a ledger entry; under a subagent its fold holds `idle`, journal it `working` first ([§ 6.15](#615-subagentactivity)) | `tool.start`, plus `subagent.spawn` when `tool_name ∈ {"Agent","Task"}`; `subagent.activity` (`working`) ahead of it on that resume |
 | `PostToolUse` | close it as succeeded | `tool.end` (`completed`), maybe `subagent.stop`, maybe `attention.resolved` |
 | `PostToolUseFailure` | close it as failed, or as aborted when it matches [§ 6.6](#66-toolend)'s **kill signature** | `tool.end` (`failed` \| `aborted`), maybe `subagent.stop`, maybe `attention.resolved` |
 | `SubagentStart` | bind the subagent's `agent_id` to the open dispatch call as its `child_agent_id`; for a stopped dispatch's `agent_id` in the revivable store, synthesize a new dispatch and bind it ([§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call)'s revival path) | *(none — a binding, not an event)*; on a revival, the new dispatch's `tool.start` and `subagent.spawn` |
-| `SubagentStop` | reap that subagent's own open calls ([§ 8.3](#83-the-reap-rules)), then close the bound dispatch call if it is still open | `tool.end`(s), `subagent.stop` |
+| `SubagentStop` | reap that subagent's own open calls ([§ 8.3](#83-the-reap-rules)), then close the bound dispatch call if it is still open | `tool.end`(s), `subagent.stop`, maybe `attention.resolved` |
 | `PreCompact` | — | `compaction.start` |
 | `PostCompact` | — | `compaction.end` |
 | `PermissionDenied` | close it | `attention.resolved` (`denied`) |
@@ -2436,8 +2441,8 @@ wired: an unsubscribed hook costs nothing, a subscribed one costs latency on the
    Every key in that family raises `harness_contract_moved`, so a gap that is expected on a correct
    install is counted under its own name instead: the statusLine's `context_window` is
    `context_window_unavailable` ([§ 6.11](#611-contextsample)).
-2. **No branch of any payload read decides *whether* to emit — only *what to label*.** One hook is
-   carved out of this rule, explicitly, and it is the only one: `Notification` fires for events that
+2. **No branch of any payload read decides *whether* to emit — only *what to label*.** Two hooks are
+   carved out of this rule, explicitly, and they are the only ones. `Notification` fires for events that
    are not requests for human attention at all (`idle_prompt` — a timer on human ABSENCE —
    `auth_success`, `agent_completed`, the `quota_auto_resume_*` family), and emitting an `attention.request` for those would put every seat
    into a false *blocked* — the exact mirror of the false-idle defect this document exists to
@@ -2446,8 +2451,12 @@ wired: an unsubscribed hook costs nothing, a subscribed one costs latency on the
    [§ 3.4](#34-why-identity-never-comes-from-the-environment) actually requires: not that nothing is
    ever suppressed, but that no suppression is ever silent. The distinction the rule turns on is
    whether the payload read is a *classification* (label it, never gate it) or a *subscription
-   filter* (a hook that legitimately fires for reasons outside this design's subject). Adding a
-   second carve-out is a review-blocking change.
+   filter* (a hook that legitimately fires for reasons outside this design's subject). **The second is
+   `UserPromptSubmit`**, which fires for prompts nobody typed: one the harness itself submitted withholds
+   the `attention.resolved` a person's prompt sends ([§ 6.13](#613-attentionresolved)), never its
+   `turn.start`, and is counted on both branches as `prompt_from_harness`
+   ([§ 9.4](#94-the-predicate-constant-alarm)) and per kind as `prompt_harness_kind.<kind>`. Adding a
+   third carve-out is a review-blocking change.
 3. The hook name arrives twice (`argv[2]` and `hook_event_name`). The reporter uses `argv[2]`, and a
    disagreement increments `hook_name_mismatch`. This is a free discriminating check on the assumption
    that the payload's own labelling is what we think it is. *(It agreed on every payload of the capture
@@ -2463,12 +2472,14 @@ wired: an unsubscribed hook costs nothing, a subscribed one costs latency on the
    only one:** `enum_value_unknown.notification_type` names a *harness payload key* rather than a wire
    field, because the unrecognised case there suppresses the event entirely
    ([§ 6.12](#612-attentionrequest)) so no wire field ever carries the value. A second such counter
-   would be a review-blocking change, for the same reason a second carve-out to rule 2 is: an
+   would be a review-blocking change, for the same reason a third carve-out to rule 2 is: an
    exception nobody can enumerate is a grammar nobody can implement. The same grammar governs
    `payload_key_missing.<key>` — which names a **payload key**, since that is its subject — and
    `value_clamped.<wire field>`, `data_truncated.<wire field>`,
    `notification_not_attention.<type>` and `dispatch_tool_name.<name>`, whose subjects their own rows
-   in [§ 9.3](#93-degradation-counters) name. This is not
+   in [§ 9.3](#93-degradation-counters) name. Two families name neither: the keys of
+   `prompt_harness_kind.<kind>` and `attention_request_agents.<n>` are the reporter's own closed lists,
+   never a value read from a payload. This is not
    tidiness. The enums in this document are exactly what the ingest validates, so one new harness
    value passed through verbatim makes its event invalid, [§ 12.4](#124-batches-are-atomic) rejects
    all 200 events in its batch, and [§ 11.5](#115-retry-and-backoff)'s poison-pill rule quarantines
@@ -2742,10 +2753,30 @@ session (card#16008).
 
 **The prompt text never transits** — only its length, which is a size, not content, and is what lets
 the floor distinguish a one-line nudge from a pasted brief. If review reads a character count as
-content-adjacent, deleting the field is a compatible change.
+content-adjacent, deleting the field is a compatible change. One function in the reporter,
+`harnessPromptKind()`, also compares the prompt's beginning with the closed list below, and sends nothing
+of what it compared.
 
-A `UserPromptSubmit` also resolves any attention request open in that session, because a human typing
-is a human present ([§ 6.13](#613-attentionresolved)).
+**A person's `UserPromptSubmit` also resolves any attention request open in that session**, because a
+human typing is a human present ([§ 6.13](#613-attentionresolved)). **The harness submits prompts of its
+own, and those resolve nothing.** A prompt is the harness's when its text begins, at its first character,
+with an entry of this list, `HARNESS_PROMPT_OPENINGS` in the reporter; every other prompt is taken as a
+person's:
+
+| Kind | Opening | What it is |
+|---|---|---|
+| `helper_report` | `<task-notification>` | a background helper's report to the agent that started it |
+| `channel_event` | `<channel source=` | an event a channel delivers to the terminal |
+| `helper_handback` | `<agent-message from=` | a helper handing a question back to its agent |
+| `session_message` | `<cross-session-message from=` | a message another session sends to this one |
+
+A scheduled task's prompt carries no tag, so it cannot be listed and reads as a person's. This is not
+[§ 6.12](#612-attentionrequest)'s forbidden classifier: that one matched English wording while a field of
+the same payload named the kind, and here no field names it and what is matched is a tag the harness writes
+for a program to read ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) carries the evidence for
+each). **When the list is wrong:** an opening it lacks reads as a person's prompt and ends a wait early,
+unalarmed ([§ 9.4](#94-the-predicate-constant-alarm)); a person's instruction that itself begins with one of
+the four does not end one.
 
 **`console_url` is the session's console on claude.ai, and it rides this event because it is a
 session fact that moves** (card#9416). The harness's bridge identifier changes within one session and
@@ -3518,11 +3549,12 @@ because `PermissionRequest`'s `tool_name` was never sent.
 | `call_id` | ULID | yes | the open call the request is for, when exactly one is open; else `null` — see below | `"01K3TA4E5F6G7H8J9K0M1N2P3Q"` |
 | `open_calls` | int | no | 0…64 | `1` |
 
-**At most one attention request is open per session.** A second request while one is open — two
+**At most one attention request is open per session.** A second ask while one is open — two
 prompts waiting at once, or `PermissionRequest` and `Notification` for one prompt on a seat whose
-settings file still wires both — is dropped
-and counted (`attention_request_duplicate`) rather than minting a second *blocked* the floor would
-have to reconcile.
+settings file still wires both — **joins it**: the agents it would have recorded are added to those the
+open request waits on ([§ 6.13](#613-attentionresolved)), nothing is sent, and it is counted
+(`attention_request_duplicate`). One request stays on the wire with its first `request_id`, `call_id` and
+`open_calls`, so the floor has one *blocked* to render and it lasts until both prompts are done with.
 
 **The message text never transits** — not truncated, not sanitized, not at all. Only the mapped enum
 does. The `Notification` payload *does* carry a `message` field, and a `title`
@@ -3548,12 +3580,13 @@ deleted and `notification_kind` is a table lookup:
 *blocked* on every seat.** `D2-MUST` #5 makes `attention.request` the *only* source of *blocked*, so
 an unconditional emission would put a desk into *blocked* every time the harness fired
 `auth_success` or `agent_completed` — a seat that just **finished** a task would render as waiting on
-a human, and would stay there until the next tool close or the next prompt — and since card#9527 there
-is no ceiling to end it sooner ([§ 6.13](#613-attentionresolved)).
+a human, and would stay there until every agent alive had ended its turn, a person typed in that terminal,
+the session ended or a session started on the seat — and there is no ceiling to end it sooner
+([§ 6.13](#613-attentionresolved)).
 That is the exact mirror of the false-idle defect this document exists to prevent, so the gate is on
-the emitting side. It is the one carve-out to
+the emitting side. It is one of the two carve-outs to
 [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 2, stated there with this hook named
-as the reason, and **every suppressed type is counted individually** as
+as the reason (the other is `UserPromptSubmit`'s, [§ 6.3](#63-turnstart)), and **every suppressed type is counted individually** as
 `notification_not_attention.<type>` — which is what
 [§ 3.4](#34-why-identity-never-comes-from-the-environment) actually requires: not that nothing is
 suppressed, but that no suppression is silent, and that the counters say which types a real fleet
@@ -3616,8 +3649,8 @@ is no member left for a consumer to have to exclude.
 **`call_id` is a heuristic here for a measured reason, not for want of trying.** `Notification`'s payload carries no tool reference at
 all and no `notification_metadata` object on this build
 ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read), DOCS-CITED). So `call_id` is filled only
-when exactly one call is open and is `null` otherwise — and [§ 6.13](#613-attentionresolved)'s second
-resolution row exists precisely to keep the `granted` edge reachable when it is `null`.
+when exactly one call is open and is `null` otherwise. It describes the ask and decides nothing: when the
+request ends is decided by the agents it waits on ([§ 6.13](#613-attentionresolved)).
 
 ```json
 { "event_id":"01K3TB1N2P3Q4R5T6W7X8Y9Z0A","schema_version":1,"kind":"attention.request",
@@ -3630,27 +3663,61 @@ resolution row exists precisely to keep the `granted` edge reachable when it is 
 
 ### 6.13 `attention.resolved`
 
-**Trigger:** the first exit edge to arrive for an open `attention.request`. Four of the five are
-direct observations; the one inference — the no-`call_id` close — is named as one below. **There is no
-timeout** (card#9527): the operator's ruling of 2026-09-14 is that *"Mezzanine should assume agent is
-stuck until it gets another status update from that agent"*, so the reporter never resolves a request
-on a clock — see *Why there is no timer*, below.
+**Trigger:** the first exit edge to arrive for an open `attention.request`. Each is an event the harness
+fired. **There is no timeout** (card#9527): the operator's ruling of 2026-09-14 is that *"Mezzanine should
+assume agent is stuck until it gets another status update from that agent"*, so the reporter never resolves
+a request on a clock — see *Why there is no timer*, below.
 
 | First of these to arrive, in the same session | `resolution` | `resolution_source` |
 |---|---|---|
 | the `PermissionDenied` hook — **auto-mode denials only**, see below | `denied` | `permission_denied_hook` |
-| the request's `call_id` closing `completed` or `failed` — the tool ran, so permission was given | `granted` | `call_close` |
-| where the request carries **no** `call_id`: the next `tool.end` in that session with any outcome other than `aborted` — the agent is running tools again, so it is no longer waiting on a human | `granted` | `call_close` |
-| a `UserPromptSubmit` — a human typing is a human present. **This is also the edge a human-refused permission takes**, see below | `human_input` | `user_prompt_submit` |
+| **every agent that could have been the one asking has moved on** (below), and a call recorded for one of them ran: it closed `completed` or `failed` since the ask | `granted` | `call_close` |
+| the same, and none ran: every recorded agent's turn ended on a prompt a person refused or dismissed | `human_input` | `call_close` |
+| **a person's** `UserPromptSubmit` — a human typing is a human present, whatever any agent is doing. One the harness submitted itself is not one, and ends nothing ([§ 6.3](#63-turnstart) names the list) | `human_input` | `user_prompt_submit` |
 | that session's `SessionEnd`, or any reap of it | `session_ended` | `session_end` |
+
+**Which agents a request waits on.** No payload says which call or which agent a prompt is about
+([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)), so a call id cannot be learnt at the ask, and
+ending the wait at any call's close took a desk down while another command still waited. The reporter does
+know which agent opened each call. At the ask the request records, in the index and never on the wire, every
+agent of the session that could be the one waiting, each with its open calls that could be waiting on a
+prompt: every open call, except a dispatch already bound to its helper, whose launch was therefore allowed.
+
+- **A permission ask** (`permission_required`) records each agent holding such a call. The asker is among
+  them, because a call's `PreToolUse` fires before its prompt.
+- **Any other ask, and a permission ask that finds no such call,** records every agent known to be alive:
+  the main agent, each helper bound to an open dispatch, and each agent with a call open.
+
+**An agent moves on** when either of these arrives after the ask, and on nothing else — not a new call of its
+own, since one message can hold several, and not a reap the reporter infers (a restarted flusher's, a cap's):
+
+- **each call recorded for it has closed by its own hook.** A background dispatch's launch counts as its
+  close, and so does a dispatch's own close arriving after its `SubagentStop`;
+- **its turn ended:** `Stop` or `StopFailure` for the main agent, `SubagentStop` for a helper, or its
+  parent's `Stop` or `SubagentStop` reaping the dispatch bound to that helper, which is the backstop for a
+  `SubagentStop` that never came. **A `StopFailure` ends only the turn of the agent that failed:** its payload
+  declares no `background_tasks`, so the helper's dispatch it reaps ([§ 8.3](#83-the-reap-rules)) may belong
+  to a helper that is still running and still waiting on its prompt.
+
+An agent recorded with no call moves on at its turn's end or, once a second ask has joined the request and
+added calls for it, when those calls close.
+
+So the request can outlast its answer: until another agent's recorded call closes, for a foreground launch's
+whole run, and until the turn ends where a recorded call never reports a close (a command a guard hook
+blocked). A person typing in that terminal ends each of those at once. It can also end early: at a person's
+prompt typed past a background helper's waiting one, and at a scheduled task's prompt, which reads as a
+person's.
 
 **`denied` means *auto mode* denied it — a human clicking "no" does not take this edge.**
 `PermissionDenied` fires when auto mode denies a tool call, including denials with no classifier
 verdict ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read), DOCS-CITED); it is not the
 interactive refusal hook. On a fleet running interactive approvals — which is most seats — a human
-refusal produces no `PermissionDenied` at all. The request instead resolves as `human_input` when the
-operator types their next instruction — however long they are away — and the refused call itself
-closes on the turn's `Stop` reap ([§ 6.6](#66-toolend): a permission-refused call fires **no** close
+refusal produces no `PermissionDenied` at all. The request instead resolves as `human_input` at the
+first of two edges: the operator's next typed instruction, however long they are away, or the end of the
+refusing agent's turn, with every other recorded agent moved on. A refusal **with a comment** typed in the
+prompt itself takes only the second: the agent carries on with the comment and no subscribed hook reports it,
+so the desk stays *blocked* until that turn ends or the operator types in the terminal. The refused call
+itself closes on the turn's `Stop` reap ([§ 6.6](#66-toolend): a permission-refused call fires **no** close
 hook, MEASURED). So `resolution` is honest about what it observed rather than about what happened:
 `denied` is a narrow, auto-mode-only fact, and the distribution across a fleet reads accordingly.
 Reading a low `denied` share as "few refusals" would be wrong; it means "few *auto-mode* refusals".
@@ -3661,14 +3728,6 @@ Reading a low `denied` share as "few refusals" would be wrong; it means "few *au
 | `resolution` | enum | — | no | `granted` \| `denied` \| `human_input` \| `session_ended` \| `timeout` — **`timeout` is retired** (card#9527): no reporter from that card on emits it, and it stays in the set so the ingest keeps accepting it from a reporter released before ([`docs/VERSIONING.md`](../VERSIONING.md) rule 4 makes removing a member a schema bump) | `"granted"` |
 | `resolution_source` | enum | — | no | `permission_denied_hook` \| `call_close` \| `user_prompt_submit` \| `session_end` \| `timeout` — the table above's sources, and `timeout`, retired on the same terms as the row above's | `"call_close"` |
 | `waited_ms` | int | ms | no | ≥ 0, from the request's `event_time` | `18402` |
-
-**Why the second row exists.** `attention.request.call_id` is `null` whenever no single
-open call could be named: several calls are open when the prompt is announced, or a
-`PermissionRequest` from an earlier version's entry arrives before the call it is about is open — the
-hook order is not documented. Without that row the `granted` edge would be unreachable in exactly that
-case and an ordinary approved permission would sit *blocked* until the next prompt. Resolving on
-the session's next non-aborted tool close is an inference, and it is labelled as one: it shares
-`resolution_source: "call_close"`, and `waited_ms` shows how long the seat was rendered blocked.
 
 **Why there is no timer.** Until card#9527 a sixth row resolved the request `timeout` after **60 min**
 with none of the edges above, and D2's server mirrored it. It was argued as a *fallback for a broken
@@ -3682,12 +3741,17 @@ hours at a time."* So the reporter keeps the request open until an edge above ar
 case the timer used to cover — a harness killed while waiting, which sends no `SessionEnd` — is closed on
 the server instead: **D2:** a session of the seat starting with `source` `startup`, `resume` or `fork`
 resolves every request still open on it ([D2 § 4.4](FLEET-STATE.md#44-activity-states-every-entry-and-exit-edge)),
-which is when the operator restarted it. **D2 infers nothing from a finished command, an ended turn or a
-prompt** (card#16008): each can be another agent's of the same session than the one waiting, so ending a
+which is when the operator restarted it. **At that same `session.start` the reporter closes its own record
+of every request of the seat opened before it, and sends nothing** (counted
+`attention_closed_at_session_start`): were it to keep one the server had ended, that session's next prompt
+would join it and never show. The two lists of sources are held equal by
+`server/tests/Unit/Ingest/RestartSourcesMatchTheReportersTest.php`. A second terminal starting on the seat
+reads the same as a restart, so it takes the first terminal's *blocked* down until its next prompt. **D2
+infers nothing from a finished command, an ended turn or a prompt** (card#16008): each can be another agent's of the same session than the one waiting, so ending a
 wait on one is the reporter's to send. ⚠ Who that affects: on a seat whose reporter is earlier than
 `0.11.5`, a wait that reporter does not end itself — a refused command the agent carries on from — stays
-until the next prompt in that session, its end, or a session starting. In the reporter, that dead session's index entry — and the request in
-it — stays until [§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)'s
+until the next prompt in that session, its end, or a session starting. In the reporter, that dead session's index
+entry stays until [§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)'s
 16-session cap evicts it, which reaps it as any eviction does. ⚠ That eviction picks the least recently
 active session, so on a seat that opens more than 16 sessions while one waits it can evict a session
 whose agent is still waiting, and its reap emits `attention.resolved(session_ended)` for that wait;
@@ -3700,7 +3764,8 @@ from [§ 9.4](#94-the-predicate-constant-alarm). A death of every exit edge now 
 stay *blocked* across work — visible on the floor itself, dated by D2's `blocked_since` — until the
 session ends or a session of the seat starts, and is not hidden by a timer. `attention_source_permission_hook` counted requests opened by `PermissionRequest` (`true`)
 against `Notification` (`false`), and card#15526 retired it for the same reason: with
-`PermissionRequest` unsubscribed its healthy state is constant-`false`. **A death of `Notification` or
+`PermissionRequest` unsubscribed its healthy state is constant-`false`. What the asks looked like is counted
+instead ([§ 9.3](#93-degradation-counters)'s `attention_request_*` rows). **A death of `Notification` or
 `PermissionDenied` is therefore unalarmed**: a seat whose prompts stopped announcing themselves looks
 like a seat nobody was asked on.
 
@@ -3759,7 +3824,7 @@ split of the fields is stated under the table.
 | `degraded` | array\<enum\> | — | no | 0…12 elements, one per member of the set [§ 9.3](#93-degradation-counters) declares; no duplicates, ordered as [§ 9.3](#93-degradation-counters) lists them | `["batches_rejected"]` |
 | `counters` | object | — | no | ≤ 1.5 KiB serialized, all cumulative totals that persist across flusher restarts ([§ 9.3](#93-degradation-counters)); reduction rule below | see below |
 | `counters_omitted` | int | — | no | ≥ 0, counters dropped to fit the cap | `0` |
-| `predicates` | object | — | no | ≤ 512 B, `{name:{true:int,false:int}}`; one member per [§ 9.4](#94-the-predicate-constant-alarm) predicate, worst case **308 B** — **no reduction rule, and none owed** ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5's named exemption; the arithmetic is below) | see below |
+| `predicates` | object | — | no | ≤ 512 B, `{name:{true:int,false:int}}`; one member per [§ 9.4](#94-the-predicate-constant-alarm) predicate, worst case **381 B** — **no reduction rule, and none owed** ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5's named exemption; the arithmetic is below) | see below |
 | `selftest` | object | — | no | ≤ 256 B, `{name:"pass"\|"fail"}`, every key matching `^[a-z][a-z0-9_]*$` and ≤ 32 B; one member per check the member table below declares, worst case **254 B** — **no reduction rule, and none owed** (same exemption) | see below |
 | `config_fingerprint` | string | — | no | 16 hex chars = SHA-256 of `install_id\|seat_id\|ingest_url`, **token excluded** — the `ingest_url` of the site receiving the heartbeat, so a single-site seat's fingerprint is what it was before card#12180; `install_id` the empty string when the config carries none (card#13117) | `"9f2c41a7be03d518"` |
 
@@ -3898,16 +3963,16 @@ are pretty-printed only for the page — and `tools/design/verify-event-schema.p
 every run**, so a row added to either table reds the gate rather than quietly falsifying a number
 written here.
 
-- **`predicates` — 308 B worst case, 512 B cap.** One member per predicate in
+- **`predicates` — 381 B worst case, 512 B cap.** One member per predicate in
   [§ 9.4](#94-the-predicate-constant-alarm)'s table, and adding a predicate to the reporter without
   adding it to that table is already a review-blocking defect there, so that table *is* this object's
   population. A member serializes as `"name":{"true":N,"false":M}` — 21 B of keys and punctuation,
   plus the name, plus two integers whose widest admissible value is a JS safe integer
-  ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)), 16 digits. The four names total
-  91 B, so: `2 + 4×(21 + 32) + 91 + 3 = 308 B` — two braces, four members at maximum integer width,
-  the names, three separators. That is **204 B under the cap with every branch count at
+  ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)), 16 digits. The five names total
+  110 B, so: `2 + 5×(21 + 32) + 110 + 4 = 381 B` — two braces, five members at maximum integer width,
+  the names, four separators. That is **131 B under the cap with every branch count at
   9,007,199,254,740,991**, a value no seat reaches and one rule 5's own clamp forbids exceeding. A
-  fifth predicate fits while its name is ≤ 150 B. (Card#9527 retired
+  sixth predicate fits while its name is ≤ 77 B. (Card#9527 retired
   `attention_resolved_by_hook`, with the attention timeout it counted, and card#15526
   `attention_source_permission_hook`, with the hook it counted. A reporter from before either still
   sends its member, and the ingest accepts and stores it: the key set is declared here, not closed there.)
@@ -4026,12 +4091,12 @@ at the two worst cases above, `degraded` carrying all twelve of its members, bot
 role at 48 B, the board pair at its longest, and every integer at **its own** stated bound (16 digits for
 the four whose rows state no ceiling, and the row's own maximum for the five
 [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5 clamps) — `data` serializes to
-**3,148 B, 76 B over the 3 KiB cap** ([§ 4.3](#43-common-per-event-fields)). No seat reaches it: the excess
+**3,135 B, 63 B over the 3 KiB cap** ([§ 4.3](#43-common-per-event-fields)). No seat reaches it: the excess
 is all in 16-digit integers, and 16 digits of `uptime_s` is thirty million years. With `uptime_s` and
 `oldest_unsent_age_s` at nine digits (thirty years), `spool_lag_events` at six (the 32 MiB spool holds
 fewer than a million lines), `counters_omitted` at three and every predicate branch count at nine (a
-billion evaluations), and everything else at its declared worst, `data` is **3,041 B, 31 B spare**. The
-counters rule reducing to 1.5 KiB keeps such an event valid, and 31 B is all the room there is: a member
+billion evaluations), and everything else at its declared worst, `data` is **3,028 B, 44 B spare**. The
+counters rule reducing to 1.5 KiB keeps such an event valid, and 44 B is all the room there is: a member
 added to this heartbeat owes this sum again first.
 
 **What a heartbeat over the cap would cost.** Nothing in the reporter shortens a heartbeat past the
@@ -4078,7 +4143,8 @@ case, which is what makes this exemption checkable rather than asserted.
     "predicates":{"descriptor_allowlisted":{"true":2841,"false":93},
                   "clear_reap_by_session_end":{"true":11,"false":11},
                   "agent_scope_subagent":{"true":412,"false":2522},
-                  "bash_description_present":{"true":1188,"false":7}},
+                  "bash_description_present":{"true":1188,"false":7},
+                  "prompt_from_harness":{"true":175,"false":35}},
     "selftest":{"sanitizer_fixtures":"pass","harness_payload_keys":"pass",
                 "config_readable":"pass","tls_verify":"pass",
                 "schema_version_accepted":"pass","predicate_discrimination":"pass",
@@ -4936,8 +5002,10 @@ record, no process ever rewriting what another may be writing**:
 | `close` | `call_id`, `closed_at`, `close_source` |
 | `bind` | `call_id`, `child_agent_id` — written by `SubagentStart` ([§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call)) |
 | `tombstone` | `call_id`, `closed_at` — a reaped entry, retained for late matching. A dispatch call closed by its `SubagentStop` is retained the same way, as a tombstone its `close` record mints carrying `closed_by: "subagent_stop_hook"`, so its own late close is absorbed rather than read as a late completion ([§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call), card#11799) |
-| `attention_open` | `request_id`, `session_id`, `opened_at`, `call_id` — an open attention request ([§ 6.12](#612-attentionrequest)) |
-| `attention_close` | `request_id`, `closed_at`, `resolution` |
+| `attention_open` | `request_id`, `session_id`, `opened_at`, `call_id`, `waits` — an open attention request ([§ 6.12](#612-attentionrequest)); `waits` maps each agent it waits on ([§ 6.13](#613-attentionresolved)) to its recorded `call_id`s, `main` for the main agent. A record with none, written by a reporter before `0.11.5`, is ended by every edge but the agents' |
+| `attention_join` | `request_id`, `waits` — a second ask joining the open request: the fold adds its agents, leaving out a call no longer open at that point in the journal |
+| `attention_drop` | `request_id`, and either `call_id` with `ran` — a call that closed by its own hook, and whether it ran — or `agent_ids`, the agents whose turns ended. Appended by a hook only while its session has a request open; the fold takes them out of `waits`, because a hook that wrote the set back would be the read-modify-write this section forbids |
+| `attention_close` | `request_id`, `closed_at`, `resolution` — `null` where a session starting on the seat ended it and nothing was sent |
 | `session_open` | `session_id`, `opened_at`, `source` — written for the first hook of a session; `source` is `"clear"` only when written by `SessionStart(source=clear)`, which writes it **even when an earlier hook already registered the session** ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)). A later `session_open` for a known session sets `source` and touches nothing else, so it can never clear `paired_from` |
 | `session_close` | `session_id`, `closed_at`, `end_reason` — the session tombstone ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)); `end_reason` is the wire member the boundary emitted; `paired_to` is set by `pair` |
 | `carry` | `call_id`, `from_session_id` — a bound dispatch a `/clear` left open ([§ 8.3](#83-the-reap-rules)); applied only while the entry's `session_id` equals `from_session_id`, so a `carry` folded after the `pair` that re-keyed its entry does nothing |
@@ -5400,7 +5468,7 @@ a launch rather than a completion.**
 >
 > | The dispatch call's own close | What the reporter does |
 > |---|---|
-> | `PostToolUse` with `tool_response.status == "async_launched"` | **nothing closes.** The call stays open, is bound exactly from `agentId`, and is counted `dispatch_background_launch`; its `SubagentStop` closes it (`close_source: "subagent_stop_hook"`, `match: "agent_id"`). A permission request it was waiting on is resolved `granted`, because the tool ran |
+> | `PostToolUse` with `tool_response.status == "async_launched"` | **nothing closes.** The call stays open, is bound exactly from `agentId`, and is counted `dispatch_background_launch`; its `SubagentStop` closes it (`close_source: "subagent_stop_hook"`, `match: "agent_id"`). For an attention request waiting on this call, the launch is its close: the tool ran ([§ 6.13](#613-attentionresolved)) |
 > | `PostToolUse` with any other `tool_response` — a foreground dispatch, `status: "completed"`, whose subagent already finished | closes it, as before |
 > | either close arriving **after** the call's `SubagentStop` closed it | **emits nothing** and counts `dispatch_close_after_subagent_stop`. The `SubagentStop` close leaves a tombstone carrying `closed_by: "subagent_stop_hook"` ([§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)) so the late close matches it by `harness_call_ref` instead of falling through to the heuristics — which synthesized a phantom `Agent` pair, or closed an unrelated call by `sole_open`, until this amendment |
 >
@@ -5812,6 +5880,12 @@ the two were equal.
 | `dispatch_close_after_subagent_stop` | a dispatch call's own `PostToolUse` or `PostToolUseFailure` arrived after its `SubagentStop` had closed it, and emitted nothing ([§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call)) | informational; the measurement of how often the second-signal order occurs |
 | `agent_bind_ambiguous` / `agent_bind_unresolved` | two unbound dispatch calls at `SubagentStart`; a subagent hook whose parent could not be resolved | informational; `parent_call_id` is `null` for those events. `agent_bind_ambiguous` is the trigger to revisit [§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call) with a real parallel-dispatch capture |
 | `attention_request_duplicate` | a second attention request while one was open | informational: two prompts waited at once, or the seat's settings file still wires `PermissionRequest` beside `Notification` ([§ 6.12](#612-attentionrequest)) |
+| `attention_request_agent_named` / `attention_request_agent_unnamed` | at every ask, a joined one included: the payload carried an `agent_id` / carried none | informational, and read by no rule: whether the harness names the agent a prompt is for is not known, and one `named` settles it |
+| `attention_request_agents.<n>` | at every ask, how many agents it recorded as possibly waiting ([§ 6.13](#613-attentionresolved)): `1`, `2` or `3plus` | informational; how often a wait can outlast its answer because another agent was busy |
+| `attention_request_no_call` | a permission ask that found no open call a prompt could be waiting on, so it recorded every agent alive | informational; rising, the harness announces prompts before the call's `PreToolUse`, or under another session |
+| `attention_wait_held_by_dispatch` | an agent moved on because a dispatch recorded for it closed on its helper finishing: a launch that needed approval, run in the foreground | informational; each is a desk that read *blocked* for that helper's whole run |
+| `attention_closed_at_session_start` | a request the reporter forgot because a session of the seat started by `startup`, `resume` or `fork` ([§ 6.13](#613-attentionresolved)) | informational; a harness that died while waiting, or a second terminal opened beside a waiting one |
+| `prompt_harness_kind.<kind>` | a `UserPromptSubmit` the harness submitted itself, by the kind whose opening it began with ([§ 6.3](#63-turnstart)'s list) | informational; the family sums to `prompt_from_harness`'s `true` branch. A kind that stops counting on a seat that still receives it means the harness changed that opening, and those prompts now end waits |
 | `context_sample_stale` | a compaction event found no statusLine sample newer than 300 s, or, on a seat with light hooks, only one rendered after the compaction | informational; > 0 on every seat without the statusLine integration installed |
 | `clear_second_signal_found_nothing` | a `SessionStart(source=clear)` whose index held no other open session to select (before card#11817: to reap) ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) | informational, and **expected on every `/clear` where `SessionEnd` ran first** — which at 2.1.247 is every one measured. It is `reap_noop_second_signal` seen from the selection side, and the two disagreeing means the second signal selected the *wrong* session |
 | `reap_noop_second_signal` | the second `/clear` signal found nothing to reap | informational, and **expected on every `/clear`** — a zero here on a seat that has cleared is the alarm ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) |
@@ -5960,6 +6034,7 @@ same reason adding one with an unreachable threshold is.
 | `agent_scope_subagent` | `agent_id` present / absent ([§ 6.5](#65-toolstart)) | ~1,000–3,000/day | same 500 / 24 h rule | constant-true: the harness now sends `agent_id` everywhere; constant-false: it stopped sending it |
 | `bash_description_present` | a `Bash` call's `tool_input.description` is a string / is not ([§ 6.5](#65-toolstart)), whatever `descriptors` says | the `Bash` part of `descriptor_allowlisted`'s; no seat's share has been measured | **0 % across ≥ 500 evaluations in a rolling 7 days**; 100 % is the healthy state and fires nothing. Seven days, so a seat making 72 `Bash` calls a day reaches it | constant-false: the harness stopped sending the key, and every `purpose` is `null` |
 | `clear_reap_by_session_end` | which `/clear` signal reaped first — `SessionEnd` / `SessionStart` ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)); since card#11817 the start reaps nothing and the branches keep their values, so read it as which arrived first | ~10–80/day | **none — no constancy alarm.** Constant-`true` is the healthy state: `SessionEnd` first is the measured order (every `/clear` in the spool window card#11817's design measured), so a 0 %/100 % rule fires on a seat in healthy operation and discriminates nothing | a run of `false` means the harness flipped its hook order, or a second terminal's session was selected ([§ 6.1](#61-sessionstart)); informational. A dead signal shows as `clear_signals_paired` falling behind the seat's clears ([§ 9.3](#93-degradation-counters)), which raises no badge — the dead-signal case is **unalarmed** |
+| `prompt_from_harness` | a `UserPromptSubmit`'s text opens with an entry of the reporter's closed list of harness openings / does not ([§ 6.3](#63-turnstart)) | about 220 a day on the one seat measured, 1200 in five and a half days; a seat with no helpers and no channel has only what its person types | **none — no constancy alarm.** Either constant is a healthy seat: constant-`false` is a seat with no background helpers and no channel, and constant-`true` is a seat that works unattended from helpers' reports and channel events. A 0 %/100 % rule fires on both and discriminates nothing | nothing fires; informational. A harness that changed an opening shows as that kind's `prompt_harness_kind.<kind>` counter stopping while `false` rises, which raises no badge: **the changed-opening case is unalarmed** |
 
 **On the 500, and the window it is counted over.** A threshold must exceed the longest legitimate run of one
 branch, and nobody has measured that on any seat yet. 500 is chosen so the high-volume alarms need
@@ -6170,8 +6245,8 @@ batch. Retrying is correct; the duplicates it creates must be free.
 > days, but a **quiet** seat — one emitting little more than its 1,440 daily heartbeats — takes far
 > longer. A heartbeat is not a ~500 B typical event: its `data` alone allows 1.5 KiB of counters plus
 > 512 B of predicates plus 256 B of selftest, and the worked example in
-> [§ 6.14](#614-reporterheartbeat) serializes to **1,581 B**. At 1,581 B, 1,440/day is
-> **~2.28 MB/day**, so a heartbeat-only seat fills 32 MiB in **~14.74 days**. Two earlier readings of
+> [§ 6.14](#614-reporterheartbeat) serializes to **1,627 B**. At 1,627 B, 1,440/day is
+> **~2.34 MB/day**, so a heartbeat-only seat fills 32 MiB in **~14.32 days**. Two earlier readings of
 > this same paragraph were wrong in the same direction — 50+ days from a 500 B assumption, then
 > ~25 days from a "~900 B" measurement of the worked example **taken with its 524 B `counters` object
 > left out**, which is why the third one is *measured by the gate* rather than read off:
@@ -6181,12 +6256,12 @@ batch. Retrying is correct; the duplicates it creates must be free.
 > and [§ 15](#15-decisions-taken-revisable-at-review) were still carrying the "50+ days" it had
 > replaced, so the fill time now has **one home — this paragraph** — and those three state the
 > property they actually rest on (the fill time exceeds the dedup window) rather than a copy of the
-> number. **The conclusion survives and its margin has narrowed five times** — by the member
+> number. **The conclusion survives and its margin has narrowed six times** — by the member
 > `card#11144` added to this event ([§ 6.14](#614-reporterheartbeat)), after the two `card#9296`
-> added, and by the `predicates` member `bash_description_present` — and widened twice, when card#9527 retired the `predicates` member
+> added, and by the `predicates` members `bash_description_present` and `prompt_from_harness` — and widened twice, when card#9527 retired the `predicates` member
 > `attention_resolved_by_hook` and card#15526 `attention_source_permission_hook`, which is the gate re-measuring rather than a reader re-reading —
-> which argues for holding the age cap rather than relaxing it: 14.74 days still leaves the oldest
-> event 4.74 days past a 10-day dedup window while it is still queued, and a spool *line* carries the
+> which argues for holding the age cap rather than relaxing it: 14.32 days still leaves the oldest
+> event 4.32 days past a 10-day dedup window while it is still queued, and a spool *line* carries the
 > event plus its `v`/`t` wrapper ([§ 11.2](#112-spool-line-format)), so the real fill is marginally
 > faster than the event bytes alone. Residency has to be bounded by age, and the age bound is the
 > one the coupling is stated against.
@@ -7623,6 +7698,10 @@ call ledger turns on.*
   inside a dispatched subagent, because only the second exercises the rule that `Stop` cannot, and
   [AT-1](#at-1-kill-vs-complete-the-headline-test) case D is its RED. Asserting this separately is what keeps the `resolution`
   distribution interpretable — a low `denied` share means few *auto-mode* refusals, not few refusals.
+- **GREEN — another agent's activity ends nothing, a person's typing does** (card#16008): the acceptance
+  suite's § 14b drives [§ 6.13](#613-attentionresolved)'s agents and exits as hook sequences. A real seat
+  adds what it cannot: with two background helpers out and one waiting on a prompt, the other's finished
+  command and its report leave the desk *blocked*.
 - **GREEN — no timer** (card#9527): with the resolution hooks stubbed out, two hours on the flusher
   has emitted no `attention.resolved` and has not closed the waiting session as `inferred_silence`,
   while a second, idle session of the same seat **is** closed (the control that the silence close still
@@ -8680,12 +8759,12 @@ events/seat/day, and every row below that says "the ceiling" means that sum.
 | Seat write lock wait | 100 ms | Derived — 40 % of P-5's 250 ms hook budget, so a hook that waits it out still has most of the budget for everything else. A hook holds the lock only from its first emit to its last event and index record: measured on the card#11563 build at a host load average of ~21, the hook appends ran 2.0 ms (median) of a 20.9 ms invocation section | [§ 11.2](#112-spool-line-format) |
 | Seat write lock staleness | 1 s | Derived — 4× P-5's 250 ms, so a lock that old is not a live hook's. A killed holder is detected sooner, by its pid | [§ 11.2](#112-spool-line-format) |
 | Open-session index | 16 open sessions | Chosen — far above the two or three terminals a real seat runs, so reaching it is itself the signal; **enforced** by eviction-and-reap, which is what makes `open_sessions`' 0…16 bound real rather than asserted | [§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open) |
-| Harness build the MEASURED facts are pinned to | Claude Code **2.1.247** | **Measured** — 63 payloads across 11 hook events captured 2026-08-27, of which [§ 17](#17-appendix--the-captured-harness-payloads) reproduces the **18** distinct shapes every MEASURED row is read from. The 18 is re-derived from the appendix by the verifier; the 63 is capture-run provenance and is not checkable from this repo ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)). Every MEASURED row is versioned to the build; [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) obligation 2 owns **when a re-capture is owed and on which axes** (amended by card #7337, gained its MODE axis and its measured cost at the 2.1.247 discharge, card #7930) and is not restated here | [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) |
+| Harness build the MEASURED facts are pinned to | Claude Code **2.1.247** | **Measured** — 63 payloads across 11 hook events captured 2026-08-27, of which [§ 17](#17-appendix--the-captured-harness-payloads) reproduces one per distinct shape; with two later `UserPromptSubmit` payloads, each marked there, it holds **20** beside its docs-cited stubs. The 20 is re-derived from the appendix by the verifier; the 63 is capture-run provenance and is not checkable from this repo ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)). Every MEASURED row is versioned to the build; [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) obligation 2 owns **when a re-capture is owed and on which axes** (amended by card #7337, gained its MODE axis and its measured cost at the 2.1.247 discharge, card #7930) and is not restated here | [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) |
 | `reporter.heartbeat.degraded` length | 12 elements | **Derived** — not chosen: the array carries at most one of each declared member, so its bound *is* the size of [§ 9.3](#93-degradation-counters)'s member table and moves only when that table moves | [§ 9.3](#93-degradation-counters) |
 | `reporter.heartbeat.counters` cap | 1.5 KiB | **Chosen** — above [§ 9.3](#93-degradation-counters)'s ~30 named counters at ~32 B an entry, and below what its open-ended counter families can reach. It is the one heartbeat object a seat can grow past its cap, which is why it is the one that states a reduction rule | [§ 6.14](#614-reporterheartbeat) |
-| `reporter.heartbeat.predicates` cap | 512 B; worst case **308 B** | **Derived** — one member per [§ 9.4](#94-the-predicate-constant-alarm) predicate: `2 + 4×(21 + 32) + 91 + 3`, both branch counts at the 16-digit JS-safe-integer ceiling. 204 B spare, so the cap is a guard rather than a path and the field owes no reduction rule ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5). Re-derived by `tools/design/verify-event-schema.py`, never trusted as written | [§ 6.14](#614-reporterheartbeat) |
+| `reporter.heartbeat.predicates` cap | 512 B; worst case **381 B** | **Derived** — one member per [§ 9.4](#94-the-predicate-constant-alarm) predicate: `2 + 5×(21 + 32) + 110 + 4`, both branch counts at the 16-digit JS-safe-integer ceiling. 131 B spare, so the cap is a guard rather than a path and the field owes no reduction rule ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5). Re-derived by `tools/design/verify-event-schema.py`, never trusted as written | [§ 6.14](#614-reporterheartbeat) |
 | `reporter.heartbeat.selftest` cap | 256 B; worst case **254 B** | **Derived** — one member per check [§ 6.14](#614-reporterheartbeat)'s member table declares: `2 + 9×9 + 163 + 8`. 2 B spare, same exemption, re-derived by the same tool; card#12180's `token_accepted` is the eighth and card#12239's `rt_name_ok` the ninth, and § 6.14 states that no tenth fits | [§ 6.14](#614-reporterheartbeat) |
-| Worst-case heartbeat `data` | 3,148 B at the declared bounds, 76 B over the 3 KiB cap; 3,041 B at the largest values a seat can produce, 31 B spare | **Derived** — every field at its worst at once; [§ 6.14](#614-reporterheartbeat) owns both compositions, says why the first is unreachable and what a heartbeat over the cap would cost, and is deliberately not restated here. Unlike the two rows above, these figures are **hand-verified**: `tools/design/verify-event-schema.py` does not re-derive them | [§ 6.14](#614-reporterheartbeat) |
+| Worst-case heartbeat `data` | 3,135 B at the declared bounds, 63 B over the 3 KiB cap; 3,028 B at the largest values a seat can produce, 44 B spare | **Derived** — every field at its worst at once; [§ 6.14](#614-reporterheartbeat) owns both compositions, says why the first is unreachable and what a heartbeat over the cap would cost, and is deliberately not restated here. Unlike the two rows above, these figures are **hand-verified**: `tools/design/verify-event-schema.py` does not re-derive them | [§ 6.14](#614-reporterheartbeat) |
 | Wire enum fields, and how many are classified | all of them — the figure is deliberately not written here: `python3 tools/design/verify-event-schema.py` prints it on every run, as `enum fields re-derived: N, M classified` | **Derived** — re-derived from [§ 6](#6-event-kinds)'s field tables by `tools/design/verify-event-schema.py` on every run, which fails on any row absent from [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s classification table. Stated as a population, never as a maintained list | [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) |
 | Session `inferred_silence` | 90 min | Derived — 1.5× the 60 min `Task` orphan ceiling, the longest legitimate silence inside a live session **that is not waiting on a human**; a session holding an open attention request is never closed by it (card#9527). Cheap to be wrong now that an early close is reversible (`session_reopened` re-derives it) | [§ 6.2](#62-sessionend) |
 | Compaction close timeout | 10 min | Derived — ~10× a typical one-minute compaction | [§ 6.10](#610-compactionend) |
@@ -8696,7 +8775,7 @@ events/seat/day, and every row below that says "the ceiling" means that sum.
 | `WAKE_MISSED_AFTER_MS` | 2 s | Chosen — far above the delay of a queued watch callback, far below the 10 s pass | [§ 11.5](#115-retry-and-backoff) |
 | Seat `stale` | 300 s | Derived — ~4× the 70 s worst-case freshness of a healthy seat. It **does** fire on an outage longer than ~110 s, correctly; what the 120 s backoff cap bounds is how long a seat stays stale *after* recovery | [§ 9.1](#91-the-cadence-and-the-alarm) |
 | Seat `offline` | 900 s | Derived — 3× `stale`, so `stale` is a distinct investigable state | [§ 9.1](#91-the-cadence-and-the-alarm) |
-| Predicate-constant criteria | 500 evaluations / 24 h (high-volume predicates); 50 / 7 days. `clear_reap_by_session_end` had 20 / 7 days and has **no** constancy criterion since card#11817 ([§ 9.4](#94-the-predicate-constant-alarm)) | **Chosen provisionally** — ~a working day of evidence for a predicate evaluated thousands of times a day, scaled down for the three evaluated tens of times a day, because a threshold above a predicate's own rate is an alarm that can never fire. Re-picked from the first week's per-predicate counts | [§ 9.4](#94-the-predicate-constant-alarm) |
+| Predicate-constant criteria | 500 evaluations / 24 h (high-volume predicates); 50 / 7 days. `clear_reap_by_session_end` had 20 / 7 days and has **no** constancy criterion since card#11817, and `prompt_from_harness` has none ([§ 9.4](#94-the-predicate-constant-alarm)) | **Chosen provisionally** — ~a working day of evidence for a predicate evaluated thousands of times a day, scaled down for the three evaluated tens of times a day, because a threshold above a predicate's own rate is an alarm that can never fire. Re-picked from the first week's per-predicate counts | [§ 9.4](#94-the-predicate-constant-alarm) |
 | Degradation badge window | 24 h | **Ruled** — the operator's ruling of 2026-09-14 on card#9491, which names 24 h as the starting window: a counter-derived badge is raised while its counter rose within the window and clears on its own after it | [§ 9.3](#93-degradation-counters) |
 | Clock-skew badge | 120 s | Derived — 2× heartbeat, above NTP drift, below the 300 s stale threshold so the alarms cannot alias | [§ 10.1](#101-two-clocks-and-which-is-authoritative-for-what) |
 | Dedup window | 10 days | Derived — 25 % above the **8-day residency cap**, which is what bounds how old a delivered event can be. **Moves whenever the residency cap moves** | [§ 10.3](#103-idempotency-and-the-dedup-window) |
@@ -8811,7 +8890,7 @@ values no published rule derived.
 | 3 | **The dispatch tool emits both `tool.start` and `subagent.spawn`** sharing a `call_id` | one `subagent.spawn` and no `tool.start` for the dispatch call | a special case in the call ledger would live in the *one* path the kill-vs-complete requirement is actually about | ~120 B per dispatch, tens of times a day |
 | 4 | **Batches are atomic** — one bad event rejects 200 | per-event partial ingest with a report | a partially-ingested batch under a success status destroys the reporter's only other copy of the data | one malformed event costs ≤ 199 neighbours, bounded by the poison-pill rule. **Amended 2026-08-23:** this is precisely why an unknown `kind` or enum value must never be a validation failure (rows 20, and [§ 12.4](#124-batches-are-atomic)) |
 | 5 | ~~A new event `kind` is compatible; unknown kinds are ignored and counted — **minted in D1** with a pointer saying it might belong in the policy~~ | reject the batch on an unknown kind | — | **Superseded 2026-08-23.** The rule was policy, not mechanic: it governs what any producer and any receiver may do without a bump. It now lives in [`docs/VERSIONING.md § Wire compatibility` rule 7](../VERSIONING.md#the-rules), extended to cover new closed-enum members too, and [§ 5](#5-compatibility--what-this-document-owes-the-policy) carries only the mechanics with a cite. One rule, one home |
-| 6 | **`attention.request` exists**, ~~classified client-side from `Notification`~~ **mapped from the harness's `notification_type`** | omit it; let D2 derive *blocked* from its status tiers | `docs/PLAN.md § 7` requires *blocked* as a rendered state and no other hook supplies it | **Amended 2026-08-23 (round 2):** *blocked* is now a **pair** — `attention.request` / `attention.resolved` ([§ 6.13](#613-attentionresolved)). The original had an entry event and no exit event, so a seat entered *blocked* once and rendered it forever. **Amended 2026-08-23 (round 3):** the "knowingly-fragile classifier, instrumented rather than trusted" is **deleted**. It matched English wording against a payload that carries `notification_type` — a harness-supplied field naming the kind directly — so it would have returned `other` on every real notification and its watching predicate would have gone constant on day one. Instrumenting a fragile classifier is the wrong move when the field that removes the need for one is in the same payload (canon: read the field, do not instrument the guess). The hook is now also **gated** on that field, which is the one carve-out to [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 2 — see row 29 |
+| 6 | **`attention.request` exists**, ~~classified client-side from `Notification`~~ **mapped from the harness's `notification_type`** | omit it; let D2 derive *blocked* from its status tiers | `docs/PLAN.md § 7` requires *blocked* as a rendered state and no other hook supplies it | **Amended 2026-08-23 (round 2):** *blocked* is now a **pair** — `attention.request` / `attention.resolved` ([§ 6.13](#613-attentionresolved)). The original had an entry event and no exit event, so a seat entered *blocked* once and rendered it forever. **Amended 2026-08-23 (round 3):** the "knowingly-fragile classifier, instrumented rather than trusted" is **deleted**. It matched English wording against a payload that carries `notification_type` — a harness-supplied field naming the kind directly — so it would have returned `other` on every real notification and its watching predicate would have gone constant on day one. Instrumenting a fragile classifier is the wrong move when the field that removes the need for one is in the same payload (canon: read the field, do not instrument the guess). The hook is now also **gated** on that field, which is one of the two carve-outs to [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 2 — see row 29 |
 | 7 | **`turn.start` carries `prompt_chars`** | carry nothing about the prompt | a length is a size, not content, and distinguishes a nudge from a pasted brief | if review reads a length as content-adjacent, deleting the field is compatible |
 | 8 | **The `lifo_tool_name` match fallback** exists at all | require a harness call reference; drop the close if absent | dropping a close would put an unmatched call into the ledger — the failure this design forbids | can swap two concurrent same-tool calls' ids and durations; **cannot** affect counts or outcomes, so `D2-MUST` #1 is untouched. **Amended 2026-08-23:** `tool_use_id` is documented on **both** `PreToolUse` and `PostToolUse`, so `harness_ref` is expected to win essentially always; the fallback is now a backstop whose *use* is a defect signal, and tombstone matching sits between it and synthesis |
 | 9 | **The flusher is OS-supervised *and* hook-respawned** | hook-respawn only (no OS integration) | respawn-only means an idle seat stops heartbeating and renders `offline` while it is merely quiet — destroying the idle/offline distinction the product depends on | install complexity on three platforms, in one installer (`fleet-reporter/install.js`, card#12571): on Linux the user crontab, **on macOS supervised too, by a user `launchd` agent** for a seat at a GUI login (card#12571, the operator's ruling Q1). **Amended 2026-10-25 (Option A, card#12335): on Windows the alternative is taken** — hook-respawn only, no Scheduled Task — so a Windows seat whose flusher has stopped (at logoff or a reboot) renders `offline` rather than idle until a session's next hook starts one, the cost this row names; the installer starts one flusher at install and upgrade ([§ 2.3](#23-the-flusher-must-be-alive-whenever-the-seat-is) item 1) |
@@ -8834,7 +8913,7 @@ values no published rule derived.
 | 26 | **Sanitizer rule order is part of the contract: paths are rewritten before blobs are redacted, and every fixture carries its rule trace** | keep the earlier order and maintain the fixture table by hand beside the rule table | the blob class `[A-Za-z0-9+/]` matches a long absolute path, so under the old order `Read: /home/…/IngestController.php` sanitized to `‹redacted:blob›.php` — a descriptor that answers nothing. Hand-maintained twins drift, which is how the draft shipped two fixtures no rule could produce | rule numbering moved, so every cross-reference to a rule number had to move with it. The trace column makes the next such change mechanical (AT-2 asserts it) |
 | 27 | **Every harness fact carries one of three states — MEASURED / DOCS-CITED / UNVERIFIED — and MEASURED means a captured payload, vendored as a fixture, asserted by `selftest`** ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read), [§ 17](#17-appendix--the-captured-harness-payloads), [AT-21](#at-21-the-harness-fact-drift-guard)) | keep hand-transcribing from the vendor reference and fix the errors each review finds | **This is the round-3 class fix, and the evidence for it is the two rounds before it.** Round 1 found two transcribed hook facts wrong. The round-2 fix corrected those two instances — and built new designs on five more transcribed facts, which round 2 found wrong or absent. Per-instance correction had then failed twice, so the defect is not any instance: it is that **nothing bound the transcription to a source and nothing could red when they diverged** — a restatement with neither a pointer nor a guard. Round 3 stopped correcting instances first and landed the binding first. It immediately paid for itself: the capture found a defect no review had — the dispatch tool's payload `tool_name` is `"Agent"`, not `"Task"` (row 28) — and refuted three of round 2's own key-name findings, which a fourth round of transcription would have "fixed" into being wrong | the capture is a snapshot of one build on one OS. A fact that is true at 2.1.240 and false at 2.2.0 is MEASURED-and-wrong, which is why the version pin and the re-capture obligation are part of the rule and `harness_label` rides the wire. The residual is a harness upgrade nobody re-captures — which `harness_label` makes queryable and `payload_key_missing.<key>` makes visible, but only after deployment |
 | 28 | **The subagent-dispatch hook matches `tool_name ∈ {"Agent", "Task"}`, counting which fired** | match `"Task"`, as every prior draft did | the payload says **`"Agent"`** at 2.1.240 (MEASURED). Matching `"Task"` alone would emit no `subagent.spawn` on any current seat, bind no `agent_id`, and render every dispatch as an ordinary tool call — the interns feature reading zero forever, from one transcribed string that no review round caught. Both names are matched because both are live across harness versions; `dispatch_tool_name.<name>` reports which the fleet actually sends | a future third name is missed until the counter's total diverges from the `subagent.spawn` count. That divergence is the observable, and it is cheap |
-| 29 | **The `Notification` hook's emission is gated on `notification_type`; every suppressed type is counted individually** | emit an `attention.request` for every notification, per [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 2's never-suppress wording | the documented types include `auth_success`, `agent_completed` and the `quota_auto_resume_*` family — none of which is an agent waiting on a human. Unconditional emission would put a seat into *blocked* every time it **finished** something, which is the false-idle defect mirrored, and `D2-MUST` #5 makes `attention.request` the only source of *blocked*. Rule 2 is right for a *classification* and wrong for a hook that legitimately fires outside this design's subject; what [§ 3.4](#34-why-identity-never-comes-from-the-environment) actually requires is that no suppression is **silent**, and `notification_not_attention.<type>` satisfies that literally | a genuinely attention-bearing type this list misses opens no request until someone reads `enum_value_unknown.notification_type`. **The inverse risk is the one that fired:** a type on the *emitting* side that is not a wait on a human mints *blocked* on healthy seats, and `idle_prompt` did exactly that until card#9419 moved it — caught by the `input_awaited`-to-`permission_required` ratio on a real seat, not by any gate, because which side of the table a member belongs on is a judgement and nothing re-derives it. Adding a second carve-out to rule 2 is review-blocking, so the exception cannot spread quietly |
+| 29 | **The `Notification` hook's emission is gated on `notification_type`; every suppressed type is counted individually** | emit an `attention.request` for every notification, per [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 2's never-suppress wording | the documented types include `auth_success`, `agent_completed` and the `quota_auto_resume_*` family — none of which is an agent waiting on a human. Unconditional emission would put a seat into *blocked* every time it **finished** something, which is the false-idle defect mirrored, and `D2-MUST` #5 makes `attention.request` the only source of *blocked*. Rule 2 is right for a *classification* and wrong for a hook that legitimately fires outside this design's subject; what [§ 3.4](#34-why-identity-never-comes-from-the-environment) actually requires is that no suppression is **silent**, and `notification_not_attention.<type>` satisfies that literally | a genuinely attention-bearing type this list misses opens no request until someone reads `enum_value_unknown.notification_type`. **The inverse risk is the one that fired:** a type on the *emitting* side that is not a wait on a human mints *blocked* on healthy seats, and `idle_prompt` did exactly that until card#9419 moved it — caught by the `input_awaited`-to-`permission_required` ratio on a real seat, not by any gate, because which side of the table a member belongs on is a judgement and nothing re-derives it. Rule 2's second carve-out is a `UserPromptSubmit` the harness itself submitted (card#16008); adding a third is review-blocking, so the exception cannot spread quietly |
 | 30 | **`StopFailure` is subscribed and emits `turn.end` with `end_reason: "api_error"`, which mints `stalled` — a state of its own, not `idle` and not `unknown`** | leave it unsubscribed, as every prior draft did, or fold it into `unknown` | unsubscribed, a rate-limited turn emits **no `turn.end` at all**: no reap, open calls to their orphan ceiling, and a desk rendering *working* for up to an hour — on the busiest seats, because those are the ones that get rate-limited. Folding it into `unknown` would then hide a rate-limited *fleet* behind the same state a killed subagent produces, and a rate-limited fleet is a thing an operator acts on | one more `turn.end.end_reason` member and one more rendered state for D2. `api_error_type` is DOCS-CITED, not MEASURED — provoking a real rate limit was not a cost worth paying — so the sub-classification is the part most likely to need correcting, and `enum_value_unknown.turn.end.api_error_type` is what will say so |
 | 31 | **One bucket-deletion precondition on the shared primitive: `now ≥ bucket_end + grace`, `grace = 5 s`, writers re-derive the bucket name immediately before the `writeSync`, and no hook may drop the current bucket** | keep "a bucket older than the current UTC hour has no living writer", the argument the four append-only trees shared | that argument bounds a hook's **lifetime** and not its **straddle** of the hour boundary: a hook entering at `13:59:59.900` and writing at `14:00:00.050` writes into a bucket the flusher may unlink ≤ 10 s later. One primitive, four trees, four consequences — a lost counter delta (which would have flaked [AT-16](#at-16-the-counter-sink-survives-concurrency)'s exact-equality GREEN and been debugged as flakiness), a lost index record (a false `aborted` blocking *idle*), a lost **event** (breaking [§ 0](#0-overview) item 9 outright), and a cosmetic log gap. Fixing it once at the primitive is the only version of this fix worth making | one extra flush pass of retention per bucket, and a bounded overshoot of the spool size bound when the only over-bound bucket is the current one (`spool_overflow_deferred`) |
 | 32 | **The call index carries two `agent_id` fields — `agent_scope_id` (the scope a call was opened in) and `child_agent_id` (the subagent a dispatch call spawned) — and the turn reap keys on the first** | ~~one `agent_id` field, `null` until `SubagentStart` bound it, read by both the binding and the reap~~ | One field could not hold both facts, and the two are *opposites* on the call that matters most. A dispatch call is opened in the main agent (scope `null`) and bound to the child's id a moment later; with one field the bind overwrote the scope, so the parent's own `Stop` — which carries no `agent_id` and therefore always scopes to `"main"` (MEASURED) — excluded the one call it most needed to close. The mirror case was as bad: a call opened *inside* a subagent had nowhere to record its scope, so the reap key for it was undefined, and the three places this document promises a permission-refused call "survives to the turn's reap" were false inside a subagent | **Superseded 2026-08-23 (round 4).** Two index fields instead of one, and one new reap row (row 33). The cost is one more field on every `open` record — ~20 B of a journal that is compacted every flush — against a dispatch call sitting open to its **60-minute** orphan ceiling with the seat rendered *working* the whole time, which is [§ 8.1](#81-the-problem-restated)'s defect reached through [§ 8.3](#83-the-reap-rules)'s own scoping rule. [AT-1](#at-1-kill-vs-complete-the-headline-test) case C is the regression test and its RED reproduces on every build |
@@ -9001,7 +9080,7 @@ them.
 | Harness | **Claude Code 2.1.247** (`claude --version`) |
 | Platform | Linux |
 | Captured | **2026-08-27** (re-capture; the first capture was 2026-08-23 at 2.1.240) |
-| Volume | **63 payloads across 11 hook events** captured; **18 reproduced below**, one per distinct payload shape, across those same **11** hooks. The 18 and the 11 are re-derived from this appendix by `tools/design/verify-harness-facts.py` on every run and asserted against these numbers; the **63** is provenance for the capture run and is *not* checkable from this repo — see the note under [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s fact table |
+| Volume | **63 payloads across 11 hook events** captured; **20 reproduced below**, one per distinct payload shape, across those same **11** hooks; two of them, both `UserPromptSubmit`, are later than this run and each says where it is from. The 20 and the 11 are re-derived from this appendix by `tools/design/verify-harness-facts.py` on every run and asserted against these numbers; the **63** is provenance for the capture run and is *not* checkable from this repo — see the note under [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s fact table |
 | Method | a settings file wiring each subscribed hook to a command that appends its raw stdin to a capture file, passed to the session with `--settings <file>`; sessions then driven headlessly with `claude -p`. **Scope the rig to the run, never to the user.** Editing `~/.claude/settings.json` to capture wires those hooks into *every* session on the machine, including other agents' live ones; `--settings` (or a project-local file under a scratch `cwd`) confines it to the sessions the capture starts. The 2026-08-27 re-capture used `--settings` for exactly that reason |
 
 **What was driven, and what could not be.** Driven: `SessionStart` at `startup`, `resume`, `clear`
@@ -9051,6 +9130,20 @@ exist to pin, and none of them was touched.
 
 ```json
 {"session_id":"11111111-2222-4333-8444-000000000000","transcript_path":"~/.claude/projects/-home-agent-proj/11111111-2222-4333-8444-000000000000.jsonl","cwd":"/home/agent/proj","prompt_id":"aaaaaaaa-bbbb-4ccc-8ddd-000000000000","permission_mode":"acceptEdits","hook_event_name":"UserPromptSubmit","prompt":"<prompt text, never transits>"}
+```
+
+**UserPromptSubmit (a background helper's report)** — captured 2026-12-29 at 2.1.358, headless; the report's
+text is a placeholder
+
+```json
+{"session_id":"11111111-2222-4333-8444-000000000000","transcript_path":"~/.claude/projects/-home-agent-proj/11111111-2222-4333-8444-000000000000.jsonl","cwd":"/home/agent/proj","prompt_id":"aaaaaaaa-bbbb-4ccc-8ddd-000000000001","permission_mode":"acceptEdits","hook_event_name":"UserPromptSubmit","prompt":"<task-notification>\n<task-id>a0000000000000000</task-id>\n<report text, never transits>"}
+```
+
+**UserPromptSubmit (a channel event)** — *built from the opening the transcripts hold, **not** captured from
+the hook*, with the captured shape's keys; its `prompt` says so in the vendored fixture too
+
+```json
+{"session_id":"11111111-2222-4333-8444-000000000000","transcript_path":"~/.claude/projects/-home-agent-proj/11111111-2222-4333-8444-000000000000.jsonl","cwd":"/home/agent/proj","prompt_id":"aaaaaaaa-bbbb-4ccc-8ddd-000000000001","permission_mode":"acceptEdits","hook_event_name":"UserPromptSubmit","prompt":"<channel source=\"…\" kind=\"…\" target_id=\"…\"><built from the transcripts' opening, not captured from the hook></channel>"}
 ```
 
 **PreToolUse (main agent, Bash)**

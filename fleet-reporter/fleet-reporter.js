@@ -70,7 +70,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.4';
+const REPORTER_VERSION = '0.11.5';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
@@ -197,6 +197,26 @@ const NOTIFICATION_NOT_ATTENTION = ['idle_prompt', 'auth_success', 'agent_comple
   'computer_use_exit', 'quota_auto_resume_fired', 'quota_auto_resume_disabled',
   'quota_auto_resume_stale'];
 
+/* § 6.3 — how each prompt the HARNESS submits opens, by kind; a person's opens with none of them. The hook's
+ * payload names no submitter, so these tags, which the harness writes for a program to read, are the one thing
+ * that tells the two apart. The list is closed, and `harnessPromptKind` is its only reader. A scheduled task's
+ * prompt carries no tag, so it cannot be listed and reads as a person's (§ 6.13). */
+const HARNESS_PROMPT_OPENINGS = {
+  helper_report: '<task-notification>',
+  channel_event: '<channel source=',
+  helper_handback: '<agent-message from=',
+  session_message: '<cross-session-message from=',
+};
+function harnessPromptKind(prompt) {
+  if (prompt === null) return null;
+  for (const kind of Object.keys(HARNESS_PROMPT_OPENINGS)) if (prompt.startsWith(HARNESS_PROMPT_OPENINGS[kind])) return kind;
+  return null;
+}
+
+/* § 6.13 — the `session.start` sources that can follow a killed harness, at which the server ends every request
+ * the seat had open before it (`Projector::RESTART_SOURCES`) and this reporter forgets the same ones. */
+const RESTART_SOURCES = ['startup', 'resume', 'fork'];
+
 /* § 9.3's degradation members, in that section's order — the array's bound IS this list's
  * length (§ 9.3: "Twelve members, and the array's bound is twelve"). Each maps to the counters
  * that raise it; a member is present when ANY of them ROSE within K.BADGE_WINDOW_MS of that
@@ -226,7 +246,7 @@ const DEGRADED = [
  * and stayed wrong for 30 days. Adding a predicate without adding it here is a review-blocking
  * defect there; `selftest`'s `predicate_discrimination` check asserts the set is complete. */
 const PREDICATES = ['descriptor_allowlisted', 'clear_reap_by_session_end', 'agent_scope_subagent',
-  'bash_description_present'];
+  'bash_description_present', 'prompt_from_harness'];
 
 /* The `selftest` checks § 6.14's member table declares — the same set the subcommand runs and
  * the heartbeat reports, so the two cannot drift apart. */
@@ -1583,8 +1603,8 @@ function countSanitizer(r) {
  * fifteen minutes after it went idle. So the index is structured the way the spool is: one
  * O_APPEND writeSync per record, one folder (the flusher) compacting.
  *
- * D1-SILENT, AND NAMED AS SUCH: § 8.2's record table declares open / close / bind / tombstone /
- * attention_open / attention_close, and its snapshot carries `entries[]` and `tombstones[]`.
+ * D1-SILENT, AND NAMED AS SUCH: § 8.2's record table declares open / close / bind / tombstone / the
+ * attention records, and its snapshot carries `entries[]` and `tombstones[]`.
  * Four facts D1 requires elsewhere have no record to carry them, so four are added here. All
  * are REPORTER-INTERNAL — none reaches the wire, so none costs a schema version:
  *   · session_open / session_close  — § 8.2's 16-session cap with eviction-and-reap, § 8.4's
@@ -2005,8 +2025,17 @@ function applyIndexRecord(ix, r, nowMs) {
       break;
     }
     case 'attention_open':
-      ix.attention.set(r.session_id, { request_id: r.request_id, session_id: r.session_id, opened_at: r.at, call_id: r.call_id || null });
+      // `waits` is null on a record a reporter before 0.11.5 wrote: which agents could be asking is not known.
+      ix.attention.set(r.session_id, {
+        request_id: r.request_id, session_id: r.session_id, opened_at: r.at, call_id: r.call_id || null,
+        waits: r.waits || null, ran: false,
+      });
       break;
+    case 'attention_join': case 'attention_drop': {
+      const a = [...ix.attention.values()].find((x) => x.request_id === r.request_id);
+      if (a && a.waits) (r.k === 'attention_join' ? joinWaits : dropWaits)(ix, a, r);
+      break;
+    }
     case 'attention_close':
       for (const [sid, a] of ix.attention) if (a.request_id === r.request_id) ix.attention.delete(sid);
       break;
@@ -2905,6 +2934,7 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
         source, project_label: projectLabel(payload), harness_label: harnessLabel(ctx.config),
         previous_session_id: previous,
       });
+      if (RESTART_SOURCES.includes(source)) forgetAttentionBefore(ctx, ix, ctx.take(), atMs);
       break;
     }
 
@@ -2938,12 +2968,16 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
 
     /* ── UserPromptSubmit (§ 6.3) ─────────────────────────────────────────────────────────── */
     case 'UserPromptSubmit': {
-      // A human typing is a human present (§ 6.13). D1-SILENT on the order of the two events;
-      // the resolution is emitted FIRST, matching every other close-before-trigger ordering in
-      // § 8.3 and putting the human's presence before the turn it starts.
-      resolveAttention(ctx, ix, sid, 'human_input', 'user_prompt_submit', atMs);
-      touchSession(ctx, ix, sid);
       const prompt = typeof payload.prompt === 'string' ? payload.prompt : null;
+      // A human typing is a human present (§ 6.13); a prompt the harness submits is not one, and withholds
+      // the resolution — the second carve-out to § 6.0 rule 2, counted on both branches and per kind.
+      // D1-SILENT on the order of the two events; the resolution is emitted FIRST, matching every other
+      // close-before-trigger ordering in § 8.3 and putting the human's presence before the turn it starts.
+      const harnessKind = harnessPromptKind(prompt);
+      predicate('prompt_from_harness', harnessKind !== null);
+      if (harnessKind === null) resolveAttention(ctx, ix, sid, 'human_input', 'user_prompt_submit', atMs);
+      else count(`prompt_harness_kind.${harnessKind}`);
+      touchSession(ctx, ix, sid);
       journal(ctx, { k: 'turn_open', session_id: sid, prompt_id: payload.prompt_id || null });
       applyIndexRecord(ix, { k: 'turn_open', session_id: sid, prompt_id: payload.prompt_id || null, at: rfc3339(atMs) }, atMs);
       emit('turn.start', sid, {
@@ -2964,6 +2998,9 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
       // the turn that ended — it is neither reaped nor counted in `open_calls_at_end`.
       const inScope = turnReapScope(ix, payload, (e) => e.session_id === sid && (e.agent_scope_id || 'main') === scope);
       const openBefore = [...ix.calls.values()].filter(inScope).length;
+      // A StopFailure lists no background tasks, so a dispatch it reaps says nothing about its helper: the
+      // failure ends the turn of the agent that failed, and a helper's wait stays up (§ 6.13).
+      const ended = isFailure ? [scope] : agentsEndedWith(ix, scope, inScope);
       const aborted = reap(ctx, ix, inScope, isFailure ? 'api_error' : 'turn_boundary', 'reap_turn_boundary', atMs);
       // § 8.3 — turn.end is emitted ONLY when the triggering payload carries no agent_id: a
       // subagent finishing is not the turn ending.
@@ -2972,6 +3009,7 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
           isFailure ? coerceEnum(key(payload, 'error'), ENUM.stopfailure_error, 'unrecognised', 'turn.end.api_error_type') : null,
           openBefore, aborted, payload, atMs);
       }
+      dropFromWaits(ctx, ix, sid, { agent_ids: ended }, atMs);
       break;
     }
 
@@ -3073,9 +3111,9 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
       } else if (m.tombstone && entry.closed_by === 'subagent_stop_hook') {
         // § 8.5 — the dispatch call's own close arriving SECOND: its SubagentStop already closed
         // it and put the close on the wire. A second close for one call_id is a duplicate, so
-        // nothing is emitted; only the permission fact it carries is honoured (§ 6.13).
+        // nothing is emitted; only what it says of an open request is honoured (§ 6.13).
         count('dispatch_close_after_subagent_stop');
-        if (!failed) grantOnClose(ctx, ix, sid, entry.call_id, atMs);
+        dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: payload.is_interrupt !== true }, atMs, true);
         break;
       } else if (m.tombstone) {
         count('tombstone_late_close');   // the reap was too eager for this call
@@ -3091,7 +3129,7 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
           entry.child_agent_id = launch.agentId;
           count('agent_bind_launch_ref');
         }
-        grantOnClose(ctx, ix, sid, entry.call_id, atMs);
+        dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: true }, atMs);
         break;
       }
       /* § 6.6's KILL SIGNATURE — two independent signals, and NEITHER MAY BE PROMOTED TO A SOLE
@@ -3143,7 +3181,8 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
           duration_ms: d.duration_ms, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use',
         });
       }
-      if (outcome !== 'aborted') grantOnClose(ctx, ix, sid, entry.call_id, atMs);
+      dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: outcome !== 'aborted' }, atMs,
+        entry.is_dispatch && outcome === 'completed');
       break;
     }
 
@@ -3196,7 +3235,10 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
         //    Scoped by agent_id ALONE, in any session: an agent_id is the subagent's own, and after a
         //    /clear re-homed the subagent its inner calls were opened under a later session_id than
         //    the one this stop may arrive under (card#11817).
-        reap(ctx, ix, turnReapScope(ix, payload, (e) => e.agent_scope_id === agentId), 'turn_boundary', 'reap_turn_boundary', atMs);
+        const inScope = turnReapScope(ix, payload, (e) => e.agent_scope_id === agentId);
+        const ended = agentsEndedWith(ix, agentId, inScope);
+        reap(ctx, ix, inScope, 'turn_boundary', 'reap_turn_boundary', atMs);
+        dropFromWaits(ctx, ix, sid, { agent_ids: ended }, atMs);
       }
       // 2. BINDING — close the dispatch call this subagent belongs to.
       let entry = null, matchKind = null;
@@ -3264,13 +3306,13 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
     // installer takes the entry out. It opens the request its Notification would.
     case 'PermissionRequest': {
       touchSession(ctx, ix, sid);
-      openAttention(ctx, ix, sid, 'permission_request_hook', 'permission_required', atMs);
+      openAttention(ctx, ix, sid, 'permission_request_hook', 'permission_required', agentId, atMs);
       break;
     }
     case 'PermissionDenied': {
       touchSession(ctx, ix, sid);
-      // `denied` means AUTO MODE denied it. A human clicking "no" fires nothing at all, and
-      // takes the human_input edge on their next prompt instead (§ 6.13).
+      // `denied` means AUTO MODE denied it. A human clicking "no" fires nothing at all: that request
+      // ends at their next prompt, or when the agents that could have asked have ended their turns (§ 6.13).
       resolveAttention(ctx, ix, sid, 'denied', 'permission_denied_hook', atMs);
       break;
     }
@@ -3278,9 +3320,9 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
       touchSession(ctx, ix, sid);
       const type = typeof payload.notification_type === 'string' ? payload.notification_type : null;
       const kind = type ? NOTIFICATION_KIND[type] : undefined;
-      if (kind) { openAttention(ctx, ix, sid, 'notification_hook', kind, atMs); break; }
-      // THE ONE CARVE-OUT to § 6.0 rule 2, and it is never silent. Most Notification types are
-      // not attention requests at all (auth_success, agent_completed, the quota_auto_resume_*
+      if (kind) { openAttention(ctx, ix, sid, 'notification_hook', kind, agentId, atMs); break; }
+      // ONE OF THE TWO CARVE-OUTS to § 6.0 rule 2, and it is never silent; `harnessPromptKind()` decides
+      // the other. Most Notification types are not attention requests at all (auth_success, agent_completed, the quota_auto_resume_*
       // family); emitting for them would put EVERY seat into a false *blocked* — the exact
       // mirror of the false-idle defect this design exists to prevent. Every suppressed type is
       // counted INDIVIDUALLY, and a type the table has never seen is counted separately again,
@@ -3296,29 +3338,114 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
   }
 }
 
-/* § 6.13 rows 2 and 3 — a tool call's own close hook means the tool ran, so permission was given.
- * One primitive for every PostToolUse branch: the ordinary close, the launch of a background
- * dispatch (which ran without closing), and a dispatch close absorbed after its SubagentStop. */
-function grantOnClose(ctx, ix, sid, callId, atMs) {
-  const a = ix.attention.get(sid);
-  if (a && (a.call_id === callId || a.call_id === null)) resolveAttention(ctx, ix, sid, 'granted', 'call_close', atMs);
+/* ── WHICH AGENTS AN OPEN REQUEST WAITS ON (§ 6.13) ───────────────────────────────────────────
+ * No hook names the call or the agent a prompt is about, so a request records in `waits` every agent of its
+ * session that could be the one asking: `{agent: [call_id…]}`, `main` for the main agent. An agent leaves when
+ * each call recorded for it has closed by its own hook, or when its turn ends. One recorded with no call leaves
+ * at its turn's end, or, once a second ask has added calls for it, when those calls close. A new call of its own
+ * proves nothing, and neither does a reap this reporter infers.
+ *
+ * A hook never writes the set back (§ 8.2): it appends what it saw, and the fold derives the set. */
+
+/* What an ask of `kind` records now. A dispatch bound to its helper was allowed to launch, so it is no call a
+ * prompt can be waiting on. A permission ask is about a call that is already open, so it records the agents that
+ * hold one; any other ask, or a permission ask that finds none, records every agent known to be alive. */
+function waitsAtAsk(ix, sid, kind) {
+  const open = [...ix.calls.values()].filter((e) => e.session_id === sid);
+  const waits = {};
+  const agent = (id) => waits[id] || (waits[id] = []);
+  for (const e of open) if (!(e.is_dispatch && e.child_agent_id)) agent(e.agent_scope_id || 'main').push(e.call_id);
+  const noCall = !Object.keys(waits).length;
+  if (kind === 'permission_required' && noCall) count('attention_request_no_call');
+  if (kind !== 'permission_required' || noCall) {
+    agent('main');
+    for (const e of open) { agent(e.agent_scope_id || 'main'); if (e.is_dispatch && e.child_agent_id) agent(e.child_agent_id); }
+  }
+  return waits;
 }
 
-function openAttention(ctx, ix, sid, source, kind, atMs) {
-  if (ix.attention.has(sid)) { count('attention_request_duplicate'); return; }
+/* The fold's two moves. A second ask's call that closed before its record landed is left out: its drop, if it
+ * had one, is already behind it in the journal. */
+function joinWaits(ix, a, r) {
+  for (const [agent, calls] of Object.entries(r.waits)) {
+    const held = calls.filter((id) => ix.calls.has(id));
+    if (calls.length && !held.length) continue;
+    a.waits[agent] = [...new Set([...(a.waits[agent] || []), ...held])];
+  }
+}
+function dropWaits(ix, a, r) {
+  for (const id of r.agent_ids || []) delete a.waits[id];
+  for (const [agent, calls] of Object.entries(a.waits)) {
+    if (!calls.includes(r.call_id)) continue;
+    a.ran = a.ran || r.ran;
+    a.waits[agent] = calls.filter((id) => id !== r.call_id);
+    if (!a.waits[agent].length) delete a.waits[agent];
+  }
+}
+
+/* The agents whose turns a `Stop` or `SubagentStop` reap ends: the one that stopped, and each helper whose dispatch
+ * the reap closes, which is the backstop for a SubagentStop that never arrives. The payload lists the helpers still
+ * running, so the reap spares theirs. Read before the reap takes the entries. */
+function agentsEndedWith(ix, agent, inScope) {
+  return [agent, ...[...ix.calls.values()].filter((e) => inScope(e) && e.is_dispatch && e.child_agent_id).map((e) => e.child_agent_id)];
+}
+
+/* The one place that decides that every agent has moved on. `drop` is a call that closed by its own hook, with
+ * whether it ran, or the agents whose turns ended. `granted` needs a recorded call that ran; without one, every
+ * agent's turn ended on a prompt refused or dismissed, which is a human's answer too. `helperFinished` says the
+ * call is a dispatch closing on its helper's end. */
+function dropFromWaits(ctx, ix, sid, drop, atMs, helperFinished = false) {
+  const a = ix.attention.get(sid);
+  if (!a || !a.waits) return;
+  const before = Object.keys(a.waits).length;
+  const rec = Object.assign({ k: 'attention_drop', request_id: a.request_id }, drop);
+  journal(ctx, rec);
+  applyIndexRecord(ix, rec, atMs);
+  const left = Object.keys(a.waits).length;
+  if (helperFinished && left < before) count('attention_wait_held_by_dispatch');
+  if (!left) resolveAttention(ctx, ix, sid, a.ran ? 'granted' : 'human_input', 'call_close', atMs);
+}
+
+/* § 6.13 — a session of the seat starting after a kill, or beside a live one: the server resolves every request
+ * the seat had open before that event, so this end lets go of the same ones and sends nothing. Held here, a
+ * request the server ended would swallow its session's next ask. */
+function forgetAttentionBefore(ctx, ix, startMs, atMs) {
+  for (const a of [...ix.attention.values()]) {
+    if (!(Date.parse(a.opened_at) < startMs)) continue;
+    const rec = { k: 'attention_close', request_id: a.request_id, resolution: null };
+    journal(ctx, rec);
+    applyIndexRecord(ix, rec, atMs);
+    count('attention_closed_at_session_start');
+  }
+}
+
+/* `agentId` is counted and decides nothing: whether a prompt's hook names the agent it is for is not known. */
+function openAttention(ctx, ix, sid, source, kind, agentId, atMs) {
+  const waits = waitsAtAsk(ix, sid, kind);
+  const agents = Object.keys(waits).length;
+  count(agentId ? 'attention_request_agent_named' : 'attention_request_agent_unnamed');
+  count(`attention_request_agents.${agents > 2 ? '3plus' : agents}`);
+  const open = ix.attention.get(sid);
+  if (open) {
+    // One request per session is on the wire (§ 6.12), so a second ask joins it: the desk waits for both.
+    count('attention_request_duplicate');
+    const rec = { k: 'attention_join', request_id: open.request_id, waits };
+    journal(ctx, rec);
+    applyIndexRecord(ix, rec, atMs);
+    return;
+  }
   const openCalls = [...ix.calls.values()].filter((e) => e.session_id === sid);
   // § 6.12 — neither hook names a tool call (PermissionRequest carries no tool_use_id, and
   // Notification carries no tool reference at all on this build), so call_id is filled only
-  // when exactly one call is open and is null otherwise. That is a MEASURED absence, not an
-  // oversight, and § 6.13's second resolution row exists to keep `granted` reachable when it
-  // is null.
+  // when exactly one call is open and is null otherwise. It describes the ask; `waits` decides its end.
+  const callId = openCalls.length === 1 ? openCalls[0].call_id : null;
   const requestId = ulid(atMs);
-  journal(ctx, { k: 'attention_open', request_id: requestId, session_id: sid, call_id: openCalls.length === 1 ? openCalls[0].call_id : null });
-  ix.attention.set(sid, { request_id: requestId, session_id: sid, opened_at: rfc3339(atMs), call_id: openCalls.length === 1 ? openCalls[0].call_id : null });
+  const rec = { k: 'attention_open', request_id: requestId, session_id: sid, call_id: callId, waits };
+  journal(ctx, rec);
+  applyIndexRecord(ix, rec, atMs);
   ctx.emit('attention.request', sid, {
     request_id: requestId, source, notification_kind: kind,
-    call_id: openCalls.length === 1 ? openCalls[0].call_id : null,
-    open_calls: Math.min(openCalls.length, K.OPEN_CALLS),
+    call_id: callId, open_calls: Math.min(openCalls.length, K.OPEN_CALLS),
   });
 }
 
@@ -5313,8 +5440,9 @@ async function flusherMain() {
  * emits — an entry edge with no exit event is not a state, it is a one-way trapdoor (§ 6.12).
  * An attention request is the one open fact with NO ceiling (§ 6.13, card#9527): it is a wait on a
  * human, and "Mezzanine should assume agent is stuck until it gets another status update from that
- * agent". Its exits are all observed edges, and D2 closes the trapdoor on the seat's next activity
- * event — so this loop neither times it out nor lets the silence close below end its session. */
+ * agent". Its exits are all observed edges, and D2 closes the trapdoor when the waiting session ends or a
+ * session of the seat starts — so this loop neither times it out nor lets the silence close below end its
+ * session. */
 function expireOpenFacts(ctx, ix, atMs) {
   judgeSubagents(ctx, ix, atMs);
   for (const [sid, c] of [...ix.compactions]) {
