@@ -282,8 +282,8 @@ What the desk shows while helpers are out:
 | a helper runs a command, or every helper is between commands | `action` is that call, or the dispatch call itself (`Agent` or `Task`) with `subagents_open >= 1` | row 14: the folder |
 | the agent itself starts a command while helpers run | `step.open` is true | rows 6 to 13: the agent's own act. Its own work outranks the waiting |
 | the last helper returns and the agent thinks | `open_calls == 0`, `open_turn` | row 5: it leans back at once; the folder stands still for what is left of its dwell, then goes |
-| a helper's command waits for a person's permission | `render_state` is `blocked`: the reporter opens the request for the session, whichever agent's command raised it (`openAttention()` in `fleet-reporter/fleet-reporter.js` reads no agent) | row 2: the pennant, and no prop — **until any other command of that session finishes** (the next row) |
-| a second helper's command finishes while the first still waits for permission | the request is resolved and `render_state` returns to `working` | **row 14 over a command that is waiting for a person, and no pennant.** This is the early clearing recorded on card#16008, and its fix lives there ([§ 4.6](#46-the-waiting-signal)) |
+| a helper's command waits for a person's permission | `render_state` is `blocked`: the reporter opens the request for the session, whichever agent's command raised it (`openAttention()` in `fleet-reporter/fleet-reporter.js`) | row 2: the pennant, and no prop, until the request ends ([§ 4.6](#46-the-waiting-signal), *how long it stands*) |
+| a second helper's command finishes while the first still waits for permission | the request stays open: the second helper has moved on and the first has not, so `render_state` stays `blocked` (card#16008) | row 2: the pennant, and no prop. On a reporter before `0.11.5` the request ends here and row 14 is drawn over the waiting command ([§ 4.6](#46-the-waiting-signal)) |
 | a helper with no open dispatch call is between commands: the server let it go after 60 minutes of silence or 15 out of contact, a reporter restart closed its call, or it was never bound to one (one the server let go is back from its next command, card#16148) | no dispatch call is open, so `open_calls` is 0 and `subagents_open` no longer counts the helper | row 5 if the agent's turn is open: it leans back. If the turn has ended the seat is `unknown` (row 3). The next helper command brings row 14 back |
 
 Notes that make the table one answer rather than several:
@@ -326,9 +326,9 @@ Notes that make the table one answer rather than several:
   row). With `open_calls == 0` no call is open, so the order only matters for a malformed object.
 - **`blocked` outranks everything a working seat could show**, including a command that was approved and is
   running: the server keeps the seat `blocked` until the request resolves (`FLEET-STATE.md § 4.11`, *`step.asked`
-  is not …*). The floor follows the server and does not second-guess it. **A request can resolve before it is
-  answered**, when the session has more than one command open ([§ 4.6](#46-the-waiting-signal), *its
-  limit*); the floor follows the server there too, and shows `working`.
+  is not …*). The floor follows the server and does not second-guess it. **A request can still resolve before it is
+  answered**, in the cases [§ 4.6](#46-the-waiting-signal)'s *how long it stands* lists; the floor follows
+  the server there too, and shows `working`.
 - **An act never changes whether motion is drawn**, except row 12, which is still by definition. `permitted`
   (`desk-render.js`) decides the rest, as today. A lagging, mis-configured or stilled desk shows the
   act's still form.
@@ -489,18 +489,26 @@ the existing `neutral` face. The faces are the second pull request of the slice
   that walk `awayDesk()` draws the desk with `held: null`: no paw and no `!`. Tied to A7's drawing the
   pennant would be hidden exactly when the wait starts. The same holds for a seat that arrives already
   waiting, while its character walks in from the elevator (A1).
-- **Its limit: the pennant is as reliable as `blocked`, and `blocked` clears early when the session has more
-  than one command open.** The reporter records which command a request is about only when exactly one is
-  open, and resolves a request that names no command when **any** command of the session completes
-  (`openAttention()` and `grantOnClose()` in `fleet-reporter/fleet-reporter.js`). The server does the same
-  for any `tool.end` of the session (`resolveOnSeatActivity()` and `SEAT_ACTIVITY_KINDS` in
-  `server/app/Fold/Projector.php`). With a helper out the dispatch call is open beside
-  the helper's own command, so a request rarely names its command, and the server's rule needs no name. So: two helpers out, one's command asks for permission, the other's finishes,
-  and the seat returns to `working` while the first still waits. The pennant drops, and the desk can show
-  row 14's moving folder over the waiting command. The same route exists without helpers, for two commands
-  the agent started together. This plan does not work around it: the pennant, the alert, the wall screen,
-  the notice board and the pet all read the one predicate, and the fix belongs to the reporter and the
-  fold, on card#16008. **Not verified:** that the harness fires its permission hook for a helper's prompt
+- **How long it stands: the pennant is as reliable as `blocked`** (card#16008,
+  [`plan-16008-permission-wait.md`](plan-16008-permission-wait.md) § 7). The pennant stays up until every
+  agent that could have been the one asking has finished what it had open or ended its turn, or until a
+  person types an instruction into that terminal. **So it can stay up after the answer:** with a command a
+  guard hook blocked earlier in the turn, until the turn ends or the person next types there; with two
+  helpers out and the other two minutes into a five-minute test, three more minutes; after a "no" answered
+  with what to do instead in the prompt's own comment field, until that turn ends or the person types in the
+  terminal itself; and, when the seat's reporter restarted while the command waited and the command finishes
+  more than 15 minutes later, the same. **It comes down early in five cases:** a person types into the main
+  conversation while a background helper's prompt is still waiting; a scheduled task fires in that terminal;
+  a second terminal starts on the seat; a command that was running when the reporter restarted finishes more
+  than 15 minutes later, and the reporter, which no longer holds its id, matches it by a guess to another
+  agent's command whose prompt is still on screen; and a turn that ends on an API error makes the reporter
+  forget the background helpers it launched, so that when one then asks for input with no command open the
+  pennant comes down at the end of the main agent's next turn (that the harness raises that notice for a
+  background helper is not verified). A helper reporting back, a card or build event arriving from a webhook
+  and a message from another session do not take it down, and the next prompt raises it again. **On a seat whose
+  reporter is before `0.11.5`** that reporter still ends some waits early: with two commands open in a
+  session, one finishing can take the pennant down while the other still waits. The pennant, the alert, the
+  wall screen, the notice board and the pet all read the one predicate, so all of them share these limits. **Not verified:** that the harness fires its permission hook for a helper's prompt
   under the parent's session; the reporter's code is keyed on the session and would open the request if it
   does.
 - **Its motion rule.** While A7 holds the desk and motion is permitted, the pennant waves between its two
@@ -918,8 +926,8 @@ Off by default, per browser, on every live page.
   already the confirmed seats for which `needsPerson` is true, in the one order every list uses.
   It alerts for every member the browser tab has not seen before,
   then records the set as seen. Members no longer in the set are forgotten, so a seat that stalls a second
-  time alerts a second time. A wait that the server clears early ([§ 4.6](#46-the-waiting-signal), *its
-  limit*) leaves the set like any other, and from then on nothing rings or shows for it: the alert knows what
+  time alerts a second time. A wait that clears early ([§ 4.6](#46-the-waiting-signal), *how long it
+  stands*) leaves the set like any other, and from then on nothing rings or shows for it: the alert knows what
   `blocked` knows.
 - **Why not the delta.** The stream has no replay: a client that reconnects starts at the head and
   `Last-Event-ID` is never read (`server/app/Feed/FeedStream.php`, the header's cursor rules). After a
@@ -1085,7 +1093,7 @@ text: they already print the step.
 | The pennant, about 7 px by 27 px at whole-floor zoom, does not read from across a room | the same screenshot of a `blocked` desk. There is no wider free strip beside the desk; if it fails, the pennant is redrawn taller, above the monitor, before the wall screen is built on it |
 | The prop, drawn in front of the sitter, hides the character's body | the same screenshot, per species size |
 | The bubble says the agent's last command while the folder says it waits | by design ([§ 4.1](#41-the-act-table)); the first real screenshot |
-| A command waiting for a person is drawn as busy: with two commands open in a session, one finishing clears `blocked` while the other still waits, the pennant drops and row 14 can show a moving folder | not caught by anything in this plan. The route and the code are in [§ 4.6](#46-the-waiting-signal); the fix is card#16008's, in the reporter and the fold. Until it lands every waiting signal here under-reports in that case |
+| A command waiting for a person is drawn as busy: a wait that clears early drops the pennant, and row 14 can show a moving folder over the waiting command | not caught by anything in this plan. The five cases left, and a seat on a reporter before `0.11.5`, are in [§ 4.6](#46-the-waiting-signal)'s *how long it stands*; they are card#16008's stated limits, and every waiting signal here under-reports in them |
 | A helper at work with no open dispatch call (let go after an hour of silence or while its agent was out of contact, closed by a reporter restart, or never bound) flickers between row 14 and a leaning-back or `unknown` desk in the gaps between its commands; one the server let go does so only until its next command, which puts it back | the second sample, taken before card#16106 renewed the ceiling of a working helper, counts it: 21316 of 63614 helper-command moments had no dispatch open. Seen on a real floor in the first screenshot of a long-running helper. The bound is the server's; the desk draws what it is given |
 | Row 14 is drawn over an agent that is not waiting: helpers run in the background, a person prompts, and the agent is writing its reply with a call still open, so row 5 cannot match | the second sample: the main turn was open in 5009 of 70370 waiting moments, which is this case and an agent waiting inside a foreground dispatch together. The wire does not separate them; the `watching` face is then wrong for the first |
 | A kept prop disagrees with the bubble long enough to confuse |
@@ -1442,8 +1450,8 @@ These are behaviours the design has, stated so they are not a surprise. None is 
   writes *Shall I go on?* has ended its turn as far as the server can tell; its desk bursts and goes to
   sleep. Only a question asked through the harness's own prompt raises the pennant.
 - **B. An approved long command keeps the pennant up.** When a person approves a command, the seat stays
-  `blocked` until the request resolves, which is when the command finishes
-  (`FLEET-STATE.md § 4.11`). For the length of that command the pennant stays raised, the wall screen stays
+  `blocked` until the request resolves, which is when the command finishes and every other agent that could
+  have been asking has moved on (`FLEET-STATE.md § 4.11`). For that long the pennant stays raised, the wall screen stays
   on that floor with its banner, and the roster counts the seat. This is the server's stated behaviour; the
   wall screen's large banner makes it more visible than it is today.
 - **C. A stopped agent chimes too.** The chime, the notification and the wall screen follow the shared
@@ -1457,14 +1465,12 @@ These are behaviours the design has, stated so they are not a surprise. None is 
   the second sample's figures (63221 of 63614 helper moments a shell command; [§ 13](#how-often-an-act-shows)), and
   answered on 2026-12-29: the folder alone, and no helper prop. It is most working desks: the agent's own tool was present in about one
   working moment in six.
-- **F. A wait for a person can stop showing while the agent still waits.** When an agent has two or more
-  commands open — a helper working inside a dispatch is the usual case — any one of them finishing clears
-  `blocked`, although the command that asked is still waiting. The pennant drops, the alert goes quiet, the
-  wall screen moves on, and the desk can show the folder moving over the waiting command
-  ([§ 4.6](#46-the-waiting-signal), *its limit*). This is the server's and the reporter's behaviour today and
-  is recorded, with its fix, on card#16008; nothing in this plan hides it or repairs it. It also bounds
-  note B: the pennant stays up over an approved long command only while no other command of that session
-  finishes.
+- **F. A wait for a person can stop showing while the agent still waits, in five stated cases, and can go on
+  showing after the answer.** Another command finishing no longer clears it (card#16008). What still does is
+  in [§ 4.6](#46-the-waiting-signal)'s *how long it stands*, with the cases in which the pennant outlasts the
+  answer. In the five the pennant drops, the alert goes quiet, the wall screen moves on, and the desk can show
+  the folder moving over the waiting command. A seat on a reporter before `0.11.5` still clears early when
+  another command of the session finishes.
 
 ---
 

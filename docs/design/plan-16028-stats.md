@@ -93,7 +93,7 @@ today, whether the fleet is busier than a month ago, or what it spent.
 | Browser pages sit behind `['auth', 'mfa']`; the fleet's REST reads also accept a bearer feed token (`fleet.read`); the stream is browser-only (`['web', 'auth', 'mfa']`). | `routes/web.php:56`; `routes/fleet.php:63`, `:126` |
 | The one vendored script library is Three.js, 928 KB on disk, loaded only by the 3-D floor, listed in `docs/ATTRIBUTION.md` and pinned by `bin/vendor-pin-check.sh`. `bin/asset-provenance.py` admits three licences: CC0-1.0, ISC, MIT. | `public/js/vendor/three/`; `bin/asset-provenance.py`, `LICENCE_NOTICES` |
 | The status line hands the reporter one JSON payload per render; the reporter already parses it and emits at most one `context.sample` a minute per session, plus one per five-point change. | `fleet-reporter/fleet-reporter.js`, `statuslineMain()`, `sampleContext()`; `EVENT-SCHEMA.md` § 6.11 |
-| A reporter change moves `REPORTER_VERSION` (`0.11.4` today) and the server's `CURRENT_REPORTER_VERSION`, adds a ledger row, and every seat applies it. | `fleet-reporter/UPDATES.md`; `app/Ingest/SchemaVersions.php:63`; `bin/reporter-version-guard.py` |
+| A reporter change moves `REPORTER_VERSION` (`0.11.5` today) and the server's `CURRENT_REPORTER_VERSION`, adds a ledger row, and every seat applies it. | `fleet-reporter/UPDATES.md`; `app/Ingest/SchemaVersions.php:63`; `bin/reporter-version-guard.py` |
 
 **The number of agents** is not written here. It is printed by, from `server/` on the host:
 `php artisan tinker --execute 'echo DB::table("seats")->whereNull("retired_at")->count();'`, and it
@@ -1592,7 +1592,7 @@ announced the way every reporter update is. The cost ceiling such an update must
 no new process, file read or send from a hook or the status line; at most 200 bytes on an event
 already sent; at most 0.1 ms a status-line render; and for (A), no harness cost outside the
 measurement's own spread, and the helper's measured cost.
-Example: a seat on reporter `0.11.4` runs `node install.js` once; under (A) its settings file gains
+Example: a seat on reporter `0.11.5` runs `node install.js` once; under (A) its settings file gains
 the telemetry variables and the helper's line and its reporter's hooks do exactly what they did,
 under (B) each status-line render copies six more numbers.
 **Recommendation: yes, once, at that ceiling, bundled with the next reporter update that is going

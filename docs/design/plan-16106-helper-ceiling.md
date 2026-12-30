@@ -95,7 +95,7 @@ Read from the reporter (`fleet-reporter/fleet-reporter.js`) and `EVENT-SCHEMA.md
 | quiet for 60 s with no command open (thinking, or waiting on something it started in the background) | one `subagent.activity` `idle`, within 60 s plus one 10 s pass. Then nothing until its next command | `K.SUBAGENT_IDLE_MS`, `K.FLUSH_MS`, `:94`, `:86` |
 | resuming | `subagent.activity` `working`, immediately before the `tool.start` of the command it resumes with | `:3006-3010` |
 | in the middle of one long command | nothing. The command's own row is open, with the ordinary 15-minute ceiling | D1 § 12.5 |
-| **waiting for a person to approve a command** | the command's `tool.start`, then nothing until the person answers: no `idle` report, because the reporter reads an open command as busy (`judgeSubagents()`, `:5352-5357`). The agent's `attention.request` arrives 0 or 10 s after the command starts and names no call; it is often resolved long before the person answers (card#16008's subject). `duration_ms` on the command's eventual `tool.end` leaves the wait out (`EVENT-SCHEMA.md:2327`) | measured, [§ 4.3](#43-the-window-and-what-it-stands-on) |
+| **waiting for a person to approve a command** | the command's `tool.start`, then nothing until the person answers: no `idle` report, because the reporter reads an open command as busy (`judgeSubagents()`, `:5352-5357`). The agent's `attention.request` arrives 0 or 10 s after the command starts and names no call; in the sample, taken before card#16008 was built, it was often resolved long before the person answered; since card#16008 it stays open until every agent that could be asking has moved on, or a person types in that terminal. `duration_ms` on the command's eventual `tool.end` leaves the wait out (`EVENT-SCHEMA.md:2327`) | measured, [§ 4.3](#43-the-window-and-what-it-stands-on) |
 | waiting on a helper of its own | nothing from itself. The inner helper's commands name the **inner** dispatch call, whose own `tool.start` named the outer one once | `:2996-3000` |
 | stopping | `tool.end` (`close_source: subagent_stop_hook`, `match: agent_id`, or `sole_open` when the binding record was lost) and `subagent.stop` | `:3203-3233` |
 | stopped, then sent a message | a **new** dispatch call, synthesized by the reporter and bound at once: a `tool.start` (`Agent`) and a `subagent.spawn` under a new `call_id`. The helper's commands then name the new call | `reviveDispatch()`, `:2833-2857` |
@@ -649,8 +649,8 @@ running for 527.6 hours; the fix leaves 38.6 of them and puts back 489.0. What i
 | An hour of silence: two helpers whose reports reached the server hours late, and one that was silent for 89 minutes | 3 | 10.2 | 0.1 |
 | 15 minutes out of contact while it worked | 11, in two incidents | 2.0 | 0.8 |
 
-**What the agent's desk shows while its helper waits for permission.** *Waiting for a person*, but
-only until the permission request is cleared, and that happens early: over these seven waits the
+**What the agent's desk shows while its helper waits for permission**, as measured before card#16008 was
+built. *Waiting for a person*, but only until the permission request is cleared, and that happens early: over these seven waits the
 request was open for about 19 % of the time. Then the desk reads *working* until the helper leaves
 the floor, an hour after the command it is waiting on began. Then it reads *unsure*. If the agent's
 session says nothing for 90 minutes the desk reads *finished*, which happened in three of the seven
@@ -689,8 +689,11 @@ floor; from 15:00 to 20:00 it reads *unsure* or *finished*. With *yes*, the help
 and the agent reads *waiting for a person* until 20:00.
 
 *What is already ruled.* For an agent, a wait on a person does not expire (card#9527, 2026-09-14).
-That ruling does not yet hold in practice: the agent's own desk stops showing the wait early, because
-the request is cleared before the person answers. That is the subject of card#16008, which is open.
+That ruling did not hold in practice when this was asked: the agent's own desk stopped showing the wait early,
+because the request was cleared before the person answered. card#16008 is built and ends that: the request
+stays open until every agent that could be asking has moved on, or a person types in that terminal, with the
+limits [`plan-16008-permission-wait.md`](plan-16008-permission-wait.md) § 7 states. A seat on a reporter
+before `0.11.5` still clears some waits early.
 
 *Recommendation:* **yes, as an extension of the card#9527 ruling to helpers, and after card#16008.**
 Most of what the fix leaves is this one situation (18.1 of the 30.3 waiting hours), and it is the
@@ -731,8 +734,8 @@ belongs to its own note.
   its ceiling. [§ 4.1](#41-the-chosen-shape)'s second condition and
   [§ 4.2](#42-what-a-replay-reproduces-and-what-it-does-not)'s exception both exist because a closed
   helper stays closed, and the Stats collector assumes a helper is on the floor for one stretch.
-- *For B.* Three things end the picture of a wait today, in this order: the request is cleared early
-  (card#16008); the helper's ceiling passes at 60 minutes; the reporter ends the session after 90
+- *For B.* Three things ended the picture of a wait in the sample, in this order: the request was cleared
+  early (card#16008, since built: it now ends early only in the cases that plan's § 7.2 states); the helper's ceiling passes at 60 minutes; the reporter ends the session after 90
   silent minutes (`fleet-reporter.js:5323-5337`, skipped only while a request is open in that
   session) and `Projector::sessionEnd()` closes the helper with it. In three of the seven waits that
   session end came hours before the answer, and 10.9 of the 18.1 hours lie after it. A change that

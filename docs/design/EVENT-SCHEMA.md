@@ -3691,8 +3691,11 @@ prompt: every open call, except a dispatch already bound to its helper, whose la
 **An agent moves on** when either of these arrives after the ask, and on nothing else — not a new call of its
 own, since one message can hold several, and not a reap the reporter infers (a restarted flusher's, a cap's):
 
-- **each call recorded for it has closed by its own hook.** A background dispatch's launch counts as its
-  close, and so does a dispatch's own close arriving after its `SubagentStop`;
+- **each call recorded for it has closed: a close hook was matched to it.** A background dispatch's launch
+  counts as its close, and so does a dispatch's own close arriving after its `SubagentStop`. The match is
+  [§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)'s: exact on the call's
+  own id while the reporter holds it, and **a guess once it does not**, so a close can then drop a call that
+  is another agent's and still waits;
 - **its turn ended:** `Stop` or `StopFailure` for the main agent, `SubagentStop` for a helper, or its
   parent's `Stop` or `SubagentStop` reaping the dispatch bound to that helper, which is the backstop for a
   `SubagentStop` that never came. **A `StopFailure` ends only the turn of the agent that failed:** its payload
@@ -3702,11 +3705,23 @@ own, since one message can hold several, and not a reap the reporter infers (a r
 An agent recorded with no call moves on at its turn's end or, once a second ask has joined the request and
 added calls for it, when those calls close.
 
+**An agent the reporter does not know to be alive is not recorded.** The helper whose dispatch a `StopFailure`
+reaped is one, unless it has a call open: its `agent_needs_input` ask then records the main agent alone.
+
 So the request can outlast its answer: until another agent's recorded call closes, for a foreground launch's
 whole run, and until the turn ends where a recorded call never reports a close (a command a guard hook
-blocked). A person typing in that terminal ends each of those at once. It can also end early: at a person's
-prompt typed past a background helper's waiting one, and at a scheduled task's prompt, which reads as a
-person's.
+blocked), or closes under an id no longer held (it was open when the flusher restarted and finished more than
+15 minutes after, when its tombstone had expired). A person typing in that terminal ends each of those at
+once. It can also end early, and each of these is an accepted limit with no mechanism against it (card#16008):
+
+- at a person's prompt typed past a background helper's waiting one;
+- at a scheduled task's prompt, which reads as a person's;
+- at a second terminal starting on the seat (*Why there is no timer*, below);
+- **at a close matched by a guess:** a call reaped by a flusher's restart finishes more than 15 minutes later,
+  and its close is matched to another agent's call whose prompt is still on screen;
+- **after a failed turn:** a background helper a `StopFailure` made the reporter forget asks for input with no
+  call open, and the request ends with the main agent's next turn. That the harness raises
+  `agent_needs_input` for a background helper is **UNVERIFIED**.
 
 **`denied` means *auto mode* denied it — a human clicking "no" does not take this edge.**
 `PermissionDenied` fires when auto mode denies a tool call, including denials with no classifier
@@ -3749,8 +3764,9 @@ would join it and never show. The two lists of sources are held equal by
 reads the same as a restart, so it takes the first terminal's *blocked* down until its next prompt. **D2
 infers nothing from a finished command, an ended turn or a prompt** (card#16008): each can be another agent's of the same session than the one waiting, so ending a
 wait on one is the reporter's to send. ⚠ Who that affects: on a seat whose reporter is earlier than
-`0.11.5`, a wait that reporter does not end itself — a refused command the agent carries on from — stays
-until the next prompt in that session, its end, or a session starting. In the reporter, that dead session's index
+`0.11.5`, a wait that reporter does not end itself — a refused command the agent carries on from, a foreground
+helper launch that asked for approval, for that helper's whole run, or a command approved and then
+interrupted — stays until the next prompt in that session, its end, or a session starting. In the reporter, that dead session's index
 entry stays until [§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)'s
 16-session cap evicts it, which reaps it as any eviction does. ⚠ That eviction picks the least recently
 active session, so on a seat that opens more than 16 sessions while one waits it can evict a session
@@ -5106,7 +5122,9 @@ harness contract moved.
 hidden: it can only swap two *concurrently open calls of the same tool in the same session*, and it
 swaps their `call_id`s and durations, not their existence or their outcome. The counts of open, closed
 and aborted calls stay exact, so **`D2-MUST` #1's idle rule is unaffected by a mis-match** — which is
-the property that matters. **D2:** the `match` value rides every `tool.end`
+the property that matters. **A wait on a person is affected**: a close matched by either heuristic drops the call
+it was matched to from an open request, which can end the request while that call's prompt is still on screen
+([§ 6.13](#613-attentionresolved)). **D2:** the `match` value rides every `tool.end`
 ([§ 6.6](#66-toolend)) precisely so the match *quality* stays legible rather than assumed — a
 heuristic match and an exact one must remain distinguishable downstream.
 

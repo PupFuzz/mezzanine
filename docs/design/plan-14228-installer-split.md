@@ -578,7 +578,8 @@ recommendation:
 
 1. **Two changes or one.** Recommended: two (§ 3).
 2. **Fix (c).** Recommended: leave it for the next reporter bump (§ 11). Folding it in turns this build into
-   reporter `0.11.5`, with a ledger row and an update on every seat.
+   a reporter update, at the next version free when it is built (`0.11.5` is card#16008's), with a ledger row
+   and an update on every seat.
 
 ## 15. Amendments from the design review
 
