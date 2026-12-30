@@ -271,10 +271,11 @@ if a real seat exceeds it, the fix is in the reporter, not in the number.
 **Every hook is registered blocking, without the harness's `async` key** (card#15512). The harness starts an
 `async` hook and goes on at once, so two hooks of one session can finish in either order, and what a hook writes
 depends on the hooks before it having finished. Each hook reads the index as it stands, and its events take their
-time and their place in the spool only when it takes the write lock ([§ 11.2](#112-spool-line-format)). Measured
-with overlapping hooks of this reporter: a `PostToolUse` that finishes before its `PreToolUse` closes another open
-call by the `sole_open` or `lifo_tool_name` rule, or is reported as a synthesized pair, and its own call stays open
-until a reap calls it `aborted`; with only `PostToolUse` non-blocking, a `Stop` can overtake the turn's last close
+time and their place in the spool only when it takes the write lock ([§ 11.2](#112-spool-line-format)). A
+`PostToolUse` that finishes before its `PreToolUse` names a call the index does not hold yet, so it is reported as a
+synthesized pair ([§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)), and its own call stays open
+until a reap calls it `aborted`. Measured with overlapping hooks of a reporter before `0.11.13`, where that close could also
+end another open call; with only `PostToolUse` non-blocking, a `Stop` can overtake the turn's last close
 and name a finished call in `aborted_call_ids`, which renders the seat `unknown` instead of idle. The harness
 also documents no limit on how many `async` hooks run at once and enforces no `timeout` on them, where a blocking hook
 holds its session back. Making a hook non-blocking needs an order taken when the hook starts, which this design does not have.
@@ -3202,8 +3203,9 @@ that stops sending the key — an NTP step mid-call can make the difference nega
 reporter sends `null`, sets `duration_source: "none"`, and counts `negative_duration`.
 
 **A close that matches no open call.** If a `PostToolUse` or `PostToolUseFailure` matches neither an
-open entry nor a tombstone (the open was lost to spool overflow, or the reporter was installed
-mid-call), the reporter **synthesizes** the pair: it emits a `tool.start` with a fresh `call_id`,
+open entry nor a tombstone (the open was lost to spool overflow; the reporter was installed
+mid-call; or the call was reaped and its tombstone has expired, or an index cap dropped the call or its
+tombstone, [§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)), the reporter **synthesizes** the pair: it emits a `tool.start` with a fresh `call_id`,
 `descriptor: null`, `event_time` equal to the close time, and `data.synthesized: true`, immediately
 followed by the `tool.end` with `match: "synthesized"`. The pair's `tool_name` and
 `harness_call_ref` are the close payload's, read exactly as [§ 6.5](#65-toolstart) reads the open's:
@@ -3214,7 +3216,7 @@ its bound ([§ 12.1](#121-validation-order) step 10) never refuses a batch for i
 **D2:** the ledger therefore never contains a close without an open — a rule that keeps every consumer's open-call arithmetic total and makes the
 anomaly a visible flag rather than a silent negative count.
 
-**A close that arrives after its call was reaped** is *not* that case, and must not be turned into
+**A close that arrives after its call was reaped, while the tombstone lives,** is *not* that case, and must not be turned into
 one. It matches the reaped entry's **tombstone**, so it carries the original `call_id` and reports
 `match: "tombstone_ref"` — which is both the fact that the close is late and what lets the server's
 late-completion override
@@ -3696,8 +3698,8 @@ own, since one message can hold several, and not a reap the reporter infers (a r
 - **each call recorded for it has closed: a close hook was matched to it.** A background dispatch's launch
   counts as its close, and so does a dispatch's own close arriving after its `SubagentStop`. The match is
   [§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)'s: exact on the call's
-  own id while the reporter holds it, and **a guess once it does not**, so a close can then drop a call that
-  is another agent's and still waits;
+  own id where the close carries one, and it then drops no other call. A close that carries no id is matched by a guess,
+  as is one whose call is no longer held on a reporter before `0.11.13`, and can drop a call that is another agent's and still waits;
 - **its turn ended:** `Stop` or `StopFailure` for the main agent, `SubagentStop` for a helper, or its
   parent's `Stop` or `SubagentStop` reaping the dispatch bound to that helper, which is the backstop for a
   `SubagentStop` that never came. **A `StopFailure` ends only the turn of the agent that failed:** its payload
@@ -3714,16 +3716,16 @@ A flusher's own restart reaps no dispatch ([§ 8.3](#83-the-reap-rules)), so a r
 
 So the request can outlast its answer: until another agent's recorded call closes, for a foreground launch's
 whole run, and until the turn ends where a recorded call never reports a close (a command a guard hook
-blocked), or, on a reporter before `0.11.6`, closes under an id no longer held (it was open when the flusher
+blocked), or closes under an id no longer held (the index's cap dropped it; or, on a reporter before `0.11.6`, it was open when the flusher
 restarted and finished more than 15 minutes after, when its tombstone had expired). A person typing in that terminal ends each of those at
 once. It can also end early, and nothing is built against any of these (card#16008; its plan's § 7.2 says which the operator accepted):
 
 - at a person's prompt typed past a background helper's waiting one;
 - at a scheduled task's prompt, which reads as a person's;
 - at a second terminal starting on the seat (*Why there is no timer*, below);
-- **at a close matched by a guess,** on a reporter before `0.11.6`: a call reaped by a flusher's restart finishes more
-  than 15 minutes later, and its close is matched to the call of another agent of the same session, whose prompt is
-  still on screen. From `0.11.6` such a call is still held and closes by its own reference. A call closed by a `Stop`'s reap, or dropped by the index caps, can still be matched this way on any version (§ 8.2);
+- **at a close matched by a guess** to the call of another agent of the same session, whose prompt is still on screen. From
+  reporter `0.11.13` only a close that carries no id is guessed. Before it, so was a close whose call the reporter no longer
+  held (§ 8.2), which before `0.11.6` included every call open at a flusher's restart that finished more than 15 minutes later;
 - **after a failed turn:** a background helper a `StopFailure` made the reporter forget asks for input with no
   call open, and the request ends with the main agent's next turn. That the harness raises
   `agent_needs_input` for a background helper is **UNVERIFIED**;
@@ -5080,6 +5082,15 @@ The folded index holds at most **64 open entries** and **64 tombstones**; entry 
 evicts the oldest and increments `open_call_index_overflow` (64 = far above any observed concurrent
 call count; a seat exceeding it has a harness anomaly worth surfacing).
 
+**An evicted call leaves no tombstone and sends nothing.** Its own close is then a synthesized pair, and its row on the
+server stays open until the server's timeout ([§ 12.5](#125-late-completions-and-orphan-timeouts)). Its `open` record stays
+in the journal until a snapshot passes it, so the index **holds the call again** once enough others have closed to fit under
+the cap. If its turn ends then, before the next flusher pass, the turn's reap closes it: `aborted_call_ids` names a call that
+had finished, and the desk reads *unknown*, not *idle*, until the seat's next turn starts (driven once through the real ingest
+and fold, 2026-12-30; AT-34's L6 holds the reporter's half, and no test drives the server's). That is accepted: the
+reporter cannot tell that a call it lost at the cap has finished. A wait on a person that recorded the evicted call
+outlasts its answer for the same reason ([§ 6.13](#613-attentionresolved)).
+
 **The same cap-plus-eviction applies to sessions, and it is what makes `open_sessions`' 0…16 bound
 real.** The index holds at most **16 open sessions**; session 17 evicts the least-recently-active one
 — reaping its open calls exactly as a `SessionEnd` would, with `abort_reason: "session_ended"` and
@@ -5110,23 +5121,30 @@ is too eager — could never fire, because the completion and the abort would na
 |---|---|---|---|
 | 1 | equal `harness_call_ref` on an **open** entry | `harness_ref` | exact |
 | 2 | equal `harness_call_ref` on a **tombstone** | `tombstone_ref` | exact — and by construction a *late* close, since the reap already closed this call. On a tombstone carrying `closed_by: "subagent_stop_hook"` the close is a dispatch's second signal and emits **nothing** ([§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call)) |
-| 3 | the only open call, if exactly one | `sole_open` | approximate |
-| 4 | most recent open call with the same `tool_name` (LIFO) | `lifo_tool_name` | **approximate** |
-| 5 | no match → synthesize the open ([§ 6.6](#66-toolend)) | `synthesized` | — |
+| 3 | **the close carries no reference:** the only open call, if exactly one | `sole_open` | approximate |
+| 4 | **the close carries no reference:** most recent open call with the same `tool_name` (LIFO) | `lifo_tool_name` | **approximate** |
+| 5 | no match, which includes **a reference that nothing holds** → synthesize the open ([§ 6.6](#66-toolend)) | `synthesized` | — |
 
-**Both exact keys outrank both heuristics, and that ordering is deliberate.** An open entry beats a
-tombstone when both match the same ref, because a live call is the better answer. But a tombstone
-match beats `sole_open`, because after a reap the *only* open call is frequently a **different,
-newer** call: a `Stop` reap tombstones call A, the next turn opens call B, and A's late close then
-arrives. Ranking `sole_open` above the tombstone would attribute A's completion to B — closing a
-running call and leaving a reaped one to look permanently aborted, which is worse than either error
-alone. `sole_open` is therefore listed as approximate, not exact, and only reached when no ref
-matched anything.
+**A close that names its call is matched to that call or to none** (card#16167, reporter `0.11.13`). An open entry beats a
+tombstone when both hold the same ref, because a live call is the better answer. When neither holds it, whatever is still
+open is a **different** call: a `Stop` reap tombstones call A, the next turn opens call B, and A's close arrives after its
+tombstone has gone. Attributing A's completion to B would close a running call, so the close is synthesized, counted
+`close_ref_unheld`, and nothing that is open moves. Rows 3 and 4 are guesses, for the one close that does not say which call it
+is: its payload carried no `tool_use_id`, or one over the 64 B bound.
 
 `tool_use_id` is documented as present on **both** `PreToolUse` and `PostToolUse`, so step 1 is
 expected to win essentially always and the fleet-wide `match` distribution is a live check on that
 expectation rather than an assumption: a seat whose `harness_ref` share drops is telling you the
 harness contract moved.
+
+**A synthesized pair leaves two rows for one command** when its call was reaped earlier: the reaped one, `aborted`, and the
+pair. The count of open calls stays exact and the count of closed calls is one too high. The pair arrives as a call of its
+own, so where the server holds nothing else open the desk reads *working* for an instant, and if it was *idle* the
+lobby counts **one finished turn too many** ([`FLEET-STATE.md` § 8.2.5](FLEET-STATE.md#825-the-headlines)). That can happen while the reporter itself still holds a
+call: a helper's command approved more than an hour after a `/clear`, when the server has already closed the silent helper
+(driven once through the real ingest and fold, 2026-12-30, with the approval 70 minutes after the `/clear`: exactly one finished
+turn is added. That rig sent no heartbeats, so its desk read *offline*, not *idle*, just before the pair. No test drives it, and
+no browser has drawn it).
 
 **Both heuristics can mis-attribute**, and the bound on the damage is stated rather than hidden. It depends on
 whether the call that finished is still in the index:
@@ -5134,21 +5152,20 @@ whether the call that finished is still in the index:
 - **It is still held.** `lifo_tool_name` can then only swap two *concurrently open calls of the same tool on the
   same seat*, in one session or in two: it swaps their `call_id`s and durations, and the counts of open, closed and
   aborted calls stay exact.
-- **It is no longer held** — a reap (a `Stop`'s, for one) closed it while it ran on, and it finished more than 15 minutes later, when its
-  tombstone had expired; or the 64-entry caps of the index dropped it or its tombstone (`open_call_index_overflow`), after which a finish at any time is guessed. The close is then matched, by either heuristic, to a call that is still running: the
-  reporter closes that call, and the count of open calls is **one too low** until the call finishes. Its own close
-  then matches nothing, or takes another running call in the same way; matching nothing, it is `synthesized` under a
-  fresh `call_id`, so the count of closed calls ends one too high (MEASURED by driving the hooks at reporter
-  `0.11.12`).
+- **It is no longer held**, and the close carries no reference. The close is then matched, by either heuristic, to a call that
+  is still running: the reporter closes that call, and the count of open calls is **one too low** until the call finishes. Its
+  own close then matches nothing, or takes another running call in the same way; matching nothing, it is `synthesized` under a
+  fresh `call_id`, so the count of closed calls ends one too high. **On a seat before reporter `0.11.13` a close that does carry a
+  reference is guessed in the same way** once its call is not held (MEASURED by driving the hooks at reporter `0.11.12`).
 
 So **a swap leaves `D2-MUST` #1's idle rule unaffected, and the second case does not**: a turn that ends while the
 wrongly closed call still runs reaps nothing, so its `aborted_call_ids` is empty and the desk can read *idle*. **A wait on a person is
-affected** in both: the match searches every open call of the
+affected by a guess** in both: the match searches every open call of the
 seat, and the drop touches only the request of the session whose hook fired. A close matched by either heuristic to
 a call of its own session drops that call, which can end the request while the call's prompt is still on screen
 ([§ 6.13](#613-attentionresolved)). One matched to another session's call ends no request, but it takes that call out
 of the index, so the call's own later close cannot drop it and that session's request stays open until the agent's
-turn ends, or an exit of the whole request arrives first. **D2:** the `match` value rides every `tool.end`
+turn ends, or an exit of the whole request arrives first. A close that names its call does neither. **D2:** the `match` value rides every `tool.end`
 ([§ 6.6](#66-toolend)) precisely so the match *quality* stays legible rather than assumed — a
 heuristic match and an exact one must remain distinguishable downstream.
 
@@ -5950,6 +5967,7 @@ the two were equal.
 | `clear_end_unpaired` | card#12013 — a `SessionEnd(reason=clear)`'s tombstone that no `SessionStart(clear)` paired with inside `CLEAR_PAIR_MS`; counted once, by the flusher ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) | informational, and the measurement of lost `SessionStart(clear)`s, whose carried dispatches stay under the old session |
 | `clear_pair_late` | a `/clear` pairing whose twin was older than `CLEAR_GAP_MS` ([§ 14](#14-every-number-and-where-it-comes-from)) | informational; either a slow second signal or a pairing with another terminal's unpaired half after this clear's own other signal was lost — the case [§ 8.4](#84-detecting-a-clear-with-two-independent-signals) names, made visible |
 | `tombstone_late_close` | a close matched a tombstone — the reap was too eager for that call | informational; the reporter-side half of `late_completion` |
+| `close_ref_unheld` | a close named a call the reporter holds neither open nor as a tombstone, and was sent as a synthesized pair ([§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open), card#16167) | informational. Beside `open_call_index_overflow` the index's caps dropped the call; beside `inbox_dropped` its start was lost at the tray; with neither it was reaped more than 15 minutes earlier, or started before the reporter saw the seat. Rising with every close, while the fleet's `harness_ref` share falls, it says the harness no longer sends one id on a call's start and finish |
 | `kill_close_same_session` | a `PostToolUseFailure` reported **exit 137** with `is_interrupt: false` under the **same** `session_id` its call was opened in, **or** on a close whose open was never seen at all ([§ 6.6](#66-toolend)'s synthesized pair), where the call's session is unknowable — either way the kill signature's second leg did not fire ([§ 6.6](#66-toolend)) | informational, and the observable for that section's stated residual: an OOM kill increments it legitimately, so it is a rate to look at rather than an alarm. A `/clear` kill appearing here means the close beat both `/clear` signals and closed the call `failed` |
 | `compaction_double_close` | both `PostCompact` and `SessionStart(compact)` closed one compaction | informational; a zero means one of the two signals is dead |
 | `bad_session_id` | `session_id` failed its pattern and was sent as `null` ([§ 3.2](#32-session-identity)) | `degraded` |
@@ -8780,8 +8798,8 @@ names no other: the selection by the flusher's own start.
   RED: a selection that is never true. A call opened after the flusher's own start is left alone whatever the
   machine's start reads. RED: the bound by the flusher's start dropped.
 - **R4** The main agent's command, open across the restart and finished 20 minutes on, closes by `harness_ref` and
-  leaves the idle helper's dispatch open. RED: a selection that spares only helpers, whose guessed close
-  (`sole_open`) takes the dispatch.
+  leaves the idle helper's dispatch open. RED: a selection that spares only helpers: the command is closed at the
+  restart, and its own close is no longer `harness_ref`.
 - **R5** Two helpers and a helper's own helper, two restarts back to back: nothing closes, and each command names its
   own dispatch.
 - **R6** A session ended before the restart: its boundary reap closes the calls and the restart closes nothing. RED:
@@ -8794,6 +8812,33 @@ names no other: the selection by the flusher's own start.
 The server's half is `Tests\Feature\Read\AHelpersWorkIsNoTurnOfItsAgentTest`: R1's and R1c's wire, with three commands,
 leaves the lobby's *turns finished* at 0 and 1, and the wire of a seat before `0.11.6` reads 4. Its events are written by
 hand to the shape R1 and R1c assert; no test feeds a real spool to the fold.
+
+### AT-34 a command that finishes late ends only its own command
+
+Build-gate; `fleet-reporter/fleet-reporter.selftest.py` § 25c, over [§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)'s
+match table (card#16167). A is a command whose turn's end reaped it and which finishes 16 minutes later, past its tombstone;
+its late close is a synthesized pair carrying A's reference, counted `close_ref_unheld`. RED, where a case names no other: the
+guess (`sole_open`, `lifo_tool_name`) for every close. Each RED runs in the suite.
+
+- **L1** B is running when A finishes: B closes by `harness_ref`. A turn that ends while B runs names B in
+  `aborted_call_ids`, and B's own close is then `tombstone_ref`.
+- **L2** B and C, of one tool, are running: each closes by `harness_ref`.
+- **L3** A helper is between commands: no `subagent.stop` is sent, its next command names its dispatch, and its stop closes
+  the dispatch by `agent_id`.
+- **L4** B waits for a person: the wait ends `granted` at B's own close and not at A's.
+- **L5** A close for a reference never opened leaves the running command alone.
+- **L6** Two more calls open than the index's cap: the evicted oldest's close is synthesized and every other call closes by
+  `harness_ref`. The turn's end then names the evicted call alone, the outcome § 8.2 accepts at the cap.
+- **L7** A and B are in two terminals: B closes by `harness_ref`.
+- **L8** What stays as it was: a close 14 minutes after the reap matches its tombstone, **(a)**, and with a flusher's restart
+  in between, **(b)**, RED: no tombstone scan; a start and a finish with no reference pair by `sole_open`, **(c)**, or with a
+  second call of another tool open by `lifo_tool_name` and then `sole_open`, **(d)**, RED: no guess for any close; a late
+  close with nothing open is one synthesized pair, **(e)**, whose RED is the missing count.
+
+The server's half is `Tests\Feature\Fold\ALateCloseEndsNoOtherCommandTest`, over the wire of L1, L3 and L4: the desk is never
+*idle* while B runs and the lobby counts no finished turn, the request stays open until B's close, and the helper's row until
+its stop. Its control is the wire of a seat before `0.11.13`: *idle* under B and two finished turns, the request resolved at
+A's close, no helper open. The events are written by hand to the shape the reporter's cases assert.
 
 ---
 
@@ -8981,7 +9026,7 @@ values no published rule derived.
 | 5 | ~~A new event `kind` is compatible; unknown kinds are ignored and counted — **minted in D1** with a pointer saying it might belong in the policy~~ | reject the batch on an unknown kind | — | **Superseded 2026-08-23.** The rule was policy, not mechanic: it governs what any producer and any receiver may do without a bump. It now lives in [`docs/VERSIONING.md § Wire compatibility` rule 7](../VERSIONING.md#the-rules), extended to cover new closed-enum members too, and [§ 5](#5-compatibility--what-this-document-owes-the-policy) carries only the mechanics with a cite. One rule, one home |
 | 6 | **`attention.request` exists**, ~~classified client-side from `Notification`~~ **mapped from the harness's `notification_type`** | omit it; let D2 derive *blocked* from its status tiers | `docs/PLAN.md § 7` requires *blocked* as a rendered state and no other hook supplies it | **Amended 2026-08-23 (round 2):** *blocked* is now a **pair** — `attention.request` / `attention.resolved` ([§ 6.13](#613-attentionresolved)). The original had an entry event and no exit event, so a seat entered *blocked* once and rendered it forever. **Amended 2026-08-23 (round 3):** the "knowingly-fragile classifier, instrumented rather than trusted" is **deleted**. It matched English wording against a payload that carries `notification_type` — a harness-supplied field naming the kind directly — so it would have returned `other` on every real notification and its watching predicate would have gone constant on day one. Instrumenting a fragile classifier is the wrong move when the field that removes the need for one is in the same payload (canon: read the field, do not instrument the guess). The hook is now also **gated** on that field, which is one of the two carve-outs to [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 2 — see row 29 |
 | 7 | **`turn.start` carries `prompt_chars`** | carry nothing about the prompt | a length is a size, not content, and distinguishes a nudge from a pasted brief | if review reads a length as content-adjacent, deleting the field is compatible |
-| 8 | **The `lifo_tool_name` match fallback** exists at all | require a harness call reference; drop the close if absent | dropping a close would put an unmatched call into the ledger — the failure this design forbids | can swap two concurrent same-tool calls' ids and durations; **cannot** affect counts or outcomes, so `D2-MUST` #1 is untouched. **Amended 2026-08-23:** `tool_use_id` is documented on **both** `PreToolUse` and `PostToolUse`, so `harness_ref` is expected to win essentially always; the fallback is now a backstop whose *use* is a defect signal, and tombstone matching sits between it and synthesis |
+| 8 | **The `lifo_tool_name` match fallback** exists at all | require a harness call reference; drop the close if absent | dropping a close would put an unmatched call into the ledger — the failure this design forbids | can swap two concurrent same-tool calls' ids and durations; **cannot** affect counts or outcomes, so `D2-MUST` #1 is untouched. **Amended 2026-08-23:** `tool_use_id` is documented on **both** `PreToolUse` and `PostToolUse`, so `harness_ref` is expected to win essentially always; the fallback is now a backstop whose *use* is a defect signal, and tombstone matching sits between it and synthesis. **Amended 2026-12-30 (card#16167, the operator's answer to `opq-1798654596-e5e9`), reporter `0.11.13`:** the fallback, `sole_open` included, serves only a close that carries **no** reference. A close that names a call nothing holds is synthesized, because a guess there ended a call that was still running, which does change the count of open calls. A close with no reference whose own call is gone can still do that |
 | 9 | **The flusher is OS-supervised *and* hook-respawned** | hook-respawn only (no OS integration) | respawn-only means an idle seat stops heartbeating and renders `offline` while it is merely quiet — destroying the idle/offline distinction the product depends on | install complexity on three platforms, in one installer (`fleet-reporter/install.js`, card#12571): on Linux the user crontab, **on macOS supervised too, by a user `launchd` agent** for a seat at a GUI login (card#12571, the operator's ruling Q1). **Amended 2026-10-25 (Option A, card#12335): on Windows the alternative is taken** — hook-respawn only, no Scheduled Task — so a Windows seat whose flusher has stopped (at logoff or a reboot) renders `offline` rather than idle until a session's next hook starts one, the cost this row names; the installer starts one flusher at install and upgrade ([§ 2.3](#23-the-flusher-must-be-alive-whenever-the-seat-is) item 1) |
 | 10 | **`GET /api/ingest/health` requires a seat token** | unauthenticated health surface | the accepted-version set is fleet-internal, and everyone who needs it already holds a token | an operator without a token must read the deployed declaration instead |
 | 11 | **`session.end` is an observation from the `SessionEnd` hook**, with one inferred member (`inferred_silence`, 90 min) | keep the four-way inference (`cleared` / `superseded` / `compacted` / 6 h stale) that an earlier draft built on the premise that no session-end hook exists | the premise was false — `SessionEnd` exists with a documented `reason` set. Reading a session's end from the harness that ended it is strictly better than inferring it from three side effects | if `SessionEnd` does not fire on some path, that path closes on the 90-minute silence rule instead, and `session_reopened` says so. The inference did not become *less* available; it became the fallback |
@@ -9079,6 +9124,7 @@ one of them is optional.
 | 14 | ✅ **BUILT — reporter `0.10.0`.** `tool.start.purpose` and `purpose_truncated` ([§ 6.5](#65-toolstart)), and the `bash_description_present` predicate ([§ 9.4](#94-the-predicate-constant-alarm)) | AT-2's fixtures 47–55; the acceptance suite's § 2c (built, gated by `descriptors`, sanitized, capped, absent), each with its RED |
 | 15 | ✅ **BUILT — reporter `0.11.0`, off by default.** **Light hooks** ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets), card#15513): the shell step and its switch in `install.js`, the `deliver` and `rouse` subcommands, the tray with its bounds, the drain and the `inbox_*` counters | **AT-32** RED then GREEN |
 | 16 | ✅ **BUILT — reporter `0.11.6`.** The start-up reap's selection by the machine's last start, with its `FLEET_REPORTER_BOOT_MS` seam ([§ 8.3](#83-the-reap-rules), card#16156) | **AT-33** RED then GREEN |
+| 17 | ✅ **BUILT — reporter `0.11.13`.** A close that carries a reference matched to the call it names or to none, and the `close_ref_unheld` counter ([§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open), card#16167) | **AT-34** RED then GREEN |
 
 ⭐ **Rows 8–10 under card#12239 (2026-10-24).** Row 8 is built: the receipt at
 `POST /api/ingest/github/{hook}` in [§ 18.8](#188-receipt-the-endpoint-its-authentication-and-its-validation-order)'s
