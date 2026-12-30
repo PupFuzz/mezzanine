@@ -4,16 +4,22 @@
 of [`plan-16106-helper-ceiling.md`](plan-16106-helper-ceiling.md) § 11 (option `keep-showing-wait`,
 recorded on card#16106, comments 24560 and 24562). It amends no ratified document here: every
 amendment lands with the build ([§ 11](#11-the-documents-the-change-makes-wrong)). Revised twice after
-independent reviews, and a third time for the operator's decision of 2026-12-30
+independent reviews, a third time for the operator's decision of 2026-12-30, and a fourth after the
+review of the rule that decision led to
 ([§ 16](#16-what-the-reviews-changed)). **That decision, *one sign of life per wait*, is written in as
 mechanism** ([§ 3.7](#37-one-sign-of-life-per-wait)): a
 helper is kept through a wait only if it was launched, or started a command, since its desk's last wait
-ended, and a command it started during that wait that was still running when the wait ended counts as
-one. **That last part of the rule has not yet been through a design review.** The decision answers the defect the second review found, a dead helper given a fresh hour by every later
+ended. **One part of the rule is the seat's addition, made after review, and is not in the operator's
+words:** a command the helper started during that wait that was still running when the wait ended
+counts as a command started since. The operator was told on 2026-12-30 what that part costs and of the
+hole it leaves, and no objection is recorded; it is not the operator's decision
+([§ 13](#13-the-rulings)). **That part has been through one design review, which required the
+corrections [§ 16](#16-what-the-reviews-changed) lists, and has not yet passed one.** The decision answers the defect the second review found, a dead helper given a fresh hour by every later
 wait on its seat. One case the operator's first ruling covers is met by another card: a reporter
 restart during the wait, which card#16156 built in reporter `0.11.6`
 ([§ 3.6](#36-a-reporter-restart-during-the-wait-is-not-met-by-this-card)). Three product points are settled
-here by rulings of the seat, each reversible by the operator ([§ 13](#13-the-rulings)).
+here by rulings of the seat, and the added part of the rule is the seat's as well; each is reversible
+by the operator ([§ 13](#13-the-rulings)).
 
 **Scope:** one card, two server pull requests ([§ 10](#10-the-build)). No reporter change, no wire field, no schema change, no migration, no
 `schema_version` move, no `REPORTER_VERSION` move.
@@ -46,14 +52,22 @@ made-up rows on a private database, not of real helpers.
   started a command. A helper that stops still leaves at its stop.
 - **One sign of life per wait** (the operator's decision of 2026-12-30, register item
   `opq-1798612498-3e19`). A helper is kept through a wait only if it was launched, or started a
-  command, since the desk's last wait ended. A command it started during that wait, and that was still
-  running when the wait ended, counts as one. What a person sees:
+  command, since the desk's last wait ended. **The seat added one thing after review, which the
+  operator's words do not contain:** a command it started during that wait, and that was still
+  running when the wait ended, counts as one. The operator was told on 2026-12-30 what the addition
+  costs and of the hole it leaves; no objection is recorded, and it stays the operator's to take
+  out. What a person sees:
   - *A helper that asks, is answered, works and asks again stays both times.* The command it asks
     about the second time was started after the first wait ended.
-  - *A helper whose long command began while its desk was waiting for another helper, and that needs
-    a person itself once that wait is over, stays.* Its command was at work when the wait ended.
-  - *What that costs.* A helper that died in the middle of a command it started while its desk was
-    already waiting is kept through the next wait at that desk as well, and through none after it.
+  - *By the seat's addition: a helper whose long command began while its desk was waiting for another
+    helper, and that needs a person itself once that wait is over, stays.* Its command was at work
+    when the wait ended.
+  - *What the addition costs.* A helper that died in the middle of a command it started while its desk
+    was already waiting is kept through the next wait at that desk as well, and through none after it.
+  - *What the addition leaves out.* A helper whose command was started before that earlier wait began,
+    and ran through all of it, is not kept when it then needs a person; nor is one whose command the
+    seat's reporter closed when a `/clear` ended the wait
+    ([§ 3.7](#37-one-sign-of-life-per-wait), *what the rule does not keep*).
   - *A helper that died unnoticed stays through one wait and no more.* A terminal is killed on Friday
     at 17:30 while its helper's prompt waits. The helper is drawn over the weekend, beside a desk that
     says a person is needed. On Monday at 09:00 someone starts a session at that desk; the pennant
@@ -112,8 +126,14 @@ it starts renews the hour, its stop takes it away, an hour of silence takes it a
 operator's decision of 2026-12-30: one sign of life buys one wait
 ([§ 3.7](#37-one-sign-of-life-per-wait)). A wait here is the desk's: the whole stretch in which its
 pennant is up. **A command the helper started during the desk's last wait, and that was still running
-when that wait ended, is a command started since:** the helper was at work after the wait. Wherever
-this plan says *started a command since the last wait ended*, it includes that command.
+when that wait ended, is a command started since:** the helper was at work after the wait. That
+sentence is the seat's addition to the operator's rule, not part of the decision
+([§ 13](#13-the-rulings)). Wherever
+this plan says *started a command since the last wait ended*, it includes that command. It holds as
+the server reads it, which is narrower in two cases: where two terminals' requests overlapped, a
+command started in the earlier part of that wait is not counted; and where a `/clear` ended the wait,
+the seat's reporter closed the running command at that instant, so it does not read as still running
+([§ 3.7](#37-one-sign-of-life-per-wait), *what the rule does not keep*).
 
 **Worked timeline 1: the ruling's own example.**
 
@@ -147,7 +167,7 @@ Each thing that could end it, read at `3f4d1663`.
 | 2 | The helper's own pending command reaches the ordinary 15-minute ceiling and is closed `server_orphan` | the same two places; `ORPHAN_ORDINARY_MS`, `Projector.php:59` | yes | nothing. The command is not a helper; closing it moves no drawing while the desk is `blocked`, and its real end still arrives as a late close |
 | 3 | **15 minutes out of contact.** The sweep closes every open call of an offline seat as `server_offline`, and ends its sessions | `Sweep::quiesce()`, `Sweep.php:462-545` | **yes.** It leaves the request open (`:432-436`) and closes the helper. On the seat's return the desk reads `blocked` again; the helper comes back only at its next command (`FLEET-STATE.md:958-959`: *Its agent's return alone brings no helper back*), and a waiting helper starts none | pull request 2: the helper comes back when the seat does ([ruling 1](#13-the-rulings)) |
 | 4 | **The reporter's 90-minute silent-session end.** The flusher ends a session with no activity for 90 minutes | `fleet-reporter/fleet-reporter.js:5446-5467`, `expireOpenFacts()` | **not for the session that holds the request**: `if (ix.attention.has(sid)) continue;` (`:5455`). Since reporter `0.11.5` the request stays open until every agent that could be asking has moved on or a person types, so the skip now lasts the wait. It can still fire for another session of the seat, or after the request ended early | nothing. See the next row for why it no longer matters |
-| 5 | **`Projector::sessionEnd()` closing the helper** at that silent end | `Projector.php:266-274` | **no, since card#16148.** For `end_reason: inferred_silence` the close leaves dispatch rows open, and it never resolved the request (`:327-337`, `isReporterInference()`, `:164-167`) | nothing |
+| 5 | **`Projector::sessionEnd()` closing the helper** at that silent end | `Projector.php:266-274` | **no, since card#16148.** For `end_reason: inferred_silence` the close leaves dispatch rows open, and it never resolved the request (`:327-337`, `isReporterInference()`, `:164-167`). It still closes that session's other open calls, a helper's commands among them, as `server_session_close` (`:270-276`), which is what a rebuild has to read as the live fold does ([§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not)) | nothing |
 | 6 | The request being cleared before the answer | card#16008: the server's exits are a session ending and a session starting after a kill (`SEAT_ACTIVITY_KINDS`, `Projector.php:75`; `resolveOnSeatActivity()`, `:378-396`); every other end is the reporter's (`dropFromWaits()`, `fleet-reporter.js:3397-3407`) | only in the cases `plan-16008-permission-wait.md` §§ 7.2 and 7.3 state | nothing. The helper follows whatever the request does ([§ 5](#5-how-the-wait-ends-in-every-sequence)) |
 | 7 | **A reporter restart.** A restarted flusher closes every call older than itself, dispatches included, as `aborted` / `reap_reporter_restart` | `fleet-reporter.js:5196-5204` | yes. It is a close on the wire (`reapOne()`, `:2635-2649`); the reap touches calls only and not the request, which stays open (`plan-16008-permission-wait.md` § 5.3 sequence 10); `reap_reporter_restart` is not one of `ServerClose::GUESSES` (`app/Fold/ServerClose.php:21`), so nothing reopens the row; and the helper's later commands name no dispatch (`:3034-3038`) | **nothing.** card#16156 changed it in reporter `0.11.6`: a starting flusher now closes only calls older than the machine's last start ([§ 3.6](#36-a-reporter-restart-during-the-wait-is-not-met-by-this-card)). The row describes a seat on an older reporter |
 
@@ -182,7 +202,7 @@ ask joins, and none of those changes is sent (`attention_join` and `attention_dr
 
 | The helper is | With the seat-wide rule |
 |---|---|
-| the one waiting | kept, which is the ruling: the command it asks about was started after the seat's last wait ended, or during that wait and was still running at its end. One helper that waits is not kept: one whose command was started before that wait began, ran through all of it and asks only afterwards ([§ 3.7](#37-one-sign-of-life-per-wait)) |
+| the one waiting | kept, which is the ruling: the command it asks about was started after the seat's last wait ended, or during that wait and was still running at its end. A helper that waits is not kept where the command it asks about does not count: it was started before that wait began and ran through all of it, or in the earlier part of a wait made of two terminals' overlapping requests, or the reporter closed it when a `/clear` ended that wait ([§ 3.7](#37-one-sign-of-life-per-wait), *what the rule does not keep*) |
 | working | never reaches its ceiling: each command renews it. The rule does nothing |
 | stopped | closed by its stop, on the wire. The rule holds only rows that are open |
 | dead, with its stop lost, and it started a command or was launched since the last wait ended, or died in the middle of a command it started during that wait | kept until the wait ends, and an hour more. This is the cost. No later wait keeps it ([§ 3.7](#37-one-sign-of-life-per-wait)) |
@@ -250,18 +270,25 @@ and pull request 2's trigger call the same function for them.
   ended* is the `calls.opened_at` of a row whose `parent_call_id` is the dispatch's `call_id`.
 - *Started a command during it that the seat had not closed when it ended* is such a row whose
   `opened_at` is later than the wait's beginning and whose `closed_at` is null, or was written by the
-  server on a guess (`close_source` in `ServerClose::GUESSES`), or is later than the wait's end.
+  server with no close of that command from the seat behind it (`close_source` is `server_orphan`,
+  `server_offline` or `server_session_close`: the two of `ServerClose::GUESSES` and the close a
+  session's end makes, a list read 2 keeps for itself), or is later than the wait's end.
 
 All of these are the seat's clock, written by the fold from the events' `event_time`, so no comparison
-crosses two clocks: a close the server made on a guess holds the server's clock, and the rule reads
-that it is a guess and never its time. No column is added and the reporter sends nothing new.
+crosses two clocks: a close the sweep made holds the server's clock, and the rule reads whose close it
+is and never its time. No column is added and the reporter sends nothing new.
 
 **The rule is judged again at every pass that finds the row due**, once an hour for a kept helper. The
 answer cannot turn from *kept* to *not kept* inside one wait: the last wait's beginning and end do not
 move while a request is open (but for the late relabel of
 [§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not) item 5), a helper's commands only add
 signs of life, and a command that was unfinished when the last wait ended finishes, if it does, later
-than that end (but for the late close of item 6).
+than that end (but for the late close of item 6). One more exception needs a wait of about 14 days:
+the purge deletes a closed call 14 days after its close and a resolved request 14 days after its
+resolution (`Purge::PLAN`, `app/Sweep/Purge.php:131-132`), so a command the sweep closed 15 minutes
+after it started can be deleted while the request of the last wait, which ended later, is still in
+the store. From then the helper that command kept has no sign of life and leaves at its next hour,
+inside the wait. Not defended.
 
 **Why the sweep writes the column and does not just skip the row.** The Stats job reads `orphan_due_at`
 as the instant the floor let a helper go (`Collector::helpers()`, `app/Stats/Collector.php:284`,
@@ -344,7 +371,7 @@ moved it to 10:31.
 |---|---|---|---|
 | first resolution only | a request that is resolved twice | the server ends a request at a session's start and the reporter's own resolution then relabels it (`Projector.php:1154-1161`) | the helpers' hour is counted from the relabel, later than the floor's wait ended |
 | a sign of life since the seat's last wait ([§ 3.7](#37-one-sign-of-life-per-wait)) | a helper an earlier wait kept, with nothing heard from it since | a terminal is killed while its helper's prompt waits; a session starts on the seat and ends that wait; another prompt is raised there inside the hour and answered ([§ 3.7](#37-one-sign-of-life-per-wait)) | the dead helper has a fresh hour from that answer, and from each later one |
-| `orphan_due_at >= :request_opened_received_at` | a helper whose ceiling had passed before the wait began | a helper dies at 13:00 and the sweep closes it at 14:00; a request opens at 18:00 and is answered at 18:30. Live, the row is closed and is not touched. On a rebuild the row is open, because a replay meets no server close | the rebuilt row gets a ceiling of 19:30 where the live one kept 14:00, and a Stats repair after a rebuild counts five hours the floor never showed |
+| `orphan_due_at >= :request_opened_received_at` | a helper whose ceiling had passed before the wait began | a helper dies at 13:00 and the sweep closes it at 14:00; a request opens at 18:00 and is answered at 18:30. Live, the row is closed and is not touched. On a rebuild the row is open, because a replay runs no sweep | the rebuilt row gets a ceiling of 19:30 where the live one kept 14:00, and a Stats repair after a rebuild counts five hours the floor never showed |
 | a row the seat closed during the wait is included | a helper that was kept past its ceiling and then closed by the seat before the wait's end was folded | (a) a person closes the terminal while it waits: the session's reap closes the helper, and the `session.end` that resolves the request follows it (`reapSessionBoundary()`, `fleet-reporter.js:2728-2734`); (b) helper A, kept past its ceiling, is refused and stops while the main agent, also recorded on the request, still has a command open: A's stop is sent, and the resolution only when that command closes. With A alone on the request the order is the other way: `SubagentStop` drops A from the request (`:3241`) before it closes A's dispatch (`:3259-3275`), so the resolution is folded first and finds the row open | live, the sweep had moved the ceiling past the close; rebuilt, the ceiling is still the one from before the wait and is *earlier* than the close. The Stats count a helper to the earliest of its ceiling and its close, so a repair after a rebuild would stop counting at the old ceiling |
 | a row the **server** closed on a guess is left out | a helper the sweep let go during the wait | the seat is out of contact for 15 minutes while it waits; the sweep closes the helper `server_offline`; the seat returns and the person answers | the ceiling of a row that is off the floor moves by the length of the wait. `Collector::LOOKBACK_MS`'s proof rests on such a row's ceiling being within an hour of its close (`Collector.php:30-37`) |
 
@@ -389,15 +416,62 @@ the two paths hold different rows that the rule reads alike:
 
 | The command | Its row, live | Its row, replayed | Unfinished at the wait's end? |
 |---|---|---|---|
-| never closed by the seat, and younger than 15 minutes | open | open | yes on both |
-| never closed by the seat, and older | closed by the sweep, `server_orphan` (`Sweep.php:318`), or `server_offline` at an outage | open: a replay meets no server close | **yes on both.** A close in `ServerClose::GUESSES` counts as no close |
-| closed by the seat | `closed_at` is the close's `event_time` (`Projector.php:729`), also where it followed a guess: a wire close of a row the server closed overwrites it (`:781-815`) | the same `event_time` (`:770-771`) | on both, by the same comparison with the wait's end |
+| never closed by the seat, and no close of the server's has reached it | open | open | yes on both |
+| never closed by the seat, older than 15 minutes, and no end of its session folded since | closed by the sweep, `server_orphan` (`Sweep.php:318`), or `server_offline` at an outage (`:506`) | open: a replay runs no sweep | **yes on both.** A close in `ServerClose::GUESSES` counts as no close |
+| never closed by the seat, and the end of its session is folded | as the row above where the sweep got there first: `sessionEnd()` closes only the rows that are still open (`Projector.php:270-271`). Otherwise `server_session_close`, stamped with the `session.end`'s `event_time` (`:276`) | `server_session_close` at that `event_time` in both cases: the replayed row was open when the end was folded | **yes on both, because read 2 counts `server_session_close` as no close too.** Read as a finish, it would be on a replay a close stamped at the session's end, which can be before the wait's end, where live holds a guess |
+| closed by the seat | `closed_at` is the close's `event_time` (`Projector.php:729`), also where it followed a close of the server's: a wire close of such a row overwrites it (`:781-815`) | the same `event_time` (`:770-771` on an open row, `:781-815` on one a session's end closed) | on both, by the same comparison with the wait's end, but for item 6 below |
 
-So an open row and a guessed close count alike, and the statement picks the same rows on both paths.
+**The third row is reached in ordinary use, with two terminals and nothing lost.** Helper A asks in
+terminal 1 at 14:00. Helper B, in terminal 2, starts a long command at 14:02, and live the sweep closes
+that command at 14:17 as `server_orphan`. At 15:32 terminal 2 has been silent for 90 minutes and the
+seat's flusher ends its session: `expireOpenFacts()` skips only the session that holds the request
+(`fleet-reporter/fleet-reporter.js:5484-5503` at `389eba6f`), which is terminal 1's. That
+`session.end` is `inferred_silence`, so the fold leaves B's dispatch open and closes B's command if it
+is still open, which live it is not and on a replay it is. A is answered at 16:00, and at 16:03 B's
+command needs a person. Live, B's command is a guess and B is kept. Replayed, it is closed
+`server_session_close` at 15:32, before the wait's end at 16:00. A rule that read that close as the
+seat's would refuse B on the replay: rebuilt after an answer at 18:00, B's ceiling would be 17:00
+where live holds 19:00; rebuilt at 17:30, during the wait, the next sweep pass would take B off
+beside a desk that waits for it. The review of this rule built it that way and saw both
+([§ 16](#16-what-the-reviews-changed)). T7's leg (f) is this sequence.
+
+**Every close a call can be given, and how read 2 takes it on each path.** The population is the
+places a call's `closed_at` is written:
+`git grep -n "ServerClose::calls(\|'closed_at' => \$e->eventTime" -- server/app` prints them, the
+callers of `ServerClose::calls()` and the fold's projections of the two wire closes. Each was read at
+`389eba6f` and again at `origin/dev` on 2026-12-30, `8682fff5`
+(`git diff --stat 389eba6f 8682fff5 -- server/app` prints nothing). Nothing else closes a call: a
+turn's end, a compaction, a heartbeat and a request close none, and `ServerClose::reopen()` reopens a
+dispatch only.
+
+| The close | Written by | On a replay | How read 2 takes it | The same on both paths? |
+|---|---|---|---|---|
+| `server_orphan` | the sweep, at the call's ceiling (`Sweep::orphanCloses()`, `Sweep.php:318`) | never written: a replay runs no sweep. The row is open, or takes one of the closes below | no close, as an open row | **yes** |
+| `server_offline` | the sweep, on every open call of a seat 15 minutes out of contact (`Sweep::quiesce()`, `Sweep.php:506`) | never written, as above | no close | **yes** |
+| `server_session_close` | the fold, at a `session.end`: every call of that session that is open and not carried, and at an `inferred_silence` end every such call that is not a dispatch (`Projector::sessionEnd()`, `Projector.php:270-276`) | written at the same event, **on every row live closed this way and also on every row the sweep had closed live by then**. It is the one close a replay applies where live applied another | no close, by read 2's own list | **yes with that list, no without it** (the route above) |
+| a wire `tool.end`, carrying one of the wire's own `close_source` values (the `tool.end` members in `app/Ingest/KindRegistry.php`) | the fold (`Projector::toolEnd()`, `Projector.php:729`) | written. On a row that is already closed, `toolEnd()` reads the row's outcome, match, session and ordering triple and never its `close_source` (`:781-815`), and every close of the server's writes `aborted` and leaves the triple alone (`ServerClose::calls()`), so it lands alike on a guess and on a `server_session_close` | a close by the seat, compared with the wait's end | **yes**, except where live held a closed row and the replay an open one and the close is one that a closed row refuses or takes differently (item 6 below) |
+| a wire `subagent.stop` | the fold (`Projector::subagentStop()`, `:891`). It names a dispatch, so among a helper's commands it reaches only the launch of a helper's own helper | written. It too reads no `close_source` (`:924`) | a close by the seat | **yes** |
+
+**Read 2's list is its own, and `ServerClose::GUESSES` is not widened.** `GUESSES` also decides which
+closed dispatch a helper's next command reopens (`helperStartedACommand()`, `Projector.php:702`) and
+which one takes an activity report (`:965`), and
+[§ 3.3](#33-the-end-of-the-wait-in-the-fold)'s statement uses it to leave out a helper the server let
+go; a dispatch that a session's end closed is a close by the seat to all three, and stays one.
+`server_session_close` is in
+read 2's list for one reason: on a command's row it says that the command's session ended, on the
+flusher's guess in the route above, and not that the seat saw the command finish. Live, it changes
+one reading: a command a session's end closed while it was still open, which needs a sweep that was
+not running, or, at a session's real end, the loss of the reporter's own close of that command, which
+is sent before the `session.end` (`reapSessionBoundary()`, `fleet-reporter/fleet-reporter.js:2711-2735`
+at `389eba6f`). Such a command, started during a wait, now keeps its helper through the next wait:
+the cost [§ 3.7](#37-one-sign-of-life-per-wait) states for part 3, and no more.
+
+So an open row, a guessed close and a session's close of a command count alike, and the statement
+picks the same rows on both paths.
 The rule reads no ceiling and no `helper_returns` row, which a replay does not reproduce. A helper the
 rule does **not** keep is closed live by the sweep at its ceiling and is open after a replay; the
 statement skips it on both, for the same reason, and the row differs as item 2 below already says.
-T7's leg (e) holds the second row of the table.
+T7's leg (e) holds the second row of the first table, and its leg (f) the third.
 
 **Where a replay does not reproduce what live did:**
 
@@ -408,7 +482,11 @@ T7's leg (e) holds the second row of the table.
    it reads; the run after it does not.
 2. **A helper the server let go on a guess during a wait** differs as it does today
    (`plan-16148-helper-comes-back.md` § 3.5 item 2): the replay finds it open and the next sweep closes
-   it again, or holds it if the wait is still open.
+   it again, or holds it if the wait is still open. Where its session then ends in the ordinary way
+   during the wait and the reporter's own close of the helper, sent before that `session.end`, is
+   lost, the replay closes the open row `server_session_close` at that end, and the statement, which
+   leaves out only the two guesses, gives that closed row a ceiling the live row does not get. One
+   lost event, on a row that is closed on both paths. Not defended.
 3. **A request whose `attention.request` was received before a helper's ceiling and folded after the
    sweep closed that helper.** Live the helper was closed `server_orphan` and stays out of the
    statement; replayed it is open and gets the new ceiling. It needs a helper silent for exactly an
@@ -425,11 +503,20 @@ T7's leg (e) holds the second row of the table.
    between the two ends. Not defended.
 6. **A command's close that reaches the server late, stamped at or before the last wait's end, after
    the hold has already counted that command as unfinished.** Live, the helper was kept at that pass
-   and is refused at the next; replayed, the statement reads the close from the start. The same holds
-   for a close the fold refuses for a row the server closed on a guess (the cross-session rule,
-   `Projector.php:796-801`): live the row stays a guess and counts, replayed it is closed at that
-   event's time. Each needs an event held back on the seat, or a close sent under another session,
-   for a command that began during one wait while its helper is silent through the next. Not defended.
+   and is refused at the next; replayed, the statement reads the close from the start. It needs an
+   event held back on the seat, for a command that began during one wait while its helper is silent
+   through the next. Three closes land differently on a row the sweep closed live and on the open row
+   a replay holds, and each needs a fault of its own. *A completion sent under another session than
+   the command's*, which the fold refuses for a closed row (the cross-session rule,
+   `Projector.php:796-801`) and takes on an open one: the reporter sends it after a `/clear`, behind
+   its own reap of that command, and the reap is not refused and replaces the guess on both paths, so
+   the two rows differ only where that reap was lost as well. *A close the fold orders before the
+   command's own start*, which a closed row refuses (`:811-814`) and an open row takes: a seat clock
+   that stepped back. *A close that carries no `close_source` the server knows*, which replaces the
+   time on a closed row and leaves the server's label on it (`:740-744`), so read 2 takes it as no
+   close, where the replayed open row keeps the column's default and is compared: every close the
+   reporter sends carries one (`grep -n "close_source:" fleet-reporter/fleet-reporter.js`). Not
+   defended.
 
 ### 3.5 Rejected alternatives
 
@@ -547,8 +634,10 @@ recommended one; recorded on card#16149, comment 24812):
 
 The question said that the rule had not been through a design review against the code. This section
 and [§ 3.2](#32-the-hold-in-the-sweep), [§ 3.3](#33-the-end-of-the-wait-in-the-fold) are that rule
-written against the code. One part of it, *a command at work when the last wait ended* below, has not
-been through a design review ([§ 10](#10-the-build)).
+written against the code. One part of it, *a command at work when the last wait ended* below, is not
+in the words quoted above: the seat added it after review (*the sign of life, in full*, below). It has
+been through one design review, which required corrections
+([§ 16](#16-what-the-reviews-changed)), and has not passed one ([§ 10](#10-the-build)).
 
 **The defect it answers**, found by the second review. [Ruling 3](#13-the-rulings)'s own example: a
 terminal is killed on Friday while a helper's prompt waits. The helper is dead and nothing was
@@ -572,7 +661,7 @@ rows open (`:273`). The same held for any helper whose stop was lost, on any sea
 | *the last wait began* | the `opened_at` of the request whose resolution ended it; where several were resolved at that instant, the earliest `opened_at` among them | `Projector.php:1126` |
 | *has started a command* | the `calls.opened_at` of a row whose `parent_call_id` is the dispatch's `call_id` | `Projector.php:626`, `:629`. Every such command already reaches `helperStartedACommand()` (`:645-647`) |
 | *since* the last wait ended | strictly later than its end, on the seat's clock; **or** started strictly later than its beginning and not closed by the seat when it ended | every column compared holds an `event_time` of the same seat |
-| *not closed by the seat when it ended* | the command's `closed_at` is null; or its `close_source` is one of `ServerClose::GUESSES` (`app/Fold/ServerClose.php:21`), a close the server made with nothing from the seat behind it; or its `closed_at` is strictly later than the wait's end | a wire close writes its `event_time` (`Projector.php:729`); the sweep's closes, `Sweep.php:318` and `quiesce()` |
+| *not closed by the seat when it ended* | the command's `closed_at` is null; or its `close_source` is one the server writes with no close of that command from the seat behind it: the two of `ServerClose::GUESSES` (`app/Fold/ServerClose.php:21`), and `server_session_close`, which a session's end writes; or its `closed_at` is strictly later than the wait's end | a wire close writes its `event_time` (`Projector.php:729`); the sweep's closes, `Sweep.php:318` and `quiesce()`; a session's end, `Projector.php:270-276` |
 
 **The sign of life, in full.** A helper has one since the seat's last wait if any of three things is
 true of it:
@@ -581,6 +670,14 @@ true of it:
 2. it **started a command after that wait ended**;
 3. it had **a command at work when that wait ended**: a command it started after that wait began,
    which the seat had not closed when the wait ended.
+
+**Parts 1 and 2 are the operator's decision. Part 3 is the seat's addition, made after review.** The
+ruling quoted above keeps a helper *only if it has started a command since the last wait ended, or was
+launched since then*; part 3 also keeps one whose command was started before that end. The operator
+was told on 2026-12-30 what part 3 costs (a dead helper with a command started during another wait is
+kept through one more wait) and of the hole it leaves. No
+objection is recorded. That is not an approval, and part 3 is the operator's to take out: without it
+the rule is parts 1 and 2, and the helper of the route below leaves beside a desk that waits for it.
 
 A seat with no earlier wait keeps every helper (below).
 
@@ -637,9 +734,17 @@ SELECT DISTINCT c.parent_call_id
    AND c.parent_call_id IN (:call_ids_of_rest)
    AND (c.opened_at > :last_wait_ended                                -- 2, started after the wait ended
         OR c.closed_at IS NULL                                        -- 3, started during it, and the
-        OR c.close_source IN ('server_orphan', 'server_offline')      --    seat had not closed it when
-        OR c.closed_at > :last_wait_ended)                            --    it ended. ServerClose::GUESSES
+        OR c.close_source IN ('server_orphan', 'server_offline',      --    seat had not closed it when
+                              'server_session_close')                 --    it ended. Read 2's own list:
+        OR c.closed_at > :last_wait_ended)                            --    ServerClose::GUESSES and one more
 ```
+
+The `close_source` list is a constant of read 2's own, holding the two members of
+`ServerClose::GUESSES` and `server_session_close`. `GUESSES` itself is not widened: a helper's return
+and the statement of [§ 3.3](#33-the-end-of-the-wait-in-the-fold) read it, and a dispatch that a
+session's end closed must stay out of both. Why a session's end is on this list, and what each close
+a command can be given reads as on the live path and on a replay, is in
+[§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not).
 
 It is one range of `ix_step` on `calls` (`(seat_ref, opened_at)`,
 `database/migrations/2026_12_23_000300_add_the_step_index_to_calls.php`) from the last wait's
@@ -678,8 +783,10 @@ of 15 minutes (`ORPHAN_ORDINARY_MS`, `Projector.php:59`), so the sweep closed it
 `server_orphan` ([§ 2](#2-what-ends-the-picture-of-a-waiting-helper-today) row 2). That close is the
 server's guess, on the server's clock, and says nothing about the command. So the rule reads a close
 in `ServerClose::GUESSES` as no close, and compares a `closed_at` with the wait's end only where the
-seat wrote it. A rebuild, which meets no server close, finds the same command open, and reads it the
-same way ([§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not)).
+seat wrote it. A rebuild runs no sweep and finds the same command open, or, where the command's
+session has ended since, closed `server_session_close` at that end; the rule reads that close as no
+close too, so it reads the command the same way on both paths
+([§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not)).
 
 *Why the command must have started after the last wait began.* Without that bound, any command the
 seat never closed would be a sign of life at every later wait. In the operator's example the dead
@@ -699,10 +806,19 @@ the whole of it, and needs a person only afterwards. On the server it is the dea
 the operator's example, row for row: started before the wait, not closed by the seat when it ended.
 The operator's decision is that such a helper leaves, so this one leaves too, at its hour, beside a
 desk that waits for it, and is back at its next command
-([§ 5.1](#51-the-sequences-the-rule-of--37-decides) row 32). And where two terminals' requests
+([§ 5.1](#51-the-sequences-the-rule-of--37-decides) row 32). That sequence needs the helper to be in
+another terminal than the one whose request made the wait, or the wait to end because a person typed:
+in one terminal a permission request records every agent that has a command open in the session
+(`waitsAtAsk()`, `fleet-reporter/fleet-reporter.js:3380-3392` at `389eba6f`), this helper's command
+among them, and the answer to the other helper does not end the wait. And where two terminals' requests
 overlap, the last wait is read as beginning when the request that ended it opened, which can be later
 than the moment the pennant went up; a command started in the earlier part of such a wait is not
-counted. **Unverified** that a helper's command which is already running raises a notice the reporter
+counted. And where a `/clear` ended the last wait, the helper is carried to the new session and its
+running command is not: the reporter closes that command on the wire at the instant it ends the
+session and resolves the request (`reapSessionBoundary()`, `:2711-2735`), so the command's `closed_at`
+is not later than the wait's end and does not count. A carried helper that needs a person afterwards,
+having started nothing since, leaves an hour after the `/clear`. That is read from the code and was
+not run. **Unverified** that a helper's command which is already running raises a notice the reporter
 turns into a request, which the long-command route rests on. The harness's hooks reference says a tool
 server can ask for input *during a tool call* (its `Elicitation` event and its `elicitation_dialog`
 notice, <https://code.claude.com/docs/en/hooks.md>, read 2026-12-30), and the reporter opens a request
@@ -742,7 +858,8 @@ clock with itself is exact on a seat whose clock runs twenty minutes ahead; comp
 with `resolved_at` is not, and T13 runs on such a seat for that reason. `resolveOnSeatActivity()`
 already orders a request against an event this way (`Projector.php:370-372`, `:386`).
 
-**What a person sees, which the operator accepted with the rule.**
+**What a person sees.** The operator accepted the first and the third of these with the rule. The
+second, and the last sentence of the fourth, follow from part 3, the seat's addition.
 
 - *A live helper that asks twice is kept both times.* Its second prompt is about a command it started
   after the first wait ended: the reporter sends a command's `tool.start`, naming its dispatch, when
@@ -776,6 +893,14 @@ already orders a request against an event this way (`Projector.php:370-372`, `:3
   next command.
 - *A helper whose command was started before the desk's last wait began, ran through it, and asks only
   afterwards* (above; row 32).
+- *A helper whose command was started in the earlier part of a wait made of two terminals' overlapping
+  requests, and that asks once that wait is over* (above). Terminal 1 asks at 14:00; a helper in
+  terminal 1 starts a long command at 14:02; terminal 2 asks at 14:03; terminal 1 is answered at
+  14:04 and terminal 2 at 14:10. The pennant was up from 14:00 to 14:10, and the last wait is read as
+  14:03 to 14:10, so the command of 14:02 was started before it began.
+- *A helper carried across a `/clear` that ended the wait, whose command was running at that moment*
+  (above; [§ 5](#5-how-the-wait-ends-in-every-sequence) row 6). It has an hour from the `/clear`, and
+  a later wait at that desk does not keep it until it starts a command.
 
 **The narrower rule that was not taken: limit the hold and the statement to the waiting session**, so
 that they touch only dispatch rows whose `session_ref` is the request's. It was the second review's
@@ -877,8 +1002,10 @@ A command started during that last wait and still running at its end counts
 ([§ 1](#1-the-rule-in-the-products-terms)).
 Rows 1 to 20 are about such a helper: the one that waits is one whenever the command it asks about was
 started after the desk's last wait ended, or during it and was unfinished at its end, which is every
-case but those [§ 3.7](#37-one-sign-of-life-per-wait) lists as not kept (row 32 is the one with a
-command behind it). Rows 21 to 32 are the sequences in which
+case but those [§ 3.7](#37-one-sign-of-life-per-wait) lists as not kept. Of those, the ones with a
+command behind them are row 32, the second half of row 6, and a command started in the earlier part
+of a wait made of two terminals' overlapping requests, which has no row here. Rows 21 to 32 are the
+sequences in which
 [§ 3.7](#37-one-sign-of-life-per-wait)'s rule decides, and include a helper that is not one. *Leaves at its hour* below means: if it starts no command in that hour, the sweep
 closes it, and its next command brings it back (card#16148).
 
@@ -889,7 +1016,7 @@ closes it, and its next command brings it back (card#16148).
 | 3 | answers **no** and types what to do instead in the prompt's comment field; the helper carries on | the pennant stays until that helper's turn ends or a person types in the terminal (sequences 6b and 8) | on its stool throughout; it is working, and each command renews it anyway |
 | 4 | types an instruction into that terminal | the pennant comes down | an hour from then. If its prompt is in fact still waiting (sequence 24), it leaves at its hour and comes back at its next command |
 | 5 | ends the session in the ordinary way (exit, logout) | the wait ends with the session | closed on the wire by the session's reap, at once |
-| 6 | clears the context (`/clear`) | the wait ends with the old session | carried to the new session by the reporter, still open; an hour from then |
+| 6 | clears the context (`/clear`) | the wait ends with the old session | carried to the new session by the reporter, still open; an hour from then. Its running command is not carried: the reporter closes it at that instant, so a later wait at that desk does not keep the helper until it starts a command, and one that needs a person before then leaves an hour after the `/clear` ([§ 3.7](#37-one-sign-of-life-per-wait), *what part 3 does not reach*) |
 | 7 | closes the terminal and the harness reports the session's end | as 5 | as 5 |
 | 8 | **the terminal is killed and nothing is reported** | *waiting for a person*, as today, until row 9 or 10 | **kept for as long as the desk says so** |
 | 9 | then: a session starts on that seat (`startup`, `resume` or `fork`) | the wait ends (`resolveOnSeatActivity()`, `Projector.php:378-396`) | an hour from then, then leaves. A dead helper is drawn for that hour and no longer: a wait that begins on the seat inside it does not keep it (row 21) |
@@ -942,15 +1069,15 @@ the new session's prompt, and the new session's own helpers stay.
 | 22 | **a live helper asks twice.** It asks at 14:00 and is answered at 14:05; it works; at 16:00 it starts another command that needs approval, and nobody answers until 22:00 | *waiting* 14:00 to 14:05 and 16:00 to 22:00 | kept both times, and has an hour from each answer | the second command was started at 16:00, after the last wait ended at 14:05 |
 | 23 | **a live helper thinks for more than an hour across two waits of other agents.** Helper B last started a command at 13:50. Helper A asks at 14:00 and is answered at 14:31. A asks again at 14:40, and nobody answers until 18:00. B starts its next command at 15:50 | *waiting* 14:00 to 14:31 and 14:40 to 18:00 | A is kept throughout. B has an hour from 14:31; at 15:31 it has started nothing since 14:31 and **leaves**, beside a waiting desk; at 15:50 it **walks back in**, and from then the second wait keeps it, to 18:00 and an hour more | the hold at 15:31 ([§ 3.2](#32-the-hold-in-the-sweep)); the return is `helperStartedACommand()`, `Projector.php:702-714` (card#16148), which reopens the row the sweep closed and writes its `helper_returns` row; the hold at 16:50 finds the command of 15:50 |
 | 24 | **two helpers on one seat, one dead and one alive.** Helper D started its last command at 12:59 and died at 13:00 with its stop lost. Helper A asks at 13:30 and is answered at 20:00, and asks again at 20:30 | *waiting* 13:30 to 20:00, and from 20:30 | A is kept both times. D is kept through the first wait and has an hour from 20:00; at 21:00 it leaves, beside a waiting desk | D started a command after the wait before 13:30, and none after 20:00. Had D's last command been started before the desk's previous wait began, the wait of 13:30 would not keep it at all, and it would leave when its own hour was up |
-| 25 | **the event log is replayed** (`mezzanine:rebuild`) after any of rows 21 to 24 and 29 to 32 | as the events say | every ceiling is the one the live fold wrote. A helper the rule did not keep is open after the replay with a ceiling that has passed, and the next sweep pass closes it. In rows 29 and 31, B's command of 14:02 is closed `server_orphan` live and open after the replay, and counts as unfinished on both | [§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not): the rule reads what a replay writes, and reads an open command and a guessed close alike |
+| 25 | **the event log is replayed** (`mezzanine:rebuild`) after any of rows 21 to 24 and 29 to 32 | as the events say | every ceiling is the one the live fold wrote. A helper the rule did not keep is open after the replay with a ceiling that has passed, and the next sweep pass closes it. In rows 29 and 31, B's command of 14:02 is closed `server_orphan` live; after the replay it is open, or, in row 31 once the flusher has ended the killed terminal's silent session, closed `server_session_close` at that end. It counts as unfinished in each of those states | [§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not): the rule reads what a replay writes, and reads an open command, a guessed close and a session's close of a command alike |
 | 26 | **the seat is out of contact across the wait.** For less than 15 minutes | *stale*, then *waiting* again | kept or not exactly as if the seat had been in contact: the rule reads no link | row 14 |
 | | For 15 minutes or more, and it comes back still waiting | *offline*, then *waiting* again | every helper leaves at the 15 minutes (row 10). With pull request 2, a helper with a sign of life since the desk's last wait is back within a minute and is kept; **one without is not put back**. In row 21, a 20-minute loss of contact at 09:35 does not bring the dead helper back at 09:55 | [ruling 1](#13-the-rulings)'s fourth condition |
 | 27 | **two terminals on one seat wait at once, and the one that asked last is answered first** | *waiting* until the second answer | both terminals' helpers are kept until the second answer. The first answer is not the end of the desk's wait | read 1 of [§ 3.7](#37-one-sign-of-life-per-wait); T11 |
 | 28 | **a seat's first wait**, or its first wait after the server is deployed | *waiting* | on a seat with no earlier wait in the store, every open helper is kept. Otherwise the rule applies from the first pass, to helpers launched before the deploy as to any other | [§ 3.7](#37-one-sign-of-life-per-wait) |
 | 29 | **a helper's long command begins during another helper's wait, and needs a person after it.** 13:59:54 helper A starts a command; 14:00 A's prompt; 14:02 helper B starts a long command that needs no approval to start; 14:05 A is approved and its command finishes; 14:08 B's running command needs a person; nobody answers | *waiting* 14:00 to 14:05, and from 14:08 | B has an hour from 14:05. At 15:05 it is **kept**, and for as long as the desk waits. A, alive, works on or stops as on any day | part 3 of the sign ([§ 3.7](#37-one-sign-of-life-per-wait)): B's command of 14:02 was started after the last wait began at 14:00, and the seat had not closed it at 14:05. With parts 1 and 2 alone B leaves at 15:05 beside a desk that waits for it. T17 |
 | 30 | **a helper's command starts in the last seconds of another helper's wait.** As row 29 to 14:00; 14:04:57 B starts an ordinary command that needs approval; 14:05:00 A's command finishes and the wait ends; 14:05:03 B's prompt; nobody answers | *waiting* 14:00 to 14:05:00, and from 14:05:03 | B is **kept** at 15:05 and for as long as the desk waits | the same part: started at 14:04:57, after 14:00, and not closed at 14:05:00. T17's second leg |
-| 31 | **what part 3 costs: a helper that died in the middle of a command it started during a wait.** As row 29 to 14:02, and B dies at 14:03 with its stop lost. A is answered at 14:05; A asks again at 14:30 and is answered at 15:30; A asks a third time at 15:40, and nobody answers until 18:00 | *waiting* 14:00 to 14:05, 14:30 to 15:30 and 15:40 to 18:00 | the dead B is **kept through the second wait**, where a dead helper with no such command would have left at 15:05, and has an hour from 15:30. At 16:30 it **leaves**, beside a waiting desk. A is kept throughout | during the second wait the last wait is 14:00 to 14:05, and B's command of 14:02 counts. During the third the last wait is 14:30 to 15:30, and that command was started before it began. T18 |
-| 32 | **a helper's command from before the last wait runs through it and needs a person afterwards: not kept.** 13:55 helper B starts a long command; 13:59:54 A's command, 14:00 A's prompt, 14:05 A is answered; 14:08 B's running command needs a person; nobody answers | *waiting* 14:00 to 14:05, and from 14:08 | B has an hour from 14:05 and **leaves at 15:05**, beside a desk that waits for it. It walks back in at its next command, which follows the answer | B's command was started before the last wait began. On the server it is the dead helper's command of row 21, which the operator's decision lets go ([§ 3.7](#37-one-sign-of-life-per-wait), *what part 3 does not reach*). Not defended ([§ 12](#12-what-could-falsify-this-and-what-is-deliberately-not-defended)) |
+| 31 | **what part 3 costs: a helper that died in the middle of a command it started during a wait.** As row 29 to 14:02, **with B in a second terminal of the seat**, which is killed at 14:03 with nothing reported, so B dies with its stop lost. A is answered at 14:05; A asks again at 14:30 and is answered at 15:30; A asks a third time at 15:40, and nobody answers until 18:00 | *waiting* 14:00 to 14:05, 14:30 to 15:30 and 15:40 to 18:00 | the dead B is **kept through the second wait**, where a dead helper with no such command would have left at 15:05, and has an hour from 15:30. At 16:30 it **leaves**, beside a waiting desk. A is kept throughout | during the second wait the last wait is 14:00 to 14:05, and B's command of 14:02 counts. During the third the last wait is 14:30 to 15:30, and that command was started before it began. The second terminal is what makes these times real: in one terminal A's request of 14:30 would record B's dead command with A's own (`waitsAtAsk()`), and the answer at 15:30 would not end that wait. T18 |
+| 32 | **a helper's command from before the last wait runs through it and needs a person afterwards: not kept.** 13:55 helper B, **in a second terminal of the seat**, starts a long command; in the first terminal, 13:59:54 A's command, 14:00 A's prompt, 14:05 A is answered; 14:08 B's running command needs a person; nobody answers | *waiting* 14:00 to 14:05, and from 14:08 | B has an hour from 14:05 and **leaves at 15:05**, beside a desk that waits for it. It walks back in at its next command, which follows the answer | B's command was started before the last wait began. With B in A's terminal the sequence does not happen as written: A's request records B's open command with A's own (`waitsAtAsk()`), so A's answer does not end the wait; it then needs the wait to end because a person types an instruction there ([§ 5](#5-how-the-wait-ends-in-every-sequence) row 4). On the server it is the dead helper's command of row 21, which the operator's decision lets go ([§ 3.7](#37-one-sign-of-life-per-wait), *what part 3 does not reach*). Not defended ([§ 12](#12-what-could-falsify-this-and-what-is-deliberately-not-defended)) |
 
 ## 6. The Stats page
 
@@ -988,8 +1115,13 @@ for 15 minutes, leaves the floor until its next command.*, becomes false for a h
 waiting for a person. It becomes:
 
 > A helper that says nothing for an hour leaves the floor until its next command. While its agent waits
-> for a person it stays, if it was launched or started a command since that agent last waited. A helper
-> whose agent is cut off for 15 minutes leaves until its next command.
+> for a person it stays, if it was launched or started a command after that agent's previous wait ended,
+> or was still running a command it had started during that wait. A helper whose agent is cut off for
+> 15 minutes leaves until its next command.
+
+The second sentence follows the rule's three parts. *Since that agent last waited* would not do for
+its third: the helper of [§ 5.1](#51-the-sequences-the-rule-of--37-decides) row 29 started its command
+while the agent last waited, and is kept.
 
 With pull request 2 the last of these gains *, or until its agent is back and still waiting for a
 person*. The other sentences of the line stand. No test pins the wording
@@ -1083,7 +1215,7 @@ going, one a minute, as `plan-16106-helper-ceiling.md` § 7 requires of the test
 | T4 | Only helpers are held | during the wait the helper's pending command is closed `server_orphan` at 15 minutes, as today, and the dispatch stays | drop the dispatch filter from the hold: the command is open at minute 16 |
 | T5 | Several helpers | A asks; B works and stops at minute 20; C says nothing: B's row closes at its stop, A and C are open at six hours, and C closes an hour after the wait ends | hold only the request's `call_id`: with two calls open it is null and A leaves at minute 60 |
 | T6 | Every end of a wait | by a data provider over the ends: the reporter's `granted`, `human_input` and `denied`; a `session.end` that carries the dispatch; a `session.start` with `startup`. After each, the ceiling is that event's receipt plus 60 minutes. Then the reporter's resolution relabels a request the server ended: the ceiling does not move again | call the statement from `attentionResolved()` only: the two server ends fail. Drop *first resolution only*: the relabel moves it |
-| T7 | A rebuild agrees | after `mezzanine:rebuild`. Legs (a), (b1) and (b2) compare every column of the helper's row. **(a)** a six-hour wait, then commands, then the stop. **(b1)** a six-hour wait ended by the terminal closing: the reap pair for the helper (`aborted`, `reap_session_boundary`), then the `session.end`, which is what resolves the request. **(b2)** helper A and the main agent's own command are both open at the ask; six hours on A's stop pair arrives (`subagent_stop_hook`), and the reporter's `attention.resolved` only later, when the main agent's command closes. In both the stop is folded before the resolution, with no command between. **(c)** a helper that died an hour before the request opened, closed by the sweep. Leg (c) compares **`orphan_due_at` only**: live the row is closed `server_orphan`, and a replay meets no server close (`RebuildCommand::reset()` deletes `calls` and replays events, `app/Console/Commands/RebuildCommand.php:229-244`), so the rebuilt row is open with the default `close_source`, as [§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not) item 2 says. The ceiling is the one column of that row the statement could move. **(d)** T12's second leg, the operator's example with the 09:30 prompt answered at 11:00, comparing **`orphan_due_at` only** for the dead helper, for the same reason as (c): both paths hold Monday 10:00. **(e)** T17's third leg, a command the sweep closed on a guess before the wait it began in ended, comparing every column of helper B's row: live that command is closed `server_orphan` and rebuilt it is open, and both paths keep B and set the same ceiling at the second resolution. With the planted defect B leaves live at 17:00 and is kept on the rebuild | restrict the statement to open rows: the rebuilt ceiling of (b1) and (b2) is the old one. Drop `orphan_due_at >= :request_opened_received_at`: leg (c)'s rebuilt ceiling runs on. Apply the rule in the statement and not in the hold: live, the sweep holds the dead helper at 10:00 and writes 11:00, and the statement then skips it; rebuilt, the ceiling is 10:00, so leg (d) differs. Leg (e), below: read a guessed close as a finish (drop the `close_source` arm of read 2's second query) |
+| T7 | A rebuild agrees | after `mezzanine:rebuild`. Legs (a), (b1) and (b2) compare every column of the helper's row. **(a)** a six-hour wait, then commands, then the stop. **(b1)** a six-hour wait ended by the terminal closing: the reap pair for the helper (`aborted`, `reap_session_boundary`), then the `session.end`, which is what resolves the request. **(b2)** helper A and the main agent's own command are both open at the ask; six hours on A's stop pair arrives (`subagent_stop_hook`), and the reporter's `attention.resolved` only later, when the main agent's command closes. In both the stop is folded before the resolution, with no command between. **(c)** a helper that died an hour before the request opened, closed by the sweep. Leg (c) compares **`orphan_due_at` only**: live the row is closed `server_orphan`, and a replay runs no sweep (`RebuildCommand::reset()` deletes `calls` and replays events, `app/Console/Commands/RebuildCommand.php:229-244`), so the rebuilt row is open with the default `close_source`, as [§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not) item 2 says. The ceiling is the one column of that row the statement could move. **(d)** T12's second leg, the operator's example with the 09:30 prompt answered at 11:00, comparing **`orphan_due_at` only** for the dead helper, for the same reason as (c): both paths hold Monday 10:00. **(e)** T17's third leg, a command the sweep closed on a guess before the wait it began in ended, comparing every column of helper B's row: live that command is closed `server_orphan` and rebuilt it is open, and both paths keep B and set the same ceiling at the second resolution. With the planted defect B leaves live at 17:00 and is kept on the rebuild. **(f)** the two-terminal sequence of [§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not), in two sessions S1 and S2 of one seat: 13:50 helper A is launched in S1 and helper B in S2; 13:59:54 A's command and 14:00:00 the request R1, in S1; 14:02:00 B's command in S2, naming B's dispatch; 15:32:30 a `session.end` of S2 with `end_reason: inferred_silence` and no carried call; 16:00:00 A's command's `tool.end` and `attention.resolved(granted)`; 16:03:00 a second `attention.request`, in S2, with no command before it. Live, B's command is closed `server_orphan` at 14:17 and the `session.end` leaves it so; rebuilt, it is closed `server_session_close` at 15:32:30. *First leg:* at 18:00:00 the second request is resolved, with no `tool.end` for B's command; then the rebuild, comparing B's dispatch row's close and `orphan_due_at`: open with 19:00 on both. *Second leg:* the rebuild runs at 17:30, with the second request open, and the sweep goes on to 17:36: the seat renders `blocked` and B's dispatch row is open | restrict the statement to open rows: the rebuilt ceiling of (b1) and (b2) is the old one. Drop `orphan_due_at >= :request_opened_received_at`: leg (c)'s rebuilt ceiling runs on. Apply the rule in the statement and not in the hold: live, the sweep holds the dead helper at 10:00 and writes 11:00, and the statement then skips it; rebuilt, the ceiling is 10:00, so leg (d) differs. Leg (e), below: read a guessed close as a finish (drop the `close_source` arm of read 2's second query); and drop the `closed_at IS NULL` arm: rebuilt, B's command is open at the resolution of 18:00 and nothing else counts it, so the rebuilt ceiling stays 17:00 where live holds 19:00. Leg (f): read a session's close of a command as the seat's (give read 2 `ServerClose::GUESSES` for its list, without `server_session_close`): in the first leg the rebuilt ceiling is 17:00 where live holds 19:00, and in the second B's row reads `server_orphan` after the pass that follows the rebuild. Legs (a) to (e) are not expected to fail on that defect: the one of them that ends a session, (b1), runs on a seat with no earlier wait, where read 2's second query is not run |
 | T8 | A helper the server let go is not moved | the seat sends nothing for 16 minutes during the wait and the sweep closes the helper `server_offline`; the seat returns; the request is resolved: the closed row's `orphan_due_at` is unchanged | drop the `close_source` condition |
 | T9 | The Stats count the wait, by every path | T7's legs (a), (b1), (b2) and (d) under `assertEveryPathHolds()` (`tests/Feature/Stats/StatsCollectionTest.php:291`): `helper_ms` is the whole time on the floor after the scheduled runs, a repair, a rebuild with a repair, and a first fill | make the sweep skip a held row without writing: the scheduled path counts one hour. Restrict the statement to open rows: the rebuild path of (b1) and (b2) differs. Apply the rule in the statement and not in the hold: in leg (d) the scheduled path counts the dead helper to 11:00 and the rebuild path to 10:00 |
 | T10 | A seat that is late, not gone, keeps its helper | the helper's hour passes while the agent has sent nothing for ten minutes: heartbeats stop at minute 52 and resume at minute 62, so the seat is `stale` and never `offline` when the sweep finds the row due. The row is open throughout ([§ 5](#5-how-the-wait-ends-in-every-sequence) row 14) | hold only on a seat whose link is `live`: the row reads `server_orphan` at minute 60. T1 to T9 keep the heartbeats going and would pass with that defect |
@@ -1093,7 +1225,7 @@ going, one a minute, as `plan-16106-helper-ceiling.md` § 7 requires of the test
 | T14 | A helper launched since the last wait is kept (the rule's second half) | helper A's wait is resolved; five minutes on, helper C is launched (the dispatch's `tool.start` and its `subagent.spawn`) and starts no command; ten minutes after that A asks again; the sweep for four hours: C's row is open throughout | read commands only (drop the launch arm): C leaves an hour after its launch |
 | T15 | A live helper silent across two waits leaves, and is back at its next command (row 23) | with row 23's times. At the pass at 15:31 B's row is closed `server_orphan` and the seat renders `blocked`; A's row is open. At 15:50 B's command, naming its dispatch: the row is open again under the same `call_id`, with one `helper_returns` row from 15:31. At 16:51 B's row is open. After the resolution at 18:00 both rows have that receipt plus 60 minutes | keep every helper in the hold: B's row is open at 15:32. Read the launch only: B leaves again at 16:50 |
 | T16 | Two helpers, one dead and one alive (row 24) | with row 24's times: D's row is open at 19:59; after the resolution at 20:00 both ceilings are 21:00; at 21:01, with A's second request open, D's row is closed `server_orphan` and A's is open; at 23:00 A's is still open | keep every helper in the hold: D's row is open at 21:01. Refuse a helper the last wait already kept, whatever it did since (compare the launch only): A leaves at 21:29, an hour after its second command |
-| T17 | **A command at work when the last wait ended keeps its helper** (rows 29 and 30) | **Leg 1, with row 29's times.** 13:59:54 helper A's command; 14:00:00 the request R1; 14:02:00 helper B's command, naming B's dispatch, and no request; 14:05:00 A's command's `tool.end` and `attention.resolved(granted)`; 14:06:00 A's stop pair; 14:08:00 a second `attention.request` of the session, with no command before it; heartbeats and the sweep each minute to 17:00. B's ceiling after 14:05 is that receipt plus 60 minutes. B's command is closed `server_orphan` at 14:17 and B's dispatch row is open at 15:06 and at 16:59, never reads `server_orphan`, and has no `helper_returns` row; the seat renders `blocked`. At 17:00 B's command's `tool.end` and the resolution: B's ceiling is that receipt plus 60 minutes. **Leg 2, row 30's times:** B's command at 14:04:57 and the second request at 14:05:03, with the rest as leg 1: B's row is open at 15:06. **Leg 3, the long first wait:** as leg 1, but R1 is answered at 16:00:00, A stops at 16:01:00, the second request opens at 16:03:00 and is resolved at 18:00:00, so B's command was closed `server_orphan` at 14:17, before the wait it began in ended: B's ceiling after 16:00 is 17:00, B's row is open at 17:01, and its ceiling after 18:00 is 19:00 | legs 1 and 2, the rule without part 3 (make the second query read `c.opened_at > :last_wait_ended` only): B's row reads `server_orphan` at 15:05 with the seat `blocked`. Leg 3, read a guessed close as a finish (drop the `close_source` arm): the command's `closed_at` of 14:17 is not later than 16:00, and B's row reads `server_orphan` at 17:00. Legs 1 and 2 pass with that defect, because there the guess falls after the wait's end |
+| T17 | **A command at work when the last wait ended keeps its helper** (rows 29 and 30) | **Leg 1, with row 29's times.** 13:59:54 helper A's command; 14:00:00 the request R1; 14:02:00 helper B's command, naming B's dispatch, and no request; 14:05:00 A's command's `tool.end` and `attention.resolved(granted)`; 14:06:00 A's stop pair; 14:08:00 a second `attention.request` of the session, with no command before it; heartbeats and the sweep each minute to 17:00. B's ceiling after 14:05 is that receipt plus 60 minutes. B's command is closed `server_orphan` at 14:17 and B's dispatch row is open at 15:06 and at 16:59, never reads `server_orphan`, and has no `helper_returns` row; the seat renders `blocked`. At 17:00 B's command's `tool.end` and the resolution: B's ceiling is that receipt plus 60 minutes. **Leg 2, row 30's times:** B's command at 14:04:57 and the second request at 14:05:03, with the rest as leg 1: B's row is open at 15:06. **Leg 3, the long first wait:** as leg 1, but R1 is answered at 16:00:00, A stops at 16:01:00, the second request opens at 16:03:00 and is resolved at 18:00:00, so B's command was closed `server_orphan` at 14:17, before the wait it began in ended: B's ceiling after 16:00 is 17:00, B's row is open at 17:01, and its ceiling after 18:00 is 19:00. **No `tool.end` is sent for B's command in this leg**, at 18:00 or before: T7's leg (e) replays it, and it is the open row there that the `closed_at IS NULL` arm is held by. **Leg 4, a wait answered while the command is still open:** as leg 2 to 14:05:03, and the second request is resolved at 14:10:00 with no `tool.end` for B's command, which the sweep has not closed yet: B's ceiling after 14:10 is that receipt plus 60 minutes | legs 1 and 2, the rule without part 3 (make the second query read `c.opened_at > :last_wait_ended` only): B's row reads `server_orphan` at 15:05 with the seat `blocked`. Leg 3, read a guessed close as a finish (drop the `close_source` arm): the command's `closed_at` of 14:17 is not later than 16:00, and B's row reads `server_orphan` at 17:00. Legs 1 and 2 pass with that defect, because there the guess falls after the wait's end. Leg 4, drop the `closed_at IS NULL` arm: B's command is open and five minutes old at the resolution, no other arm counts it, and B's ceiling stays 15:05. Legs 1 to 3 pass with that defect, because in each the sweep has closed the command before the rule is asked |
 | T18 | A command counts for the wait after the one it began in, and for none later (row 31) | with row 31's times: B's command at 14:02 and nothing more from B. At 15:06, with A's second request open, B's row is open; after the resolution at 15:30 B's ceiling is 16:30; at 16:31, with A's third request open, B's row is closed `server_orphan` and A's is open | keep every helper in the hold: B's row is open at 16:31. Count any command the seat has not closed, whenever it was started (drop `c.opened_at > :last_wait_began`): the same. The rule without part 3: B's row reads `server_orphan` at 15:05 |
 | — | `test_a_helper_that_falls_silent_leaves_sixty_minutes_after_its_last_command` and `test_job_2_an_open_call_is_closed_at_its_materialized_orphan_due_at` | unchanged and still green: the control that a helper with no request open keeps today's rule | — |
 
@@ -1103,9 +1235,10 @@ go (T12, T15's first half, T16, T18's last assertion) is seen red on the rule as
 the decision, *keep every helper of a waiting seat*, planted in the statement for T12's first leg and
 in the hold for the others; T12 and T18 are also seen red on part 3 without its bound. The side that
 keeps a helper (T13, T14, T15's second half, T17, T18's first assertion) is seen red on a rule that is
-too narrow: one part of the sign of life dropped, or the wrong clock. **T17 is the only test in which
-a command spans the end of a wait**, so it is the only one that fails on the rule without part 3;
-T1 to T16 all pass on it. T1 to T11 were written for the earlier
+too narrow: one part of the sign of life dropped, or the wrong clock. **The tests in which a command
+spans the end of a wait are T17, T18, T7's legs (e) and (f), and in pull request 2 U9's second leg.**
+T17 and T18's first assertion fail on the rule without part 3, and the other three depend on part 3
+too; T1 to T16, but for those two legs of T7, all pass on it. T1 to T11 were written for the earlier
 design and all run on a seat whose helpers have their sign of life, so every one of them passes under
 *keep every helper* too: none of them can stand in for T12 to T18.
 
@@ -1183,7 +1316,7 @@ each.
 | `FLEET-STATE.md` § 6.4 | the `orphan_due_at` column comment (`:1975-1976`): *materialized by the fold* | gains *and moved forward by the sweeper while the seat waits for a person; set again when a request is first resolved* | 1 |
 | `FLEET-STATE.md` § 6.5 | the projection of a helper's command (`:2933`) | unchanged in what it does; a sentence that it is no longer the only renewal | 1 |
 | `FLEET-STATE.md` § 12 | *Purge hold behind the stats position* (`:8081`) | its derivation gains [§ 6](#6-the-stats-page)'s sentence | 1 |
-| `FLEET-STATE.md` § 6.6 | *A helper that came back is reproduced* (`:3276-3284`) | gains [§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not)'s claim and its four exceptions | 1 |
+| `FLEET-STATE.md` § 6.6 | *A helper that came back is reproduced* (`:3276-3284`) | gains [§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not)'s claim, each case it lists in which a replay differs, and its table of the closes a command can be given | 1 |
 | `FLEET-STATE.md` § 6.7 | the purge hold's reason | one sentence: the hold writes at most an hour ahead | 1 |
 | `FLEET-STATE.md` § 8.2.1 | `subagents_open`: *A helper leaves after 60 minutes of silence* (`:4494`) | gains *unless its seat waits for a person* | 1 |
 | `FLEET-STATE.md` § 11 | — | new AT-D2-38 ([§ 9](#9-tests-and-proof)) | 1 |
@@ -1199,7 +1332,7 @@ each.
 | `EVENT-SCHEMA.md` § 14 | *Session `inferred_silence`* (`:8795`): *1.5× the 60 min `Task` orphan ceiling, the longest legitimate silence inside a live session* | the reason is reworded: a helper waiting for a person is silent for longer, and that session is skipped (§ 6.2) | 1 |
 | `EVENT-SCHEMA.md` § 6.13 | what the server does with a resolution | one sentence pointing at D2 § 6.5 | 1 |
 | `EVENT-SCHEMA.md` § 15 | a new row, at the next free number, which the build reads from `dev` (`git show origin/dev:docs/design/EVENT-SCHEMA.md \| grep -n "^\| [0-9]* \| \*\*" \| tail -1` prints the last one taken) | points at D2's new row | 1 |
-| `FLOOR.md` § 5.1 | *the pennant*, *How long it stands, and where it is wrong* (`:3002-3024`) | a paragraph: the desk's helpers stay on their stools while the pennant is up and have an hour from when it comes down; and the three cases in which a helper is missing beside a waiting desk: it has run no command since the desk's last wait ended, had none at work that it started during that wait, and its hour is up ([§ 5.1](#51-the-sequences-the-rule-of--37-decides) rows 21, 23, 24, 31 and 32); the machine restarted during the wait, or, on a reporter before `0.11.6`, the reporter did ([§ 5](#5-how-the-wait-ends-in-every-sequence) rows 11 and 12); and the seat was out of contact for 15 minutes and is back (row 13) | 1; the last case leaves it with 2 |
+| `FLOOR.md` § 5.1 | *the pennant*, *How long it stands, and where it is wrong* (`:3002-3024`) | a paragraph: the desk's helpers stay on their stools while the pennant is up and have an hour from when it comes down; and the cases in which a helper is missing beside a waiting desk: it has run no command since the desk's last wait ended, had none at work that it started during that wait as the server reads it ([§ 3.7](#37-one-sign-of-life-per-wait), *what the rule does not keep*), and its hour is up ([§ 5](#5-how-the-wait-ends-in-every-sequence) row 6 and [§ 5.1](#51-the-sequences-the-rule-of--37-decides) rows 21, 23, 24, 31 and 32); the machine restarted during the wait, or, on a reporter before `0.11.6`, the reporter did ([§ 5](#5-how-the-wait-ends-in-every-sequence) rows 11 and 12); and the seat was out of contact for 15 minutes and is back (row 13) | 1; the last case leaves it with 2 |
 | `FLOOR.md` § 5.1 | the sentence card#16156 left there (`:3024-3026` at `389eba6f`): *A helper that waits in silence still leaves an hour after its last command and comes back at its next, until card#16149 changes that* | replaced by the paragraph above | 1 |
 | `FLOOR.md` § 6.9 | rule 2's reason (`:6385` onward): a helper *the server let go after an hour of silence* | gains *with no person awaited at its desk* | 1 |
 | `FLOOR.md` § 12 | *Long-call threshold* (`:13485`) | a sentence: the flag stays on a kept helper for the whole wait | 1 |
@@ -1233,10 +1366,12 @@ the next free row numbers from the tree.
 | A dead helper stays beside a waiting desk for the whole wait, and an hour more | a helper drawn for hours whose newest command is far older than the request | **no**, for one wait. The server cannot tell it from the helper that waits. Before this change it stayed an hour |
 | **A dead helper is renewed by every later wait on its seat** | an open dispatch row whose newest command is hours old on a seat with several resolved requests since | **yes**, by the operator's rule ([§ 3.7](#37-one-sign-of-life-per-wait)); T12, T16, T18 |
 | **A dead helper is kept through one wait more than the one it died in** | an open dispatch row on a waiting seat whose newest command was started during the seat's last wait and never closed by the seat | **no**, for that one wait: it died in the middle of a command it started while its desk was already waiting, and the server cannot tell that command from a live helper's long one ([§ 3.7](#37-one-sign-of-life-per-wait), *what it costs*; row 31). No wait after it keeps the helper; T18 |
-| **A helper whose command spans the end of a wait is let go while it waits** | a dispatch row closed `server_orphan` on a waiting seat, with a command started before the last wait's end that the seat has not closed | **yes**, for a command started during that wait (part 3 of the sign; rows 29 and 30; T17). **No**, for a command started before that wait began (row 32), and for one started in the earlier part of a wait made of two terminals' overlapping requests: the operator's decision lets the first go, and the second is read 1's one request standing for the wait. Unverified that a running command raises a prompt at all |
-| **The rule lets a helper go that is alive and waiting** | a dispatch row closed `server_orphan` while its seat has a request open, and reopened later by a command | **no**, in the four routes [§ 3.7](#37-one-sign-of-life-per-wait) and [§ 5.1](#51-the-sequences-the-rule-of--37-decides) name: a live helper silent for more than an hour across two waits (the operator accepted it); a helper that asks twice with no command between (unverified that it happens); a helper whose pennant came down while its prompt still waited, at the next wait on its desk; a helper whose command from before the last wait asks only after it (the row above). Each is back at its next command |
+| **A helper whose command spans the end of a wait is let go while it waits** | a dispatch row closed `server_orphan` on a waiting seat, with a command started before the last wait's end that the seat has not closed | **yes**, for a command started during that wait (part 3 of the sign; rows 29 and 30; T17). **No**, for a command started before that wait began (row 32), for one started in the earlier part of a wait made of two terminals' overlapping requests, and for one the reporter closed when a `/clear` ended the wait ([§ 5](#5-how-the-wait-ends-in-every-sequence) row 6): the operator's decision lets the first go, the second is read 1's one request standing for the wait, and the third is a close the seat sent at the wait's end. Unverified that a running command raises a prompt at all |
+| **The rule lets a helper go that is alive and waiting** | a dispatch row closed `server_orphan` while its seat has a request open, and reopened later by a command | **no**, in each route [§ 3.7](#37-one-sign-of-life-per-wait) (*what the rule does not keep*) and [§ 5.1](#51-the-sequences-the-rule-of--37-decides) name: a live helper silent for more than an hour across two waits (the operator accepted it); a helper that asks twice with no command between (unverified that it happens); a helper whose pennant came down while its prompt still waited, at the next wait on its desk; and the routes of the row above, a helper whose running command asks only after the last wait and was started before that wait began, or in the earlier part of one made of two terminals' overlapping requests, or was closed by the reporter when a `/clear` ended it. Each is back at its next command |
 | The seat's clock steps back between a wait's end and a helper's next command, so the command reads as older than the end | a command whose `opened_at` is before a `resolved_at` it was received after | **no.** One clock fault, and the helper is back at the command after it. The comparison is the seat's clock on purpose ([§ 3.7](#37-one-sign-of-life-per-wait)) |
 | Read 2 is slow on a seat whose last wait began long ago and that has a helper older than that, or takes another index than `ix_step`; read 1 sorts where it should stop at the first row | the build's `EXPLAIN` and timing on the real schema ([§ 8](#8-the-reporter)) | run here on made-up rows, where both take the index named; measured again before the build is done, and if either is slow or takes another index the build stops and reports |
+| **A rebuild reads a command's close differently from the live fold**, and keeps or lets go a helper the live fold did not | a dispatch row whose close or `orphan_due_at` differs after `mezzanine:rebuild`; a helper taken off beside a waiting desk at the pass after a rebuild | **yes**, for every close the server makes: read 2 takes `server_orphan`, `server_offline` and `server_session_close` alike, as no close ([§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not)); T7's legs (e) and (f). **No**, for the wire closes of its item 6, each of which needs a fault |
+| A wait lasts about 14 days, and the purge deletes the command that kept a helper before it deletes the last wait's request | a dispatch row held for days and then closed `server_orphan` inside one wait | **no** ([§ 3.2](#32-the-hold-in-the-sweep)). A live helper is back at its next command |
 | A command's close arrives late, stamped before the last wait's end, after the hold counted the command as unfinished | a dispatch row held at one pass and closed `server_orphan` at the next, inside one wait | **no** ([§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not) item 6). One fault, and a live helper is back at its next command |
 | A helper of one terminal is kept because another terminal of the same seat waits | the same | **no**, if it has its sign of life. The rule is by seat ([§ 3.1](#31-which-helper-is-the-one-waiting)); a rule by session was measured and loses waiting helpers ([§ 3.7](#37-one-sign-of-life-per-wait)) |
 | **A reporter restart during a wait takes the helper off for good** while the desk keeps waiting | a `tool.end` with `reap_reporter_restart` for a dispatch of a seat with a request open | by card#16156, from reporter `0.11.6`; **no** on a seat with an older reporter ([§ 3.6](#36-a-reporter-restart-during-the-wait-is-not-met-by-this-card)) |
@@ -1263,12 +1398,13 @@ the next free row numbers from the tree.
 
 ## 13. The rulings
 
-Four product points came up in this design. **One was put to the operator and is decided: what the
+The product points that came up in this design are these. **One was put to the operator and is decided: what the
 floor shows for a helper whose terminal died while it waited** (register item `opq-1798612498-3e19`,
-answered 2026-12-30, option A; the first subsection below). The other three are settled by rulings of
+answered 2026-12-30, option A; the first subsection below). The others are settled by rulings of
 the seat that maintains this repository, not put to the operator, and reversible: the example and the
-cost of each answer are kept so the operator can reverse any of them. Each of those rests on one
-sentence of the operator's first ruling or of the existing record. Nothing in this plan is left for the
+cost of each answer are kept so the operator can reverse any of them. Rulings 1 to 3 each rest on one
+sentence of the operator's first ruling or of the existing record. The last row of the table is the
+seat's addition to the operator's rule, and rests on neither. Nothing in this plan is left for the
 product owner.
 
 | # | The point | The seat's ruling | It rests on |
@@ -1276,6 +1412,7 @@ product owner.
 | 1 | a seat out of contact comes back, still waiting | the helper is back at once | *"The helper stays beside its desk and the agent reads 'waiting for a person' until the person answers."* (the ruling on Question B, card#16106) |
 | 2 | a sign of its own on the helper | none | `FLOOR.md` § 14 Q1: *the seat's own `blocked` is what says a human is awaited at that desk* |
 | 3 | a killed terminal | one rule with the desk | the same sentence as 1, and card#16008's stated limit (`plan-16008-permission-wait.md` § 7.1, last row) |
+| — | a command at work when the desk's last wait ended | it counts as a sign of life (part 3 of [§ 3.7](#37-one-sign-of-life-per-wait)) | nothing the operator said: the seat added it after review. The operator was told on 2026-12-30 of its cost and of the hole it leaves, and no objection is recorded |
 
 ### The operator's ruling: one sign of life per wait
 
@@ -1293,7 +1430,13 @@ agent asks for approval and is answered at 09:31.
 
 *What was accepted with it:* a live helper that asks twice is kept both times; a live helper that only
 thinks, for more than an hour, between two waits of other agents leaves the floor and comes back at its
-next command. *Its terms:* the rule is designed, reviewed and then built. [§ 3.7](#37-one-sign-of-life-per-wait) is the
+next command. *What is not part of it:* that a command started during the last wait, and still
+running when it ended, counts as a command started since. The answer keeps a helper *only if it has
+started a command since the last wait ended, or was launched since then*, and that part also keeps one
+whose command was started before that end. It is the seat's addition after review
+([§ 3.7](#37-one-sign-of-life-per-wait), part 3). The operator was told on 2026-12-30 of its cost, a
+dead helper with a command started during another wait is kept one more wait, and of the hole it
+leaves. No objection is recorded, which is not an approval. *Its terms:* the rule is designed, reviewed and then built. [§ 3.7](#37-one-sign-of-life-per-wait) is the
 design; [§ 5.1](#51-the-sequences-the-rule-of--37-decides) walks the example with its times; T12 is the example
 as a test. It is recorded on card#16149 (comment 24812).
 
@@ -1369,8 +1512,8 @@ happen. Two consequences, both accepted:
   a helper brought back by a held command.
 
 The heartbeat is the trigger because it is the one event a returning seat always sends when a waiting
-helper sends none, at most 60 seconds after contact returns (`K.HEARTBEAT_MS`). A rebuild replays no
-server close, so the trigger finds nothing to put back there, and `helper_returns` is kept as it is
+helper sends none, at most 60 seconds after contact returns (`K.HEARTBEAT_MS`). A rebuild runs no
+sweep and so writes no `server_offline`, so the trigger finds nothing to put back there, and `helper_returns` is kept as it is
 today. The Stats collector needs no change: an absence with a return is what it already subtracts. Cost:
 one lookup by `ix_open` for each heartbeat, one a minute for each seat, and nothing more on a seat that
 is not waiting. The two reads of [§ 3.7](#37-one-sign-of-life-per-wait) run only when the trigger has found a
@@ -1487,17 +1630,48 @@ handler and `NOTIFICATION_KIND`; `Sweep::orphanCloses()`; `Projector.php` (`reso
 MariaDB 11.8.6, on made-up rows: for their plans and times ([§ 8](#8-the-reporter)), and for their
 answers on the sequences of [§ 5.1](#51-the-sequences-the-rule-of--37-decides) rows 21 and 29 to 32
 and of T17's third leg. Rows 21 and 29 were run with the command closed on a guess and again with it
-open, as a replay leaves it, and gave the same answer in both states; rows 30 and 32 with it open
+open, as a replay can leave it, and gave the same answer in both states; rows 30 and 32 with it open
 only, row 31 and the third leg with it closed on a guess only. The answers were those the rows give;
 the rule without part 3 kept nobody in rows 29 and 30, part 3 without its bound kept the dead helper
-of row 21, and a guessed close read as a finish lost the helper of the third leg.
+of row 21, and a guessed close read as a finish lost the helper of the third leg. The third state a
+replay can leave a command in, closed `server_session_close` by its session's end, was not among
+these runs, and the rule as it then stood read it wrongly.
+
+**Read at `389eba6f` and at `origin/dev` on 2026-12-30 (`8682fff5`), for the fourth revision**
+(`git diff --stat 389eba6f 8682fff5 -- server/app server/database fleet-reporter/fleet-reporter.js`
+prints nothing): every place a call's `closed_at` is written, by the command
+[§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not) gives, which is `Projector::sessionEnd()`
+whole, `toolEnd()` whole, `subagentStop()`, `ServerClose` whole, `Sweep::orphanCloses()` and
+`quiesce()`; `subagentActivity()`'s guard; `RebuildCommand::reset()`; `Purge::PLAN` and `deletable()`;
+the `tool.end` and `subagent.stop` members in `KindRegistry`; in the reporter, `reapSessionBoundary()`,
+`emitSessionEnd()`, `waitsAtAsk()`, `expireOpenFacts()` and each place a `tool.end` is emitted.
+**Run by the review, not by the author:** the review built
+[§ 3.2](#32-the-hold-in-the-sweep), [§ 3.3](#33-the-end-of-the-wait-in-the-fold) and
+[§ 3.7](#37-one-sign-of-life-per-wait) in a scratch copy and ran ingest, fold, sweep and
+`mezzanine:rebuild` on a private MariaDB. It saw the two-terminal sequence of
+[§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not) differ between the live fold and a
+rebuild with read 2's list as `ServerClose::GUESSES`, and agree with `server_session_close` added to
+it, with T12 and T18 still green; T18 fail without part 3; and a wait answered within 15 minutes of
+the command fail without the `closed_at IS NULL` arm. The author ran none of this.
 
 **Not validated:**
 
-- **Part 3 of the sign of life has had no design review**
-  ([§ 3.7](#37-one-sign-of-life-per-wait), *a command at work when the last wait ended*). It is
-  written against the code and walked through [§ 5.1](#51-the-sequences-the-rule-of--37-decides) rows
-  29 to 32 by its author only.
+- **Part 3 of the sign of life has not passed a design review**
+  ([§ 3.7](#37-one-sign-of-life-per-wait), *a command at work when the last wait ended*). Its first
+  one required the corrections of [§ 16](#16-what-the-reviews-changed), and those corrections have
+  not been reviewed.
+- **That each close a command can be given reads the same on the live path and on a replay**
+  ([§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not)) is read from the code for every
+  close but `server_session_close` at an `inferred_silence` end, which the review ran. A session's
+  real end with the reporter's close of the command lost, and the three wire closes of item 6, were
+  not run.
+- **That a `/clear` which ends a wait closes the carried helper's running command at that instant**
+  ([§ 3.7](#37-one-sign-of-life-per-wait), *what part 3 does not reach*) is read from
+  `reapSessionBoundary()` and was not run. Nor was the sequence with two terminals' overlapping
+  requests.
+- **T7's leg (f), T17's leg 4 and the planted defects added with them** are written from the review's
+  runs and from the code. The `closed_at IS NULL` defect in T7's leg (e) is reasoned and was run by
+  nobody.
 - **That a helper's running command raises a notice the reporter turns into a request**
   ([§ 3.7](#37-one-sign-of-life-per-wait)). The tool-server case is read from the harness's hooks
   reference and not captured; the network-approval case is unsourced. The route that needs neither is
@@ -1580,7 +1754,7 @@ code, and what was done:
 
 **The operator's decision of 2026-12-30** (register item `opq-1798612498-3e19`, option A, *one sign of
 life per wait*) answered finding B. It is not a review;
-[§ 15](#15-what-was-validated-and-what-was-not) names the part of the rule that has had none:
+[§ 15](#15-what-was-validated-and-what-was-not) names the part of the rule that has not passed one:
 
 | Where | What changed |
 |---|---|
@@ -1593,3 +1767,17 @@ life per wait*) answered finding B. It is not a review;
 | [Ruling 1](#13-the-rulings) (pull request 2) | a fourth condition on the trigger, the same rule, with its route and U9. Without it a loss of contact during a later wait puts a dead helper back |
 | [§ 6](#6-the-stats-page), [§ 7](#7-a-seat-on-a-reporter-older-than-0115), [§ 8](#8-the-reporter), [§ 10](#10-the-build) to [§ 15](#15-what-was-validated-and-what-was-not) | brought into line: the Stats sentence, the cost, the build's gate (a design review, no longer an open defect), the proviso on every amendment, the hazards, the ruling, the boundary row and what is unverified |
 
+**The third review** read the rule as the third revision wrote it, built
+[§ 3.2](#32-the-hold-in-the-sweep), [§ 3.3](#33-the-end-of-the-wait-in-the-fold) and
+[§ 3.7](#37-one-sign-of-life-per-wait) in a scratch copy and ran them. It required changes, one of
+them to the mechanism:
+
+| Finding | Checked | What changed |
+|---|---|---|
+| **A rebuild does not pick the same helpers as the live fold.** At a session's `inferred_silence` end the fold closes that session's open commands `server_session_close`; live the sweep has closed them already, so only a replay gets that close, and the rule read it as the seat finishing the command | true: `Projector.php:270-276`, `ServerClose.php:21`; run by the review | read 2's list of closes that count as no close is its own and holds `server_session_close` too; `ServerClose::GUESSES` is unchanged. [§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not) has the corrected table, the route, and every close a call can be given with how each reads on both paths; T7 gains leg (f). Every sentence that said a replay meets no server close now says it runs no sweep |
+| rows 31 and 32 of [§ 5.1](#51-the-sequences-the-rule-of--37-decides) do not happen as written in one terminal | true: `waitsAtAsk()` records every agent with a command open in the session | both rows name the second terminal, and row 32 the typed instruction that is the other way to it |
+| the list of helpers the rule does not keep was incomplete | true for two terminals' overlapping requests; the `/clear` case is read from `reapSessionBoundary()` and not run | both are in [§ 3.7](#37-one-sign-of-life-per-wait)'s list, [§ 1](#1-the-rule-in-the-products-terms) is qualified, and [§ 5](#5-how-the-wait-ends-in-every-sequence) row 6 and [§ 12](#12-what-could-falsify-this-and-what-is-deliberately-not-defended) follow |
+| part 3 was presented as the operator's decision | true: the quoted answer does not contain it | the status paragraph, the summary, [§ 1](#1-the-rule-in-the-products-terms), [§ 3.7](#37-one-sign-of-life-per-wait) and [§ 13](#13-the-rulings) say it is the seat's addition after review, and what the operator was told of it |
+| T17 was called the only test that fails without part 3, and no test held the `closed_at IS NULL` arm | true: T18 fails without it too; run by the review | the paragraph under the tests names them; T17's third leg sends no `tool.end`, T17 gains a fourth leg, and T7's leg (e) a planted defect |
+| the Stats sentence was untrue for a helper whose command started while its agent last waited | true | reworded in [§ 6](#6-the-stats-page) |
+| a guess-closed command can be purged inside one wait of about 14 days; the cross-session close of item 6 was not as described; a stale count in [§ 11](#11-the-documents-the-change-makes-wrong) | true: `Purge::PLAN`; `Projector.php:781-815` | stated in [§ 3.2](#32-the-hold-in-the-sweep); item 6 rewritten; the count replaced |
