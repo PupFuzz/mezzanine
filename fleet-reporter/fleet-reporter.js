@@ -70,7 +70,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.10';
+const REPORTER_VERSION = '0.11.11';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
@@ -3867,7 +3867,7 @@ function sampleContext(ctx, payload, atMs) {
 
 const statePath = (spool) => path.join(spool, 'state.json');
 
-/* A state with no owner: `flusherMain` sets `owner_pid`, `owner_started_at` and `started_at` before its first save, and
+/* A state with no owner: `claimSeat` sets `owner_pid`, `owner_started_at` and `started_at` before its first save, and
  * the hook's bound check, the other caller of `loadState`, reads the site cursors alone. */
 function newState() {
   return {
@@ -5182,27 +5182,22 @@ function noteMissedWake(watch, items, atMs) {
   count('flush_wake_missed');
 }
 
-/* THE FLUSHER: ONE PROCESS, ONE LOCK, ONE `state.json`, ONE LANE PER SITE (§ 3.1, card#12180).
- *
- * THE SEAT PASS, every K.FLUSH_MS, owns the seat-level duties — the lock, the counter sink, the index fold
- * and its snapshot, the reaps and the § 6.2 close, the spool bounds, the bucket reaps, the save — and
- * awaits no network. EACH LANE is its own loop in this process, with its own cursor, epoch, backoff,
- * probe cadence, heartbeat timer, persisted request, send window and auth stop, and awaits only its own
- * site: a site that is down, slow, rate-limiting or refusing holds its own lane and holds nothing else.
- * That isolation is a property of WHERE THE AWAIT IS, and one event loop gives it without a second process.
- * OWNERSHIP IS THE SEAT'S: a lane that finds another owner stops EVERY loop, and the process exits as § 2.3
- * says, because the new owner runs every lane. */
-async function flusherMain() {
+/* THE FLUSHER'S START: the config read, the lock taken, the sites reconciled and `state.json` claimed, in that order.
+ * Null when this process is not to run: no spool it can use, another owner, or a `state.json` it cannot write. Else
+ * THE SEAT, the one object the flusher's parts share: what the start read, the seat loop's own wake state (`role`,
+ * `woken`, `rouse`, `gapFrom`, the members `attempt` and `serveWakes` use of a lane), `ix`, the index the last seat
+ * pass folded, and `todoResyncOwed`. */
+function claimSeat() {
   const cp = configPath();
   const loaded = loadConfig(cp);
   const { config, errors, spool, sites } = loaded;
-  if (!config || !spool) { return; }   // no spool_dir a process can use: nowhere to write, so nothing runs
+  if (!config || !spool) { return null; }   // no spool_dir a process can use: nowhere to write, so nothing runs
   registerConfigSecrets(config);
   ensureDir(spool);
   const atStart = now();
   const { state, reset, minted } = loadState(spool);
   state.owner_pid = process.pid; state.owner_started_at = rfc3339(atStart); state.started_at = rfc3339(atStart);
-  if (!acquireLock(spool, state)) { logLine(spool, 'flusher', 'another flusher owns the lock; exiting'); return; }
+  if (!acquireLock(spool, state)) { logLine(spool, 'flusher', 'another flusher owns the lock; exiting'); return null; }
   // § 3.1 rules 1–4, decided once at start and persisted by the claim below, before anything is built.
   const startLog = [];
   reconcileSites(state, config, sites, atStart, (m) => startLog.push(m));
@@ -5216,7 +5211,7 @@ async function flusherMain() {
   if (!atomicWrite(statePath(spool), JSON.stringify(state))) {
     logLine(spool, 'flusher', 'cannot write state.json; exiting rather than running unowned');
     releaseLock(spool, state);
-    return;
+    return null;
   }
   for (const m of startLog) logLine(spool, 'flusher', m);
   if (reset) { count('state_reset'); logLine(spool, 'flusher', 'state.json unreadable — new seq_epoch, re-sending from the oldest bucket'); }
@@ -5224,91 +5219,53 @@ async function flusherMain() {
   const allErrors = countConfigErrors(loaded);
   if (allErrors.length) logLine(spool, 'flusher', `config invalid: ${allErrors.join('; ')} — spooling, sending nothing to the site(s) each error scopes to`);
 
-  const seat = { role: 'flusher', woken: false, rouse: null, gapFrom: 0 };
-  let inbox = openInbox(config, cp, () => { seat.woken = true; if (seat.rouse) seat.rouse(); });
-  // Before the reap below: a call whose close already waits in the tray has ended, and is not the reap's.
-  if (inbox && !await serveInbox(inbox, spool, state)) inbox = null;
+  return {
+    config, cp, errors, allErrors, spool, sites, state, atStart,
+    persist: (opts) => { foldLocalCounters(state); return saveState(spool, state, opts); },
+    ix: null,
+    // § 6.16 (card#12447) — after EVERY flusher start the seat's derived to-do answer is emitted once,
+    // unconditionally, `null` included: a title the previous flusher never sent, or a `null` lost with a
+    // dying process, is re-synced without waiting for the next change.
+    todoResyncOwed: true,
+    role: 'flusher', woken: false, rouse: null, gapFrom: 0,
+  };
+}
 
-  // Flusher start finds index entries older than the machine's last start: no process outlives a machine
-  // restart, so those calls are dead (§ 8.3's last row). A call opened since then may still be running — an
-  // update restarts the flusher under working agents — and closes by its own hooks. The bound by the
-  // flusher's start leaves every call opened after it alone. The fold and the closes run under the seat write
-  // lock, on its stamp (§ 11.2).
-  withSeatWriter(config, spool, (ctx) => {
+/* One seat pass, at `atMs`: the seat-level duties THE FLUSHER's header below lists. */
+function seatPass(seat, atMs) {
+  const { config, spool, state, sites } = seat;
+  renewLock(spool, state);
+  foldCounterSink(spool, state);
+  foldLocalCounters(state);
+  /* THE FOLD, THE DECISIONS AND THEIR EMITS HOLD THE SEAT WRITE LOCK TOGETHER (§ 11.2,
+   * card#11563): `take()` comes before the fold, and its stamp is the decision clock too. The
+   * 90-minute inferred close then decides against an index holding every hook section that
+   * emitted before it, and its `session.end` cannot be appended ahead of an older event. A hook
+   * that has not emitted yet stamps after this section, so it lands after it in both orders.
+   * `atMs` stays the pass's clock for cadences only. */
+  seat.ix = withSeatWriter(config, spool, (ctx) => {
     const at = ctx.take();
-    const fx = foldIndex(spool, at);
-    const deadBefore = Math.min(flusherStartSeam(atStart), machineStartMs());
-    reap(ctx, fx, (e) => Date.parse(e.started_at || 0) < deadBefore, 'reporter_restart', 'reap_reporter_restart', at);
+    const fx = foldIndex(spool, at, { counting: true });
+    for (const evicted of fx.evicted) reapSessionBoundary(ctx, fx, evicted, 'inferred_silence', 'session_ended', at);
+    expireOpenFacts(ctx, fx, at);
+    // § 6.16 — the section's ONE `todo.progress`, derived LAST, over every record and close above. The
+    // start's re-sync is owed until a fold holding a session sends it.
+    if (emitTodo(ctx, fx, seat.todoResyncOwed)) seat.todoResyncOwed = false;
+    return fx;
   });
+  writeSnapshot(spool, state, seat.ix);
+  enforceSpoolBounds(spool, state, atMs, sites, config);
+  reapOldBuckets(spool, state, atMs);
+  // FOLD AGAIN, AT THE END. Everything above can raise a counter — a dropped bucket, a
+  // lost quarantine write, a corrupt line — and folding only at the START of a pass leaves
+  // those in process memory until a NEXT pass that a shutdown may never run. The loss is
+  // invisible by construction: the counter that would have reported it is the one lost.
+  seat.persist();
+}
 
-  const started = runSelftestChecks(config, cp, allErrors);
-  const seatChecks = started.results;   // the seat's own checks; each lane carries its site's four over them
-  const declaration = started.declaration;   // § 3.1: read at flusher start, and never again per flush
-  // Loud on the seat's own surface, once per start, and WITHOUT the value: D1 § 3.1 gives the value
-  // one home, the `selftest` subcommand's detail.
-  if (declaration.malformed !== null) logLine(spool, 'flusher', 'protocol_agent_name is not a valid declaration (§ 3.1) — heartbeating as undeclared; `selftest` names the value');
-  if (declaration.board.malformed !== null) logLine(spool, 'flusher', `the board declaration is malformed at ${declaration.board.malformed} (§ 3.1) — heartbeating board_user_id null; \`selftest\` names the key`);
-
-  let running = true, lostCounted = false, ix = null;
-  // § 6.16 (card#12447) — after EVERY flusher start the seat's derived to-do answer is emitted once,
-  // unconditionally, `null` included: a title the previous flusher never sent, or a `null` lost with a
-  // dying process, is re-synced without waiting for the next change.
-  let todoResyncOwed = true;
-  const onePass = !!process.env.FLEET_REPORTER_ONE_PASS;
-  /* THE LOOPS' SLEEP ENDS EARLY WHEN THE PROCESS STOPS. Several loops share this process, and a stop —
-   * a signal, or ownership lost in any lane — must not wait out another loop's K.FLUSH_MS before the
-   * process can exit: an ex-owner lingering 10 s holds nothing, but it is 10 s in which § 2.3's exit has
-   * not happened. */
-  const sleepers = new Set();
-  const nap = (ms) => new Promise((resolve) => {
-    const done = () => { clearTimeout(t); sleepers.delete(done); resolve(); };
-    const t = setTimeout(done, ms);
-    sleepers.add(done);
-  });
-  const halt = () => { running = false; for (const done of [...sleepers]) done(); };
-  process.on('SIGTERM', halt); process.on('SIGINT', halt);
-  const lost = (e) => {
-    /* § 2.3 — another flusher owns the seat: stop every loop, send nothing, write nothing, exit 0. The
-     * count reaches the heartbeat through the counter sink at exit, never through state.json, which is
-     * no longer this process's to write — once, however many lanes found it. */
-    halt();
-    if (lostCounted) return;
-    lostCounted = true;
-    count('flusher_lost_ownership');
-    logLine(spool, 'flusher', `lost ownership: ${e.message}; sending nothing more, writing nothing more, exiting`);
-  };
-  const persist = (opts) => { foldLocalCounters(state); return saveState(spool, state, opts); };
-
-  const seatPass = (atMs) => {
-    renewLock(spool, state);
-    foldCounterSink(spool, state);
-    foldLocalCounters(state);
-    /* THE FOLD, THE DECISIONS AND THEIR EMITS HOLD THE SEAT WRITE LOCK TOGETHER (§ 11.2,
-     * card#11563): `take()` comes before the fold, and its stamp is the decision clock too. The
-     * 90-minute inferred close then decides against an index holding every hook section that
-     * emitted before it, and its `session.end` cannot be appended ahead of an older event. A hook
-     * that has not emitted yet stamps after this section, so it lands after it in both orders.
-     * `atMs` stays the pass's clock for cadences only. */
-    ix = withSeatWriter(config, spool, (ctx) => {
-      const at = ctx.take();
-      const fx = foldIndex(spool, at, { counting: true });
-      for (const evicted of fx.evicted) reapSessionBoundary(ctx, fx, evicted, 'inferred_silence', 'session_ended', at);
-      expireOpenFacts(ctx, fx, at);
-      // § 6.16 — the section's ONE `todo.progress`, derived LAST, over every record and close above. The
-      // start's re-sync is owed until a fold holding a session sends it.
-      if (emitTodo(ctx, fx, todoResyncOwed)) todoResyncOwed = false;
-      return fx;
-    });
-    writeSnapshot(spool, state, ix);
-    enforceSpoolBounds(spool, state, atMs, sites, config);
-    reapOldBuckets(spool, state, atMs);
-    // FOLD AGAIN, AT THE END. Everything above can raise a counter — a dropped bucket, a
-    // lost quarantine write, a corrupt line — and folding only at the START of a pass leaves
-    // those in process memory until a NEXT pass that a shutdown may never run. The loss is
-    // invisible by construction: the counter that would have reported it is the one lost.
-    persist();
-  };
-
+/* The seat's lanes, one per valid site name, in config order. */
+function buildLanes(seat) {
+  const { config, errors, sites, state } = seat;
   const lanes = [];
   for (const site of sites) {
     if (site.name === null || lanes.some((l) => l.name === site.name)) continue;
@@ -5334,10 +5291,76 @@ async function flusherMain() {
       woken: false, rouse: null, gapFrom: 0,
     });
   }
+  return lanes;
+}
+
+/* THE FLUSHER: ONE PROCESS, ONE LOCK, ONE `state.json`, ONE LANE PER SITE (§ 3.1, card#12180).
+ *
+ * THE SEAT PASS, every K.FLUSH_MS, owns the seat-level duties — the lock, the counter sink, the index fold
+ * and its snapshot, the reaps and the § 6.2 close, the spool bounds, the bucket reaps, the save — and
+ * awaits no network. EACH LANE is its own loop in this process, with its own cursor, epoch, backoff,
+ * probe cadence, heartbeat timer, persisted request, send window and auth stop, and awaits only its own
+ * site: a site that is down, slow, rate-limiting or refusing holds its own lane and holds nothing else.
+ * That isolation is a property of WHERE THE AWAIT IS, and one event loop gives it without a second process.
+ * OWNERSHIP IS THE SEAT'S: a lane that finds another owner stops EVERY loop, and the process exits as § 2.3
+ * says, because the new owner runs every lane. */
+async function flusherMain() {
+  const seat = claimSeat();
+  if (seat === null) return;
+  const { config, cp, spool, state, atStart, allErrors } = seat;
+  let inbox = openInbox(config, cp, () => { seat.woken = true; if (seat.rouse) seat.rouse(); });
+  // Before the reap below: a call whose close already waits in the tray has ended, and is not the reap's.
+  if (inbox && !await serveInbox(inbox, spool, state)) inbox = null;
+
+  // Flusher start finds index entries older than the machine's last start: no process outlives a machine
+  // restart, so those calls are dead (§ 8.3's last row). A call opened since then may still be running — an
+  // update restarts the flusher under working agents — and closes by its own hooks. The bound by the
+  // flusher's start leaves every call opened after it alone. The fold and the closes run under the seat write
+  // lock, on its stamp (§ 11.2).
+  withSeatWriter(config, spool, (ctx) => {
+    const at = ctx.take();
+    const fx = foldIndex(spool, at);
+    const deadBefore = Math.min(flusherStartSeam(atStart), machineStartMs());
+    reap(ctx, fx, (e) => Date.parse(e.started_at || 0) < deadBefore, 'reporter_restart', 'reap_reporter_restart', at);
+  });
+
+  const started = runSelftestChecks(config, cp, allErrors);
+  const seatChecks = started.results;   // the seat's own checks; each lane carries its site's four over them
+  const declaration = started.declaration;   // § 3.1: read at flusher start, and never again per flush
+  // Loud on the seat's own surface, once per start, and WITHOUT the value: D1 § 3.1 gives the value
+  // one home, the `selftest` subcommand's detail.
+  if (declaration.malformed !== null) logLine(spool, 'flusher', 'protocol_agent_name is not a valid declaration (§ 3.1) — heartbeating as undeclared; `selftest` names the value');
+  if (declaration.board.malformed !== null) logLine(spool, 'flusher', `the board declaration is malformed at ${declaration.board.malformed} (§ 3.1) — heartbeating board_user_id null; \`selftest\` names the key`);
+
+  let running = true, lostCounted = false;
+  const onePass = !!process.env.FLEET_REPORTER_ONE_PASS;
+  /* THE LOOPS' SLEEP ENDS EARLY WHEN THE PROCESS STOPS. Several loops share this process, and a stop —
+   * a signal, or ownership lost in any lane — must not wait out another loop's K.FLUSH_MS before the
+   * process can exit: an ex-owner lingering 10 s holds nothing, but it is 10 s in which § 2.3's exit has
+   * not happened. */
+  const sleepers = new Set();
+  const nap = (ms) => new Promise((resolve) => {
+    const done = () => { clearTimeout(t); sleepers.delete(done); resolve(); };
+    const t = setTimeout(done, ms);
+    sleepers.add(done);
+  });
+  const halt = () => { running = false; for (const done of [...sleepers]) done(); };
+  process.on('SIGTERM', halt); process.on('SIGINT', halt);
+  const lost = (e) => {
+    /* § 2.3 — another flusher owns the seat: stop every loop, send nothing, write nothing, exit 0. The
+     * count reaches the heartbeat through the counter sink at exit, never through state.json, which is
+     * no longer this process's to write — once, however many lanes found it. */
+    halt();
+    if (lostCounted) return;
+    lostCounted = true;
+    count('flusher_lost_ownership');
+    logLine(spool, 'flusher', `lost ownership: ${e.message}; sending nothing more, writing nothing more, exiting`);
+  };
+  const lanes = buildLanes(seat);
   const watch = onePass ? null : watchSpool(spool, () => {
     for (const lane of lanes) { lane.woken = true; if (lane.rouse) lane.rouse(); }
   });
-  const ctxOf = { config, spool, state, persist, seatChecks, declaration, ix: () => ix, watch };
+  const ctxOf = { config, spool, state, persist: seat.persist, seatChecks, declaration, ix: () => seat.ix, watch };
 
   const recheckCaFile = (lane) => {
     if (lane.caRechecked) {
@@ -5436,7 +5459,7 @@ async function flusherMain() {
   /* The seat loop: a pass every K.FLUSH_MS, the tray before the pass's own fold; between passes a delivery wakes it
    * as an append wakes a lane, K.WAKE_LINGER_MS after the file lands (`seat.gapFrom` stays 0, so no gap follows). */
   const trayDrain = async () => { if (inbox && !await serveInbox(inbox, spool, state)) inbox = null; };
-  const seatRound = async () => { await trayDrain(); seatPass(now()); };
+  const seatRound = async () => { await trayDrain(); seatPass(seat, now()); };
   const seatMain = async () => {
     for (let first = true; running; first = false) {
       if (!first && !await attempt(seat, seatRound)) break;

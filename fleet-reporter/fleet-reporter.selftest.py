@@ -1714,7 +1714,7 @@ eq("  … and the event is kept: with the file restored, the next pass delivers 
 # FAST_K) so the passes before and after the file appears take milliseconds, not K.FLUSH_MS each.
 CA_APPEARS_PASSES = 20                                  # passes run on the missing file before it is created
 CA_APPEARS_WITHIN_PASSES = 2                            # the recovery: the next pass after the file appears delivers
-# The flusher's own start-time refusal line (`flusherMain`), which no hook writes (card#12631): the hook above logs
+# The flusher's own start-time refusal line (`claimSeat`), which no hook writes (card#12631): the hook above logs
 # a `config invalid` line too, so only this phrase says the FLUSHER read its config with the file missing.
 FLUSHER_REFUSED = "— spooling, sending nothing to the site(s) each error scopes to"
 

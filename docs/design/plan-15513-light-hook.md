@@ -323,7 +323,7 @@ applied first. Then at the start of every pass, before the flusher's own fold an
 every wake from a watch on the tray, 100 ms after a file lands. The spool's watch then sends what the drain wrote: at once
 after a quiet spell, and at most every two seconds to each site while the agent is busy (D1 § 11.5).
 
-**Config.** `flusherMain()` loads the config once today, while `INSTALL.md` promises that
+**Config.** The flusher loads the config once today, in `claimSeat()`, while `INSTALL.md` promises that
 `set-descriptors` takes effect at *"the next tool call … and nothing restarts"*, because every hook
 reads the config. The drain keeps the promise: it re-reads the config when the file's modification
 time or size has changed, and interprets with what it read. When `enabled` is `false` the drain deletes
@@ -520,7 +520,7 @@ not draining); a process running as the seat's own account, which can already re
   further call site is added ahead of the restart reap.
 - **Clock reads inside a section:** `grep -n "now()" fleet-reporter/fleet-reporter.js`, walked from
   `handleHook()` (§ 5.4).
-- **Readers of the config in the flusher:** every use of `config` after `flusherMain()`'s one load;
+- **Readers of the config in the flusher:** every use of `config` after `claimSeat()`'s one load;
   the drain's re-read covers interpretation only, and the lanes' transport keys keep today's behaviour.
 - **Seats:** eligible Linux seats. How many seats there are, and which are eligible, was not read: this
   design ran nothing against a real seat's config.

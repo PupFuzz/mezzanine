@@ -765,7 +765,7 @@ merged over an old server hides a second prompt ([§ 6](#6-compatibility)).
 ### The population each must cover
 
 - Every site that calls `grantOnClose()`: `grep -n "grantOnClose(" fleet-reporter/fleet-reporter.js`.
-- Every site that ends an agent's turn: `grep -n "case 'Stop'\|case 'SubagentStop'" fleet-reporter/fleet-reporter.js`.
+- Every site that ends an agent's turn: `grep -n "function onStop\|function onSubagentStop" fleet-reporter/fleet-reporter.js`.
 - Every statement of the server's activity exit:
   `grep -n "next activity event\|any session on the seat start\|any session starting" docs/design/EVENT-SCHEMA.md docs/design/FLEET-STATE.md`
   and `grep -n "tool\.end" docs/design/FLEET-STATE.md | grep -i "exit\|activity\|resolve"`.
