@@ -1,6 +1,8 @@
 # Plan — a helper's command that outlives a context clear is recorded as it really ended (card#16177)
 
-**Status:** design, not built. It has been through one round of design review, which blocked nothing and made
+**Status:** slice 1 is built, in reporter `0.11.15`; slices 2 and 3 are not, and wait on the questions of
+[§ 11](#11-questions-that-are-the-product-owners). The text below is the design as it was reviewed, and where it says
+*today* it means before the build. The design has been through one round of design review, which blocked nothing and made
 findings this revision answers ([§ 15](#15-what-the-review-changed)); it has not been reviewed since. It amends no
 ratified document here: every amendment lands with the build
 ([§ 9](#9-the-documents-the-change-makes-wrong)). Two questions are the product owner's

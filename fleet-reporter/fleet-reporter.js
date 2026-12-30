@@ -69,7 +69,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.14';
+const REPORTER_VERSION = '0.11.15';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
@@ -1933,11 +1933,13 @@ function applyIndexRecord(ix, r, nowMs) {
       applyTodoRecord(ix, r);
       break;
     case 'carry': {
-      // § 8.3 — a bound dispatch a /clear left open. Applied only while the entry still belongs to
+      // § 8.3 — a call a /clear left open. Applied only while the entry still belongs to
       // the session the carry names: the fold runs outside the write lock, so a `carry` can be folded
       // after the `pair` that already re-keyed its entry, and must not re-flag it.
+      // `crossed_clear` stays when the `pair` record takes `carried_from` away: once the entry is
+      // re-keyed, it is all that tells `failureOutcome` the call crossed a session boundary.
       const e = ix.calls.get(r.call_id);
-      if (e && e.session_id === r.from_session_id) e.carried_from = r.from_session_id;
+      if (e && e.session_id === r.from_session_id) { e.carried_from = r.from_session_id; e.crossed_clear = true; }
       break;
     }
     case 'pair': {
@@ -2015,7 +2017,7 @@ function applyIndexRecord(ix, r, nowMs) {
       const e = ix.calls.get(r.call_id);
       // A reaped entry does not vanish: it keeps its original call_id for 15 min so a late
       // close still finds it (§ 8.2). Without this the server's late-completion override —
-      // the instrument that reports the Stop reap is too eager — could never fire.
+      // the instrument that reports a reap was too eager — could never fire.
       ix.tombstones.set(r.call_id, Object.assign({}, e || {}, { call_id: r.call_id, closed_at: r.at }));
       if (e) { seen(e.agent_scope_id); served(e); const s = ix.sessions.get(e.session_id); if (s) s.aborted_calls += 1; ix.calls.delete(r.call_id); }
       break;
@@ -2041,6 +2043,13 @@ function applyIndexRecord(ix, r, nowMs) {
   }
 }
 
+/* The subagents whose dispatch the index holds open and bound, by `agent_id`, in whatever session. */
+function boundHelpers(ix) {
+  const bound = new Set();
+  for (const e of ix.calls.values()) if (e.is_dispatch && e.child_agent_id) bound.add(e.child_agent_id);
+  return bound;
+}
+
 /* Caps, applied after the fold so every reader sees the same bounded view. § 6.14's
  * `open_calls` 0..64, `open_sessions` 0..16 bounds are ENFORCED here, not asserted: the
  * seventeenth tracked session would otherwise make every heartbeat a 422 invalid_event —
@@ -2058,8 +2067,7 @@ function capIndex(ix, nowMs) {
   for (const [sid, c] of ix.sessionsClosed) if (nowMs - Date.parse(c.closed_at || 0) > K.TOMBSTONE_MS) ix.sessionsClosed.delete(sid);
   // § 6.15 — `agents` holds an instant only for a child some open dispatch is bound to, so its size is
   // at most the open-call index's own bound and nothing in it ages by a clock.
-  const bound = new Set();
-  for (const e of ix.calls.values()) if (e.is_dispatch && e.child_agent_id) bound.add(e.child_agent_id);
+  const bound = boundHelpers(ix);
   for (const id of [...ix.agents.keys()]) if (!bound.has(id)) ix.agents.delete(id);
   while (ix.revivable.size > K.TOMBSTONES) ix.revivable.delete(ix.revivable.keys().next().value);
   capTodo(ix);
@@ -2216,13 +2224,19 @@ function matchClose(ix, toolName, harnessRef) {
 const SESSION_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const TOOL_NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 
-/* § 6.6's kill signature, LEG 2 — "`error` reports exit 137". The harness's wording is
- * "Exit code 137" (MEASURED at 2.1.245), and the match is deliberately on the CODE
- * rather than on the sentence: this leg discriminates nothing on its own — the session boundary
- * beside it is what does the work — so a broad code match costs nothing, while a match pinned to
- * the harness's exact phrasing would stop firing silently the day that phrasing moved, restoring
- * the very defect the signature exists to prevent (a `/clear` kill closing `failed`). */
+/* § 6.6's kill signature, LEG 2 — "`error` reports exit 137". The harness's wording is "Exit code 137"
+ * (MEASURED at 2.1.245). Where the text BEGINS with that report, the reported code decides and nothing
+ * after it is read: a call that crossed a /clear is subject to this leg until it ends, so a test
+ * failure whose output names `a.test.js:137` would otherwise read as a kill. Where the text begins any
+ * other way, a standalone 137 anywhere in it counts: a match pinned to the harness's exact phrasing
+ * alone would stop firing silently the day that phrasing moved, and a `/clear` kill would close `failed`. */
+const EXIT_REPORT_RE = /^\s*Exit code (\d+)/;
 const EXIT_137_RE = /(?:^|\D)137(?:\D|$)/;
+function reportsExit137(error) {
+  if (typeof error !== 'string') return false;
+  const report = EXIT_REPORT_RE.exec(error);
+  return report ? report[1] === '137' : EXIT_137_RE.test(error);
+}
 
 /* § 3.2 — session_id is taken VERBATIM and never parsed, normalised or interpreted. A value
  * failing the pattern becomes null and is counted; the event is still emitted, because an event
@@ -2297,20 +2311,31 @@ function breakStaleWriteLock(lock) {
   return true;
 }
 
+/* Create the lock, holding this process's pid, or throw and leave no lock: one whose pid could not be written names
+ * no holder, so every other writer of the seat would wait it out until it was old enough to break. */
+function createWriteLock(lock) {
+  const fd = fs.openSync(lock, 'wx');
+  try {
+    try { fs.writeSync(fd, String(process.pid)); } finally { fs.closeSync(fd); }
+  } catch (e) {
+    fs.rmSync(lock, { force: true });
+    throw e;
+  }
+}
+
 function acquireWriteLock(spool) {
   const lock = path.join(spool, 'write.lock');
   const deadline = Date.now() + K.WRITE_LOCK_WAIT_MS;
   let madeDir = false;
   for (;;) {
     try {
-      const fd = fs.openSync(lock, 'wx');
-      try { fs.writeSync(fd, String(process.pid)); } finally { fs.closeSync(fd); }
+      createWriteLock(lock);
       return true;
     } catch (e) {
       // A spool not yet created is a seat's first write, and `appendLine` would create it: so
       // does this, once, rather than letting that first section append unlocked.
       if (e.code === 'ENOENT' && !madeDir) { madeDir = true; ensureDir(spool); continue; }
-      // Any other error but contention (a read-only spool) is one the appends that follow meet
+      // Any other error but contention (a read-only spool, a full disk) is one the appends that follow meet
       // too, and `appendLine` counts those; waiting here would only add latency to them.
       if (e.code !== 'EEXIST') return false;
     }
@@ -2710,24 +2735,34 @@ function emitTurnEnd(ctx, ix, sessionId, endReason, apiErrorType, openBefore, ab
  *
  * A /CLEAR DOES NOT END A RUNNING SUBAGENT; IT RE-HOMES IT (MEASURED twice at 2.1.296, interactive:
  * the subagent's hooks and its new transcript segment carry the NEW session_id, and the
- * new session's Stop counts it in background_tasks). So for `session_cleared` only, an open dispatch
- * call with a bound `child_agent_id` is CARRIED instead of reaped: journaled `carry`, named on the
+ * new session's Stop counts it in background_tasks), AND WHAT IT IS RUNNING RUNS ON WITH IT. So for
+ * `session_cleared` only, two kinds of open call are CARRIED instead of reaped: a dispatch with a bound
+ * `child_agent_id`, and every call opened by a subagent whose dispatch is open and bound, a dispatch of
+ * its own that is not bound yet included. A carried call is journaled `carry`, named on the
  * wire in `session.end.carried_call_ids`, left out of `aborted_calls` and of the turn.end's scope,
- * and re-keyed to the new session by the `pair` record the second /clear signal writes (§ 8.4). A
- * session that ends for any other reason takes everything it owned. An UNBOUND dispatch is reaped:
- * nothing could ever match its SubagentStop. */
+ * and re-keyed to the new session by the `pair` record the second /clear signal writes (§ 8.4). It then
+ * ends as any open call does; one the /clear killed ends by the kill's own report (`failureOutcome`).
+ * The subagent's dispatch is looked for in EVERY session: a carry whose /clear never paired stays under
+ * the session it was opened in, while the subagent's later calls are opened under the next one.
+ * A session that ends for any other reason takes everything it owned. An UNBOUND dispatch made by the
+ * main agent, or by a subagent that is not itself carried, is reaped: nothing could ever match its
+ * SubagentStop. */
 function reapSessionBoundary(ctx, ix, sessionId, endReasonWire, abortReason, atMs) {
-  const carried = (e) => abortReason === 'session_cleared' && e.is_dispatch && !!e.child_agent_id;
+  const helpers = abortReason === 'session_cleared' ? boundHelpers(ix) : new Set();
+  const carried = (e) => helpers.has(e.child_agent_id) || helpers.has(e.agent_scope_id);
   const select = (e) => e.session_id === sessionId && !carried(e);
   const carriedIds = [];
+  let dispatches = 0;
   for (const e of [...ix.calls.values()]) {
     if (e.session_id !== sessionId || !carried(e)) continue;
     const rec = { k: 'carry', call_id: e.call_id, from_session_id: sessionId };
     journal(ctx, rec);
     applyIndexRecord(ix, rec, atMs);
     carriedIds.push(e.call_id);
+    if (e.is_dispatch) dispatches += 1;
   }
-  if (carriedIds.length) count('dispatch_carried_across_clear', carriedIds.length);
+  if (dispatches) count('dispatch_carried_across_clear', dispatches);
+  if (carriedIds.length > dispatches) count('command_carried_across_clear', carriedIds.length - dispatches);
   const openBefore = [...ix.calls.values()].filter(select).length;
   const aborted = reap(ctx, ix, select, abortReason, 'reap_session_boundary', atMs);
   if (ix.turns.has(sessionId)) {
@@ -2849,7 +2884,7 @@ function pairClear(ctx, ix, oldSid, newSid, twin) {
     count('clear_pair_ambiguous');
     return;
   }
-  const rekeyed = [...ix.calls.values()].filter((e) => e.carried_from === oldSid).length;
+  const rekeyed = [...ix.calls.values()].filter((e) => e.is_dispatch && e.carried_from === oldSid).length;
   const rec = { k: 'pair', old_session_id: oldSid, new_session_id: newSid };
   journal(ctx, rec);
   applyIndexRecord(ix, rec, ctx.now());
@@ -3131,7 +3166,9 @@ function keepLaunchedOpen(ctx, ix, sid, entry, launch, atMs) {
  * kill is a GENUINE failure the agent reads and carries on from, and reading it as `aborted`
  * would block *idle* on a turn that legitimately finished, the same defect wearing the other
  * hat. So the second leg is exit 137 AND a session boundary, which is § 8.6's structural
- * fact: a call belongs to the session it was opened in.
+ * fact: a call belongs to the session it was opened in. A call a /clear carried has crossed one
+ * whether its kill is reported before the `pair` record re-keys it or after, so its
+ * `crossed_clear` mark stands for the boundary its session id no longer shows.
  *
  * IT IS EVALUATED ONCE THE CLOSE HAS FOUND ITS CALL, and not on the payload alone —
  * the boundary is a property of the CALL, so it is unknowable until the match is made. */
@@ -3140,14 +3177,16 @@ function failureOutcome(payload, sid, entry) {
   const ii = payload.is_interrupt;
   if (typeof ii !== 'boolean') count('payload_key_missing.is_interrupt');
   const err = key(payload, 'error');
-  const exit137 = typeof err === 'string' && EXIT_137_RE.test(err);
+  const exit137 = reportsExit137(err);
   // BOTH ids must be real for the comparison to mean anything: a null session_id is
   // `bad_session_id`'s artifact (§ 3.2), not a boundary, and a SYNTHESIZED entry carries
   // this hook's own session because the open was never seen — in both cases the leg cannot
   // fire, which the counter below then says out loud rather than assuming away.
   const crossSession = typeof sid === 'string' && typeof entry.session_id === 'string'
     && entry.session_id !== sid;
-  if (ii === true || (exit137 && crossSession)) { outcome = 'aborted'; abortReason = 'interrupted'; }
+  const crossedClear = entry.crossed_clear === true;
+  if (exit137 && crossedClear) count('kill_close_after_carry');
+  if (ii === true || (exit137 && (crossSession || crossedClear))) { outcome = 'aborted'; abortReason = 'interrupted'; }
   else if (exit137) {
     // § 6.6's STATED RESIDUAL, made visible instead of assumed away: a SIGKILL whose close
     // did not cross a session boundary closes `failed`. An OOM kill increments this

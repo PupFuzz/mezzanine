@@ -97,6 +97,12 @@ main agent is running its own tool call is **queued** by the TUI rather than del
 mode's kill is precipitated by the interrupt that precedes the clear. The subagent mode is the
 one that reproduces a clear landing mid-call, which is the case AT-1 is about.
 
+**What the subagent mode shows depends on the reporter** (D1 § 8.3). From `0.11.15` the clear carries
+the subagent's call: nothing closes it at the clear, `session.end.carried_call_ids` names it, and its one
+close is its own, `completed` or `failed` when it ran on, `aborted` / `interrupted` when the clear killed
+it. A reporter before that reaps it at the clear, and `analyze.py` then prints the later close as refused.
+The `reap-disable` plant changes nothing for a carried call, so run that RED with `--mode main`.
+
 **Between runs, kill the flusher whose `FLEET_REPORTER_CONFIG` is under your scratch tree —
 and only that one.** It outlives the session, and deleting a spool directory out from under a
 live flusher lets the next run start a second one against the same path:

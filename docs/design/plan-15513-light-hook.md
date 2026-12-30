@@ -482,6 +482,12 @@ else is refused).
   open until the turn ends, and the defence is a second lock and a drain inside every Node hook.
 - **Several seats on one account.** Each seat's tray is named by its `seat_id`; nothing is shared.
 
+> **Later change (card#16177, 2026-12-30).** Across a `/clear` a late close did not heal itself before reporter `0.11.15`: a
+> helper's command reaped at the clear finished under the new session, the server refused that finish, and the record stayed
+> *aborted*. `tombstone_late_close` rose with every helper out at a `/clear`, on a light seat and on any other. From that version the
+> command is carried, so the trial's clause on `tombstone_late_close` (§ 12's pass mark and § 18's *No notes lost*) is read
+> on seats at or after it.
+
 ## 9. Work in flight
 
 | Work | Relation to this design |

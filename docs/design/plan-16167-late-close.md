@@ -10,6 +10,11 @@ build, and no existing case turned red. Amended 2026-12-30 after the pull reques
 change in one pull request, with its documents. No change to the server's code (one server test is added), no
 wire field, no event kind, no `schema_version` move, nothing new on disk.
 
+> **Later change (card#16177, 2026-12-30).** From reporter `0.11.15` a `/clear` no longer ends a carried helper's running
+> command: the command is carried and its finish is an ordinary close, whenever it comes. So the `/clear` route of § 2.4 row a,
+> sequence 9 of § 6 and the first item of § 13 end at that version, for a command whose helper the reporter had tied to its
+> launch. The text below is this plan's record and is not rewritten.
+
 **Scope:** the rule by which the reporter matches a command's close to the command it closes
 (`EVENT-SCHEMA.md` § 8.2, the match table). Today a close whose command the reporter no longer holds is
 matched to some other open command by a guess. After this plan, a close that **names** its command is matched
