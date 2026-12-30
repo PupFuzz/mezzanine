@@ -17,7 +17,8 @@ final class ServerClose
 {
     /**
      * The `close_source` of each close the server makes with nothing from the seat behind it. A helper's next
-     * command undoes one. `server_session_close` is not here: it follows a `session.end` the seat sent.
+     * command undoes one, and so does the return of a seat that still waits. `server_session_close` is not here:
+     * it follows a `session.end` the seat sent.
      */
     public const GUESSES = ['server_orphan', 'server_offline'];
 

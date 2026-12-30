@@ -3038,7 +3038,11 @@ stops leaves at its stop. **A helper can still be missing beside a waiting desk*
   the last wait began, ran all through it and only then needs a person; one whose command started in the earlier part of a wait made of two terminals'
   overlapping requests; and one carried across a `/clear` that ended the wait, whose running command the reporter closed then;
 - the machine restarted during the wait, or, on a seat before `0.11.6`, the reporter did: it leaves for good;
-- the seat was out of contact for 15 minutes during the wait and is back.
+- the seat's reporting was switched off for a time during the wait, and its hour was up then.
+
+**A seat that is out of contact for 15 minutes loses its helpers, and one that is back still waiting has them back within a minute**, each on the
+terms above. One that stopped while the seat was out of contact, or died in a restart of its machine, is seen to step out of the elevator
+and walk back in, because the seat's first word is that it is there and the helper's end comes behind it.
 
 ⭐ **The strap — a stop that prompting the agent again will not end.** A stalled desk — `isStuck()` in
 `server/public/js/wire/needs-person.js` — whose error is one of [§ 7.6](#76-the-three-remaining-member-sets-published-so-membership-is-testable)'s
@@ -4698,7 +4702,7 @@ walker at the intern's chibi frame, the cab clip, and the laptop's fade on the s
     its laptop comes back from the opacity it had reached, in § 12's *Laptop fade* frames, as the A10 row's drawing with no
     A24 row. A walk's direction is on the walk (`heading`), not read from its `leg_kind`, so a walk turned back is turned
     out again by a later loss. A new dispatch is a new key and an independent walker. **What brings a `call_id` back:** until
-    card#16148's server change only a resync after a rebuild; with it, a subagent the server let go returns at its next command. **Seats turn
+    card#16148's server change only a resync after a rebuild; with it, a subagent the server let go returns at its next command, or with its seat when that is back still waiting for a person ([§ 5.1](#51-the-desk)). **Seats turn
     round too since card#12466** — the operator's answer to [§ 14](#14-open-questions-for-the-review-loop) item 43 Q2:
     item 6a applies this item's cases to A1 and A2 through the same `turnRound()`, a seat's A1 over its departure
     turning it back to its desk, its A2 over its arrival turning it round to the elevator.

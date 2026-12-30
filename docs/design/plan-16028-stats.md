@@ -469,7 +469,8 @@ activity reports do not renew it), and the sweep closes a still-open helper at i
 for a helper launched, or that started a command, since the agent's last wait ended, and the end of the wait sets
 it to an hour after that end (`FLEET-STATE.md` §§ 4.6, 6.5, card#16149); so the ceiling is still when the floor lets the
 helper go. A helper the server let go comes back at its next command
-(`Projector::helperStartedACommand()`, card#16148): the call is open again with a new ceiling, and the
+(`Projector::helperStartedACommand()`, card#16148), or with its agent when that is back from being out of contact still
+waiting for a person (`Projector::putBackTheHelpersOfAWait()`, card#16149): the call is open again with a new ceiling, and the
 absence, from when the floor dropped the helper to when the fold put it back, is a `helper_returns` row.
 So a helper that works three hours counts for three, and one that falls silent counts for 60
 minutes more: the floor dropped it then. When its real stop arrives the fold moves `closed_received_at` to the real
@@ -1099,8 +1100,8 @@ All time charts share one horizontal axis and move together.
 record what the floor showed at the time. A helper that says nothing for an hour leaves the floor until its
 next command. While its agent waits for a person it stays, if it was launched or started a command after that
 agent's previous wait ended, or was still running a command it had started during that wait. A helper whose
-agent is cut off for 15 minutes leaves until its next command. Older figures count a helper for at most its first 60
-minutes. An agent that was away counts as not working.* The sentence on older figures is about the rows collected
+agent is cut off for 15 minutes leaves until its next command, or until its agent is back and still waiting for a
+person. Older figures count a helper for at most its first 60 minutes. An agent that was away counts as not working.* The sentence on older figures is about the rows collected
 before card#16106. It carries no date, because nothing on a site records when that site took the change.
 
 ### 10.3 The interactions that were asked for

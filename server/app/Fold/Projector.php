@@ -752,17 +752,60 @@ class Projector
         if ($dispatch->closed_at === null) {
             DB::table('calls')->where('id', $dispatch->id)->update(['orphan_due_at' => $ceiling]);
         } elseif (in_array($dispatch->close_source, ServerClose::GUESSES, true)) {
-            // The absence, for the Stats, on the server's clock: the reopened row no longer says there was one.
-            // The floor let a silent helper go at its ceiling, and one whose agent went quiet at the sweep's
-            // close. It has the helper back now, not when a command that waited for the fold was received.
-            DB::table('helper_returns')->insert([
-                'seat_ref' => $e->seatRef,
-                'call_id' => $dispatchCallId,
-                'left_at' => $dispatch->close_source === 'server_offline' ? $dispatch->closed_received_at : $dispatch->orphan_due_at,
-                'returned_at' => Clock::sql(now()),
-            ]);
+            $this->putHelperBack($e->seatRef, $dispatch, $ceiling);
+        }
+    }
 
-            ServerClose::reopen($dispatch->id, $ceiling);
+    /**
+     * @param  object  $dispatch  the `calls` row of a dispatch the server closed on a guess
+     */
+    private function putHelperBack(int $seatRef, object $dispatch, string $ceiling): void
+    {
+        // The absence, for the Stats, on the server's clock: the reopened row no longer says there was one.
+        // The floor let a silent helper go at its ceiling, and one whose agent went quiet at the sweep's
+        // close. It has the helper back now, not when an event that waited for the fold was received.
+        DB::table('helper_returns')->insert([
+            'seat_ref' => $seatRef,
+            'call_id' => $dispatch->call_id,
+            'left_at' => $dispatch->close_source === 'server_offline' ? $dispatch->closed_received_at : $dispatch->orphan_due_at,
+            'returned_at' => Clock::sql(now()),
+        ]);
+
+        ServerClose::reopen($dispatch->id, $ceiling);
+    }
+
+    /**
+     * A seat that was out of contact while it waited for a person is back, and so are the helpers quiescence closed
+     * during that wait: a waiting helper starts no command that would bring it back. The heartbeat is the one event
+     * a returning seat always sends.
+     *
+     * It is folded ahead of what the seat spooled meanwhile, so a helper that stopped during the outage is put back
+     * and then closed by its own stop. That close is not `server_offline`, so the next heartbeat leaves it closed.
+     */
+    private function putBackTheHelpersOfAWait(FoldEvent $e): void
+    {
+        $since = DB::table('attention_requests')
+            ->where('seat_ref', $e->seatRef)->whereNull('resolved_at')
+            ->min('opened_received_at');
+
+        if ($since === null) {
+            return;
+        }
+
+        $lost = DB::table('calls')
+            ->where('seat_ref', $e->seatRef)->where('is_dispatch', true)
+            ->where('close_source', 'server_offline')
+            ->where('closed_received_at', '>=', $since)
+            ->get(['id', 'call_id', 'opened_at', 'close_source', 'closed_received_at', 'orphan_due_at']);
+
+        if ($lost->isEmpty()) {
+            return;
+        }
+
+        $ceiling = Clock::fromMs(Clock::toMs($e->receivedAt) + self::ORPHAN_DISPATCH_MS);
+
+        foreach ($lost->whereIn('id', SignOfLife::since(SignOfLife::lastWait($e->seatRef), $e->seatRef, $lost)) as $dispatch) {
+            $this->putHelperBack($e->seatRef, $dispatch, $ceiling);
         }
     }
 
@@ -1351,6 +1394,9 @@ class Projector
             'selftest_failed' => json_encode($failed),
             'reporter_degraded' => json_encode(Wire::field($e->data, 'degraded') ?? []),
         ]);
+
+        // After the write above: a seat back with its reporting off gets none.
+        $this->putBackTheHelpersOfAWait($e);
     }
 
     // ── shared ───────────────────────────────────────────────────────────────────────────────

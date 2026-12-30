@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Sweep;
 
-use App\Read\SeatObject;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Feature\Feed\OutboxWire;
@@ -185,37 +184,6 @@ class AHelperTheServerLetGoComesBackTest extends SweepTestCase
     }
 
     // ── reading ──────────────────────────────────────────────────────────────────────────────
-
-    /** @return array<string, mixed> */
-    private function seat(): array
-    {
-        return SeatObject::forSeatRef($this->seatRef, $this->nowMs());
-    }
-
-    /** @return list<string> the helpers the floor is told of */
-    private function shown(): array
-    {
-        $seat = $this->seat();
-        $shown = array_column($seat['subagents'], 'call_id');
-        $this->assertCount($seat['subagents_open'], $shown);
-
-        return $shown;
-    }
-
-    /** @return list<list<string>> the helpers each delta since `$mark` announced */
-    private function announced(int $mark): array
-    {
-        $deltas = array_filter((new OutboxWire)->ofTypeFrom('seat.delta', $mark), fn (array $d): bool => in_array('subagents', $d['payload']['changed'], true));
-
-        return array_values(array_map(fn (array $d): array => array_column($d['payload']['patch']['subagents'], 'call_id'), $deltas));
-    }
-
-    /** @return list<array{string, string}> */
-    private function absences(string $helper): array
-    {
-        return DB::table('helper_returns')->where('seat_ref', $this->seatRef)->where('call_id', $helper)->orderBy('returned_at')
-            ->get()->map(fn (object $row): array => [$row->left_at, $row->returned_at])->all();
-    }
 
     /**
      * @param  list<string>  $names

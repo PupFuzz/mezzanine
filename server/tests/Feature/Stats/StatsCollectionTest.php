@@ -273,6 +273,25 @@ class StatsCollectionTest extends SweepTestCase
         $this->assertEveryPathHolds($ms);
     }
 
+    public function test_a_helper_that_came_back_with_its_waiting_desk_counts_for_the_time_the_floor_had_it_by_every_path(): void
+    {
+        $this->collectEveryFiveMinutes();
+        $helper = $this->launch();
+        [$request, $command] = $this->askAt('12:06:00', $helper);
+        $this->at('12:10:00');
+        $this->agentQuietAndCollect(16);
+        $this->assertSame('server_offline', $this->closedBy($helper));
+
+        $this->at('14:00:00');
+        $this->answer($request, $command);
+        $this->at('14:10:00');
+        $this->send(...$this->stopHelper($helper));
+        $this->at('14:16:00');
+
+        // To five minutes after its agent's last batch, when the agent left the figures; then 12:27 to 14:10.
+        $this->assertEveryPathHolds((15 + 103) * 60_000);
+    }
+
     public function test_a_helper_that_died_in_a_wait_counts_to_an_hour_after_it_by_every_path(): void
     {
         $this->collectEveryFiveMinutes();

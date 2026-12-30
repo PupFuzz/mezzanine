@@ -484,7 +484,8 @@ final class Sweep
      * ordinary: a `tool.end` for a call the server already closed is D1 § 12.5's late close, and an
      * event stamped after the close re-opens a session this job closed (`Projector::ensureSession`,
      * card#11547, card#11561). A helper's dispatch call re-opens at the helper's next command
-     * (`Projector::helperStartedACommand`). The session's reopen does NOT count `session_reopened`,
+     * (`Projector::helperStartedACommand`), or at the seat's first heartbeat if it is back still waiting for a person
+     * (`Projector::putBackTheHelpersOfAWait`). The session's reopen does NOT count `session_reopened`,
      * whose consequence is the 90-minute `inferred_silence` rule; this job's close was counted here,
      * by `offline_quiesced_sessions`.
      */
