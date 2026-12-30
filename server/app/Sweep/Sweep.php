@@ -6,12 +6,15 @@ use App\Feed\Outbox;
 use App\Fold\Badges;
 use App\Fold\Clock;
 use App\Fold\Derivation;
+use App\Fold\Projector;
 use App\Fold\SeatFacts;
 use App\Fold\ServerClose;
+use App\Fold\SignOfLife;
 use App\Fold\StateRecompute;
 use App\Ingest\Counters;
 use App\Support\ExceptionFacts;
 use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -272,14 +275,16 @@ final class Sweep
     // ── JOB 2: orphan-timeout closes (§ 4.6, § 4.7) ──────────────────────────────────────────
 
     /**
-     * Close every call past its MATERIALIZED `orphan_due_at`.
+     * Close every call past its MATERIALIZED `orphan_due_at`, but the helpers a waiting seat keeps
+     * (`keptByAWait()`).
      *
-     * The due time is written onto the row by the fold, at the open and at each renewal of a
-     * dispatch's (§ 4.7), rather than computed here, and that is not an optimisation: "changing a
-     * constant later does not retroactively rewrite history — a call opened under a 15-minute rule
-     * keeps its 15-minute deadline even if the constant moves, which is what makes the
-     * `late_completion` counter interpretable across a change." So this job is one
-     * indexed range scan (`ix_orphan`) and reads no constant at all.
+     * The due time is written onto the row by the fold, at the open, at each renewal of a
+     * dispatch's and at the end of a wait (§ 4.7), rather than computed here, and that is not an
+     * optimisation: "changing a constant later does not retroactively rewrite history — a call
+     * opened under a 15-minute rule keeps its 15-minute deadline even if the constant moves, which
+     * is what makes the `late_completion` counter interpretable across a change." So the close is one
+     * indexed range scan and reads no constant at all. The hold is the one place this process
+     * writes a due time, an hour ahead at a time.
      *
      * The BASIS is `received_at`, already baked into `orphan_due_at` by the projector: "a timeout
      * is a statement about how long WE have waited. Measuring it on the seat's clock makes a
@@ -293,7 +298,15 @@ final class Sweep
             ->whereNull('closed_at')
             ->whereNotNull('orphan_due_at')
             ->where('orphan_due_at', '<=', $nowSql)
-            ->pluck('id');
+            ->get(['id', 'call_id', 'is_dispatch', 'opened_at']);
+
+        if ($due->isEmpty()) {
+            return;
+        }
+
+        $held = $this->keptByAWait($seatRef, $due->where('is_dispatch', true));
+        ServerClose::putOff($held, Clock::fromMs(Clock::toMs($nowSql) + Projector::ORPHAN_DISPATCH_MS));
+        $due = $due->pluck('id')->diff($held);
 
         if ($due->isEmpty()) {
             return;
@@ -309,9 +322,9 @@ final class Sweep
         //
         // ⚠ BELOW THE EARLY RETURN AND NOT AT THE TOP OF THE METHOD, so this job costs a seat with
         // nothing due exactly what it cost before — this method runs on every seat on every one of
-        // § 4.6's 5,760 passes a day, and a fingerprint read is ~5 indexed SELECTs. The `$due`
-        // read above is a READ, so sampling after it still satisfies the rule (`$before` is taken
-        // before the first WRITE of the unit of work).
+        // § 4.6's 5,760 passes a day, and a fingerprint read is ~5 indexed SELECTs. The hold above
+        // writes `orphan_due_at` alone, which is in no fingerprint, so sampling after it still
+        // satisfies the rule (`$before` is taken before the first write that moves a member of it).
         $before = SeatFacts::versionBearing($seatRef);
 
         // The server's own close time on both clocks: it observed nothing on the seat's.
@@ -330,6 +343,22 @@ final class Sweep
             ['job' => 'orphan_timeout', 'calls' => $due->count()],
             owesRow: true,
         );
+    }
+
+    /**
+     * Of the helpers whose hour is up, those that stay because the seat waits for a person (§ 4.6).
+     *
+     * @param  Collection<int, object>  $helpers  dispatch calls past their due time
+     * @return Collection<int, int> their `calls.id`
+     */
+    private function keptByAWait(int $seatRef, Collection $helpers): Collection
+    {
+        if ($helpers->isEmpty()
+            || DB::table('attention_requests')->where('seat_ref', $seatRef)->whereNull('resolved_at')->doesntExist()) {
+            return collect();
+        }
+
+        return SignOfLife::since(SignOfLife::lastWait($seatRef), $seatRef, $helpers);
     }
 
     // ── JOB 3: retired (card#9527) ───────────────────────────────────────────────────────────

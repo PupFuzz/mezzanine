@@ -413,7 +413,8 @@ Not defended with a margin: the route
 needs a late `tool.start`, a purge in the gap, and a rebuild in the gap, and its worst outcome is a body that may
 differ from the one the intern wore, for as long as the call stays open. An open
 intern loses its row only when it has been at work for 14 days: the orphan ceiling (`Projector::ORPHAN_DISPATCH_MS`) is
-60 minutes of silence and bounds no helper's age, and the longest measured ran 871 minutes. Past 14 days the row is
+60 minutes of silence and bounds no helper's age, and the longest measured ran 871 minutes. A helper beside a waiting desk,
+if it was launched, or started a command, since that desk's last wait ended, has no bound but the wait (card#16149). Past 14 days the row is
 purged while the intern is drawn, and a rebuild then makes no row for it, its `tool.start` being purged too. **The first draft's rule — purge a row whose `calls`
 row is gone — was wrong**: `mezzanine:rebuild --since` drops the seat's calls before `since` while their events
 remain, the anti-join then drops their rows, and a later full rebuild replays those `tool.start`s and allocates

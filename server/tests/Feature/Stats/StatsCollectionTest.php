@@ -8,8 +8,9 @@ use App\Sweep\PlaneClock;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Feature\Sweep\SweepTestCase;
-use Tests\Support\DrivesAHelper;
+use Tests\Support\DrivesAWait;
 
 /**
  * `mezzanine:stats` (`docs/design/plan-16028-stats.md § 5`): what a bucket holds, and that a scheduled run, a
@@ -20,7 +21,7 @@ use Tests\Support\DrivesAHelper;
  */
 class StatsCollectionTest extends SweepTestCase
 {
-    use DrivesAHelper;
+    use DrivesAWait;
 
     private const TABLES = ['stats_5m', 'stats_1h', 'stats_dim_5m', 'stats_dim_1h', 'stats_coverage_5m'];
 
@@ -257,6 +258,40 @@ class StatsCollectionTest extends SweepTestCase
         $this->assertSame(['2026-08-26 12:18:00.000', '2026-08-26 12:19:00.000'], [$away->left_at, $away->returned_at]);
         // As the early close above, then from its agent's first batch at 12:20 to the stop at 12:29.
         $this->assertEveryPathHolds((7 + 9) * 60_000);
+    }
+
+    /** The helper launched at 12:00, on the floor to its stop or its reap. */
+    #[TestWith(['aLongWaitThenWork', 430 * 60_000])]
+    #[TestWith(['aLongWaitEndedByTheTerminal', 366 * 60_000 + 30_000])]
+    #[TestWith(['aLongWaitThatOutlastsItsHelper', 366 * 60_000 + 30_000])]
+    public function test_a_helper_that_waited_for_a_person_counts_for_the_whole_wait_by_every_path(string $sequence, int $ms): void
+    {
+        $this->collectEveryFiveMinutes();
+        $this->{$sequence}();
+        $this->at(now()->addMinutes(6)->format('H:i:s'));
+
+        $this->assertEveryPathHolds($ms);
+    }
+
+    public function test_a_helper_that_died_in_a_wait_counts_to_an_hour_after_it_by_every_path(): void
+    {
+        $this->collectEveryFiveMinutes();
+        $this->deliverAndFoldNow($this->heartbeats(1)); // the first report, where `repairAll()` starts
+        [, $new, $request, $command] = $this->aHelperThatDiedOnFriday(another: true);
+        $this->at('11:00:00');
+        $this->answer($request, $command, self::SECOND);
+        $this->at('11:05:00');
+        $this->send(...$this->stopHelper($new, sessionId: self::SECOND));
+        $this->at('11:11:00');
+
+        // Friday 16:30 to Monday 10:00, and the new session's helper from 09:20 to 11:05.
+        $this->assertEveryPathHolds((65 * 60 + 30 + 105) * 60_000);
+    }
+
+    /** The scheduled runs, for a sequence `at()` drives. */
+    private function collectEveryFiveMinutes(): void
+    {
+        $this->eachMinute = fn () => $this->nowMs() % 300_000 === 0 && $this->collect();
     }
 
     /** `$minutes` minutes of an agent that reports and a helper that starts nothing, with the scheduled runs. */

@@ -31,7 +31,9 @@ final class Collector
      * How far before a stretch its sources reach: the early close (`offline_quiesce`) of a helper whose
      * ceiling is still to come when the stretch starts. The sweep writes that close after the helper's last
      * command, and a helper that has started another since is not bounded by it (`helpers()`), so outside a
-     * rebuild (FLEET-STATE.md § 6.7) the ceiling is less than one dispatch ceiling after the close. The purge
+     * rebuild (FLEET-STATE.md § 6.7) the ceiling is less than one dispatch ceiling after the close. A wait for
+     * a person keeps that true: the sweep's hold writes a ceiling one hour ahead at most, and the end of a wait
+     * leaves the ceiling of a helper the server let go where it is. The purge
      * keeps this much behind the collected position (`App\Sweep\Purge`).
      */
     public const LOOKBACK_MS = Projector::ORPHAN_DISPATCH_MS;
