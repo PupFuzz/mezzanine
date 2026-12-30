@@ -2898,7 +2898,8 @@ function reviveDispatch(ctx, ix, sid, agentId, payload, atMs) {
 }
 
 /* ── ONE FUNCTION PER HOOK (§ 6) ──────────────────────────────────────────────────────────────
- * Each takes the one object `handleHook` builds, and its signature names what it reads of it. */
+ * Each takes the one object `handleHook` builds, and its signature names what it reads of it. The helpers of one
+ * hook stand above it. */
 
 /* ── SessionStart (§ 6.1) — one of the two /clear signals (§ 8.4) ─────────────────────── */
 function onSessionStart({ ctx, payload, ix, sid, atMs, emit }) {
@@ -3017,6 +3018,51 @@ function onStop({ ctx, hookName, payload, ix, sid, agentId, atMs }) {
 }
 
 /* ── PreToolUse (§ 6.5, § 6.7) ─────────────────────────────────────────────────────────── */
+
+/* The dispatch call that launched the subagent this hook runs under, or null: one whose binding is not known is counted. */
+function parentCallOf(ix, agentId) {
+  let parentCallId = null;
+  if (agentId) {
+    for (const e of ix.calls.values()) if (e.child_agent_id === agentId) { parentCallId = e.call_id; break; }
+    if (!parentCallId) count('agent_bind_unresolved');
+  }
+  return parentCallId;
+}
+
+/* § 6.15 (card#12451) — THE RESUME: a hook under a subagent THIS fold holds `idle` says it works
+ * again, journaled first and emitted immediately BEFORE this call's tool.start. The fold may be
+ * stale (it is made outside the lock, and the lock can lapse): a duplicate `working` carries the
+ * value the server already holds and moves nothing, and the flusher's next pass repairs any
+ * `idle` this fold did not see — so the resume is self-healing, never exact (§ 6.15). */
+function resumeSubagent(ctx, ix, sid, parentCallId) {
+  if (parentCallId && ix.calls.get(parentCallId).activity === 'idle') {
+    journal(ctx, { k: 'activity', call_id: parentCallId, state: 'working' });
+    ix.calls.get(parentCallId).activity = 'working';
+    ctx.emit('subagent.activity', sid, { call_id: parentCallId, activity_state: 'working' });
+  }
+}
+
+/* What a dispatch call says of its subagent: its title, sanitized, and its type. Both null on any other call. */
+function dispatchLabels(isDispatch, ti, mode) {
+  // § 6.7 — the title is the dispatch's free-text description, so only `descriptors: "full"` sends it.
+  const title = isDispatch && mode === 'full' && typeof ti.description === 'string' ? sanitize(`${ti.description}`, K.TITLE_CAP) : null;
+  const st = isDispatch && typeof ti.subagent_type === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(ti.subagent_type) ? ti.subagent_type : null;
+  return { title, st };
+}
+
+function emitSpawn(ctx, sid, toolName, callId, title, st) {
+  // § 6.7 — the dispatch tool's PAYLOAD tool_name is "Agent" at 2.1.240; "Task" is the
+  // model-facing name. Both are matched, because a design keyed on "Task" alone would
+  // emit no subagent.spawn on any seat running this build — a whole feature reading zero
+  // forever, from one transcribed string. Which one fired is counted.
+  count(`dispatch_tool_name.${toolName}`);
+  if (title) countSanitizer(title);
+  ctx.emit('subagent.spawn', sid, {
+    call_id: callId, title: title ? title.text : null,
+    title_truncated: title ? title.truncated : false, subagent_type: st,
+  });
+}
+
 function onPreToolUse({ ctx, payload, ix, sid, agentId, atMs, emit }) {
   touchSession(ctx, ix, sid);
   const { toolName, ref } = toolCallOf(payload);
@@ -3034,27 +3080,12 @@ function onPreToolUse({ ctx, payload, ix, sid, agentId, atMs, emit }) {
   // it (constant false) is an alarm rather than a silent re-meaning. It LABELS; nothing in
   // the pipeline gates on it.
   predicate('agent_scope_subagent', !!agentId);
-  let parentCallId = null;
-  if (agentId) {
-    for (const e of ix.calls.values()) if (e.child_agent_id === agentId) { parentCallId = e.call_id; break; }
-    if (!parentCallId) count('agent_bind_unresolved');
-  }
-  // § 6.15 (card#12451) — THE RESUME: a hook under a subagent THIS fold holds `idle` says it works
-  // again, journaled first and emitted immediately BEFORE this call's tool.start. The fold may be
-  // stale (it is made outside the lock, and the lock can lapse): a duplicate `working` carries the
-  // value the server already holds and moves nothing, and the flusher's next pass repairs any
-  // `idle` this fold did not see — so the resume is self-healing, never exact (§ 6.15).
-  if (parentCallId && ix.calls.get(parentCallId).activity === 'idle') {
-    journal(ctx, { k: 'activity', call_id: parentCallId, state: 'working' });
-    ix.calls.get(parentCallId).activity = 'working';
-    emit('subagent.activity', sid, { call_id: parentCallId, activity_state: 'working' });
-  }
+  const parentCallId = parentCallOf(ix, agentId);
+  resumeSubagent(ctx, ix, sid, parentCallId);
   const isDispatch = toolName === 'Agent' || toolName === 'Task';
   const callId = ulid(atMs);
   const openBefore = ix.calls.size;
-  // § 6.7 — the title is the dispatch's free-text description, so only `descriptors: "full"` sends it.
-  const title = isDispatch && mode === 'full' && typeof ti.description === 'string' ? sanitize(`${ti.description}`, K.TITLE_CAP) : null;
-  const st = isDispatch && typeof ti.subagent_type === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(ti.subagent_type) ? ti.subagent_type : null;
+  const { title, st } = dispatchLabels(isDispatch, ti, mode);
   const rec = {
     k: 'open', call_id: callId, session_id: sid, tool_name: toolName, harness_call_ref: ref,
     is_dispatch: isDispatch, agent_scope_id: agentId, prompt_id: payload.prompt_id || null,
@@ -3071,22 +3102,96 @@ function onPreToolUse({ ctx, payload, ix, sid, agentId, atMs, emit }) {
     parent_call_id: parentCallId, harness_call_ref: ref,
     open_calls_before: Math.min(openBefore, K.OPEN_CALLS),
   });
-  if (isDispatch) {
-    // § 6.7 — the dispatch tool's PAYLOAD tool_name is "Agent" at 2.1.240; "Task" is the
-    // model-facing name. Both are matched, because a design keyed on "Task" alone would
-    // emit no subagent.spawn on any seat running this build — a whole feature reading zero
-    // forever, from one transcribed string. Which one fired is counted.
-    count(`dispatch_tool_name.${toolName}`);
-    if (title) countSanitizer(title);
-    emit('subagent.spawn', sid, {
-      call_id: callId, title: title ? title.text : null,
-      title_truncated: title ? title.truncated : false, subagent_type: st,
-    });
-  }
+  if (isDispatch) emitSpawn(ctx, sid, toolName, callId, title, st);
 }
 
 /* ── PostToolUse / PostToolUseFailure (§ 6.6) — the trigger IS the outcome ─────────────── */
-function onPostToolUse({ ctx, hookName, payload, ix, sid, agentId, atMs, emit }) {
+
+/* The call of a close that matched none, its `tool.start` emitted here. */
+function synthesizeOpen(ctx, ix, sid, agentId, payload, toolName, ref, atMs) {
+  // § 6.6 — a close matching no open call SYNTHESIZES the pair, so the ledger never
+  // contains a close without an open. That keeps every consumer's open-call arithmetic
+  // total and makes the anomaly a visible flag rather than a silent negative count.
+  const callId = ulid(atMs);
+  ctx.emit('tool.start', sid, {
+    call_id: callId, tool_name: toolName, descriptor: null, descriptor_truncated: false,
+    agent_scope: agentId ? 'subagent' : 'main', parent_call_id: null,
+    harness_call_ref: ref, open_calls_before: Math.min(ix.calls.size, K.OPEN_CALLS),
+    synthesized: true,
+  });
+  return { call_id: callId, session_id: sid, tool_name: toolName, started_at: rfc3339(atMs), is_dispatch: false, prompt_id: payload.prompt_id || null };
+}
+
+function keepLaunchedOpen(ctx, ix, sid, entry, launch, atMs) {
+  count('dispatch_background_launch');
+  if (launch.agentId && entry.child_agent_id !== launch.agentId) {
+    // The EXACT binding: the tool names the subagent it launched, so this outranks
+    // SubagentStart's sole-unbound rule and corrects it where that rule guessed.
+    journal(ctx, { k: 'bind', call_id: entry.call_id, child_agent_id: launch.agentId });
+    entry.child_agent_id = launch.agentId;
+    count('agent_bind_launch_ref');
+  }
+  dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: true }, atMs);
+}
+
+/* § 6.6's KILL SIGNATURE — two independent signals, and NEITHER MAY BE PROMOTED TO A SOLE
+ * RULE. `is_interrupt` is the harness's own kill-vs-fail discriminator, but it is MEASURED
+ * `false` on the headline kill (a `/clear` SIGKILL reports `Exit code 137` with
+ * `is_interrupt: false`, card #7337 at 2.1.245), so it alone misses that kill and mints the
+ * false idle this ledger exists to prevent. Exit 137 alone is SIGKILL in general — an OOM
+ * kill is a GENUINE failure the agent reads and carries on from, and reading it as `aborted`
+ * would block *idle* on a turn that legitimately finished, the same defect wearing the other
+ * hat. So the second leg is exit 137 AND a session boundary, which is § 8.6's structural
+ * fact: a call belongs to the session it was opened in.
+ *
+ * IT IS EVALUATED ONCE THE CLOSE HAS FOUND ITS CALL, and not on the payload alone —
+ * the boundary is a property of the CALL, so it is unknowable until the match is made. */
+function failureOutcome(payload, sid, entry) {
+  let outcome = 'failed', abortReason = null;
+  const ii = payload.is_interrupt;
+  if (typeof ii !== 'boolean') count('payload_key_missing.is_interrupt');
+  const err = key(payload, 'error');
+  const exit137 = typeof err === 'string' && EXIT_137_RE.test(err);
+  // BOTH ids must be real for the comparison to mean anything: a null session_id is
+  // `bad_session_id`'s artifact (§ 3.2), not a boundary, and a SYNTHESIZED entry carries
+  // this hook's own session because the open was never seen — in both cases the leg cannot
+  // fire, which the counter below then says out loud rather than assuming away.
+  const crossSession = typeof sid === 'string' && typeof entry.session_id === 'string'
+    && entry.session_id !== sid;
+  if (ii === true || (exit137 && crossSession)) { outcome = 'aborted'; abortReason = 'interrupted'; }
+  else if (exit137) {
+    // § 6.6's STATED RESIDUAL, made visible instead of assumed away: a SIGKILL whose close
+    // did not cross a session boundary closes `failed`. An OOM kill increments this
+    // legitimately, so § 9.3 reads it as a rate rather than an alarm; a `/clear` kill
+    // appearing here is the close beating both `/clear` signals.
+    count('kill_close_same_session');
+  }
+  return { outcome, abortReason };
+}
+
+/* The close a tool's own hook reports: the ledger's, unless a reap already wrote it, and the events of it. */
+function closeFromHook(ctx, ix, sid, payload, { entry, tombstone, matchKind, toolName, failed, outcome, abortReason }, atMs) {
+  const d = durationFor(entry, payload, atMs);
+  if (!tombstone) {
+    journal(ctx, { k: 'close', call_id: entry.call_id, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use', outcome });
+    applyIndexRecord(ix, { k: 'close', call_id: entry.call_id, outcome, at: rfc3339(atMs) }, atMs);
+  }
+  ctx.emit('tool.end', sid, {
+    call_id: entry.call_id, tool_name: entry.tool_name || toolName, outcome,
+    abort_reason: abortReason, duration_ms: d.duration_ms, duration_source: d.duration_source,
+    close_source: failed ? 'post_tool_use_failure' : 'post_tool_use', match: matchKind,
+  });
+  if (entry.is_dispatch) {
+    ctx.emit('subagent.stop', sid, {
+      call_id: entry.call_id, outcome, abort_reason: abortReason,
+      duration_ms: d.duration_ms, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use',
+    });
+  }
+  dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: outcome !== 'aborted' }, atMs,
+    entry.is_dispatch && outcome === 'completed');
+}
+
+function onPostToolUse({ ctx, hookName, payload, ix, sid, agentId, atMs }) {
   touchSession(ctx, ix, sid);
   const failed = hookName === 'PostToolUseFailure';
   // § 6.16 (card#12447) — a MAIN-AGENT close of a to-do tool appends one record and emits nothing:
@@ -3097,17 +3202,7 @@ function onPostToolUse({ ctx, hookName, payload, ix, sid, agentId, atMs, emit })
   const m = matchClose(ix, toolName, ref);
   let entry = m.entry, matchKind = m.match;
   if (!entry) {
-    // § 6.6 — a close matching no open call SYNTHESIZES the pair, so the ledger never
-    // contains a close without an open. That keeps every consumer's open-call arithmetic
-    // total and makes the anomaly a visible flag rather than a silent negative count.
-    const callId = ulid(atMs);
-    emit('tool.start', sid, {
-      call_id: callId, tool_name: toolName, descriptor: null, descriptor_truncated: false,
-      agent_scope: agentId ? 'subagent' : 'main', parent_call_id: null,
-      harness_call_ref: ref, open_calls_before: Math.min(ix.calls.size, K.OPEN_CALLS),
-      synthesized: true,
-    });
-    entry = { call_id: callId, session_id: sid, tool_name: toolName, started_at: rfc3339(atMs), is_dispatch: false, prompt_id: payload.prompt_id || null };
+    entry = synthesizeOpen(ctx, ix, sid, agentId, payload, toolName, ref, atMs);
     matchKind = 'synthesized';
   } else if (m.tombstone && entry.closed_by === 'subagent_stop_hook') {
     // § 8.5 — the dispatch call's own close arriving SECOND: its SubagentStop already closed
@@ -3122,68 +3217,11 @@ function onPostToolUse({ ctx, hookName, payload, ix, sid, agentId, atMs, emit })
   // § 8.5 — a dispatch whose tool returned on LAUNCH stays open: its SubagentStop closes it.
   const launch = !failed && !m.tombstone && entry.is_dispatch ? asyncLaunch(payload) : null;
   if (launch) {
-    count('dispatch_background_launch');
-    if (launch.agentId && entry.child_agent_id !== launch.agentId) {
-      // The EXACT binding: the tool names the subagent it launched, so this outranks
-      // SubagentStart's sole-unbound rule and corrects it where that rule guessed.
-      journal(ctx, { k: 'bind', call_id: entry.call_id, child_agent_id: launch.agentId });
-      entry.child_agent_id = launch.agentId;
-      count('agent_bind_launch_ref');
-    }
-    dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: true }, atMs);
+    keepLaunchedOpen(ctx, ix, sid, entry, launch, atMs);
     return;
   }
-  /* § 6.6's KILL SIGNATURE — two independent signals, and NEITHER MAY BE PROMOTED TO A SOLE
-   * RULE. `is_interrupt` is the harness's own kill-vs-fail discriminator, but it is MEASURED
-   * `false` on the headline kill (a `/clear` SIGKILL reports `Exit code 137` with
-   * `is_interrupt: false`, card #7337 at 2.1.245), so it alone misses that kill and mints the
-   * false idle this ledger exists to prevent. Exit 137 alone is SIGKILL in general — an OOM
-   * kill is a GENUINE failure the agent reads and carries on from, and reading it as `aborted`
-   * would block *idle* on a turn that legitimately finished, the same defect wearing the other
-   * hat. So the second leg is exit 137 AND a session boundary, which is § 8.6's structural
-   * fact: a call belongs to the session it was opened in.
-   *
-   * IT IS EVALUATED HERE, after the close has found its call, and not on the payload alone —
-   * the boundary is a property of the CALL, so it is unknowable until the match is made. */
-  let outcome = failed ? 'failed' : 'completed', abortReason = null;
-  if (failed) {
-    const ii = payload.is_interrupt;
-    if (typeof ii !== 'boolean') count('payload_key_missing.is_interrupt');
-    const err = key(payload, 'error');
-    const exit137 = typeof err === 'string' && EXIT_137_RE.test(err);
-    // BOTH ids must be real for the comparison to mean anything: a null session_id is
-    // `bad_session_id`'s artifact (§ 3.2), not a boundary, and a SYNTHESIZED entry carries
-    // this hook's own session because the open was never seen — in both cases the leg cannot
-    // fire, which the counter below then says out loud rather than assuming away.
-    const crossSession = typeof sid === 'string' && typeof entry.session_id === 'string'
-      && entry.session_id !== sid;
-    if (ii === true || (exit137 && crossSession)) { outcome = 'aborted'; abortReason = 'interrupted'; }
-    else if (exit137) {
-      // § 6.6's STATED RESIDUAL, made visible instead of assumed away: a SIGKILL whose close
-      // did not cross a session boundary closes `failed`. An OOM kill increments this
-      // legitimately, so § 9.3 reads it as a rate rather than an alarm; a `/clear` kill
-      // appearing here is the close beating both `/clear` signals.
-      count('kill_close_same_session');
-    }
-  }
-  const d = durationFor(entry, payload, atMs);
-  if (!m.tombstone) {
-    journal(ctx, { k: 'close', call_id: entry.call_id, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use', outcome });
-    applyIndexRecord(ix, { k: 'close', call_id: entry.call_id, outcome, at: rfc3339(atMs) }, atMs);
-  }
-  emit('tool.end', sid, {
-    call_id: entry.call_id, tool_name: entry.tool_name || toolName, outcome,
-    abort_reason: abortReason, duration_ms: d.duration_ms, duration_source: d.duration_source,
-    close_source: failed ? 'post_tool_use_failure' : 'post_tool_use', match: matchKind,
-  });
-  if (entry.is_dispatch) {
-    emit('subagent.stop', sid, {
-      call_id: entry.call_id, outcome, abort_reason: abortReason,
-      duration_ms: d.duration_ms, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use',
-    });
-  }
-  dropFromWaits(ctx, ix, sid, { call_id: entry.call_id, ran: outcome !== 'aborted' }, atMs,
-    entry.is_dispatch && outcome === 'completed');
+  const { outcome, abortReason } = failed ? failureOutcome(payload, sid, entry) : { outcome: 'completed', abortReason: null };
+  closeFromHook(ctx, ix, sid, payload, { entry, tombstone: m.tombstone, matchKind, toolName, failed, outcome, abortReason }, atMs);
 }
 
 /* ── SubagentStart (§ 8.5) — a BINDING, not an event ──────────────────────────────────── */
@@ -3329,30 +3367,21 @@ function onNotification({ ctx, payload, ix, sid, agentId, atMs }) {
   if (type === null || !NOTIFICATION_NOT_ATTENTION.includes(type)) count('enum_value_unknown.notification_type');
 }
 
+/* A Map, so a hook named like a member of every object, `constructor`, is one nobody subscribed to. */
+const HOOK_HANDLERS = new Map([
+  ['SessionStart', onSessionStart], ['SessionEnd', onSessionEnd], ['UserPromptSubmit', onUserPromptSubmit],
+  ['Stop', onStop], ['StopFailure', onStop],
+  ['PreToolUse', onPreToolUse], ['PostToolUse', onPostToolUse], ['PostToolUseFailure', onPostToolUse],
+  ['SubagentStart', onSubagentStart], ['SubagentStop', onSubagentStop],
+  ['PreCompact', onPreCompact], ['PostCompact', onPostCompact],
+  ['PermissionRequest', onPermissionRequest], ['PermissionDenied', onPermissionDenied], ['Notification', onNotification],
+]);
 function handleHook(ctx, hookName, payload, ix, atMs) {
   const sid = validSessionId(payload.session_id);
   const agentId = typeof payload.agent_id === 'string' ? payload.agent_id : null;
-  const h = { ctx, hookName, payload, ix, sid, agentId, atMs, emit: ctx.emit };
-  switch (hookName) {
-    case 'SessionStart': onSessionStart(h); break;
-    case 'SessionEnd': onSessionEnd(h); break;
-    case 'UserPromptSubmit': onUserPromptSubmit(h); break;
-    case 'Stop':
-    case 'StopFailure': onStop(h); break;
-    case 'PreToolUse': onPreToolUse(h); break;
-    case 'PostToolUse':
-    case 'PostToolUseFailure': onPostToolUse(h); break;
-    case 'SubagentStart': onSubagentStart(h); break;
-    case 'SubagentStop': onSubagentStop(h); break;
-    case 'PreCompact': onPreCompact(h); break;
-    case 'PostCompact': onPostCompact(h); break;
-    case 'PermissionRequest': onPermissionRequest(h); break;
-    case 'PermissionDenied': onPermissionDenied(h); break;
-    case 'Notification': onNotification(h); break;
-    default:
-      count(`payload_key_missing.unsubscribed_hook.${hookName}`);
-      break;
-  }
+  const on = HOOK_HANDLERS.get(hookName);
+  if (on) on({ ctx, hookName, payload, ix, sid, agentId, atMs, emit: ctx.emit });
+  else count(`payload_key_missing.unsubscribed_hook.${hookName}`);
 }
 
 /* ── WHICH AGENTS AN OPEN REQUEST WAITS ON (§ 6.13) ───────────────────────────────────────────
