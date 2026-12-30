@@ -1334,8 +1334,10 @@ A command that was running when the seat went offline was closed there, so on th
 finished until the next command starts.
 
 **`step.asked` is not *a person is being asked now*.** It is *the open request names this call*. Approving a
-request fires no hook, so the request stays open until the call closes or the session does something else, and
-`asked` stays true over a command that was approved and is running. The seat reads `blocked` for that whole
+request fires no hook, so the request stays open until one of
+[§ 4.4](#44-activity-states-every-entry-and-exit-edge)'s exits, for an approved command usually the
+`attention.resolved` its reporter sends when the command has finished and every other agent that could have been
+asking has moved on, and `asked` stays true over a command that was approved and is running. The seat reads `blocked` for that whole
 time. A request that names no call, or another call, leaves it false.
 
 **The read is bounded by the newest prompt, and only in this form.** The recompute runs on every fold of a seat
