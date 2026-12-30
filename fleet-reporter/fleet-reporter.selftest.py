@@ -54,7 +54,6 @@ from __future__ import annotations
 
 import atexit
 import calendar
-import http.server
 import json
 import os
 import re
@@ -69,6 +68,8 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+
+import selftest_shared as shared
 
 HERE = Path(__file__).resolve().parent
 REPORTER = HERE / "fleet-reporter.js"
@@ -637,21 +638,12 @@ def tmpdir(prefix: str) -> Path:
 
 
 def plant(*subs: tuple[str, str]) -> Path:
-    """Copy the reporter (with its fixtures) into a temp dir and apply each (old, new).
-
-    Every substitution must actually match — a plant that silently applies nothing is a RED
-    that quietly becomes a GREEN, which is the exact failure this whole file exists to make
-    impossible.
-    """
+    """Copy the reporter (with its fixtures) into a temp dir and apply each (old, new) with the suites' shared plant,
+    which stops the run at an anchor the reporter does not hold exactly once."""
     d = tmpdir("fr-plant-")
     shutil.copytree(HERE / "fixtures", d / "fixtures")
-    src = REPORTER.read_text(encoding="utf-8")
-    for old, new in subs:
-        if old not in src:
-            raise AssertionError(f"plant anchor not found (the RED would be vacuous): {old[:70]!r}")
-        src = src.replace(old, new, 1)
     p = d / "fleet-reporter.js"
-    p.write_text(src, encoding="utf-8")
+    p.write_text(shared.plant(REPORTER.read_text(encoding="utf-8"), *subs), encoding="utf-8")
     return p
 
 
@@ -691,8 +683,8 @@ def plant_fixture(edit) -> Path:
 
 
 # ── the TLS ingest stub ────────────────────────────────────────────────────────────────────
-class Ingest:
-    """A real TLS server on 127.0.0.1, trusted through the reporter's own ca_file key."""
+class Ingest(shared.IngestStub):
+    """The site most seats here send to: it accepts any token, and a case scripts, holds or gates its answers."""
 
     def __init__(self, workdir: Path):
         self.batches: list[dict] = []
@@ -729,37 +721,9 @@ class Ingest:
         # case releases the semaphore — so "written while POST 1 is held" holds however slow the machine.
         self.gate: "threading.Semaphore | None" = None
         self.gate_methods: set = set()
-        self.key = workdir / "stub.key"
-        self.crt = workdir / "stub.crt"
-        subprocess.run(
-            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-             "-keyout", str(self.key), "-out", str(self.crt), "-days", "2",
-             "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1"],
-            check=True, capture_output=True)
         outer = self
 
-        class H(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *a):  # keep the suite's output readable
-                pass
-
-            def handle(self):
-                # A client that goes away mid-connection — a flusher the suite killed, a kept-alive socket
-                # dropped at process exit — is not a stub failure, and its traceback is not a finding.
-                try:
-                    super().handle()
-                except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
-                    pass
-
-            def _read(self):
-                n = int(self.headers.get("Content-Length", 0))
-                raw = self.rfile.read(n) if n else b""
-                if self.headers.get("Content-Encoding") == "gzip":
-                    import gzip
-                    raw = gzip.decompress(raw)
-                return raw
-
+        class H(shared.StubHandler):
             def do_GET(self):
                 auth = self.headers.get("Authorization", "")
                 with outer._seq_lock:
@@ -777,24 +741,19 @@ class Ingest:
                 if step.get("hold"):
                     hold_open(self, step["hold"], outer)
                 if outer.get_status == 200:
-                    body = json.dumps({"accepted_schema_versions": step.get("accepted", outer.accepted),
-                                       "server_time": "2026-08-24T00:00:00.000Z",
-                                       "min_reporter_version": "0.1.0"}).encode()
+                    body = {"accepted_schema_versions": step.get("accepted", outer.accepted),
+                            "server_time": "2026-08-24T00:00:00.000Z", "min_reporter_version": "0.1.0"}
                 else:
-                    body = json.dumps({"error": "unauthorized"}).encode()
+                    body = {"error": "unauthorized"}
                 try:
-                    self.send_response(outer.get_status)
-                    self.send_header("Content-Type", "application/json")
-                    self.send_header("Content-Length", str(len(body)))
-                    self.end_headers()
-                    self.wfile.write(body)
+                    self.answer(outer.get_status, body)
                 except OSError:   # the probe's deadline passed and the reporter dropped the socket
                     pass
                 if step.get("hold"):
                     self.close_connection = True
 
             def do_POST(self):
-                raw = self._read()
+                raw = self.read_body()
                 try:
                     batch = json.loads(raw)
                 except Exception:
@@ -806,36 +765,19 @@ class Ingest:
                                           "clock": outer.clock.ms if outer.clock else None})
                 if outer.gate is not None and "POST" in outer.gate_methods:
                     outer.gate.acquire(timeout=TestClock.HANG_S)
-                st = outer.status
-                body = json.dumps(outer.body_override or {
+                self.answer(outer.status, outer.body_override or {
                     "batch_id": batch.get("batch_id"), "accepted": len(batch.get("events", [])),
                     "duplicates": 0, "ignored_unknown_kinds": 0, "coerced_enum_values": 0,
-                    "server_time": "2026-08-24T00:00:00.000Z"}).encode()
-                self.send_response(st)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                    "server_time": "2026-08-24T00:00:00.000Z"})
 
-        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(str(self.crt), str(self.key))
-        self.httpd.socket = ctx.wrap_socket(self.httpd.socket, server_side=True)
-        self.port = self.httpd.server_address[1]
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
-
-    @property
-    def url(self) -> str:
-        return f"https://127.0.0.1:{self.port}/api/ingest/events"
+        shared.tls_cert(workdir / "stub.key", workdir / "stub.crt")
+        super().__init__(H, workdir / "stub.key", workdir / "stub.crt")
 
     def events(self) -> list[dict]:
         out = []
         for b in self.batches:
             out.extend(b["batch"].get("events", []))
         return out
-
-    def stop(self):
-        self.httpd.shutdown()
 
 
 TMP = tmpdir("fr-suite-")
@@ -1190,6 +1132,24 @@ if PERF:
         bad("the latency gate asserted no timing check")
     report()
     sys.exit(0)
+
+
+print("== 0a. A PLANT LANDS ON ONE SITE — an anchor found any other number of times stops the run ==")
+
+
+def plant_refusal(text: str) -> str:
+    """What the shared plant raises for the anchor `the anchor` in `text`; "planted" when it applies it."""
+    try:
+        shared.plant(text, ("the anchor", "a defect"), where="this text")
+        return "planted"
+    except AssertionError as e:
+        return str(e)
+
+
+eq("an anchor the text does not hold is refused by name", "plant anchor found 0 times in this text, not once: 'the anchor'",
+   plant_refusal("no such words"))
+eq("an anchor the text holds twice is refused by name, and not planted at the first",
+   "plant anchor found 2 times in this text, not once: 'the anchor'", plant_refusal("the anchor, the anchor"))
 
 
 print("== 0. THE TEST CLOCK — the reporter processes here read a clock the suite sets (card#12631) ==")
@@ -6988,8 +6948,8 @@ def assert_resend_counts_no_gap(label: str, store: FoldStore, epoch: str, sent_i
     return run
 
 
-class SiteStub:
-    """One Mezzanine site: a real TLS server on 127.0.0.1, trusted through `ca_file`, with a FoldStore.
+class SiteStub(shared.IngestStub):
+    """One Mezzanine site: the shared TLS stub on INGEST's certificate, with a FoldStore.
 
     `script` is a list of per-POST actions consumed in arrival order; `default` applies when it is empty
     (None = ingest normally and answer the ingest's 202). An action is a dict:
@@ -7029,28 +6989,10 @@ class SiteStub:
         self._hold_lock = threading.Lock()
         outer = self
 
-        class H(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *a):
-                pass
-
-            def handle(self):
-                try:
-                    super().handle()
-                except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
-                    pass
-
+        class H(shared.StubHandler):
             def _send(self, status, body, headers=None):
-                data = body if isinstance(body, bytes) else (body.encode() if isinstance(body, str) else json.dumps(body).encode())
                 try:
-                    self.send_response(status)
-                    self.send_header("Content-Type", "application/json")
-                    for k, v in (headers or {}).items():
-                        self.send_header(k, v)
-                    self.send_header("Content-Length", str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
+                    self.answer(status, body, headers)
                 except OSError:
                     pass
 
@@ -7076,11 +7018,7 @@ class SiteStub:
                 self._send(st, body, step.get("headers") or outer.get_headers)
 
             def do_POST(self):
-                n = int(self.headers.get("Content-Length", 0))
-                raw = self.rfile.read(n) if n else b""
-                if self.headers.get("Content-Encoding") == "gzip":
-                    import gzip
-                    raw = gzip.decompress(raw)
+                raw = self.read_body()
                 try:
                     batch = json.loads(raw)
                 except Exception:
@@ -7154,16 +7092,7 @@ class SiteStub:
                 outer.answers.append(202)
                 self._send(202, resp)
 
-        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(str(INGEST.crt), str(INGEST.key))
-        self.httpd.socket = ctx.wrap_socket(self.httpd.socket, server_side=True)
-        self.port = self.httpd.server_address[1]
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
-
-    @property
-    def url(self) -> str:
-        return f"https://127.0.0.1:{self.port}/api/ingest/events"
+        super().__init__(H, INGEST.key, INGEST.crt)
 
     def events(self) -> list[dict]:
         return [e for b in self.posts for e in b.get("events", [])]
@@ -7173,9 +7102,6 @@ class SiteStub:
 
     def received_ids(self) -> set:
         return {e["event_id"] for e in self.events()}
-
-    def stop(self):
-        self.httpd.shutdown()
 
 
 STUBS: list[SiteStub] = []
@@ -8628,8 +8554,8 @@ eq("  … a name the file does not carry, FR_URL or FR_CA_FILE set, and a seat k
    ({k: (1, True, True, False) for k in set_refusals}, True), (set_out, names_listed))
 # RED — a writer that leaves `"ca_file": null` at the top level when it lifts.
 _lift = "for (const k of TRANSPORT) { lifted[k] = k in c ? c[k] : null; delete c[k]; }"
-assert _lift in WRITER_SRC, "the lift plant matched nothing"
-w_ca = writer_path(WRITER_SRC.replace(_lift, "for (const k of TRANSPORT) { lifted[k] = k in c ? c[k] : null; if (k !== 'ca_file') delete c[k]; }"))
+w_ca = writer_path(shared.plant(WRITER_SRC, (_lift, "for (const k of TRANSPORT) { lifted[k] = k in c ? c[k] : null; if (k !== 'ca_file') delete c[k]; }"),
+                                where="the config writer"))
 pr_ = tmpdir("fr-at28-pr-")
 os.chmod(pr_, 0o700)
 prf = p_single(pr_)
@@ -8660,8 +8586,8 @@ eq("CONTROL (run first): the temp-and-rename writer under a file-size limit belo
    "temp file, unlinks it, exits 1, and the original is byte-identical", (1, True, True),
    (r_lim.returncode, plf.read_bytes() == plain, no_tmp(pl)))
 _atomic = "  if (!reporter().atomicWrite(o.config, text, { sync: true })) refuse(`could not write ${o.config}: NOTHING WRITTEN`);"
-assert _atomic in WRITER_SRC, "the in-place plant matched nothing"
-w_inplace = writer_path(WRITER_SRC.replace(_atomic, "  fs.writeFileSync(o.config, text, { mode: 0o600 });"))
+w_inplace = writer_path(shared.plant(WRITER_SRC, (_atomic, "  fs.writeFileSync(o.config, text, { mode: 0o600 });"),
+                                     where="the config writer"))
 r_inp = run_writer({"FR_CONFIG": plf, "FR_MODE": "set-token", "FR_SITE_NAME": "sandbox"},
                    stdin=ISSUE_OUT(P_TOK3), writer=w_inplace, preexec=limited(len(plain) // 2))
 eq("SECOND RED: a writer that rewrites the config in place (writeFileSync over the path) under the same "
@@ -10115,6 +10041,263 @@ def r9(name, reporter=REPORTER):
 
 eq("R9: a helper's command waits for a person across a restart and is refused: the helper's stop closes the command and "
    "the dispatch, and ends the wait", ([], True, [("human_input", "call_close")], []), r9("restart-r9"))
+
+
+print("\n== 25c. A COMMAND THAT FINISHES LATE ENDS ONLY ITS OWN COMMAND (AT-34, D1 § 8.2) ==")
+# Every step is a hook process of its own on `P29`'s pinned clock. A case reads `log34`: what the trace put on the wire,
+# each command under the reference its own start carried, so a close that lands on another command names that command.
+P1_GUESS = plant(("    count('close_ref_unheld');\n    return { entry: null, match: 'synthesized', tombstone: false };\n", ""))
+P2_NO_GUESS = plant(("  if (open.length === 1) return { entry: open[0], match: 'sole_open', tombstone: false };\n", ""),
+                    ("  if (same.length) return { entry: same[same.length - 1], match: 'lifo_tool_name', tombstone: false };\n", ""))
+P3_NO_TOMBSTONE = plant(("    for (const t of ix.tombstones.values()) if (t.harness_call_ref && t.harness_call_ref === harnessRef) "
+                         "return { entry: t, match: 'tombstone_ref', tombstone: true };\n", ""))
+COUNTED34 = ("close_ref_unheld", "subagent_stop_unmatched")
+
+
+def call34(p, hook_name, ref, *, by=None, sid=A29, tool="Bash"):
+    """The start or the finish of a command; a `ref` of None leaves the reference out of the payload."""
+    p.hk(hook_name, sid, tool_name=tool, tool_input={"command": "ls"},
+         **({"tool_use_id": ref} if ref else {}), **({"agent_id": by} if by else {}))
+
+
+def opens34(p, *refs, **kw):
+    for ref in refs:
+        call34(p, "PreToolUse", ref, **kw)
+
+
+def closes34(p, *refs, **kw):
+    for ref in refs:
+        call34(p, "PostToolUse", ref, **kw)
+
+
+def turn_ends34(p, *helpers, sid=A29):
+    p.hk("Stop", sid, **stop(sid, *helpers))
+
+
+def reaped34(name, reporter, minutes=16):
+    """A starts, its turn ends under it, and the clock moves on `minutes`: past the tombstone's life at 16, inside it at 14."""
+    p = P29(name, reporter)
+    opens34(p, "A")
+    turn_ends34(p)
+    p.tick(minutes * MIN_MS)
+    p.hk("UserPromptSubmit", prompt="and this")
+    return p
+
+
+def log34(p, since=0):
+    """The trace's events from the `since`th on, and the counters a case names."""
+    names, out = {}, []
+    for i, e in enumerate(p.ev()):
+        d, line = e["data"], None
+        if e["kind"] == "tool.start":
+            names[d["call_id"]] = d["harness_call_ref"] or f"({d['tool_name']})"
+            if d.get("synthesized"):
+                line = f"{names[d['call_id']]} start unknown"
+            elif d["agent_scope"] == "subagent":
+                line = f"{names[d['call_id']]} starts under {names.get(d['parent_call_id'], 'nobody')}"
+        elif e["kind"] == "tool.end":
+            line = f"{names[d['call_id']]} ends: {d['match']}"
+        elif e["kind"] == "subagent.stop":
+            line = f"helper {names[d['call_id']]} leaves: {d['outcome']}"
+        elif e["kind"] == "turn.end":
+            line = f"turn ends: {d['open_calls_at_end']} open, aborted {[names[c] for c in d['aborted_call_ids']]}"
+        elif e["kind"] == "attention.resolved":
+            line = f"wait ends: {d['resolution']} by {d['resolution_source']}"
+        if line and i >= since:
+            out.append(line)
+    counted = p.s.counters()
+    return out, {k: counted[k] for k in COUNTED34 if k in counted}
+
+
+REAPED34 = ["A ends: reap", "turn ends: 1 open, aborted ['A']"]
+LATE34 = ["A start unknown", "A ends: synthesized"]
+ONE_LATE = {"close_ref_unheld": 1}
+
+
+def l1(name, reporter=REPORTER, *, turn_ends_first=False):
+    p = reaped34(name, reporter)
+    opens34(p, "B")
+    closes34(p, "A")
+    steps = [lambda: closes34(p, "B"), lambda: turn_ends34(p)]
+    for step in reversed(steps) if turn_ends_first else steps:
+        step()
+    return log34(p)
+
+
+eq("L1: A finishes 16 minutes after its turn's end reaped it, with B running: a pair with no known start, and B ends by its own "
+   "reference", ([*REAPED34, *LATE34, "B ends: harness_ref", "turn ends: 0 open, aborted []"], ONE_LATE), l1("late-l1"))
+eq("  … and a turn that ends while B runs names B, whose own close then finds it",
+   ([*REAPED34, *LATE34, "B ends: reap", "turn ends: 1 open, aborted ['B']", "B ends: tombstone_ref"], ONE_LATE),
+   l1("late-l1-turn", turn_ends_first=True))
+eq("  RED (the guess for every close): A's close ends B, and the turn ends with nothing open while B runs",
+   ([*REAPED34, "B ends: sole_open", "turn ends: 0 open, aborted []", "B start unknown", "B ends: synthesized"], {}),
+   l1("late-l1-red", P1_GUESS, turn_ends_first=True))
+
+
+def l2(name, reporter=REPORTER):
+    p = reaped34(name, reporter)
+    opens34(p, "B", "C")
+    closes34(p, "A", "C", "B")
+    return log34(p)
+
+
+eq("L2: the same with B and C running, one tool: each ends by its own reference",
+   ([*REAPED34, *LATE34, "C ends: harness_ref", "B ends: harness_ref"], ONE_LATE), l2("late-l2"))
+eq("  RED (the guess for every close): every close lands one command over",
+   ([*REAPED34, "C ends: lifo_tool_name", "B ends: sole_open", "B start unknown", "B ends: synthesized"], {}),
+   l2("late-l2-red", P1_GUESS))
+
+
+def l3(name, reporter=REPORTER):
+    p = P29(name, reporter)
+    opens34(p, "A")
+    p.dispatch("D")
+    p.start(XA)
+    p.launch("D", XA)
+    turn_ends34(p, XA)
+    p.tick(16 * MIN_MS)
+    before = len(p.ev())
+    closes34(p, "A")
+    opens34(p, "B", by=XA)
+    closes34(p, "B", by=XA)
+    p.sstop(XA)
+    return log34(p, before)
+
+
+eq("L3: the main agent's command finishes late while its helper is between commands: the helper stays, its next command is its "
+   "own, and its stop closes its launch",
+   ([*LATE34, "B starts under D", "B ends: harness_ref", "D ends: agent_id", "helper D leaves: completed"], ONE_LATE), l3("late-l3"))
+eq("  RED (the guess for every close): the helper leaves at A's close, and its next command and its stop belong to nobody",
+   (["D ends: sole_open", "helper D leaves: completed", "B starts under nobody", "B ends: harness_ref"],
+    {"subagent_stop_unmatched": 1}), l3("late-l3-red", P1_GUESS))
+
+
+def l4(name, reporter=REPORTER):
+    p = reaped34(name, reporter)
+    opens34(p, "B")
+    p.hk("Notification", notification_type="permission_prompt", message="m")
+    closes34(p, "A")
+    p.tick(2 * MIN_MS)
+    closes34(p, "B")
+    return log34(p)
+
+
+GRANTED34 = "wait ends: granted by call_close"
+eq("L4: B waits for a person when A finishes late: the wait ends at B's own close, and not before",
+   ([*REAPED34, *LATE34, "B ends: harness_ref", GRANTED34], ONE_LATE), l4("late-l4"))
+eq("  RED (the guess for every close): the wait ends at A's close, two minutes before the answer",
+   ([*REAPED34, "B ends: sole_open", GRANTED34, "B start unknown", "B ends: synthesized"], {}), l4("late-l4-red", P1_GUESS))
+
+
+def l5(name, reporter=REPORTER):
+    p = P29(name, reporter)
+    opens34(p, "B")
+    closes34(p, "A", "B")
+    return log34(p)
+
+
+eq("L5: a close for a command whose start was never seen leaves the running one alone",
+   ([*LATE34, "B ends: harness_ref"], ONE_LATE), l5("late-l5"))
+eq("  RED (the guess for every close): it ends the running one",
+   (["B ends: sole_open", "B start unknown", "B ends: synthesized"], {}), l5("late-l5-red", P1_GUESS))
+
+
+CAP34 = k_ms("OPEN_CALLS")
+
+
+def l6(name, reporter=REPORTER):
+    """Two more commands than the cap, the oldest finishing first and the rest newest first, with no flusher pass."""
+    p = P29(name, reporter)
+    refs = [f"c{i:02d}" for i in range(CAP34 + 2)]
+    opens34(p, *refs)
+    p.tick(MIN_MS)
+    closes34(p, refs[0], *reversed(refs[1:]))
+    turn_ends34(p)
+    return log34(p)[0], "open_call_index_overflow" in p.s.counters()
+
+
+eq(f"L6: {CAP34 + 2} commands open, over the index's cap: the evicted oldest's close is a pair with no known start and each other "
+   "command ends by its own reference; the turn's end names the evicted one alone, which the index holds again",
+   (["c00 start unknown", "c00 ends: synthesized", *[f"c{i:02d} ends: harness_ref" for i in range(CAP34 + 1, 0, -1)],
+     "c00 ends: reap", "turn ends: 1 open, aborted ['c00']"], True), l6("late-l6"))
+l6_red, _ = l6("late-l6-red", P1_GUESS)
+eq("  RED (the guess for every close): the evicted one's close ends the newest, that one's ends the next, and the turn's end "
+   "names nothing", ([f"c{CAP34 + 1} ends: lifo_tool_name", f"c{CAP34} ends: lifo_tool_name"], "turn ends: 0 open, aborted []"),
+   (l6_red[:2], l6_red[-1]))
+
+
+def l7(name, reporter=REPORTER):
+    p = P29(name, reporter)
+    opens34(p, "A")
+    turn_ends34(p)
+    p.hk("SessionStart", A29N, source="startup")
+    p.tick(16 * MIN_MS)
+    p.hk("UserPromptSubmit", A29N, prompt="go")
+    opens34(p, "B", sid=A29N)
+    closes34(p, "A")
+    closes34(p, "B", sid=A29N)
+    turn_ends34(p, sid=A29N)
+    return log34(p)
+
+
+eq("L7: a late close in one terminal leaves the command of another alone",
+   ([*REAPED34, *LATE34, "B ends: harness_ref", "turn ends: 0 open, aborted []"], ONE_LATE), l7("late-l7"))
+eq("  RED (the guess for every close): it ends the other terminal's command",
+   ([*REAPED34, "B ends: sole_open", "B start unknown", "B ends: synthesized", "turn ends: 0 open, aborted []"], {}),
+   l7("late-l7-red", P1_GUESS))
+
+
+# ── L8: what a close is matched to as before ──
+def l8_tombstone(name, reporter=REPORTER, *, restart=False):
+    p = P29(name, reporter)
+    opens34(p, "A")
+    turn_ends34(p)
+    p.tick(5 * MIN_MS)
+    if restart:
+        p.flush()
+    p.tick(9 * MIN_MS)
+    opens34(p, "B")
+    closes34(p, "A", "B")
+    return log34(p)
+
+
+def l8_no_ref(name, reporter=REPORTER, *, second=False):
+    p = P29(name, reporter)
+    opens34(p, None)
+    if second:
+        opens34(p, None, tool="Read")
+    closes34(p, None)
+    if second:
+        closes34(p, None, tool="Read")
+    return log34(p)
+
+
+def l8_nothing_open(name, reporter=REPORTER):
+    p = reaped34(name, reporter)
+    closes34(p, "A")
+    return log34(p)
+
+
+for what, restart in (("a close 14 minutes after the reap finds its command's tombstone", False),
+                      ("the same with a flusher's restart in between", True)):
+    tag = "late-l8b" if restart else "late-l8a"
+    eq(f"L8 ({tag[-1]}): {what}", ([*REAPED34, "A ends: tombstone_ref", "B ends: harness_ref"], {}),
+       l8_tombstone(tag, restart=restart))
+    eq("  RED (no tombstone scan): it is a pair with no known start", ([*REAPED34, *LATE34, "B ends: harness_ref"], ONE_LATE),
+       l8_tombstone(f"{tag}-red", P3_NO_TOMBSTONE, restart=restart))
+eq("L8 (c): a start and a finish that carry no reference pair as the only open command", (["(Bash) ends: sole_open"], {}),
+   l8_no_ref("late-l8c"))
+eq("  RED (no guess for any close): the finish is a pair with no known start",
+   (["(Bash) start unknown", "(Bash) ends: synthesized"], {}), l8_no_ref("late-l8c-red", P2_NO_GUESS))
+eq("L8 (d): with a second command of another tool open they pair by the tool's name, then as the only open command",
+   (["(Bash) ends: lifo_tool_name", "(Read) ends: sole_open"], {}), l8_no_ref("late-l8d", second=True))
+eq("  RED (no guess for any close): two pairs with no known start",
+   (["(Bash) start unknown", "(Bash) ends: synthesized", "(Read) start unknown", "(Read) ends: synthesized"], {}),
+   l8_no_ref("late-l8d-red", P2_NO_GUESS, second=True))
+eq("L8 (e): a late close with nothing open is one pair with no known start, and is counted", ([*REAPED34, *LATE34], ONE_LATE),
+   l8_nothing_open("late-l8e"))
+eq("  RED (the guess for every close): the same pair, not counted", ([*REAPED34, *LATE34], {}),
+   l8_nothing_open("late-l8e-red", P1_GUESS))
 
 
 print("\n== 26. THE TO-DO TIER SAYS WHAT THE AGENT TURNED TO, DERIVED AND ENDED BY ONE WRITER; A BOARD DECLARATION RIDES EVERY HEARTBEAT (AT-30, AT-31, D1 § 3.1, § 6.16, card#12447) ==")

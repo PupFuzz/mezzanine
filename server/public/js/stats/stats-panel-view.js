@@ -247,6 +247,7 @@ export function chartPanel(box, window, title, { draw, readout, table }) {
         paint(next) {
             chart = next;
             pointed = null;
+            canvas.forget();
             sayIn(said, next.none ?? next.said);
             sayIn(trouble, null);
             retry.hidden = true;
