@@ -276,8 +276,10 @@ Unset, the field is an honest `null` and the `harness_label_unset` counter recor
 
 ### `descriptors`
 
-`node install.js set-descriptors full|paths|none` rewrites the one key through the writer, its mode kept. Every
-hook reads the config when it fires, so the next tool call uses the new value and nothing restarts:
+`node install.js set-descriptors full|paths|none` rewrites the one key through the writer, its mode kept,
+and [restarts](#holder-and-restart) the flusher. Every hook reads the config when it fires, and the flusher reads it
+once, when it starts: after a change to `"paths"` or `"none"` the restarted flusher clears a to-do title the desk still
+shows. A hand edit of `descriptors` or `enabled` in the config takes full effect only after `node install.js restart`.
 
 | Value | What the seat sends for a tool call |
 |---|---|
