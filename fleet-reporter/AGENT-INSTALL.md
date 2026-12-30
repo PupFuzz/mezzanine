@@ -97,7 +97,9 @@ before the install, this one included, reports its tool calls once it is restart
 nothing keeps the background process running when no Claude Code session is open, so the desk reads
 offline then (the operator's ruling, Option A). An `exit 2` installed the reporter and could not measure a
 check: its lines say why. When the site did not answer in time, run step 5's re-check a minute later; a line naming
-`proxy` is about the site's `proxy_url`, so have the user check that proxy and that config key first. An `exit 1` refused or
+`proxy` is about the site's `proxy_url`, so have the user check that proxy and that config key first. On a site
+that sets `proxy_url`, `connect deadline` also means check the proxy first: a proxy that accepts the connection and never
+answers ends as `no answer (connect deadline)`, with no mention of the proxy. An `exit 1` refused or
 failed, and its last `install.js:` line says why; the table below reads the common ones.
 
 **If you run the installer again after the token file was taken**, run it with **no `--token-file`**. A run

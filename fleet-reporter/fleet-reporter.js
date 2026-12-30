@@ -70,7 +70,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.8';
+const REPORTER_VERSION = '0.11.9';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
@@ -383,8 +383,8 @@ const identityBinding = (cfg) => sha256hex(identityPair(cfg));
 /* ONE SITE'S TRANSPORT RULES (§ 3.1's top-level rows, run per site — the same code under either form, so
  * the two cannot disagree about what a valid URL, token, CA file or proxy is). `label` is the scope every
  * error names: `sites[<name>].` or, for an element with no valid name, `sites[<index>].`. Returns the
- * errors and the one a running flusher re-checks (`caError`). */
-function validateSite(site, label) {
+ * errors and the one a running flusher re-checks (`caError`). `readCa` is `loadConfig`'s. */
+function validateSite(site, label, readCa) {
   const errors = [];
   const str = (k) => (typeof site[k] === 'string' ? site[k] : null);
   const url = str('ingest_url') || '';
@@ -411,7 +411,7 @@ function validateSite(site, label) {
   // § 3.5: a `ca_file` that is not an absolute path (the empty string included), or that the seat
   // cannot read, is REFUSED at install and at runtime, like an http:// ingest_url — never replaced by
   // the default trust store (card#9500).
-  const ca = typeof site.ca_file === 'string' ? readCaFile(site).error : null;
+  const ca = typeof site.ca_file === 'string' ? readCa(site).error : null;
   const caError = ca ? `${label}${ca}` : null;
   if (caError) errors.push(caError);
   return { errors, caError };
@@ -428,17 +428,21 @@ function validateSite(site, label) {
  * relative — and then nothing writes anything (card#9521). Every writer takes it from here, never from
  * `config.spool_dir`. NEVER throws: a hook with an unreadable config still exits 0 and
  * still writes nothing to stdout (P-1, P-2). A config error is loud on the seat's OWN surface
- * (the log, `config_invalid`, `selftest`) — never on the agent's. */
-function loadConfig(p) {
+ * (the log, `config_invalid`, `selftest`) — never on the agent's.
+ *
+ * `readCa` is how each site's `ca_file` is checked. The default reads the whole file, as a request will. The
+ * subcommands the harness waits on (`hook`, `deliver`, `rouse`, `statusline`) send no request and pass
+ * `checkCaFile`, which opens the file and reads none of it. */
+function loadConfig(p, readCa = readCaFile) {
   let raw;
   try { raw = fs.readFileSync(p, 'utf8'); }
   catch (e) { return { config: null, errors: [`config unreadable at ${p}: ${e.code || e.message}`], spool: null, sites: [] }; }
-  return parseConfig(raw);
+  return parseConfig(raw, readCa);
 }
 
 /* `loadConfig`'s rules over a config's TEXT, so the installer validates the bytes it is about to write
  * with the same rules before they reach the disk (`install.js`'s `writeConfig`, card#12571). */
-function parseConfig(raw) {
+function parseConfig(raw, readCa = readCaFile) {
   const errors = [];
   let c;
   try { c = JSON.parse(raw); }
@@ -481,7 +485,7 @@ function parseConfig(raw) {
         const label = named ? `sites[${el.name}].` : `sites[${i}].`;
         const site = { name: named ? el.name : null, index: i, label, ingest_url: el.ingest_url, token: el.token,
           ca_file: el.ca_file === undefined ? null : el.ca_file, proxy_url: el.proxy_url === undefined ? null : el.proxy_url };
-        const v = validateSite(el, label);
+        const v = validateSite(el, label, readCa);
         site.errors = v.errors; site.caError = v.caError;
         if (!named) site.errors.unshift(`${label}name fails ^[a-z0-9][a-z0-9-]{1,31}$ (§ 3.1)`);
         sites.push(site);
@@ -493,7 +497,7 @@ function parseConfig(raw) {
     // The single-site form, read as ONE SITE NAMED `default` — not migrated, never rewritten here.
     const site = { name: 'default', index: 0, label: '', ingest_url: c.ingest_url, token: c.token,
       ca_file: c.ca_file === undefined ? null : c.ca_file, proxy_url: c.proxy_url === undefined ? null : c.proxy_url };
-    const v = validateSite(c, '');
+    const v = validateSite(c, '', readCa);
     site.errors = v.errors; site.caError = v.caError;
     sites.push(site);
   }
@@ -522,7 +526,7 @@ function parseConfig(raw) {
 const allConfigErrors = (r) => r.errors.concat(...r.sites.map((s) => s.errors));
 
 /* THE ONE READ OF `ca_file` (card#9500): the config check above and every request (`ingestRequest`)
- * both go through here, so the two cannot disagree about what "readable" means. `ca` REPLACES the
+ * both go through here, so the two cannot disagree about which value is refused. `ca` REPLACES the
  * default trust store (§ 3.5), so a `ca_file` that cannot be read has no safe fallback: sending with
  * the default store would widen the seat's trust from the one file it pins to every publicly trusted
  * CA. The error names the path and the errno. Only `null` or an absent key leaves `ca_file` unset (no
@@ -531,13 +535,22 @@ const allConfigErrors = (r) => r.errors.concat(...r.sites.map((s) => s.errors));
  * widen the trust the same way, and a relative path would be read against the process's working
  * directory, which a flusher inherits from whatever starts it: the agent's project directory through the
  * hook that forks it, the account's home directory through the crontab entry that supervises it. */
-function readCaFile(config) {
+function readCaFile(config, read = fs.readFileSync) {
   const f = config.ca_file;
   if (f === null || f === undefined) return { ca: null, error: null };
   if (!path.isAbsolute(f)) return { ca: null, error: `ca_file must be an absolute path or null (§ 3.1), not ${JSON.stringify(f)}` };
-  try { return { ca: fs.readFileSync(f), error: null }; }
+  try { return { ca: read(f), error: null }; }
   catch (e) { return { ca: null, error: `ca_file unreadable at ${f}: ${e.code || e.message}` }; }
 }
+
+/* `readCaFile`'s rules and errors without the read: the file must be a regular one this process can open. The type
+ * comes first, because opening a FIFO blocks. What is IN the file, and a read that fails after the open, are for the
+ * processes that send: the flusher and `selftest` read the file in full. */
+const checkCaFile = (config) => readCaFile(config, (f) => {
+  if (!fs.statSync(f).isFile()) throw new Error('not a regular file');
+  fs.closeSync(fs.openSync(f, 'r'));
+  return null;
+});
 
 /* ── The declared protocol agent name, and its roster check (§ 3.1) ─────────────────────────
  * A DECLARATION, NEVER AN IDENTITY: nothing here reaches the token binding, `config_fingerprint`
@@ -3632,7 +3645,7 @@ function interpretHook(config, spool, hookName, payload, clock) {
 /* `delivered` is a payload `deliverMain` has already read from stdin and could not put in the tray. */
 function hookMain(hookName, delivered) {
   const cp = configPath();
-  const loaded = loadConfig(cp);
+  const loaded = loadConfig(cp, checkCaFile);
   const { config, spool } = loaded;
   if (!config) return;                                   // nothing to spool to, and nothing to say
   registerConfigSecrets(config);
@@ -3669,7 +3682,7 @@ function hookMain(hookName, delivered) {
  * make, a full one, or a write that fails, this process interprets the payload itself, as `hook` does. */
 function deliverMain(hookName) {
   const cp = configPath();
-  const { config, spool } = loadConfig(cp);
+  const { config, spool } = loadConfig(cp, checkCaFile);
   const dir = config && spool && config.light_hooks === true ? inboxDir(config.seat_id) : null;
   if (dir === null || ensureInbox(dir) === null || inboxFull(dir)) { hookMain(hookName); return; }
   const raw = readStdin();
@@ -3695,7 +3708,7 @@ function deliverMain(hookName) {
  * direction (zero vs non-zero), never for arithmetic. */
 function statuslineMain() {
   const cp = configPath();
-  const loaded = loadConfig(cp);
+  const loaded = loadConfig(cp, checkCaFile);
   const { config, spool } = loaded;
   const raw = readStdin();
   if (!config) { return; }
@@ -6134,13 +6147,13 @@ function main() {
     if (cmd === 'statusline') statuslineMain();
     else if (cmd === 'hook') hookMain(process.argv[3] || '');
     else if (cmd === 'deliver') deliverMain(process.argv[3] || '');
-    else if (cmd === 'rouse') { const { spool } = loadConfig(configPath()); if (spool) maybeRespawnFlusher(spool, configPath()); }
+    else if (cmd === 'rouse') { const { spool } = loadConfig(configPath(), checkCaFile); if (spool) maybeRespawnFlusher(spool, configPath()); }
   } catch (e) {
     // The catch of last resort. It writes to the seat's own log if it can and to NOTHING else:
     // stderr from a hook reaches the transcript, and stdout on SessionStart / UserPromptSubmit
     // reaches the MODEL.
     try {
-      const { spool } = loadConfig(configPath());
+      const { spool } = loadConfig(configPath(), checkCaFile);
       if (spool) logLine(spool, cmd || 'unknown', `crashed: ${e && e.stack}`);
     } catch (e2) { /* there is nowhere left to write, and the seat must still be untouched */ }
   } finally {

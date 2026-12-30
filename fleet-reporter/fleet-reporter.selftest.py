@@ -1783,6 +1783,104 @@ redgreen("a flusher started on an unreadable ca_file resumes once the file is re
          f"delivered {ca_appears['delivered']} in {ca_appears['recovery_passes']} pass(es), heartbeat config_readable "
          f"{ca_appears['heartbeat_readable']}")
 
+# (d2) THE SUBCOMMANDS THE HARNESS WAITS ON CHECK THE FILE WITHOUT READING IT. None of them sends a request, so
+# none needs the bytes. They still refuse a file the seat cannot open, as the flusher does; what is IN the file is
+# judged by the processes that send.
+def one_shot(s: Seat, argv: list[str], payload: dict, reporter: Path = REPORTER, **envx) -> list[str]:
+    """Run one subcommand, and return the paths it passed to `fs.readFileSync`, the call the reporter reads a
+    `ca_file` with. A read through any other call is not seen."""
+    preload, log = s.root / "log-reads.cjs", s.root / "reads.log"
+    preload.write_text("const fs = require('fs'), read = fs.readFileSync;\n"
+                       "fs.readFileSync = function (p, ...a) {\n"
+                       "  fs.appendFileSync(process.env.READS_LOG, `${p}\\n`); return read.call(this, p, ...a);\n};\n", encoding="utf-8")
+    log.write_text("", encoding="utf-8")
+    env = s.env(READS_LOG=log, **envx)
+    env["NODE_OPTIONS"] += f" --require={preload}"
+    subprocess.run(["node", str(reporter), *argv], input=json.dumps(payload), capture_output=True, text=True,
+                   env=env, cwd=str(HERE))
+    return log.read_text(encoding="utf-8").splitlines()
+
+
+CA_ONE_SHOTS = {
+    "hook": (["hook", "PreToolUse"], pre(tuid="toolu_ca_cheap")),
+    "statusline": (["statusline"], {"session_id": SID, "context_window": {"used_percentage": 40}}),
+    "deliver": (["deliver", "SessionStart"], {"session_id": SID, "hook_event_name": "SessionStart", "source": "startup"}),
+    "rouse": (["rouse"], {}),
+}
+
+
+def drive_ca_reads(name: str, reporter: Path = REPORTER) -> dict:
+    """For each one-shot subcommand: whether the log saw it read the config, and whether it read the `ca_file`."""
+    s = seat(name)
+    s.cfg["light_hooks"] = True                         # so `deliver` fills the tray rather than running as `hook`
+    s.write_cfg()
+    memory = Path(tempfile.mkdtemp(prefix="fr-ca-tray-", dir="/dev/shm"))   # a tray is made only on a file system in memory
+    TMP_DIRS.append(memory)
+    out: dict = {}
+    for cmd, (argv, payload) in CA_ONE_SHOTS.items():
+        reads = one_shot(s, argv, payload, reporter, FLEET_REPORTER_RUNTIME_DIR=memory)
+        out[cmd] = (str(s.cfg_path) in reads, str(CA) in reads)
+    out["tray"] = any(memory.rglob("SessionStart.*"))
+    return out
+
+
+ca_reads = drive_ca_reads("ca-not-read")
+eq("no hook, status-line render, `deliver` or `rouse` reads the contents of the ca_file, and `deliver` filled the tray",
+   {**{c: (True, False) for c in CA_ONE_SHOTS}, "tray": True}, ca_reads)
+red_reads = drive_ca_reads("ca-not-read-red", plant(("  fs.closeSync(fs.openSync(f, 'r'));\n", "  fs.readFileSync(f);\n")))
+eq("RED: a check that reads the file is seen in all four", {**{c: (True, True) for c in CA_ONE_SHOTS}, "tray": True}, red_reads)
+
+
+def drive_ca_refused(name: str, ca: Path, reporter: Path = REPORTER) -> dict:
+    """`config_invalid` as one hook and one render each count it, with no flusher run, and whether the hook's log
+    names the file."""
+    out: dict = {}
+    for cmd in ("hook", "statusline"):
+        s = seat(f"{name}-{cmd}", ca=str(ca))
+        one_shot(s, *CA_ONE_SHOTS[cmd], reporter)
+        out[cmd] = s.counters("default").get("config_invalid", 0)
+        if cmd == "hook":
+            out["logged"] = f"ca_file unreadable at {ca}" in seat_log(s)
+    return out
+
+
+CA_REFUSED = {"hook": 1, "logged": True, "statusline": 1}
+CA_ACCEPTED = {"hook": 0, "logged": False, "statusline": 0}
+ca_dir = tmpdir("fr-ca-files-")
+ca_locked = ca_dir / "locked.pem"
+shutil.copyfile(CA, ca_locked)
+ca_locked.chmod(0)
+CA_UNUSABLE = {"a missing ca_file": ca_dir / "no-such.pem", "a ca_file that is a directory": ca_dir}
+if os.geteuid() == 0:
+    skip("a hook on a mode-000 ca_file needs a non-root run: root opens it, so that case was NOT measured")
+else:
+    CA_UNUSABLE["a ca_file this account may not open"] = ca_locked
+p_ca_unopened = plant(("  if (!fs.statSync(f).isFile()) throw new Error('not a regular file');\n"
+                       "  fs.closeSync(fs.openSync(f, 'r'));\n", ""))
+for i, (label, f) in enumerate(CA_UNUSABLE.items()):
+    eq(f"{label}: a hook and a render each count config_invalid once, and the hook's log names the file", CA_REFUSED,
+       drive_ca_refused(f"ca-refused-{i}", f))
+    eq("  … RED: a check that never opens the file counts nothing", CA_ACCEPTED,
+       drive_ca_refused(f"ca-refused-red-{i}", f, p_ca_unopened))
+
+# A file that opens and holds no certificate is not a hook's to refuse: the processes that send fail on it.
+ca_garbage = ca_dir / "garbage.pem"
+ca_garbage.write_text("not a certificate\n", encoding="utf-8")
+eq("a readable ca_file that holds no certificate: a hook and a render count nothing", CA_ACCEPTED,
+   drive_ca_refused("ca-garbage", ca_garbage))
+g_seat = seat("ca-garbage-sender", ca=str(ca_garbage))
+g_run, g_rep = selftest(g_seat)
+eq("  … `selftest` exits 1 with tls_verify failed", (1, "fail"),
+   (g_run.returncode, g_rep.get("checks", {}).get("tls_verify")))
+hook(g_seat, "PreToolUse", pre(tuid="toolu_ca_garbage"))
+g_b0 = len(INGEST.batches)
+flush(g_seat)
+eq("  … and the flusher sends nothing, its log naming the certificate it could not verify", (0, True),
+   (len(g_seat.posted(g_b0)), "SELF_SIGNED_CERT" in seat_log(g_seat)))
+redgreen("a hook, a render, `deliver` and `rouse` check ca_file without reading it, and refuse one they cannot open (§ 3.5)",
+         f"a check that reads -> (config read, ca_file read) {red_reads}",
+         f"{ca_reads}; each of {list(CA_UNUSABLE)} counted once by a hook and once by a render")
+
 # (c) A `ca_file` that is a string but not an absolute path is the same config error: § 3.1 types the
 # field "absolute path or `null`", and only `null` or an absent key leaves it unset. The empty string used
 # to count as unset, so the seat trusted the whole default store. A relative path was read against the
