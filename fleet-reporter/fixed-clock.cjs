@@ -10,8 +10,9 @@
  * too) and makes the reporter's clock one the test controls: time moves only when the test moves it.
  *
  * WHAT IT REPLACES. `Date.now()` — the reporter's one clock read; `now()` and the `FLEET_REPORTER_NOW_MS`
- * offset are both built on it. The reporter reads no other clock: no `new Date()` without an argument, no
- * `performance.now`, no `process.hrtime`, no `setInterval`. Its one `setImmediate` yields and waits for no time. § 0 of fleet-reporter.selftest.py
+ * offset are both built on it. No other clock the reporter reads is replaced here: `process.uptime()`, for the lock's
+ * `began_at`, and `os.uptime()`, the machine's own, which a case replaces through FLEET_REPORTER_BOOT_MS. It has no
+ * `new Date()` without an argument, no `performance.now`, no `process.hrtime`, no `setInterval`. Its one `setImmediate` yields and waits for no time. § 0 of fleet-reporter.selftest.py
  * asserts that inventory against the source, and its timers' (below), so a new clock read or timer reds there
  * rather than escaping this file. It also widens the reporter's NATIVE timeouts (`child_process.spawnSync`'s
  * `timeout`, `widenNativeTimeouts` below), which run on the wall clock inside node and no clock read can move;

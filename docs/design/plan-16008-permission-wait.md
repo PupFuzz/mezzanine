@@ -749,6 +749,12 @@ rest were not put to the operator: the second helper's open command, the approva
 that loses track of helpers and the unrecognised prompt. These paragraphs are that statement: pull request 2's note and
 pull request 3's text carry each of them, in these terms.
 
+**Note, 2026-12-30 (card#16156).** From reporter `0.11.6` a starting flusher closes only the calls opened before the machine's last start
+([`plan-16156-binding-survives-restart.md`](plan-16156-binding-survives-restart.md)). A command waiting across a restart of the reporter is
+still held, closes by its own reference and ends its wait, and no helper is forgotten. So sequence 10's sign comes down at the answer,
+sequences 30 and 32 and the restart that loses track of helpers no longer arise on a seat at that version, and `FLOOR.md` states them
+for a seat before it.
+
 ---
 
 ## 8. The build, in small pull requests

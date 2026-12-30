@@ -516,6 +516,9 @@ same row.
   where a helper may be alive and is not brought back, and it cannot be by this trigger: its
   commands carry no `parent_call_id`. [§ 13](#13-conditions-that-cross-a-boundary) states that
   boundary.
+- **Note, 2026-12-30 (card#16156).** From reporter `0.11.6` a starting flusher closes only the calls opened before the machine's last start
+  ([`plan-16156-binding-survives-restart.md`](plan-16156-binding-survives-restart.md)). C9's calls are then dead, and a helper alive across a
+  reporter restart keeps its row. C9 as written holds for a seat before that version.
 - **A seat's close over a guess makes the row the seat's.** W4 and W5 overwrite a row W1 or W2
   closed, because no server close moved the row's `applied_*` triple (`Projector.php:804-809`,
   `:917-919`). The row then carries a wire `close_source` and no command reopens it.

@@ -318,7 +318,7 @@ recovery point beside the every-64th rule.
 ### 5.4 The drain
 
 **When.** Once at flusher start, **before** the `reporter_restart` reap in `flusherMain()`: that reap
-closes every call opened before the flusher started, and completions waiting in the tray must be
+closes every call opened before the flusher started (from reporter `0.11.6`, before the machine did; card#16156), and completions waiting in the tray must be
 applied first. Then at the start of every pass, before the flusher's own fold and judgments. Then on
 every wake from a watch on the tray, 100 ms after a file lands. The spool's watch then sends what the drain wrote: at once
 after a quiet spell, and at most every two seconds to each site while the agent is busy (D1 § 11.5).
@@ -548,7 +548,8 @@ Tests, each seen to fail before it is trusted:
    a drain, then finishes: the event arrives once. Seen failing with unlink-before-parse.
 4. **A restart loses no completion.** A call is opened, the flusher stopped, the completion delivered,
    the flusher started: the call closes `completed`, not `reporter_restart`. Seen failing with the
-   drain after the reap.
+   drain after the reap. *(2026-12-30, card#16156: from reporter `0.11.6` that reap closes only what a machine
+   restart ended, so the case restarts the machine.)*
 5. **Config takes effect at the next action.** `set-descriptors none`, then one action, with no
    restart: the event carries no descriptor. `enabled: false`: waiting files are deleted, nothing is
    emitted. Seen failing with the config loaded once.

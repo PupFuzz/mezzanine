@@ -70,7 +70,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.5';
+const REPORTER_VERSION = '0.11.6';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
@@ -4634,15 +4634,24 @@ function classify(status, headers, text) {
   return { kind: 'retryable', status, foreign: true, body: parsed, text };
 }
 
-/* A TIMING-ONLY TEST SEAM, beside FLEET_REPORTER_NOW_MS and as inert (AT-29, card#12451): the instant a
- * one-pass flusher takes as its OWN START for § 8.3's restart reap, so the suite can drive the later pass
- * of a flusher that has been running since before the calls it judges — the only flusher that ever judges
- * a subagent's silence, since a restart reaps every call older than itself. It can only move the start
- * EARLIER (it narrows the reap and never widens it), and gates nothing else. */
+/* A TIMING-ONLY TEST SEAM, beside FLEET_REPORTER_NOW_MS and as inert (AT-33): the instant a
+ * one-pass flusher takes as its OWN START for § 8.3's restart reap, so the suite can drive the pass of a
+ * flusher that was already running when the calls it holds were opened. It can only move the start EARLIER
+ * (it narrows the reap and never widens it), and gates nothing else. */
 function flusherStartSeam(atStart) {
   const v = process.env.FLEET_REPORTER_FLUSHER_START_MS;
   const n = v === undefined || v === '' ? NaN : Number(v);
   return Number.isFinite(n) ? Math.min(n, atStart) : atStart;
+}
+
+/* When the machine last started, on the seat's clock: `os.uptime()` is in seconds. FLEET_REPORTER_BOOT_MS is a
+ * TIMING-ONLY TEST SEAM, as inert as the one above: a trace on a pinned clock has no relation to the test
+ * machine's own uptime, so the suite names the instant itself. The reap that reads it is bounded by the
+ * flusher's start, so no value of it closes a call opened after that. */
+function machineStartMs() {
+  const v = process.env.FLEET_REPORTER_BOOT_MS;
+  const n = v === undefined || v === '' ? NaN : Number(v);
+  return Number.isFinite(n) ? n : now() - os.uptime() * 1000;
 }
 
 /* A TIMING-ONLY TEST SEAM, beside FLEET_REPORTER_NOW_MS and as inert (AT-28 Cases B and M): it lowers the
@@ -5193,14 +5202,16 @@ async function flusherMain() {
   // Before the reap below: a call whose close already waits in the tray has ended, and is not the reap's.
   if (inbox && !await serveInbox(inbox, spool, state)) inbox = null;
 
-  // Flusher start finds index entries older than its own start time: those calls belong to a
-  // reporter that is no longer running (§ 8.3's last row). The SELECTION keys on `atStart`; the
-  // fold and the closes run under the seat write lock, on its stamp (§ 11.2).
+  // Flusher start finds index entries older than the machine's last start: no process outlives a machine
+  // restart, so those calls are dead (§ 8.3's last row). A call opened since then may still be running — an
+  // update restarts the flusher under working agents — and closes by its own hooks. The bound by the
+  // flusher's start leaves every call opened after it alone. The fold and the closes run under the seat write
+  // lock, on its stamp (§ 11.2).
   withSeatWriter(config, spool, (ctx) => {
     const at = ctx.take();
     const fx = foldIndex(spool, at);
-    const startedAt = flusherStartSeam(atStart);
-    reap(ctx, fx, (e) => Date.parse(e.started_at || 0) < startedAt, 'reporter_restart', 'reap_reporter_restart', at);
+    const deadBefore = Math.min(flusherStartSeam(atStart), machineStartMs());
+    reap(ctx, fx, (e) => Date.parse(e.started_at || 0) < deadBefore, 'reporter_restart', 'reap_reporter_restart', at);
   });
 
   const started = runSelftestChecks(config, cp, allErrors);
