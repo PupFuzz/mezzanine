@@ -4,7 +4,8 @@
 means before the build. The operator answered *Build it* to the question of
 [§ 10](#10-questions-that-are-the-product-owners) (register item `opq-1798654596-e5e9`, 2026-12-30): an
 earlier ruling accepted this guess as a stated limit of the *needs a person* sign, and this plan narrows that limit to
-closes that carry no id. One reporter change in one pull request, with its documents. No change to the
+closes that carry no id. The question [§ 8](#8-the-build) left open is answered: the whole reporter suite was run against the
+build, and no existing case turned red. One reporter change in one pull request, with its documents. No change to the
 server's code (one server test is added), no wire field, no event kind, no `schema_version` move, nothing new on
 disk.
 
