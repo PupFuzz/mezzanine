@@ -3379,9 +3379,11 @@ until it is made.)
 ### 6.10 `compaction.end`
 
 **Trigger:** the `PostCompact` hook, **or** a `SessionStart` with `source == "compact"` arriving with
-a compaction open — two independent signals for one transition, so a change in either does not lose
-the event. Whichever arrives first closes it; the second is counted (`compaction_double_close`) and
-dropped. If neither arrives within **10 min** the flusher closes it with
+a compaction open **in its own session** — two independent signals for one transition, so a change in
+either does not lose the event. Each closes the compaction of the session it names and no other: two
+terminals of one seat can be compacting at once. Whichever arrives first closes it and the second is
+dropped; a `PostCompact` that finds none open is counted (`compaction_double_close`), and a
+`SessionStart(compact)` that finds none is not. If neither arrives within **10 min** the flusher closes it with
 `close_source: "timeout"`. Derivation of 10 min: compaction is a single model call over a large
 context; a minute is typical and 10 min is ~10× that, chosen so the timeout never fires on a slow
 compaction, only on a lost signal.
