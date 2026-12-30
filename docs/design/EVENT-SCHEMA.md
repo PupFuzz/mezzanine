@@ -5908,7 +5908,7 @@ the two were equal.
 | `spool_overflow_deferred` | a hook found `spool_bytes` over the bound but the only over-bound bucket was the **current** one, which it may never drop ([§ 11.3](#113-rotation-and-the-overflow-policy)) | informational; the flusher drops it after the hour rolls. Sustained non-zero means a seat is producing > 32 MiB/hour and the bound needs re-deriving |
 | `spool_corrupt_lines` | unparseable spool lines quarantined | seat badge `lossy` |
 | `spool_append_failed.<tree>` | an append failed outright, discarding the record it carried. `<tree>` is one of `events`, `counters`, `index`, `log`, `quarantine` — the counter keys name the write sites individually, which is finer than the grouping [§ 11.1](#111-layout)'s ownership table uses. Raised by the append primitive itself, keyed by subtree, **not** by its callers — a caller that forgets to check is a silent loss, which is the one shape [§ 0](#0-overview) item 9 forbids | seat badge `lossy`; the subtree names what was lost, and `events` means telemetry the seat produced never reached the spool at all. **`counters` is the self-referential case:** that increment cannot itself be flushed, so the seat log is its only trace |
-| `spool_append_retried.<tree>` | a write on a cached descriptor failed and the retry through a fresh open succeeded; **no loss** ([§ 11.1](#111-layout)) | informational, and the measurement that the retry path is alive. A permanent zero on a busy fleet means the fallback is unexercised rather than unneeded |
+| `spool_append_retried.<tree>` | a write on a cached descriptor failed and the retry through a fresh open wrote what was left of the line; **no loss** ([§ 11.1](#111-layout)) | informational, and the measurement that the retry path is alive. A permanent zero on a busy fleet means the fallback is unexercised rather than unneeded |
 | `write_lock_timeout` | a writer waited the full 100 ms for the seat write lock held by a live writer, then appended without it ([§ 11.2](#112-spool-line-format)) | informational: that writer's events may sit out of `event_time` order in the spool, and the server handles them as it handles out-of-order arrival ([§ 10.2](#102-ordering-seq-and-gap-detection)). **No loss.** Sustained non-zero means writer sections are outlasting the wait, and the bound needs re-deriving |
 | `write_lock_broken` | a seat write lock was removed because its holder's pid was gone, or it was 1 s old ([§ 11.2](#112-spool-line-format)) | informational, and **expected** after a hook the harness killed mid-append. A rising rate with no killed hooks means a live writer is holding the lock past 1 s |
 | `spool_watch_unavailable` | the platform refused the flusher's watch on the spool, at its start or later ([§ 11.5](#115-retry-and-backoff), *The spool watch*) — an exhausted inotify limit, a network file system | informational; the seat's events reach the server on the 10 s pass until the flusher restarts with a watch |
@@ -6544,6 +6544,12 @@ Linux and `FILE_APPEND_DATA` on Windows. **This is an assumption with a test, no
 asserts 4,000 well-formed lines, and asserts the same property for the index journal, whose
 correctness depends on it identically. Line size is capped at 4 KiB
 ([§ 4.4](#44-size-caps-and-their-derivations)) to stay under the conventional atomic-small-write floor.
+**A write the disk takes in part is finished, or the append fails.** `writeSync` returns how many bytes it wrote, and a
+disk that is filling can take part of a line; the writer writes the rest before it reports the line written, on a fresh
+descriptor when the cached one errors in between. When the rest cannot be written the append fails and is counted
+(`spool_append_failed.<tree>`, [§ 9.3](#93-degradation-counters)). Its first bytes stay in the file with no `\n`, so the next
+line that reaches that file joins them and the two are quarantined as one damaged line
+([§ 11.4](#114-corruption-the-torn-last-line-and-a-missing-or-unreadable-statejson)): two records lost, one under each counter.
 
 **Ordering across writers: the seat write lock (card#11563).** `O_APPEND` makes each line atomic, and
 it orders nothing across a clock read. A writer that reads its clock and appends later can be
@@ -7546,6 +7552,10 @@ recorded here because they are what a re-run will hit first:
   line, one pass, then two more good lines and a second pass. **GREEN:** the three good lines are
   delivered, `spool_corrupt_lines == 1`, and the cursor is the file's byte length. **RED:** measure a
   line's end on the decoded text → the first line of the second pass is lost and counted corrupt.
+- **Short write** (`fleet-reporter.selftest.py` § 15): the first write of a hook's event line takes 40 bytes, and a second
+  hook then appends its own. **GREEN:** both lines are whole, also when one error falls between the two parts; with every
+  later write of that line failing, `spool_append_failed.events == 1` and the event is not in `events_emitted`. **RED:**
+  ignore the byte count → neither event is readable and both are counted emitted.
 
 ### AT-10 concurrent append and index integrity
 

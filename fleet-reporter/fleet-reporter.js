@@ -27,7 +27,7 @@
  *   P-2 no stdout from hook  — hook stdout is harness control input, and on SessionStart /
  *                              UserPromptSubmit it is injected into the MODEL'S CONTEXT.
  *   P-3 no network in hook   — a WAN round-trip inside a hook taxes every tool call on the seat.
- *   P-4 sync appends only    — every write is one `writeSync` on a descriptor opened 'a'; no
+ *   P-4 sync appends only    — every write is a `writeSync` on a descriptor opened 'a'; no
  *                              `await` between the first write and the exit.
  *   P-5 p99 < 250 ms         — measured by the acceptance suite, worst case = a 64-call reap.
  *   P-6 never print a token  — see `redactSecrets()`; the config token never reaches any stream.
@@ -69,7 +69,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.13';
+const REPORTER_VERSION = '0.11.14';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
@@ -837,8 +837,14 @@ function redactSecrets(s) {
  * Both halves of the fix are needed — this one, and the 5 s grace on the deletion side.       */
 function ensureDir(d) { try { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); } catch (e) { /* EEXIST or a read-only tree: the open below then fails and `appendLine` counts it as spool_append_failed.<tree> */ } }
 
-/* One line, one writeSync, LF always (never os.EOL — identical bytes on both platforms keeps
- * fixtures identical). Returns true on success; a failed append is never fatal to the seat.
+/* Write what is left of `w.buf` past `w.off`. `writeSync` returns how many bytes it wrote, which on a disk that is
+ * filling is part of the buffer; `off` keeps that count through a throw, so a caller can go on where the write stopped. */
+function writeRest(fd, w) {
+  while (w.off < w.buf.length) w.off += fs.writeSync(fd, w.buf, w.off);
+}
+
+/* One line, one writeSync unless the disk takes it in parts, LF always (never os.EOL — identical
+ * bytes on both platforms keeps fixtures identical). Returns true on success; a failed append is never fatal to the seat.
  *
  * THE DESCRIPTOR IS CACHED PER PATH, AND ONLY IN A ONE-SHOT PROCESS. Measured on this machine:
  * a session-boundary reap at the 64-open-call cap performs ~130 appends, and an open+close per
@@ -870,17 +876,20 @@ let FD_CACHE = null;   // a Map only in the one-shot `hook`, `deliver` and `stat
  * error on a descriptor this process opened earlier says nothing about whether a FRESH open
  * would fail. Dropping the entry and returning false would spend one
  * event on every transient error while the next append through the reopened path succeeds.
- * The retry can at worst duplicate a partially-written line, which lands as a torn line the
- * flusher already quarantines and COUNTS (`spool_corrupt_lines`, § 11.4); that is a counted
- * loss traded for a silent one, which is the direction § 0 item 9 chooses. */
+ * The retry writes only the bytes the first descriptor did not take: the whole line again would
+ * land behind its own first part, on one line that parses as neither.
+ *
+ * A LINE THE DISK TOOK IN PART AND NEVER FINISHED fails the append and stays in the file with no LF.
+ * The next line written there joins it, and the flusher quarantines the two as one damaged line
+ * (`spool_corrupt_lines`, § 11.4): two records lost, one counted here and one there. */
 function appendLine(file, line, tree) {
-  const buf = Buffer.from(line + '\n', 'utf8');
+  const w = { buf: Buffer.from(line + '\n', 'utf8'), off: 0 };
   let retried = false;
   if (FD_CACHE) {
     try {
       let fd = FD_CACHE.get(file);
       if (fd === undefined) { ensureDir(path.dirname(file)); fd = fs.openSync(file, 'a'); FD_CACHE.set(file, fd); }
-      fs.writeSync(fd, buf);
+      writeRest(fd, w);
       return true;
     } catch (e) {
       const stale = FD_CACHE.get(file);
@@ -894,7 +903,7 @@ function appendLine(file, line, tree) {
   try {
     ensureDir(path.dirname(file));
     fd = fs.openSync(file, 'a');
-    fs.writeSync(fd, buf);
+    writeRest(fd, w);
     /* COUNTED ON SUCCESS ONLY, and that is the whole meaning of the counter: it says a cached
      * descriptor went bad and the reopen SAVED the line. Counting it at the point of the cached
      * failure instead would raise it on the EISDIR path too, where the reopen fails as well and
@@ -958,9 +967,7 @@ function atomicWrite(file, text, opts) {
     if (sync) {
       const fd = fs.openSync(tmp, 'wx', 0o600);
       try {
-        // `writeSync` may write fewer bytes than it was given; the loop writes the rest before the sync.
-        const buf = Buffer.isBuffer(text) ? text : Buffer.from(text, 'utf8');
-        for (let off = 0; off < buf.length;) off += fs.writeSync(fd, buf, off, buf.length - off);
+        writeRest(fd, { buf: Buffer.isBuffer(text) ? text : Buffer.from(text, 'utf8'), off: 0 });
         fs.fsyncSync(fd);
       } finally { fs.closeSync(fd); }
     } else {

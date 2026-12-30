@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import atexit
 import calendar
+import http.client
 import json
 import os
 import re
@@ -2479,9 +2480,7 @@ eq("RED: a flusher that classifies the 407 retryable asks the proxy again, pass 
 # and the proxy's (ca replaces the default store for every certificate the seat verifies, § 3.5).
 PX_TLS_DIR = TMP / "px-tls"
 PX_TLS_DIR.mkdir(exist_ok=True)
-subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(PX_TLS_DIR / "px.key"),
-                "-out", str(PX_TLS_DIR / "px.crt"), "-days", "2", "-subj", "/CN=127.0.0.1",
-                "-addext", "subjectAltName=IP:127.0.0.1"], check=True, capture_output=True)
+shared.tls_cert(PX_TLS_DIR / "px.key", PX_TLS_DIR / "px.crt")
 PX_BOTH_CA = PX_TLS_DIR / "ingest-and-proxy-ca.pem"
 PX_BOTH_CA.write_text(Path(CA).read_text() + (PX_TLS_DIR / "px.crt").read_text())
 TLS_PROXY = ConnectProxy(INGEST.port, require=PX_BASIC, tls=(PX_TLS_DIR / "px.crt", PX_TLS_DIR / "px.key"))
@@ -3617,7 +3616,7 @@ eq("  … every one parsing — no write landed inside another", 0, good_bad)
 # The pattern matches the WRITE ITSELF, not its surrounding block: `appendLine` has two write
 # sites with different trailing context, and anchoring on one of them planted the defect in a
 # branch the stress harness never reaches.
-p_split = plant_src((r"fs\.writeSync\(fd, buf\);",
+p_split = plant_src((r"writeRest\(fd, w\);",
                      "fs.writeSync(fd, Buffer.from(line, 'utf8')); fs.writeSync(fd, Buffer.from('\\n', 'utf8'));"))
 _planted = p_split.read_text(encoding="utf-8")
 eq("  (plant control) the split write is present at BOTH of appendLine's write sites", 2,
@@ -4839,7 +4838,7 @@ eq("a counter-sink append that fails leaves its trace in the seat log, not nowhe
 # handle) cannot be produced from outside the process.
 THROW_ONCE = (
     r"if \(fd === undefined\) \{ ensureDir\(path\.dirname\(file\)\); fd = fs\.openSync\(file, 'a'\); "
-    r"FD_CACHE\.set\(file, fd\); \}\n      fs\.writeSync\(fd, buf\);",
+    r"FD_CACHE\.set\(file, fd\); \}\n      writeRest\(fd, w\);",
     "if (fd === undefined) { ensureDir(path.dirname(file)); fd = fs.openSync(file, 'a'); "
     "FD_CACHE.set(file, fd); }\n"
     # Fires ONCE, and only on an events bucket — which is the spool ROOT's `<bucket>.jsonl`,
@@ -4848,7 +4847,7 @@ THROW_ONCE = (
     r"      if (!global.__frThrew && /spool[\\/]\d{10}\.jsonl$/.test(file)) "
     r"{ global.__frThrew = true; const _e = new Error('simulated cached-fd write error'); "
     r"_e.code = 'EIO'; throw _e; }"
-    "\n      fs.writeSync(fd, buf);")
+    "\n      writeRest(fd, w);")
 retry_src = plant_src(THROW_ONCE)
 s14t = seat("append-retry")
 hook(s14t, "PreToolUse", pre(), reporter=retry_src)
@@ -4858,6 +4857,57 @@ eq("  … counted as a RECOVERY, which is what makes the fallback measurable rat
    1, s14t.counters().get("spool_append_retried.events"))
 eq("  … and never as a loss, so a § 9.3 loss sum cannot double-count it", None,
    s14t.counters().get("spool_append_failed.events"))
+
+# A SHORT WRITE. `fs.writeSync` returns how many bytes it wrote, and a disk that is filling takes part of a line. The
+# suite cannot fill a disk, so a preload cuts the first write of this hook's event at 40 bytes, with the bytes really
+# written, and `then` says what the writes of the rest meet: `ok`; `eio-once`, one error and then a sound disk; or
+# `enospc`, a disk that stays full.
+SHORT_WRITE = """'use strict';
+const fs = require('fs'), real = fs.writeSync, then = process.env.FR_SHORT_WRITE;
+let cut = null, calls = 0;
+fs.writeSync = function (fd, b, ...rest) {
+  if (!Buffer.isBuffer(b) || (b !== cut && !(cut === null && b.includes('"kind":"tool.start"')))) return real.call(fs, fd, b, ...rest);
+  cut = b;
+  calls += 1;
+  if (calls === 1) return real.call(fs, fd, b, 0, 40);
+  if (then === 'enospc' || (then === 'eio-once' && calls === 2)) throw Object.assign(new Error('simulated'), { code: then === 'enospc' ? 'ENOSPC' : 'EIO' });
+  return real.call(fs, fd, b, ...rest);
+};
+"""
+short_write_js = TMP / "short-write.cjs"
+short_write_js.write_text(SHORT_WRITE, encoding="utf-8")
+
+
+def short_write(name: str, then: str, reporter: Path = REPORTER) -> dict:
+    """One hook whose event line is cut short, then a second hook on a sound disk: which of the two commands the spool
+    holds as a line that parses, how many of its lines do not, and what the seat counted."""
+    s = seat(name)
+    options = s.env()["NODE_OPTIONS"] + f' --require "{short_write_js.as_posix()}"'
+    r = hook(s, "PreToolUse", pre(tuid="toolu_first"), reporter=reporter, NODE_OPTIONS=options, FR_SHORT_WRITE=then)
+    hook(s, "PreToolUse", pre(tuid="toolu_next"), reporter=reporter)
+    lines = [x for f in sorted(s.spool.glob("*.jsonl")) for x in f.read_text(encoding="utf-8").splitlines() if x]
+    good = [json.loads(x)["e"] for x in lines if _safe(x)]
+    c = s.counters()
+    return {"hook": (r.returncode, r.stdout, r.stderr), "starts": sum(e["kind"] == "tool.start" for e in good),
+            "damaged": len(lines) - len(good), "emitted": c.get("events_emitted", 0),
+            "failed": c.get("spool_append_failed.events", 0), "retried": c.get("spool_append_retried.events", 0)}
+
+
+SOUND = {"hook": (0, "", ""), "starts": 2, "damaged": 0, "emitted": 2, "failed": 0, "retried": 0}
+eq("a write that takes part of a line is finished: the event and the one after it are both whole", SOUND,
+   short_write("short-write", "ok"))
+eq("  … an error between the two parts costs nothing either: the reopened file gets the rest and not the line again",
+   {**SOUND, "retried": 1}, short_write("short-write-eio", "eio-once"))
+eq("a disk that stays full after part of a line: the event is counted lost and never counted sent; the line its bytes "
+   "damage, the next event's, is the one damaged line", {**SOUND, "starts": 0, "damaged": 1, "emitted": 1, "failed": 1},
+   short_write("short-write-full", "enospc"))
+ONE_WRITE = plant(("  while (w.off < w.buf.length) w.off += fs.writeSync(fd, w.buf, w.off);", "  fs.writeSync(fd, w.buf);"))
+red_short = short_write("short-write-red", "ok", ONE_WRITE)
+eq("RED: a writer that ignores the count reports a cut line as sent, and the next event is lost with it",
+   {**SOUND, "starts": 0, "damaged": 1}, red_short)
+eq("RED: a retry that writes the whole line again puts it behind its own first part, and counts the loss as a recovery",
+   {**SOUND, "starts": 1, "damaged": 1, "retried": 1},
+   short_write("short-write-red-again", "eio-once", plant(("      retried = true;\n", "      retried = true;\n      w.off = 0;\n"))))
 
 print("\n== 16. THE OS USERNAME NEVER REACHES THE WIRE VIA project_label (§ 1 non-goal, § 6.1) ==")
 # `path.basename` runs before sanitize(), so § 7.3 rule 6 (`/home/<u>/` -> `~/`) can never match:
@@ -8090,9 +8140,7 @@ redgreen("Case K — a request the site may hold is resent as built (AT-28, D1 �
 
 # ── Case H — `selftest` names the site, and a refused token fails it ─────────────────────────────────
 _other = tmpdir("fr-other-ca-")
-subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(_other / "o.key"),
-                "-out", str(_other / "o.crt"), "-days", "2", "-subj", "/CN=127.0.0.1",
-                "-addext", "subjectAltName=IP:127.0.0.1"], check=True, capture_output=True)
+shared.tls_cert(_other / "o.key", _other / "o.crt")
 OTHER_CA = str(_other / "o.crt")
 
 
@@ -8284,6 +8332,24 @@ FRONTS = {
     "front-200": {"status": 200, "body": {}},
     "empty-202": {"status": 202, "body": ""},
 }
+
+
+def front_types(front: str) -> tuple:
+    """The status and every Content-Type header a client receives from a site behind `front`, to a POST."""
+    st = site_stub(f"mf-type-{front}")
+    st.default = FRONTS[front]
+    c = http.client.HTTPSConnection("127.0.0.1", st.port, context=ssl.create_default_context(cafile=CA))
+    try:
+        c.request("POST", "/api/ingest/events", b"{}")
+        r = c.getresponse()
+        return r.status, r.headers.get_all("Content-Type")
+    finally:
+        c.close()
+
+
+for k in ("waf-403", "path-404", "proxy-400"):
+    eq(f"  the {k} front answers as a page and never as JSON: one Content-Type, text/html",
+       (FRONTS[k]["status"], ["text/html"]), front_types(k))
 
 
 def m_front(tag: str, reporter: Path, front: str) -> dict:
