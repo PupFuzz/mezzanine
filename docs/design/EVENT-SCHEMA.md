@@ -3723,7 +3723,7 @@ once. It can also end early, and nothing is built against any of these (card#160
 - at a second terminal starting on the seat (*Why there is no timer*, below);
 - **at a close matched by a guess,** on a reporter before `0.11.6`: a call reaped by a flusher's restart finishes more
   than 15 minutes later, and its close is matched to the call of another agent of the same session, whose prompt is
-  still on screen. From `0.11.6` such a call is still held and closes by its own reference;
+  still on screen. From `0.11.6` such a call is still held and closes by its own reference. A call closed by a `Stop`'s reap, or dropped by the index caps, can still be matched this way on any version (§ 8.2);
 - **after a failed turn:** a background helper a `StopFailure` made the reporter forget asks for input with no
   call open, and the request ends with the main agent's next turn. That the harness raises
   `agent_needs_input` for a background helper is **UNVERIFIED**;
@@ -5135,7 +5135,7 @@ whether the call that finished is still in the index:
   same seat*, in one session or in two: it swaps their `call_id`s and durations, and the counts of open, closed and
   aborted calls stay exact.
 - **It is no longer held** — a reap (a `Stop`'s, for one) closed it while it ran on, and it finished more than 15 minutes later, when its
-  tombstone had expired. The close is then matched, by either heuristic, to a call that is still running: the
+  tombstone had expired; or the 64-entry caps of the index dropped it or its tombstone (`open_call_index_overflow`), after which a finish at any time is guessed. The close is then matched, by either heuristic, to a call that is still running: the
   reporter closes that call, and the count of open calls is **one too low** until the call finishes. Its own close
   then matches nothing, or takes another running call in the same way; matching nothing, it is `synthesized` under a
   fresh `call_id`, so the count of closed calls ends one too high (MEASURED by driving the hooks at reporter

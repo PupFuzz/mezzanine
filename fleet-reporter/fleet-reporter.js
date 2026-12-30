@@ -2249,8 +2249,8 @@ function clampInt(v, lo, hi, wireField) {
 
 /* ── THE SEAT WRITE LOCK (§ 11.2) ─────────────────────────────────────────────────
  * ONE SEAT'S SPOOL ORDER AND ITS event_time ORDER ARE THE SAME ORDER, and this lock is what makes
- * them so. Every writer of the events tree — a hook, a statusLine render, the flusher's reaps,
- * its inferred close and its heartbeat — reads the clock its events carry only while holding
+ * them so. Every writer of the events tree — a hook, a statusLine render, the flusher's reaps
+ * and its inferred close — reads the clock its events carry only while holding
  * it, and appends those events before letting it go. A writer that read its clock any earlier — a
  * hook at ENTRY, before config load, stdin and the index fold; the flusher at the start of a pass
  * that then awaits the network — could append in the opposite order to another writer's clock.
@@ -4357,7 +4357,7 @@ function quarantine(spool, which, line, siteName) {
 }
 
 /* The batch envelope's fixed members, IN ONE FIXED KEY ORDER, so a single-site seat's envelope stays
- * byte-equal from build to build but for the members that differ per batch (§ 3.1, AT-28 Case F). */
+ * byte-equal but for the members that differ per batch or per build (§ 3.1, AT-28 Case F). */
 const platformName = () => (['linux', 'win32', 'darwin'].includes(process.platform) ? process.platform : 'other');
 function envelopeOf(r, sentAt) {
   return {
@@ -4710,7 +4710,8 @@ function buildCounters(all) {
 /* THE BADGE WINDOW (§ 9.3). The totals in `state.counters` persist across flusher restarts in
  * state.json, so a member derived from "non-zero" would stay raised for the life of the seat: one
  * dropped event would badge `lossy` for good. A member says "a counter that raises it rose within
- * K.BADGE_WINDOW_MS"; the total itself rides the
+ * K.BADGE_WINDOW_MS"; the total itself rides the heartbeat unchanged, so the badge clearing never
+ * hides that the event happened.
  *
  * `state.counter_rises` holds, per counter, the total last seen and when it was last seen to rise.
  * It is read and written HERE, at the heartbeat, rather than at each site that increments a
@@ -5538,8 +5539,8 @@ function judgeSubagents(ctx, ix, atMs) {
  * heartbeat: a timer due meanwhile is deferred to the request built on the disposal. The retry IS the
  * persisted request: the send window may delay it and never shortens it, a bucket drop never touches it,
  * and a restart resends it. The one disposal that re-uses `next_seq` is a `413` to a request's FIRST
- * attempt, which the ingest answers before any write. Nothing rebuilds a sent request from the spool, so a
- * retry cannot differ from its attempt. */
+ * attempt, which the ingest answers before any write. Apart from that `413`, nothing rebuilds a sent request
+ * from the spool, so a retry cannot differ from its attempt. */
 
 /* The trailing send window (§ 11.5): per-minute counts of every event a request to the site CLAIMED,
  * recorded before the request — what `RateLimiter::check` counts at step 5, the heartbeat, a retry's
