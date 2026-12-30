@@ -592,14 +592,16 @@ its report and `selftest rc=`. The command probes each site's `ingest_url` with 
 - **`rc=2`**: nothing failed and something is `not_measured`: a site that did not answer, or answered without its
   accepted set. Run again once it answers.
 
-**`health`** asks each site's `GET /api/ingest/health` with that site's token in the header and nowhere else, and
-compares `current_reporter_version` with the installed `REPORTER_VERSION`: `installed <v>, server current <v>:
-current` and `health rc=0`; `NOT CURRENT` (`rc=1`): an installed build older than the server's is behind it and
+**`health`** asks each site's `GET /api/ingest/health` with that site's token in the header and nowhere else, over
+the request the reporter itself makes (through the site's `proxy_url` when it sets one, with its `ca_file` and D1
+§ 3.5's deadlines), and compares `current_reporter_version` with the installed `REPORTER_VERSION`:
+`installed <v>, server current <v>: current` and `health rc=0`; `NOT CURRENT` (`rc=1`): an installed build older than the server's is behind it and
 keeps the `update_required` badge — pull and re-run — and a newer one means the server's operator deploys; `NOT
-MEASURED` (`rc=2`): no version read (`HTTP 401` is a token the site does not resolve; a site with a `proxy_url` is
-not asked, because this check sends nothing through a proxy). The badge clears at the first folded event of a
-batch the new build sent, about a minute after the restart; a counter-raised badge such as `epoch_reset` stays its
-24 h window.
+MEASURED` (`rc=2`): no version read (`HTTP 401` is a token the site does not resolve; `no answer (…)` names what
+stopped the request, a proxy's refusal included; an installed reporter older than `0.11.8` does not carry the
+probe, when the `health` step is run alone from a newer checkout: run `node install.js`). The badge clears at the
+first folded event of a batch the new build sent, about a minute after the restart; a counter-raised badge such as
+`epoch_reset` stays its 24 h window.
 
 **`arrival`** waits up to 150 s — long enough for cron's next minute after a stop — for every site to accept a
 batch **during this run**, and judges nothing from before it. Before its first step the run reads each site's

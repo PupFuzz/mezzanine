@@ -46,38 +46,41 @@ function selftest(ctx) {
   return rc;
 }
 
+/* One site's version check, over the probe the flusher and `selftest` make (`refreshHealth`), so it takes the site's
+ * route — `proxy_url` included — its `ca_file` and its deadlines: its output line, and `current`, `behind` or
+ * `unmeasured`. */
+async function siteHealth(refreshHealth, s, installed) {
+  const name = s.name || 'sites[' + s.index + ']';
+  const unmeasured = (why) => ({ verdict: 'unmeasured', line: `${name}: ${why}` });
+  if (s.errors.length) return unmeasured('the site has a config error: NOT MEASURED, the selftest step names it');
+  const { http_status: status, body, error } = await refreshHealth(s);
+  if (status === null) return unmeasured(`no answer (${error}): NOT MEASURED`);
+  const current = status === 200 && body ? body.current_reporter_version : null;
+  if (typeof current !== 'string') {
+    const code = body && typeof body.error === 'string' ? ' ' + body.error : '';
+    return unmeasured(`HTTP ${status}${code} with no current_reporter_version: NOT MEASURED`);
+  }
+  const same = current === installed;
+  return { verdict: same ? 'current' : 'behind', line: `${name}: installed ${installed}, server current ${current}: ${same ? 'current' : 'NOT CURRENT'}` };
+}
 async function health(ctx) {
   const T = ctx.T;
   step('health');
+  const notMeasured = (why) => { say(why); say('health rc=2'); return 2; };
   const want = versionOf(T.js);
-  if (!want) { say('no installed REPORTER_VERSION was read: NOT MEASURED'); say('health rc=2'); return 2; }
-  const { sites } = require(T.js).loadConfig(T.config);
-  if (!sites.length) { say('the config holds no site: NOT MEASURED, the selftest step names why'); say('health rc=2'); return 2; }
-  let behind = false, unmeasured = false;
-  const one = (s) => new Promise((done) => {
-    let said = false;
-    const sayIt = (m, rc) => { if (said) return; said = true; if (rc === 1) behind = true; if (rc === 2) unmeasured = true; say((s.name || 'sites[' + s.index + ']') + ': ' + m); done(); };
-    if (s.errors.length) return sayIt('the site has a config error: NOT MEASURED, the selftest step names it', 2);
-    if (s.proxy_url !== null) return sayIt('the site routes through proxy_url, which this check does not: NOT MEASURED', 2);
-    const u = new URL(s.ingest_url);
-    u.pathname = u.pathname.replace(/\/events$/, '/health');
-    const req = require('https').get(u, { headers: { Authorization: 'Bearer ' + s.token, Accept: 'application/json' }, ca: s.ca_file === null ? undefined : fs.readFileSync(s.ca_file), timeout: 15000, agent: false }, (r) => {
-      let b = '';
-      r.setEncoding('utf8');
-      r.on('data', (d) => { b += d; });
-      r.on('end', () => {
-        let j = null;
-        try { j = JSON.parse(b); } catch (e) { /* not JSON: an outage page, or something in front of the ingest */ }
-        const cur = r.statusCode === 200 && j && typeof j.current_reporter_version === 'string' ? j.current_reporter_version : null;
-        if (cur === null) return sayIt('HTTP ' + r.statusCode + (j && typeof j.error === 'string' ? ' ' + j.error : '') + ' with no current_reporter_version: NOT MEASURED', 2);
-        sayIt('installed ' + want + ', server current ' + cur + (cur === want ? ': current' : ': NOT CURRENT'), cur === want ? 0 : 1);
-      });
-    });
-    req.on('timeout', () => req.destroy(new Error('no answer within 15 s')));
-    req.on('error', (e) => sayIt('no answer (' + (e.code || e.message) + '): NOT MEASURED', 2));
-  });
-  for (const s of sites) await one(s);
-  const rc = behind ? 1 : unmeasured ? 2 : 0;
+  if (!want) return notMeasured('no installed REPORTER_VERSION was read: NOT MEASURED');
+  const installed = require(T.js);
+  /* The `health` step run alone from this checkout, over a seat an earlier checkout installed. */
+  if (!installed.refreshHealth) return notMeasured(`the installed reporter ${want} does not export the probe this check runs: NOT MEASURED, run node install.js to install this checkout's`);
+  const { sites } = installed.loadConfig(T.config);
+  if (!sites.length) return notMeasured('the config holds no site: NOT MEASURED, the selftest step names why');
+  const verdicts = [];
+  for (const s of sites) {
+    const r = await siteHealth(installed.refreshHealth, s, want);
+    say(r.line);
+    verdicts.push(r.verdict);
+  }
+  const rc = verdicts.includes('behind') ? 1 : verdicts.includes('unmeasured') ? 2 : 0;
   say('health rc=' + rc);
   return rc;
 }
