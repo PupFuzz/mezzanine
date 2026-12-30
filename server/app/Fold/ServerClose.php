@@ -18,7 +18,6 @@ final class ServerClose
     /**
      * The `close_source` of each close the server makes with nothing from the seat behind it. A helper's next
      * command undoes one. `server_session_close` is not here: it follows a `session.end` the seat sent.
-     * `SignOfLife` has a list of its own, for a helper's commands.
      */
     public const GUESSES = ['server_orphan', 'server_offline'];
 
@@ -45,11 +44,7 @@ final class ServerClose
     }
 
     /**
-     * Give helpers a new ceiling that no command of theirs earned: the sweep's hold while the seat waits for a
-     * person, and the fold's fresh hour when that wait ends. The floor has a helper until its ceiling, and the
-     * Stats read it as that, so a hold moves it and does not only skip the close.
-     *
-     * No client reads the column, so this moves no member of the seat object and sends no delta.
+     * The Stats count a helper to its ceiling, so a hold moves it and does not only skip the close.
      *
      * @param  Collection<int, int>  $ids  `calls.id` of the dispatch calls
      */
