@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Sweep;
 
-use App\Fold\Fold;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Feature\Feed\OutboxWire;
@@ -188,7 +187,8 @@ class AHelperTheServerLetGoComesBackTest extends SweepTestCase
     public function test_a_helper_whose_commands_waited_hours_for_the_fold_comes_back_once(): void
     {
         $helper = $this->startHelper();
-        $this->workUnfolded(200, $helper);
+        $this->folding = false;
+        $this->workFor(200, $helper);
         $this->assertSame(['server_orphan', '2026-08-26 13:00:00.000'], array_values($this->columns($helper, ['close_source', 'orphan_due_at'])));
         $this->assertTrue($this->behind(), 'the control: the commands wait');
 
@@ -207,9 +207,10 @@ class AHelperTheServerLetGoComesBackTest extends SweepTestCase
     public function test_a_helper_that_finished_before_the_fold_caught_up_stays_gone(): void
     {
         $helper = $this->startHelper();
-        $this->workUnfolded(90, $helper);
-        $this->deliver($this->stopHelper($helper), age: false);
-        $this->minutesUnfolded(120);
+        $this->folding = false;
+        $this->workFor(90, $helper);
+        $this->deliverAndFoldNow($this->stopHelper($helper));
+        $this->minutes(120);
         $mark = (new OutboxWire)->mark();
 
         $this->foldOneByOne();
@@ -221,50 +222,6 @@ class AHelperTheServerLetGoComesBackTest extends SweepTestCase
             array_values($this->columns($helper, ['close_source', 'outcome', 'orphan_due_at'])),
             'its own stop, and the ceiling the floor let it go at',
         );
-    }
-
-    // ── a fold that is behind ────────────────────────────────────────────────────────────────
-
-    /** `$count` minutes of an agent that reports and a sweep that runs, with nothing folded. */
-    private function minutesUnfolded(int $count): void
-    {
-        for ($i = 0; $i < $count; $i++) {
-            $this->advanceServerClock(60);
-            $this->deliver($this->heartbeats(1), age: false);
-            $this->sweep();
-        }
-    }
-
-    /** The same, with a command of the helper's every ten minutes. */
-    private function workUnfolded(int $minutes, string $helper): void
-    {
-        for ($i = 0; $i < $minutes; $i += 10) {
-            $this->minutesUnfolded(10);
-            $this->deliver($this->command($helper), age: false);
-        }
-    }
-
-    /**
-     * The backlog, one event a second, with a sweep after each.
-     *
-     * @template T
-     *
-     * @param  (\Closure(): T)|null  $read
-     * @return list<T> what `$read` gave after each
-     */
-    private function foldOneByOne(?\Closure $read = null): array
-    {
-        $fold = new Fold(windowBudgetMs: 0);
-        $seen = [];
-
-        while ($this->behind()) {
-            $this->assertSame(1, $fold->pass());
-            $this->advanceServerClock(1);
-            $this->sweep();
-            $read === null || $seen[] = $read();
-        }
-
-        return $seen;
     }
 
     // ── reading ──────────────────────────────────────────────────────────────────────────────

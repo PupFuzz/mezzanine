@@ -1534,6 +1534,9 @@ function both callers use: a `helper_returns` row from the sweep's close to the 
 `ServerClose::reopen()` with a ceiling of the heartbeat's receipt plus 60 minutes. The sweep then holds
 the row like any other.
 
+Since card#16204 the heartbeat also puts back a helper closed `server_orphan` because the fold was behind, and one
+folded over 60 minutes after its receipt puts nobody back: `FLEET-STATE.md` § 6.5 has the rule as built.
+
 | Condition | The route to the state it is there for | Without it |
 |---|---|---|
 | the seat has a request open | an ordinary outage with no wait | every outage brings back every helper, alive or not, at the first heartbeat |

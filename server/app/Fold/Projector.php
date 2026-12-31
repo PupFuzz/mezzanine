@@ -8,6 +8,7 @@ use App\Ingest\Wire;
 use App\Support\Slug;
 use App\Sweep\Predicates;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -735,13 +736,9 @@ class Projector
      * back a helper the server let go on a guess (§ 6.5). A call the SEAT closed stays closed, with its ceiling:
      * a command folded after the helper's stop must not bring it back.
      *
-     * A command that waited for the fold past its own hour brings nobody back: the sweep would close the helper
-     * again at its next pass, and a backlog would repeat that at every command. The closed row keeps its ceiling,
-     * which is when the floor let the helper go. An open row takes the ceiling whatever its time, as a replay needs.
-     *
      * The new ceiling is counted from the command's receipt, so a rebuild reaches the same one: it runs no sweep,
-     * so it finds open a row the sweep had closed, and only renews it (§ 6.6). The one close of the server's a
-     * replay does make is `server_session_close`, which no command undoes.
+     * so it finds open a row the sweep had closed, and only renews it (§ 6.6), whatever the command's age. The one
+     * close of the server's a replay does make is `server_session_close`, which no command undoes.
      */
     private function helperStartedACommand(FoldEvent $e, string $dispatchCallId): void
     {
@@ -755,36 +752,48 @@ class Projector
 
         if ($dispatch->closed_at === null) {
             DB::table('calls')->where('id', $dispatch->id)->update(['orphan_due_at' => $ceiling]);
-        } elseif (in_array($dispatch->close_source, ServerClose::GUESSES, true) && $ceiling > Clock::sql(now())) {
-            $this->putHelperBack($e->seatRef, $dispatch, $ceiling);
+        } elseif (in_array($dispatch->close_source, ServerClose::GUESSES, true)) {
+            $this->putHelperBack($e, $dispatch);
         }
     }
 
     /**
+     * Unless the event waited for the fold past the hour it would give: the sweep would close the helper again at its
+     * next pass, and a backlog would repeat that at every event. The closed row then keeps its ceiling, which is when
+     * the floor let the helper go.
+     *
      * @param  object  $dispatch  the `calls` row of a dispatch the server closed on a guess
      */
-    private function putHelperBack(int $seatRef, object $dispatch, string $ceiling): void
+    private function putHelperBack(FoldEvent $e, object $dispatch): void
     {
+        $now = Clock::sql(now());
+        $ceiling = Clock::fromMs(Clock::toMs($e->receivedAt) + self::ORPHAN_DISPATCH_MS);
+
+        if ($ceiling <= $now) {
+            return;
+        }
+
         // The absence, for the Stats, on the server's clock: the reopened row no longer says there was one.
         // The floor let a silent helper go at its ceiling, and one whose agent went quiet at the sweep's
         // close. It has the helper back now, not when an event that waited for the fold was received.
         DB::table('helper_returns')->insert([
-            'seat_ref' => $seatRef,
+            'seat_ref' => $e->seatRef,
             'call_id' => $dispatch->call_id,
             'left_at' => $dispatch->close_source === 'server_offline' ? $dispatch->closed_received_at : $dispatch->orphan_due_at,
-            'returned_at' => Clock::sql(now()),
+            'returned_at' => $now,
         ]);
 
         ServerClose::reopen($dispatch->id, $ceiling);
     }
 
     /**
-     * A seat that was out of contact while it waited for a person is back, and so are the helpers quiescence closed
-     * during that wait: a waiting helper starts no command that would bring it back. The heartbeat is the one event
-     * a returning seat always sends.
+     * The helpers a seat that waits for a person should have, and the sweep let go: a waiting helper starts no command
+     * that would bring it back. Quiescence closed them during the wait, and the heartbeat is the one event a returning
+     * seat always sends. Or the sweep closed them at their ceiling before the fold had read the request, or the commands
+     * before it, and a heartbeat follows those in any backlog.
      *
      * It is folded ahead of what the seat spooled meanwhile, so a helper that stopped during the outage is put back
-     * and then closed by its own stop. That close is not `server_offline`, so the next heartbeat leaves it closed.
+     * and then closed by its own stop. That close is not a guess, so the next heartbeat leaves it closed.
      */
     private function putBackTheHelpersOfAWait(FoldEvent $e): void
     {
@@ -796,21 +805,47 @@ class Projector
             return;
         }
 
-        $lost = DB::table('calls')
-            ->where('seat_ref', $e->seatRef)->where('is_dispatch', true)
-            ->where('close_source', 'server_offline')
-            ->where('closed_received_at', '>=', $since)
-            ->get(['id', 'call_id', 'opened_at', 'close_source', 'closed_received_at', 'orphan_due_at']);
+        $lost = $this->letGoDuringAWait($e->seatRef, $since);
 
         if ($lost->isEmpty()) {
             return;
         }
 
-        $ceiling = Clock::fromMs(Clock::toMs($e->receivedAt) + self::ORPHAN_DISPATCH_MS);
-
         foreach ($lost->whereIn('id', SignOfLife::since(SignOfLife::lastWait($e->seatRef), $e->seatRef, $lost)) as $dispatch) {
-            $this->putHelperBack($e->seatRef, $dispatch, $ceiling);
+            $this->putHelperBack($e, $dispatch);
         }
+    }
+
+    /**
+     * The helpers the sweep let go that were within their hour when the wait began. For one closed at its ceiling the
+     * hour is counted from the commands RECEIVED: the row's own ceiling counts only what the fold had read by the
+     * close, which can be before the wait.
+     *
+     * @return Collection<int, object>
+     */
+    private function letGoDuringAWait(int $seatRef, string $since): Collection
+    {
+        $dispatches = fn (): Builder => DB::table('calls')
+            ->where('seat_ref', $seatRef)->where('is_dispatch', true)
+            ->select(['id', 'call_id', 'opened_at', 'close_source', 'closed_received_at', 'orphan_due_at']);
+
+        // This runs at each heartbeat of a waiting seat, so each read is on an index of its own (one `OR` over them
+        // reads every call of the seat), and the commands are one hour's, however long the wait.
+        $closedSince = $dispatches()->where('closed_received_at', '>=', $since)
+            ->where(fn (Builder $guess) => $guess
+                ->where('close_source', 'server_offline')
+                ->orWhere(fn (Builder $orphan) => $orphan->where('close_source', 'server_orphan')->where('orphan_due_at', '>=', $since)))
+            ->get();
+
+        $working = DB::table('calls')
+            ->where('seat_ref', $seatRef)
+            ->whereBetween('opened_received_at', [Clock::fromMs(Clock::toMs($since) - self::ORPHAN_DISPATCH_MS), $since])
+            ->whereNotNull('parent_call_id')
+            ->distinct()->pluck('parent_call_id');
+
+        $worked = $dispatches()->whereIn('call_id', $working)->where('close_source', 'server_orphan')->get();
+
+        return $closedSince->concat($worked)->unique('id');
     }
 
     private function toolEnd(FoldEvent $e): void

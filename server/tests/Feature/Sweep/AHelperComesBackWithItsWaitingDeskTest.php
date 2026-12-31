@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Sweep;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Feature\Feed\OutboxWire;
 use Tests\Support\DrivesAWait;
 
@@ -132,6 +133,81 @@ class AHelperComesBackWithItsWaitingDeskTest extends SweepTestCase
 
         $this->assertOpen($helper);
         $this->assertSame('26 15:30:00.000', $this->ceiling($helper));
+        $this->assertCount(1, $this->absences($helper));
+    }
+
+    /** The sweep keeps time while the fold is stopped, so it lets the helper go before the fold has read that it waits. */
+    #[TestWith(['12:58:00', '13:30:00', '13:58:00'])]
+    #[TestWith(['12:00:30', '12:30:00', '13:00:30'], 'let go before the request was received')]
+    public function test_a_helper_that_began_to_wait_while_the_fold_was_stopped_is_back_and_stays(string $lastFolded, string $stops, string $left): void
+    {
+        $helper = $this->launch();
+        $this->at($lastFolded);
+        $this->send(...$this->command($helper));
+        $this->at($stops);
+        $this->folding = false;
+        $this->at('13:20:00');
+        $this->send(...$this->command($helper));
+        [$request, $command] = $this->askAt('13:55:06', $helper);
+        $this->at('16:00:00');
+        $this->assertSame('server_orphan', $this->closedBy($helper));
+
+        $this->foldOneByOne();
+        $this->assertSame([$helper], $this->shown());
+        $this->at('18:00:00');
+
+        $this->assertSame([$helper], $this->shown());
+        $this->assertSame('blocked', $this->state()->render_state);
+        $this->assertSame(["2026-08-26 {$left}.000"], array_column($this->absences($helper), 0));
+        $this->answer($request, $command);
+        $live = $this->rowWithoutIds($helper);
+        $this->rebuild();
+        $this->assertSame($live, $this->rowWithoutIds($helper));
+    }
+
+    public function test_a_helper_answered_before_the_fold_caught_up_is_back_for_the_hour_after_the_answer(): void
+    {
+        $helper = $this->launch();
+        $this->at('12:30:00');
+        $this->folding = false;
+        [$request, $command] = $this->askAt('12:50:00', $helper);
+        $this->at('14:30:30');
+        $this->answer($request, $command);
+        $this->at('15:00:00');
+
+        $this->foldOneByOne();
+
+        $this->assertSame([$helper], $this->shown());
+        $this->assertSame('26 15:30:30.000', $this->ceiling($helper));
+        $this->assertCount(1, $this->absences($helper));
+    }
+
+    public function test_a_helper_silent_for_an_hour_when_the_wait_began_stays_away(): void
+    {
+        $helper = $this->launch();
+        $this->at('13:30:00');
+        $this->assertSame('server_orphan', $this->closedBy($helper));
+        $this->askAt('13:31:00', null);
+        $this->at('13:40:00');
+
+        $this->assertSame('blocked', $this->state()->render_state);
+        $this->assertSame([], $this->shown());
+    }
+
+    public function test_heartbeats_that_waited_hours_for_the_fold_bring_nobody_back(): void
+    {
+        $helper = $this->launch();
+        $this->askAt('12:06:00', $helper);
+        $this->folding = false;
+        $this->at('12:30:00');
+        $this->silence(90);
+        $this->assertSame('server_offline', $this->closedBy($helper));
+
+        $this->foldOneByOne();
+        $this->assertSame([], $this->absences($helper));
+
+        $this->backInContact('14:10:00');
+        $this->assertOpen($helper);
         $this->assertCount(1, $this->absences($helper));
     }
 

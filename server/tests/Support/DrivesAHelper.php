@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Fold\Fold;
 use App\Read\SeatObject;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Feed\OutboxWire;
@@ -12,11 +13,38 @@ use Tests\Feature\Feed\OutboxWire;
  */
 trait DrivesAHelper
 {
+    /** Off while a test has the fold stopped: what it sends is received, and waits for `foldOneByOne()`. */
+    private bool $folding = true;
+
     /** @param  list<array<string, mixed>>  $events */
     private function deliverAndFoldNow(array $events): void
     {
         $this->deliver($events, age: false);
-        $this->fold();
+        $this->folding && $this->fold();
+    }
+
+    /**
+     * The fold runs again and works through its backlog, one event a second, with a sweep after each.
+     *
+     * @template T
+     *
+     * @param  (\Closure(): T)|null  $read
+     * @return list<T> what `$read` gave after each
+     */
+    private function foldOneByOne(?\Closure $read = null): array
+    {
+        $this->folding = true;
+        $fold = new Fold(windowBudgetMs: 0);
+        $seen = [];
+
+        while ($this->behind()) {
+            $this->assertSame(1, $fold->pass());
+            $this->advanceServerClock(1);
+            $this->sweep();
+            $read === null || $seen[] = $read();
+        }
+
+        return $seen;
     }
 
     /** `$count` minutes of an agent that reports: a heartbeat, the fold and the sweep at the end of each. */

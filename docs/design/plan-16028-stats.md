@@ -469,8 +469,8 @@ activity reports do not renew it), and the sweep closes a still-open helper at i
 for a helper launched, or that started a command, since the agent's last wait ended, and the end of the wait sets
 it to an hour after that end (`FLEET-STATE.md` §§ 4.6, 6.5, card#16149); so the ceiling is still when the floor lets the
 helper go. A helper the server let go comes back at its next command
-(`Projector::helperStartedACommand()`, card#16148), or with its agent when that is back from being out of contact still
-waiting for a person (`Projector::putBackTheHelpersOfAWait()`, card#16149): the call is open again with a new ceiling, and the
+(`Projector::helperStartedACommand()`, card#16148), or at a heartbeat of its agent, when that still
+waits for a person and the helper was let go during the wait (`Projector::putBackTheHelpersOfAWait()`, card#16149): the call is open again with a new ceiling, and the
 absence, from when the floor dropped the helper to when the fold put it back, is a `helper_returns` row.
 So a helper that works three hours counts for three, and one that falls silent counts for 60
 minutes more: the floor dropped it then. When its real stop arrives the fold moves `closed_received_at` to the real
@@ -492,8 +492,10 @@ the absences are why every path agrees:
   its original ceiling (both come from the events' `received_at`). A helper it leaves open until rebuild time
   still counts only to its ceiling. The transition rows already written are not deleted, the
   `offline_quiesce` ones included, nor are the `helper_returns` rows, which a replay could not write again.
-  The exception is a helper that finished while the fold was over an hour behind: it counts to the ceiling the
-  floor let it go at, and after a rebuild to its stop (`FLEET-STATE.md` § 6.6, card#16204);
+  The exception is a helper the sweep let go whose later commands were folded over an hour after their receipt
+  (`FLEET-STATE.md` § 6.6, card#16204): until it comes back, and for good if it never does, it counts to the ceiling the
+  floor let it go at. After a rebuild it counts to the earliest of its close, the ceiling of its last command or of
+  a wait's end, and a kept `offline_quiesce` transition, so it can count for longer;
 - a helper the server closed early reads the same before and after its real stop arrives.
 
 ### 5.3 The purge must not outrun the job

@@ -1002,7 +1002,8 @@ at the close, by `offline_quiesced_sessions`; a resume after an exit follows no 
 `parent_call_id` disproves either close the sweeper makes on a guess, the ceiling's and quiescence's, and puts the
 helper back on the floor, if it is folded within 60 minutes of its receipt ([§ 6.5](#65-the-fold)). Its agent's return alone brings no helper back, **unless the agent
 is back still waiting for a person** (card#16149): a waiting helper starts no command, so the seat's first heartbeat puts back
-each helper quiescence closed during the wait in progress, if it has a sign of life since the seat's last wait (above).
+each helper quiescence closed during the wait in progress, if it has a sign of life since the seat's last wait (above). A seat that waits
+and never lost contact has back, at its next heartbeat, a helper the ceiling closed because the fold was behind (card#16204).
 The projections are idempotent upserts precisely so this path is ordinary rather than special.
 
 #### 4.6.1 The turn has no timer of its own
@@ -2997,7 +2998,8 @@ the helper: the ceiling for the first close, the close's own instant for the sec
 back when it is folded. **One that waited past its own ceiling puts nobody back** (card#16204): the ceiling it would give has passed, so
 the sweep would close the call again at its next pass, and a fold working through hours of backlog would repeat that at
 each command. The closed call keeps its ceiling, no row is written, and the helper is back at its first command folded
-within 60 minutes of its receipt. The row is the same row, so the helper keeps its `call_id`, its `opened_*`, its title and its
+within 60 minutes of its receipt. One folded at 59 minutes gives the helper a minute, so a helper can be away more than once
+before the fold has caught up. The rule is `Projector::putHelperBack()`'s, so it binds the heartbeat's return (below) too. The row is the same row, so the helper keeps its `call_id`, its `opened_*`, its title and its
 species. The reopen moves `subagents`, so it does send a delta. **A call the seat closed is never reopened**: its stop, its
 reap, and a session end the seat reported leave a helper no later command should bring back, and a command folded after
 the stop is ordinary, two hooks writing at once. That is why `server_session_close` is not a guess here. The one session
@@ -3027,15 +3029,21 @@ A later relabel of the same request renews nothing. The write sends no delta.
 `Projector::putBackTheHelpersOfAWait()`).** On a seat with a request open it reopens, by the same write as a helper's command,
 each dispatch call that meets all of:
 
-- its `close_source` is `server_offline`. The heartbeat is folded ahead of what the seat spooled while it was out of contact
+- its `close_source` is a guess. After `server_offline`, the heartbeat is folded ahead of what the seat spooled while it was out of contact
   ([D1 § 10.2](EVENT-SCHEMA.md#102-ordering-seq-and-gap-detection)), so a helper that stopped meanwhile is put back and then closed by its own stop, and
   no later heartbeat undoes that close;
-- it was closed at or after the oldest open request's `opened_received_at`: a helper lost before the wait began stays away;
+- it was on the floor when the wait began, at the oldest open request's `opened_received_at`; a helper lost before then stays
+  away. One closed `server_offline` was closed at or after that instant. One closed `server_orphan` has its ceiling at or after it, or
+  a command received in the 60 minutes before it. The commands are asked for because a fold that is behind had not read
+  them, nor the request that would have held the helper, when the sweep closed the call (card#16204);
 - its helper has a sign of life since the seat's last wait ([§ 4.6](#46-every-open-fact-has-a-ceiling)).
 
-The ceiling is that heartbeat's `received_at` plus 60 minutes, the absence is a `helper_returns` row to the fold's clock, and a
+The ceiling is that heartbeat's `received_at` plus 60 minutes, and a heartbeat for which that has passed puts nobody back. The absence is a `helper_returns` row to the fold's clock, and a
 delta is sent. A request answered while the seat was out of contact, in a batch the reporter had built with no heartbeat due, is
-resolved before the heartbeat arrives, and that helper is back at its next command.
+resolved before the heartbeat arrives, and that helper is back at its next command. So is one whose request was answered before the
+first heartbeat the fold reads within 60 minutes of its receipt, and one that first worked again, after an hour of silence, during
+a wait of another helper's that began while the fold was stopped. A seat that has gone out of contact while the fold is
+between 15 and 60 minutes behind still has its helper put back by each heartbeat of the backlog and dropped at the next sweep pass.
 
 **Arrival order for visiting, `(event_time, seq_epoch, seq)` for applying.** The fold *reads* in
 `events.id` order because `seq` cannot carry a cursor at all: it can have permanent holes
@@ -3361,8 +3369,9 @@ for `subagents[].species`; an allocation that read the open `calls` of other sea
 state a replay cannot re-read — this sentence's defect by construction — which is what the lookup-first write
 avoids. **A helper that came back is reproduced** (card#16148): live, its call was closed by the sweeper, reopened by the
 next command and renewed by the ones after; replayed, it is never closed and is renewed by each, so both reach the same
-row and the same ceiling. The exception is a helper that finished while the fold was over an hour behind
-([§ 6.5](#65-the-fold)): live, its call keeps the ceiling the floor let it go at, and the replay gives it its last command's.
+row and the same ceiling. The exception is a helper the sweeper let go whose later commands were folded over an hour after their
+receipt ([§ 6.5](#65-the-fold)): until it comes back, and for good if it stopped or fell silent first, its live call keeps the ceiling the floor let
+it go at, and the replay gives the call its last command's, or the one the end of a wait sets.
 **`helper_returns` is a kept record, like `seat_state_transitions`**: a replay runs no sweep, so it
 meets neither close a helper comes back from and could not write the absences again, and `reset()` leaves both alone. Two replay behaviours stated: a
 call the SWEEPER closed (the orphan close or `quiesce()`, each an UPDATE
@@ -3393,7 +3402,7 @@ Where a replay does not reproduce the live row, none of it defended: **while a w
 of its last command until the next sweep pass holds it again, and a stats run in those seconds counts it short; **a helper the
 sweeper let go during the wait** is open after a replay until the next pass, and if its session then ended and the reporter's own
 close of it was lost, its closed row has a later ceiling than the live one; **a request folded after the sweep closed a helper, and
-received before that helper's ceiling**, renews it on a replay only; **a helper whose ceiling had passed and which no sweep had
+received before that helper's ceiling**, renews it at its end on a replay only, unless a heartbeat had put the helper back by then; **a helper whose ceiling had passed and which no sweep had
 closed when the request was folded** is held live and not renewed on a replay; **a helper let go because its seat's reporting was off** ([§ 4.6](#46-every-open-fact-has-a-ceiling)), when reporting is on again before
 the wait ends, is open after a replay, where the end of the wait gives it 60 minutes from its receipt: the live row keeps its ceiling, and a repair
 of the stats after such a rebuild counts the helper to the later one;
@@ -8167,8 +8176,8 @@ the floor had it, by every path (`plan-16028-stats.md` § 5.2).
   a ceiling 60 minutes after that command's receipt, and one `helper_returns` row from when the floor dropped it to the
   fold's clock. The one that had finished is seen and gone in two deltas. The seat's four closes stand and record nothing.
   The `inferred_silence` end leaves the helper open and closes the session's ordinary call; the `logout` closes both. The
-  idle one reads `working`. The one in the backlog is back once, at its first command folded within an hour of its receipt, with one
-  `helper_returns` row, and stays; the one that had stopped is never shown again and records nothing. `mezzanine:rebuild` leaves each helper's row and its absences equal. The scheduled runs, a
+  idle one reads `working`. The one in the backlog is back at its first command folded within an hour of its receipt, not before, and stays, with one
+  `helper_returns` row; the one that had stopped is never shown again and records nothing. `mezzanine:rebuild` leaves each helper's row and its absences equal. The scheduled runs, a
   repair, a rebuild with a repair and a first fill count one figure, the time on the floor.
 - **RED, each seen to fail:** no reopen; one column of the close left standing; only `server_orphan` a guess; `left_at` taken
   from the ceiling for both closes; any closed call reopened; `server_session_close` a guess; an `inferred_silence` end that
@@ -8224,13 +8233,17 @@ quiescence closed during that wait, each with a sign of life since the seat's la
   Then, each behind that heartbeat and followed by another: the helper's stop with the request still open; the answer and the stop; a
   restarted reporter's reap. The same outage with no request; one that ended before the request opened; one the seat is back from with
   `enabled: false`. AT-D2-38's Friday helper beside a helper of Monday's session, both lost at 09:51; its helper whose command ran past the
-  last wait's end.
+  last wait's end. On a seat that stays in contact, the fold stopped while a helper works and then asks, its call closed at the ceiling before the
+  fold resumes: with the request open, received before that close and after it, and with it answered half an hour before. A helper silent for an hour
+  when another's wait begins. A seat out of contact whose heartbeats are all over an hour old when they are folded.
 - **GREEN:** the helper is open under the same `call_id` with a ceiling 60 minutes after the heartbeat's receipt to the millisecond, in one delta,
   with one `helper_returns` row from the sweep's close to the fold's clock, and the seat is `blocked`. Closed by its stop or by the reap it stays
   closed, with one `helper_returns` row. With no request, a request opened since, or `enabled: false`, nobody is back. Monday's helper is back and
-  Friday's is not; the one with the command across the end is. The scheduled runs, a repair, a rebuild with a repair and a first fill count one
+  Friday's is not; the one with the command across the end is. The helper that asked while the fold was stopped is back when the fold is, with one row, and stays for
+  the wait, or for an hour from its answer, and a rebuild after the answer leaves the same row. The silent one stays away, and the old heartbeats bring nobody back. The scheduled runs, a repair, a rebuild with a repair and a first fill count one
   figure, the time on the floor.
-- **RED, each seen to fail:** no return; a ceiling from the fold's clock; a return with no request open, of a call closed before the request, or of a
+- **RED, each seen to fail:** no return; no return of a call closed at its ceiling, a return of one whose hour was up when the wait began, or its
+  hour read from the row's ceiling alone; a return by a heartbeat whatever its age; a ceiling from the fold's clock; a return with no request open, of a call closed before the request, or of a
   call the seat closed; the sign of life left out, read without its bound on when the command started, or without part 3; the seat's
   `enabled` flag not read, or read by the sweeper alone.
 - **Control:** AT-D2-37's helper, whose agent waits for nobody, is not back at a heartbeat.

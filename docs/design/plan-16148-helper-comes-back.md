@@ -384,7 +384,11 @@ live one after a quiescence, no longer exists.
    here. One of the fields it rewrites is `orphan_due_at`, from which a later return of a helper
    closed at its ceiling reads `left`; that record would then start late, and where the rewritten
    ceiling is still to come it would start after it ends, which the Stats read as no absence.
-6. **Counters and predicates**, as for every rebuild (§ 6.6).
+6. **A helper the server let go whose later commands were folded over an hour after their receipt**
+   (card#16204). None of them reopens the live row, which keeps the ceiling it was closed at until the
+   helper comes back, and for good if it stopped or fell silent first. A replay renews its open row by each,
+   so its ceiling is later, and a Stats repair after a rebuild can count the helper for longer.
+7. **Counters and predicates**, as for every rebuild (§ 6.6).
 
 ### 3.6 Rejected alternatives
 
@@ -577,7 +581,8 @@ every earlier one, so it still finds every helper that overlaps the stretch.
 
 **A fold that has fallen behind** is covered by the same proof, which is why `returned_at` is the
 fold's clock. The sweep, which is running, drops a helper at its ceiling or at a quiescence; the
-helper's commands are received and wait; when the fold resumes, the first of them reopens the row
+helper's commands are received and wait; when the fold resumes, the first of them that is folded within
+60 minutes of its receipt reopens the row (an older one leaves it closed, card#16204)
 and the record ends at that instant, which is when the floor showed the helper again. A scheduled
 run that collected the minutes between saw a closed row and counted the helper to `left_at`; a
 repair afterwards subtracts `[left_at, returned_at]` and counts the same. What a stalled fold still
