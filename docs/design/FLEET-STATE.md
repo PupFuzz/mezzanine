@@ -1000,7 +1000,7 @@ offline mid-session and comes back in it, says nothing about that number, and wa
 at the close, by `offline_quiesced_sessions`; a resume after an exit follows no inference.
 **A helper's dispatch call re-opens at the helper's next command** (card#16148): a `tool.start` that names it as
 `parent_call_id` disproves either close the sweeper makes on a guess, the ceiling's and quiescence's, and puts the
-helper back on the floor ([§ 6.5](#65-the-fold)). Its agent's return alone brings no helper back, **unless the agent
+helper back on the floor, if it is folded within 60 minutes of its receipt ([§ 6.5](#65-the-fold)). Its agent's return alone brings no helper back, **unless the agent
 is back still waiting for a person** (card#16149): a waiting helper starts no command, so the seat's first heartbeat puts back
 each helper quiescence closed during the wait in progress, if it has a sign of life since the seat's last wait (above).
 The projections are idempotent upserts precisely so this path is ordinary rather than special.
@@ -2994,7 +2994,10 @@ with nothing from the seat behind them: `server_orphan`, at the ceiling, and `se
 the ceiling a renewal would, and writes one `helper_returns` row ([§ 6.4](#64-ddl)). `left_at` is when the floor dropped
 the helper: the ceiling for the first close, the close's own instant for the second, whose ceiling is still to come.
 `returned_at` is the fold's clock, not the event's `received_at`: a command that waited for a stalled fold puts the helper
-back when it is folded. The row is the same row, so the helper keeps its `call_id`, its `opened_*`, its title and its
+back when it is folded. **One that waited past its own ceiling puts nobody back** (card#16204): the ceiling it would give has passed, so
+the sweep would close the call again at its next pass, and a fold working through hours of backlog would repeat that at
+each command. The closed call keeps its ceiling, no row is written, and the helper is back at its first command folded
+within 60 minutes of its receipt. The row is the same row, so the helper keeps its `call_id`, its `opened_*`, its title and its
 species. The reopen moves `subagents`, so it does send a delta. **A call the seat closed is never reopened**: its stop, its
 reap, and a session end the seat reported leave a helper no later command should bring back, and a command folded after
 the stop is ordinary, two hooks writing at once. That is why `server_session_close` is not a guess here. The one session
@@ -3358,7 +3361,9 @@ for `subagents[].species`; an allocation that read the open `calls` of other sea
 state a replay cannot re-read — this sentence's defect by construction — which is what the lookup-first write
 avoids. **A helper that came back is reproduced** (card#16148): live, its call was closed by the sweeper, reopened by the
 next command and renewed by the ones after; replayed, it is never closed and is renewed by each, so both reach the same
-row and the same ceiling. **`helper_returns` is a kept record, like `seat_state_transitions`**: a replay runs no sweep, so it
+row and the same ceiling. The exception is a helper that finished while the fold was over an hour behind
+([§ 6.5](#65-the-fold)): live, its call keeps the ceiling the floor let it go at, and the replay gives it its last command's.
+**`helper_returns` is a kept record, like `seat_state_transitions`**: a replay runs no sweep, so it
 meets neither close a helper comes back from and could not write the absences again, and `reset()` leaves both alone. Two replay behaviours stated: a
 call the SWEEPER closed (the orphan close or `quiesce()`, each an UPDATE
 that writes no event) whose helper has started no command since is reopened by the replay with its species — the row is found — and, where the log holds no
@@ -8155,18 +8160,21 @@ the floor had it, by every path (`plan-16028-stats.md` § 5.2).
   close, a `logout`), each then named by a command; one brought back by a backlog that also holds the session's
   `inferred_silence` end, and the same with a `logout`; one silent for 95 minutes with an `inferred_silence` end at 90; one
   reported `idle` before it was dropped, that sends `working` and a command; one whose command was received before the
-  quiescence and folded after it.
+  quiescence and folded after it; one that starts a command every ten minutes for 200 minutes with the sweeper running and the
+  fold stopped, the backlog then folded an event at a time with a sweep after each; the same for one that stopped two hours before the
+  fold resumed.
 - **GREEN:** the helper is in `subagents[]` from its next command, in one delta, under the same `call_id` and `opened_*`, with
   a ceiling 60 minutes after that command's receipt, and one `helper_returns` row from when the floor dropped it to the
   fold's clock. The one that had finished is seen and gone in two deltas. The seat's four closes stand and record nothing.
   The `inferred_silence` end leaves the helper open and closes the session's ordinary call; the `logout` closes both. The
-  idle one reads `working`. `mezzanine:rebuild` leaves each helper's row and its absences equal. The scheduled runs, a
+  idle one reads `working`. The one in the backlog is back once, at its first command folded within an hour of its receipt, with one
+  `helper_returns` row, and stays; the one that had stopped is never shown again and records nothing. `mezzanine:rebuild` leaves each helper's row and its absences equal. The scheduled runs, a
   repair, a rebuild with a repair and a first fill count one figure, the time on the floor.
 - **RED, each seen to fail:** no reopen; one column of the close left standing; only `server_orphan` a guess; `left_at` taken
   from the ceiling for both closes; any closed call reopened; `server_session_close` a guess; an `inferred_silence` end that
   closes a helper (the backlog's and the rebuild's helpers leave); the reopen marked on the row; `helper_returns` deleted by
   the rebuild, not read by the stats, or purged ahead of them; the quiescence bound asked from the open; `returned_at` taken
-  from the command's receipt; a closed call's activity report dropped.
+  from the command's receipt; a closed call's activity report dropped; a command that brings its helper back whatever its age.
 - **Control:** AT-D2-36's command after a stop, and AT-D2-16's closes, which write no event.
 
 ### AT-D2-38 a helper stays while its desk waits for a person

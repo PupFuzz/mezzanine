@@ -735,6 +735,10 @@ class Projector
      * back a helper the server let go on a guess (§ 6.5). A call the SEAT closed stays closed, with its ceiling:
      * a command folded after the helper's stop must not bring it back.
      *
+     * A command that waited for the fold past its own hour brings nobody back: the sweep would close the helper
+     * again at its next pass, and a backlog would repeat that at every command. The closed row keeps its ceiling,
+     * which is when the floor let the helper go. An open row takes the ceiling whatever its time, as a replay needs.
+     *
      * The new ceiling is counted from the command's receipt, so a rebuild reaches the same one: it runs no sweep,
      * so it finds open a row the sweep had closed, and only renews it (§ 6.6). The one close of the server's a
      * replay does make is `server_session_close`, which no command undoes.
@@ -751,7 +755,7 @@ class Projector
 
         if ($dispatch->closed_at === null) {
             DB::table('calls')->where('id', $dispatch->id)->update(['orphan_due_at' => $ceiling]);
-        } elseif (in_array($dispatch->close_source, ServerClose::GUESSES, true)) {
+        } elseif (in_array($dispatch->close_source, ServerClose::GUESSES, true) && $ceiling > Clock::sql(now())) {
             $this->putHelperBack($e->seatRef, $dispatch, $ceiling);
         }
     }

@@ -491,7 +491,9 @@ the absences are why every path agrees:
   (`RebuildCommand.php`, `reset()`), and the replay gives each call its original received time and
   its original ceiling (both come from the events' `received_at`). A helper it leaves open until rebuild time
   still counts only to its ceiling. The transition rows already written are not deleted, the
-  `offline_quiesce` ones included, nor are the `helper_returns` rows, which a replay could not write again;
+  `offline_quiesce` ones included, nor are the `helper_returns` rows, which a replay could not write again.
+  The exception is a helper that finished while the fold was over an hour behind: it counts to the ceiling the
+  floor let it go at, and after a rebuild to its stop (`FLEET-STATE.md` § 6.6, card#16204);
 - a helper the server closed early reads the same before and after its real stop arrives.
 
 ### 5.3 The purge must not outrun the job
