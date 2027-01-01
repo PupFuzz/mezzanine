@@ -9,8 +9,8 @@ use Tests\TestCase;
  * back without passing through either, and shows its whole face above its desk** — `docs/design/plan-13033-stage2-3d-floor.md`
  * § 16 (card#15102). `seated-body-probe.mjs` seats every species at a desk of the floor screen's own scene
  * of the shipped default through the shipped `floor3d/seat-fit.js`, reads its points through Three's skinning in every
- * pose a sitter shows, and holds them to the desk, the chair's boxes at its placement (`chairSolids()`, held to the kit's
- * file) and what stands on the desk, measured off the kit's files;
+ * pose a sitter shows, and holds them to the desk, the chair's boxes at its placement (`chairSolids()`, held to the
+ * built chair) and what stands on the desk, measured off the kit's files; holds the built desk to its slab;
  * reads the empty chair of `leave-stale`'s stale desk where it stands; and paints a floor again with a desk moved, holding
  * the sitter and its chair to where a floor first painted so stands them.
  *

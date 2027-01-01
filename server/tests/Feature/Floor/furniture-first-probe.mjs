@@ -1,13 +1,14 @@
 /**
  * THE 3-D FLOOR's ROOM IS FURNISHED FROM ITS FIRST FRAME — `floor3d/furniture.js` stands every kit piece the world places
- * on its first rebuild, before any kit file has answered: a stand-in box until its file does, then the model. argv[2] is
- * the client's `wire/` directory (shipped or a mutated copy), stdin is `{ "scenes": [{ run, scene }, …] }` — the scenes
+ * on its first rebuild, before any kit file has answered: a stand-in box until its file does, then the model; and every
+ * built piece as its model at once, with nothing asked for. argv[2] is the client's `wire/` directory (shipped or a mutated copy), stdin is `{ "scenes": [{ run, scene }, …] }` — the scenes
  * the harness's floor screen drew — and stdout is `{ "legs": { "<leg>": [defect, …] }, "printed": { … } }`.
  *
  * The legs:
  * - `waiting` — over every drawn scene, with a fetch that never answers, the first rebuild covers each kit placement
  *   with a footprint (the characters are drawn at once, from code; a placement with nothing drawn is bare floor under
- *   them), in at most two draw calls for the waiting pieces.
+ *   them), in at most two draw calls for the waiting pieces — and those boxes stand for the kit placements alone: each
+ *   placement of a `BUILT` kind is drawn as its model on that first rebuild.
  * - `answered` — once every file has answered, no stand-in is left: every mesh draws a model's geometry, not the box.
  * - `failed` — art the furniture cannot draw is reported under the scene's own asset ids (FLOOR.md § 10.6 item 8), which
  *   are the ones its strip's § 9 F14 line is raised for: a kit file answered with an HTTP error, one that does not parse,
@@ -45,9 +46,9 @@ process.on('unhandledRejection', (e) => legs.failed.push(`unhandled: ${e?.messag
 
 /** a box's vertex count as the furniture draws it, its edges marked: what a stand-in's geometry holds */
 const BOX_VERTICES = marked(new BoxGeometry(1, 1, 1)).getAttribute('position').count;
-/** How many of `group`'s meshes draw a box in the placeholder's trim. */
+/** `group`'s meshes that draw a box in the placeholder's trim. */
 const boxesIn = (group) => group.children.filter((m) => `#${m.material.color?.getHexString()}` === PLACEHOLDER
-    && m.geometry.getAttribute('position').count === BOX_VERTICES).length;
+    && m.geometry.getAttribute('position').count === BOX_VERTICES);
 
 /** Long enough for every promise already able to settle to have settled. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
@@ -100,7 +101,8 @@ const roomReports = async (scene, module) => {
 
 for (const { run, scene } of scenes) {
     const world = floorWorld(scene);
-    const kit = [...placementsOf(world, KITMAP.DRESSED, HOUSE.dressing3d)].filter(([kind]) => KITMAP.FILES[kind] !== undefined);
+    const placed = [...placementsOf(world, KITMAP.DRESSED, HOUSE.dressing3d)];
+    const kit = placed.filter(([kind]) => KITMAP.FILES[kind] !== undefined);
     const wanted = kit.reduce((n, [, placements]) => n + placements.length, 0);
 
     if (wanted === 0) legs.waiting.push(`CONTROL: [${run}] the world places no kit piece`);
@@ -114,12 +116,24 @@ for (const { run, scene } of scenes) {
     const covered = pending.footprints().filter((f) => kinds.has(f.kind)).length;
     // a placeholder desk (§ 9 F14) is the one box that is no stand-in
     const slabs = world.desks.some((d) => d.placeholder) ? 1 : 0;
-    const boxes = boxesIn(group) - slabs;
+    const boxes = boxesIn(group).length - slabs;
+    /** how many pieces the boxes stand for, a placeholder desk's own (its slab and seat) left out */
+    const boxed = boxesIn(group).reduce((n, m) => n + m.count, 0) - (new Map(placed).get('placeholder')?.length ?? 0);
 
     printed[run] = { kitPlacements: wanted, coveredWaiting: covered, waitingMeshes: group.children.length };
 
     if (covered !== wanted) legs.waiting.push(`[${run}] ${covered} of ${wanted} kit placements are drawn before their files answer — the rest is bare floor under the characters`);
     if (boxes > 2) legs.waiting.push(`[${run}] the waiting pieces cost ${boxes} draw calls — over the two the stand-ins are budgeted`);
+
+    for (const kind of KITMAP.BUILT) {
+        const want = new Map(placed).get(kind)?.length ?? 0;
+        const drawn = pending.footprints().filter((f) => f.kind === kind).length;
+
+        if (want === 0) legs.waiting.push(`CONTROL: [${run}] the world places no built ${kind}`);
+        if (drawn !== want) legs.waiting.push(`[${run}] ${drawn} of ${want} built ${kind} placements are drawn before any file answers`);
+    }
+
+    if (boxed !== wanted) legs.waiting.push(`[${run}] the stand-in boxes stand for ${boxed} pieces, not the ${wanted} whose file has not answered — a built piece waits for no file`);
 
     pending.dispose();
 
@@ -128,7 +142,7 @@ for (const { run, scene } of scenes) {
     if (!complete) legs.answered.push(`CONTROL: [${run}] a kit file never answered`);
 
     const left = furniture.footprints().filter((f) => kinds.has(f.kind)).length;
-    const stillBoxes = boxesIn(loaded) - slabs;
+    const stillBoxes = boxesIn(loaded).length - slabs;
 
     if (left !== wanted) legs.answered.push(`[${run}] ${left} of ${wanted} kit placements stand once their files answered`);
     if (stillBoxes > 0) legs.answered.push(`[${run}] ${stillBoxes} stand-in meshes are left once every file answered`);
@@ -162,8 +176,8 @@ for (const { run, scene } of scenes) {
     legs.failed.push(...idDefects(`[${run}] every file answering`, await reportsOf(KITMAP, async (url) => bytesOf(url)), []));
     legs.failed.push(...idDefects(`[${run}] the ${lamp}'s file unparseable`, await reportsOf(KITMAP, async (url) => (url.endsWith(KITMAP.FILES[lamp]) ? new ArrayBuffer(8) : bytesOf(url))), pieceAsset(lamp)));
 
-    globalThis.window = { fetch: async (url) => ({ ok: !url.endsWith(KITMAP.FILES.chair), arrayBuffer: async () => bytesOf(url) }) };
-    legs.failed.push(...idDefects(`[${run}] the chair's file answered with an HTTP error`, await reportsOf(KITMAP), desksOf));
+    globalThis.window = { fetch: async (url) => ({ ok: !url.endsWith(KITMAP.FILES.monitorFrame), arrayBuffer: async () => bytesOf(url) }) };
+    legs.failed.push(...idDefects(`[${run}] the monitor's file answered with an HTTP error`, await reportsOf(KITMAP), desksOf));
 
     // under node the asset route's path names no file, so the page's own load of the kind map is refused
     const noMap = await loadKitMap().catch(() => null);
@@ -180,8 +194,6 @@ for (const { run, scene } of scenes) {
         ...furnitureOptions(KIT, { ready: () => { frames++; }, fetch: (url) => new Promise((resolve, reject) => { answers.push({ url, resolve, reject }); }) }),
         failed: (ids) => reports.push(...ids),
     });
-
-    old.rebuild(world);
 
     // a geometry kept to draw from carries its edges' marks (`marked()`); its `dispose` is what releases its GPU buffers
     const { setAttribute, dispose } = BufferGeometry.prototype;
@@ -202,6 +214,8 @@ for (const { run, scene } of scenes) {
         kept.delete(this);
         dispose.call(this);
     };
+
+    old.rebuild(world);
 
     // one file answers before the set is disposed of, one fails after it and the rest answer after it
     const [early, lost, ...late] = answers;

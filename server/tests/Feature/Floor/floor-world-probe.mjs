@@ -87,6 +87,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readGlb } from '../../../../tools/floor-models/glb.mjs';
 
 const wire = process.argv[2];
 const floor = join(wire, '..', 'floor');
@@ -192,10 +193,7 @@ const FACT_KINDS = ['label', 'currency', 'lag', 'gauge-pct', 'badge', 'flag', 's
  * front) — or the defects that keep it from being a couch the world can seat interns on and lengthen.
  */
 function measureCouch(file) {
-    const b = readFileSync(join(KIT, file));
-    const jsonLength = b.readUInt32LE(12);
-    const gltf = JSON.parse(b.subarray(20, 20 + jsonLength).toString('utf8'));
-    const bin = 20 + jsonLength + 8;
+    const { json: gltf, bin } = readGlb(join(KIT, file));
     const defects = [];
     const read = (index) => {
         const a = gltf.accessors[index];
@@ -203,9 +201,9 @@ function measureCouch(file) {
         const [bytes, get] = { 5126: [4, 'readFloatLE'], 5123: [2, 'readUInt16LE'], 5125: [4, 'readUInt32LE'] }[a.componentType];
         const n = { VEC3: 3, SCALAR: 1 }[a.type];
         const stride = view.byteStride ?? bytes * n;
-        const start = bin + (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
+        const start = (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
 
-        return Array.from({ length: a.count }, (_, i) => Array.from({ length: n }, (__, k) => b[get](start + i * stride + k * bytes)));
+        return Array.from({ length: a.count }, (_, i) => Array.from({ length: n }, (__, k) => bin[get](start + i * stride + k * bytes)));
     };
     const identity = (node) => (node.matrix === undefined) && [0, 0, 0].every((v, k) => (node.translation?.[k] ?? 0) === v)
         && [0, 0, 0, 1].every((v, k) => (node.rotation?.[k] ?? v) === v) && [1, 1, 1].every((v, k) => (node.scale?.[k] ?? 1) === v);

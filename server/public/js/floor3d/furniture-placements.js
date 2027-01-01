@@ -121,7 +121,7 @@ export function placementsOf(world, dressed, dressing, chairs = new Map()) {
             continue;
         }
 
-        // The drawers toward the sitter: the kit's desk is turned to face the band.
+        // The drawers toward the sitter: the desk's model, whose front they are, is turned to face the band.
         atDesk('desk', { at: centre, w: slab.right - slab.left, h: slab.top, d: depth, turn: Math.PI });
 
         if (chair !== null) {

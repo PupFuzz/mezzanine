@@ -9,12 +9,16 @@
  *   its faces' diagonals are not; a smooth sphere has none; a flat face split by a T-junction, with a zero-area triangle
  *   lying along the junction, has a line round its border and none inside; a leaf (one quad each way round) has a line
  *   round its border and none on its diagonal;
+ * - `continued` — a crease's line is carried into the flat triangle that meets it at one end: on a strip of two flat quads,
+ *   the other half of a quad holds 0 at that end and its distance at the other two corners. A box's marks hold its creases
+ *   alone; and in a fan of three flat triangles round a crease's end, a neighbour the line would cross holds its own
+ *   crease's marks alone, and one that runs back along the line holds the fan's other crease's line and not this one's;
  * - `furniture` — over every drawn scene, the shipped `floor3d/furniture.js` stands the world's furniture and every mesh's
  *   geometry carries an `edgeMark` a vertex, every material compiles with the line and the rim (and, at a desk, the
  *   desk's treatment after both), and the figures the materials share are `LOOK.edge`'s in the house theme's colours; and
  *   every mesh carries the marks `edgeMarks()` gives its own positions and normals as it stands, which catches one marked
- *   before its triangles came to meet as they do — parts marked before their merge, a couch torn by its lengthening. A
- *   mark is 0 or 1, so a couch lengthened whole keeps its file's marks and is not one of them;
+ *   before its triangles came to stand as they do — parts marked before their merge, a couch marked before it is
+ *   lengthened;
  * - `shader` — a toon material inked and then treated as a desk's patches Three's own source: the mark is passed from
  *   the vertex stage, the line is painted once the normal is known, the rim once the light is summed and before the
  *   pixel is written, and a desk's treatment after both, so a dimmed desk dims its edges;
@@ -49,17 +53,20 @@ const { toon } = await import(js('floor3d/toon.js'));
 const { brushes, mix } = await import(pathToFileURL(join(THEMES, 'paint.js')).href);
 const HOUSE = await import(pathToFileURL(join(THEMES, 'studio', 'theme.js')).href);
 
-const legs = { marks: [], furniture: [], shader: [], rules: [] };
+const legs = { marks: [], continued: [], furniture: [], shader: [], rules: [] };
 const printed = { marks: {}, furniture: {}, shader: {}, rules: {} };
 
 // ── marks: known creases ──
-/** Each triangle edge's line, `[t, k]` → whether it is drawn: edge `k` is a line unless its mark is 1 at all three vertices. */
+/**
+ * Each triangle edge's line, `[t, k]` → whether it is drawn along that edge: edge `k` is a line where its mark is 0 at both
+ * of its ends. A neighbour's line carried in the component of an edge that is none is 0 at one corner alone.
+ */
 const lines = (marks) => {
     const out = [];
 
     for (let t = 0; t < marks.length / 9; t++) {
         for (let k = 0; k < 3; k++) {
-            out.push(![0, 1, 2].every((v) => marks[9 * t + 3 * v + k] === 1));
+            out.push([1, 2].every((v) => marks[9 * t + 3 * ((k + v) % 3) + k] === 0));
         }
     }
 
@@ -119,6 +126,49 @@ leaf.forEach((tri, t) => [0, 1, 2].forEach((k) => {
     if (onBorder(e, 1, 1) !== leafLines[3 * t + k]) legs.marks.push(`a leaf: its edge ${JSON.stringify(e)} is ${leafLines[3 * t + k] ? '' : 'not '}a line`);
 }));
 printed.marks.leaf = leafLines.filter(Boolean).length;
+
+// ── continued: a crease's line across the diagonal of a flat quad ──
+/** Triangle `t`'s nine marks, a corner's three after another's, to three decimals. */
+const marksOf = (marks, t) => Array.from(marks.slice(9 * t, 9 * t + 9), (m) => +m.toFixed(3));
+/** The marks of a flat sheet of `triangles`, its borders the only creases. */
+const flatMarks = (triangles) => {
+    const { position, normal } = soup(triangles, triangles.map(() => up));
+
+    return edgeMarks(position, normal);
+};
+
+// two unit quads side by side, each cut corner to corner: the middle edge is no crease, so the left quad's lower triangle
+// meets the top border at (1, 1) alone, and the right one's upper triangle the bottom border at (1, 0) alone
+const strip = flatMarks([[[0, 0], [1, 0], [1, 1]], [[0, 0], [1, 1], [0, 1]], [[1, 0], [2, 0], [2, 1]], [[1, 0], [2, 1], [1, 1]]]);
+
+for (const [t, end, what] of [[0, 2, 'the lower triangle of the left quad carries the top border'], [3, 0, 'the upper triangle of the right quad carries the bottom border']]) {
+    const m = marksOf(strip, t);
+    const carried = [0, 1, 2].some((c) => [0, 1, 2].every((v) => m[3 * v + c] === (v === end ? 0 : 1)));
+
+    printed.marks[what] = m.join(' ');
+    if (!carried) legs.continued.push(`a strip of two flat quads: ${what}'s line from the corner they share — its marks are ${m.join(' ')}`);
+}
+
+const boxMarks = box.getAttribute('edgeMark').array;
+
+for (let t = 0; t < boxMarks.length / 9; t++) {
+    const m = marksOf(boxMarks, t);
+    const own = [0, 1, 2].every((c) => [0, 1, 2].every((v) => m[3 * v + c] === 1) || [0, 1, 2].every((v) => m[3 * v + c] === (v === c ? 1 : 0)));
+
+    if (!own) legs.continued.push(`a box's triangle ${t} carries a line beside its own creases: ${m.join(' ')}`);
+}
+
+// three flat triangles round V (0, 0), the end of the crease to (1, 0): the first owns it, the second is its neighbour
+// over the edge to (0, 1), with its far corner P, and the third closes V–P
+for (const [what, far, close, marks] of [
+    ['a neighbour the line would cross', [-0.3, -1], [0.5, -1], [1, 1, 1, 0, 1, 1, 0, 1, 1]],
+    ['a neighbour that runs back along the line', [-1, 0.2], [-1, -0.5], [1, 0, 1, 0, 1, 1, 0, 0.7, 1]],
+]) {
+    const m = marksOf(flatMarks([[[0, 0], [1, 0], [0, 1]], [[0, 0], [0, 1], far], [[0, 0], far, close]]), 1);
+
+    printed.marks[what] = m.join(' ');
+    if (m.join(' ') !== marks.join(' ')) legs.continued.push(`${what} is marked ${m.join(' ')}, not ${marks.join(' ')}`);
+}
 
 // ── furniture: every mesh marked and inked, at the house theme's figures ──
 const compiled = (material, lib) => {

@@ -9,7 +9,7 @@ use Tests\TestCase;
  * `docs/design/plan-13033-stage2-3d-floor.md` § 7 (card#13527). `desk-light-probe.mjs` reads `desk/desk-poses.js`'s
  * `LIGHTING`, the 2-D painter's `lighting-*` classes, `floor3d/desk-light.js`'s shader patches and the furniture
  * `floor3d/furniture.js` stands over the floor screen's own scenes of the shipped default, each desk given every
- * lighting in turn, and counts each desk's lit instances against the kit files of the pieces placed at it.
+ * lighting in turn, and counts each desk's lit instances against the files and models of the pieces placed at it.
  *
  * ⚠ WHAT A GREEN HERE IS NOT: a drawing. That the page draws a degraded desk's furniture, screen and bodies under its
  * lighting, and follows the feed when the lighting changes, is `tools/design/floor3d.browser.mjs`'s `lighting` row; how
