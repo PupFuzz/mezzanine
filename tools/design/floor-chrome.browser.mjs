@@ -82,6 +82,8 @@
 //   **stats-shut** — there, a finger opens the filter, and shuts it by its own button and by a press outside it; Escape shuts
 //   it and gives its line the keyboard.
 //   **stats-one** — there, the filter opens in the place of a bar's card, and by the keyboard a card in the place of the filter.
+//   **stats-keys** — with the keyboard alone, Tab meets every chart once, an arrow moves each one's bucket, and Enter on a smaller
+//   chart shows that bucket's card, from which Escape leads back to the chart.
 //   **stats-turned** — a phone turned either way with a bar's card open shuts it and gives the chart the keyboard.
 //   **stats-finger** — one finger moved up the chart scrolls the page and moves no chart, and moved across it the reverse; and
 //   the chart and the strip leave the browser the upright way alone (`touch-action: pan-y`), which a page with nothing to
