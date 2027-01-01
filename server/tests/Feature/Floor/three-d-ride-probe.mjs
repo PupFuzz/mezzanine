@@ -30,7 +30,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { furnitureKit, inertPage } from './stood-furniture.mjs';
+import { InertPath2D, furnitureKit, inertPage } from './stood-furniture.mjs';
 
 const JS = join(process.argv[2], '..');
 
@@ -247,6 +247,7 @@ const read = {};
         stops: () => [],
     });
 
+    globalThis.Path2D = InertPath2D;
     globalThis.Image = class {
         decode() { return Promise.resolve(); }
     };

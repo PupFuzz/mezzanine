@@ -32,7 +32,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { furnitureKit } from './stood-furniture.mjs';
+import { InertPath2D, furnitureKit } from './stood-furniture.mjs';
 
 const wire = process.argv[2];
 const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
@@ -120,6 +120,7 @@ class Element extends EventTarget {
 
 const page = Object.assign(new EventTarget(), { createElement: () => new Element(), body: inert, documentElement: inert, defaultView: { Element, getComputedStyle: () => ({}) } });
 
+globalThis.Path2D = InertPath2D;
 globalThis.Image = class {
     decode() { return Promise.resolve(); }
 };
