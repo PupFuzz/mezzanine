@@ -3364,10 +3364,11 @@ row and the same ceiling. **`helper_returns` is a kept record, like `seat_state_
 meets neither close a helper comes back from and could not write the absences again, and `reset()` leaves both alone. Two replay behaviours stated: a
 call the SWEEPER closed (the orphan close or `quiesce()`, each an UPDATE
 that writes no event) whose helper has started no command since is reopened by the replay with its species — the row is found — and, where the log holds no
-close of it, closed again at the next sweep if its re-materialised `orphan_due_at` has passed or the seat is `offline`, or before
-that by a `session.end` of its session that does not carry it (an `inferred_silence` one closes no helper's call), so a closed
+close of it, closed again at the next sweep if its re-materialised `orphan_due_at` has passed, unless a waiting seat keeps it
+([§ 4.6](#46-every-open-fact-has-a-ceiling)), or if the seat is `offline`, or before
+that by a `session.end` of its session that does not carry it (an `inferred_silence` one closes no dispatch call), so a closed
 call's row IS drawn until then (one the sweep closed at its ceiling has that ceiling again; one `quiesce()` closed is drawn
-for what is left of its 60 minutes); and the replay allocates afresh only for a call with no row — which, the migration having
+for what is left of its 60 minutes, and longer where a waiting seat keeps it); and the replay allocates afresh only for a call with no row — which, the migration having
 backfilled every dispatch call then in `calls`, is the one gap [§ 6.7](#67-retention-and-purge)'s row bounds (a
 spawn-first call whose `tool.start` was received late). `mezzanine:rebuild` runs no seed of its own. **What a wait did to a
 helper's ceiling is reproduced** (card#16149), as the paragraph after the next states. *Read only `events`* would forbid [§ 4.2](#42-render-precedence)'s `render_state`, which has
@@ -5179,10 +5180,10 @@ so no time zone enters it; the window's end is the `server_time` the answer carr
   had already ended, that close moves the seat from `working` to `idle` and is counted. The helper's next command opens
   the call again ([§ 6.5](#65-the-fold)), and its real stop is a second such move: two turns counted for the one that
   ended.
-- **A rebuild can add turns to the count.** The replay reopens a call the sweeper had closed. Where the call's real end was
-  received later, the replay can turn that end into a move from `working` to `idle` of its own, dated by its receipt, and the
+- **A rebuild can add turns to the count.** The replay reopens a call the sweeper had closed. Where the call's real end, or a
+  `session.end` that closes it, was received later, the replay can turn that event into a move from `working` to `idle` of its own, dated by its receipt, and the
   sweeper's row stays beside it: up to one turn more for each such call, and none more for it at a second rebuild. Where neither
-  that end nor a `session.end` that closes the call was ever received, the call stays open until a sweep closes it again ([§ 6.6](#66-rebuild-from-the-log)), which can
+  was ever received, the call stays open until a sweep closes it again ([§ 6.6](#66-rebuild-from-the-log)), which can
   add one such row, and with it one turn, at each rebuild. The live fold reopens such a call too, at its helper's next
   command ([§ 6.5](#65-the-fold)), so the two differ only for a call whose helper started nothing after the close.
 - **`mezzanine:rebuild --since=<time>` can lower `requests_answered`.** It deletes all of the seat's `attention_requests`

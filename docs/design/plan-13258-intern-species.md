@@ -426,11 +426,11 @@ instrument.
 **Two replay behaviours, stated.** *(a)* A call the sweeper closed — the orphan close (`server_orphan`,
 `Sweep::orphanCloses()`) or `quiesce()` (`server_offline`), each an UPDATE on `calls` and no event — is
 reopened by the replay, with its species (the row is found), and its `orphan_due_at` is written again from the
-receipts in the log. Where the log holds no close of it, the next sweep closes it again if that ceiling has passed
-or the seat is `offline`, and a `session.end` of its session that does not carry it closes it before that (an
-`inferred_silence` one does not). Since card#16148 the live fold reopens such a call too, at its helper's next command, so the
+receipts in the log. Where the log holds no close of it, the next sweep closes it again if that ceiling has passed,
+unless a waiting seat keeps it (D2 § 4.6), or if the seat is `offline`, and a `session.end` of its session that does not carry it closes it before that (an
+`inferred_silence` one closes no dispatch call). Since card#16148 the live fold reopens such a call too, at its helper's next command, so the
 two differ only for a helper that started none after the close: one `quiesce()` closed is drawn for what is left of its
-60 minutes (D2 § 6.6). While it is open it is
+60 minutes, and longer where a waiting seat keeps it (D2 § 6.6). While it is open it is
 on `subagents[]` in the body its row holds, which is the honest replay of the log. *(b)* The replay allocates afresh only for a call
 with no row, which after the backfill is a call whose row was purged while its `tool.start` was not — the
 spawn-first gap the retention paragraph bounds. A replay that allocates is a second writer only against the
