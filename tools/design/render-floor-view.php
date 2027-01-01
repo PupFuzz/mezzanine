@@ -23,9 +23,10 @@
  * `floor3d.browser.mjs` (card#13033 stage 2) needs the 3-D floor (`floor3d`), `/floor/{floor}/3d`'s view, the same way —
  * through the layout, as the route serves it.
  *
- * `floor-chrome.browser.mjs` needs the Stats page (`stats`) the same way.
+ * `floor-chrome.browser.mjs` needs the Stats page (`stats`) the same way, and each console page that holds a table, over the
+ * invented record `console-table-pages.php` holds for it: `tables` prints the names it takes, one to a line.
  *
- *   php tools/design/render-floor-view.php [floor|floor3d|dashboard|stats|login|console|tokens-issued [<app.url>]]
+ *   php tools/design/render-floor-view.php [floor|floor3d|dashboard|stats|login|console|tokens-issued [<app.url>]|tables|<a name of tables>]
  */
 
 use App\Admin\ConsoleModules;
@@ -43,6 +44,8 @@ require $server.'/vendor/autoload.php';
 
 $app = require $server.'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
+
+$tables = require __DIR__.'/console-table-pages.php';
 
 view()->share('errors', new ViewErrorBag);
 
@@ -86,4 +89,6 @@ echo match ($which) {
             'seatPattern' => Slug::SEAT_ID,
         ])->render();
     })(),
+    'tables' => implode("\n", array_keys($tables)),
+    default => view($tables[$which]['view'], $tables[$which]['data'])->render(),
 };

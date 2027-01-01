@@ -83,92 +83,94 @@
         </section>
     @endif
 
-    <table>
-        <thead>
-            <tr>
-                <th>Room</th><th>Floor</th><th>Seats rendered</th><th>Map</th>
-                <th>Last authored</th><th></th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse ($rows as $row)
+    <div class="table-box">
+        <table>
+            <thead>
                 <tr>
-                    <td>
-                        {{ $row['install_id'] }}
-                        @unless ($row['renders'])
-                            <br><em>no seat in this room renders</em>
-                        @endunless
-                    </td>
-                    <td>
-                        @if ($unreadable !== null)
-                            —
-                        @elseif ($row['floor'] === null)
-                            {{-- A retired room keeps its map as a record and is drawn nowhere (card#13117). --}}
-                            <strong>on no floor</strong> — the room is retired, and its map is kept as a record
-                        @else
-                            {{ $row['floor'] }}
-                            <br>{{ $row['form'] }}
-                            @unless ($row['renders'])
-                                <br><strong>no seats reported for this room</strong> — the floor
-                                draws it and says so, never omits it
-                            @endunless
-                        @endif
-                    </td>
-                    <td>{{ $row['seats'] }} {{ $row['seats'] === 1 ? 'seat' : 'seats' }}</td>
-                    <td>
-                        @if (! $row['authored'])
-                            no map authored
-                        @elseif ($row['unreadable'] !== null)
-                            <strong>this map can no longer be read:</strong> {{ $row['unreadable'] }}
-                        @else
-                            {{ $row['slots'] }} desk slots
-                            <br>revision {{ $row['map_version'] }}
-                            @if ($row['fails_the_box'] !== [])
-                                <br><strong>fails the furniture box</strong> — listed above; the
-                                room stays on the floor until a passing map is saved.
-                            @endif
-                            @if ($row['short_by'] > 0)
-                                <br><strong>floor map is short {{ $row['short_by'] }} desks</strong>
-                                — every seat past the {{ $row['slots'] }}th is drawn in § 3.2's
-                                overflow row until this map declares more.
-                            @endif
-                        @endif
-                    </td>
-                    <td>
-                        @if ($row['authored'])
-                            <x-utc-time :at="$row['updated_at']" /> by {{ $row['updated_by'] }}
-                        @else
-                            —
-                        @endif
-                    </td>
-                    <td>
-                        @if ($row['authored'])
-                            <a href="{{ route('admin.floors.edit', $row['install_id']) }}">Edit map</a>
-                            <form method="POST"
-                                  action="{{ route('admin.floors.remove', $row['install_id']) }}">
-                                @csrf
-                                <button type="submit">Remove map</button>
-                            </form>
-                        @elseif ($row['renders'])
-                            <a href="{{ route('admin.floors.create') }}">Author a map</a>
-                        @endif
-
-                        {{-- The history is offered for every room, authored or not: a room whose
-                             map was REMOVED has no current row and every one of its revisions is
-                             still there to restore (§ 6.11). --}}
-                        <br><a href="{{ route('admin.floors.revisions', $row['install_id']) }}">Revisions</a>
-                    </td>
+                    <th>Room</th><th>Floor</th><th>Seats rendered</th><th>Map</th>
+                    <th>Last authored</th><th></th>
                 </tr>
-            @empty
-                <tr><td colspan="6">
-                    No install has been provisioned yet, so there is no room to give a map to.
-                    An install exists once a seat is provisioned for it — by issuing the seat's token on the
-                    <a href="{{ route('admin.tokens.index') }}">Agent tokens</a> page or with
-                    <code>php artisan mezzanine:ingest-token:issue</code>.
-                </td></tr>
-            @endforelse
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+                @forelse ($rows as $row)
+                    <tr>
+                        <td>
+                            {{ $row['install_id'] }}
+                            @unless ($row['renders'])
+                                <br><em>no seat in this room renders</em>
+                            @endunless
+                        </td>
+                        <td>
+                            @if ($unreadable !== null)
+                                —
+                            @elseif ($row['floor'] === null)
+                                {{-- A retired room keeps its map as a record and is drawn nowhere (card#13117). --}}
+                                <strong>on no floor</strong> — the room is retired, and its map is kept as a record
+                            @else
+                                {{ $row['floor'] }}
+                                <br>{{ $row['form'] }}
+                                @unless ($row['renders'])
+                                    <br><strong>no seats reported for this room</strong> — the floor
+                                    draws it and says so, never omits it
+                                @endunless
+                            @endif
+                        </td>
+                        <td>{{ $row['seats'] }} {{ $row['seats'] === 1 ? 'seat' : 'seats' }}</td>
+                        <td>
+                            @if (! $row['authored'])
+                                no map authored
+                            @elseif ($row['unreadable'] !== null)
+                                <strong>this map can no longer be read:</strong> {{ $row['unreadable'] }}
+                            @else
+                                {{ $row['slots'] }} desk slots
+                                <br>revision {{ $row['map_version'] }}
+                                @if ($row['fails_the_box'] !== [])
+                                    <br><strong>fails the furniture box</strong> — listed above; the
+                                    room stays on the floor until a passing map is saved.
+                                @endif
+                                @if ($row['short_by'] > 0)
+                                    <br><strong>floor map is short {{ $row['short_by'] }} desks</strong>
+                                    — every seat past the {{ $row['slots'] }}th is drawn in § 3.2's
+                                    overflow row until this map declares more.
+                                @endif
+                            @endif
+                        </td>
+                        <td>
+                            @if ($row['authored'])
+                                <x-utc-time :at="$row['updated_at']" /> by {{ $row['updated_by'] }}
+                            @else
+                                —
+                            @endif
+                        </td>
+                        <td>
+                            @if ($row['authored'])
+                                <a href="{{ route('admin.floors.edit', $row['install_id']) }}">Edit map</a>
+                                <form method="POST"
+                                      action="{{ route('admin.floors.remove', $row['install_id']) }}">
+                                    @csrf
+                                    <button type="submit">Remove map</button>
+                                </form>
+                            @elseif ($row['renders'])
+                                <a href="{{ route('admin.floors.create') }}">Author a map</a>
+                            @endif
+
+                            {{-- The history is offered for every room, authored or not: a room whose
+                                 map was REMOVED has no current row and every one of its revisions is
+                                 still there to restore (§ 6.11). --}}
+                            <br><a href="{{ route('admin.floors.revisions', $row['install_id']) }}">Revisions</a>
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="6">
+                        No install has been provisioned yet, so there is no room to give a map to.
+                        An install exists once a seat is provisioned for it — by issuing the seat's token on the
+                        <a href="{{ route('admin.tokens.index') }}">Agent tokens</a> page or with
+                        <code>php artisan mezzanine:ingest-token:issue</code>.
+                    </td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
 
     <p><a href="{{ route('admin.floors.create') }}">Author a room's map</a></p>
 
