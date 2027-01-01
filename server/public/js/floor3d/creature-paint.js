@@ -398,7 +398,7 @@ export async function createCreature(document, characters, key, { species, chibi
                 materials[1].opacity = opacity;
             }
         },
-        /** Draw the body under its desk's `lighting` (§ 7.3's member, `floor3d/desk-light.js`). */
+        /** Draw the body under its desk's `lighting` (§ 7.3's member) and, a sitter's, its `art_fade` (`floor3d/desk-light.js`). */
         light: lighting.set,
         /** The `[fade, saturation]` the body is drawn under. */
         lit: lighting.read,

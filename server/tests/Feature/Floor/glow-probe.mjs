@@ -12,7 +12,8 @@
  *   with every desk put under each `LIGHTING` value in turn, screens lit and then off: `deskGlows()` lays one glow in
  *   front of each monitor whose screen is lit and none for one that is off, and one pool round each desk lamp; each lies
  *   at its desk's top with its fade inside the top's edges, a screen's between the monitor's front and the top's edge at
- *   the sitter; each is drawn under its desk's treatment — its strength the figure's times the lighting's `fade`, its
+ *   the sitter; each is drawn under its desk's treatment — its strength the figure's times the lighting's `fade` (a lamp's
+ *   also times the desk's `art_fade`, the fold-lag fade: a lit screen is a fact and is not faded), its
  *   colour's spread across the channels the figure's times the lighting's `saturation`; and nothing glows by day;
  * - `lit` — every `kind/material` `LOOK.glow.lit` names is a material the kind map paints for that kit kind, or a
  *   first-party kind's see-through parts (`glass`) its part list draws; and, over every drawn scene, the stood furniture
@@ -41,6 +42,7 @@ registerHooks({ resolve: (specifier, context, next) => (specifier === 'three' ? 
 const { LOOK, glowLevel, linear, srgb } = await import(js('floor3d/look.js'));
 const { deskGlows, shadeRects } = await import(js('floor3d/shade-rects.js'));
 const { floorWorld } = await import(js('floor/floor-world.js'));
+const { FOLD_LAG_OPACITY } = await import(js('floor/desk-layout.js'));
 const { SKY_PAINT } = await import(js('floor/floor-layout.js'));
 const { LIGHTING } = await import(js('desk/desk-poses.js'));
 const KITMAP = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'models', 'kenney-furniture-kit', 'map.js')).href);
@@ -111,10 +113,10 @@ for (const { run, world, furniture } of stood) {
     if (deskGlows(world, footprints, 'day').length > 0) legs.desks.push(`[${run}] the desks glow by day`);
 
     for (const lighting of Object.keys(LIGHTING)) {
-        for (const lit of ['on', 'off']) {
-            const under = { ...world, desks: world.desks.map((d) => ({ ...d, lighting, screen: d.screen === null ? null : { ...d.screen, lit } })) };
+        for (const [lit, artFade] of [['on', 1], ['off', 1], ['on', FOLD_LAG_OPACITY]]) {
+            const under = { ...world, desks: world.desks.map((d) => ({ ...d, lighting, art_fade: artFade, screen: d.screen === null ? null : { ...d.screen, lit } })) };
             const rects = deskGlows(under, footprints, 'night');
-            const at = `[${run}] ${lighting}, screens ${lit}`;
+            const at = `[${run}] ${lighting}, screens ${lit}, art at ${artFade}`;
             const screens = rects.filter((r) => r.kind === 'screen');
             const pools = rects.filter((r) => r.kind === 'lamp');
             const wantScreens = lit === 'off' ? 0 : monitors.filter((f) => under.desks.find((d) => d.key === f.desk)?.screen !== null).length;
@@ -136,7 +138,9 @@ for (const { run, world, furniture } of stood) {
                 if (Math.abs(r.y - desk.slab.top) > EPS) legs.desks.push(`${at}: a ${r.kind} glow at height ${r.y}, not its desk's top ${desk.slab.top}`);
                 if (!(r.hw >= -EPS && r.hd >= -EPS && r.soft > 0)) legs.desks.push(`${at}: a ${r.kind} glow ${JSON.stringify(r)} has no extent to fade over`);
                 if (r.blend !== 'glow') legs.desks.push(`${at}: a ${r.kind} glow blended as ${r.blend}`);
-                if (Math.abs(r.strength - figures.strength * LIGHTING[lighting].fade) > EPS) legs.desks.push(`${at}: a ${r.kind} glow at ${r.strength}, not ${figures.strength} × the ${lighting} desk's fade ${LIGHTING[lighting].fade}`);
+                const fade = LIGHTING[lighting].fade * (r.kind === 'lamp' ? artFade : 1);
+
+                if (Math.abs(r.strength - figures.strength * fade) > EPS) legs.desks.push(`${at}: a ${r.kind} glow at ${r.strength}, not ${figures.strength} × its fade ${fade} at the ${lighting} desk`);
                 if (Math.abs(spread(r.colour) - LIGHTING[lighting].saturation * spread(figures.colour)) > 2 / 255) legs.desks.push(`${at}: a ${r.kind} glow in ${r.colour} — not ${figures.colour} at the ${lighting} desk's saturation ${LIGHTING[lighting].saturation}`);
 
                 if (r.kind === 'screen') {

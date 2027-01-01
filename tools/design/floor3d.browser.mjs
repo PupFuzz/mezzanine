@@ -714,6 +714,130 @@ const actsDefects = (seen) => {
   return [d, { props, poses: turns('pose'), shown: seen.at(-1).shown }];
 };
 
+// ── the lag row: a `fold_lag` desk's art faded on the 3-D floor (`FLOOR.md` § 7.4; the plan's § 17) ──────────────────
+const { FOLD_LAG_OPACITY } = await import(pathToFileURL(join(JS, 'floor', 'desk-layout.js')).href);
+const { pictureLagLine } = await import(pathToFileURL(join(JS, 'wire', 'age-readout.js')).href);
+/** How far behind a badged seat's state is, ms: `fx-degraded`'s figure. */
+const LAG_MS = 117000;
+/** `run` with the fields `seats` gives, by seat id, set on its snapshot's seats, those in `lagging` also badged `fold_lag`. */
+const withSeats = (run, seats, lagging = []) => {
+  const out = structuredClone(run);
+  for (const seat of out.http['/api/fleet/snapshot'][0].body.installs.flatMap((i) => i.seats)) {
+    Object.assign(seat, seats[seat.seat_id] ?? {});
+    if (lagging.includes(seat.seat_id)) Object.assign(seat, { badges: ['fold_lag'], derivation: { ...seat.derivation, fold_lag_ms: LAG_MS } });
+  }
+  return out;
+};
+/** `degraded()`'s floor with its heartbeats alone, so `DARK.seat` stays at work in full light for as long as the page is read. */
+const steadyDegraded = () => { const run = degraded(); return { ...run, messages: run.messages.filter((m) => m.envelope.t === 'feed.heartbeat') }; };
+/**
+ * The row's legs: the run each loads twice, `DARK.seat` badged and not, and its media. `moving` allows motion, because under
+ * reduced motion no desk moves, lagging or not. `strapped()`'s stuck seat is `DARK.seat` too.
+ */
+const LAG_LEGS = {
+  lit: { run: steadyDegraded(), media: REDUCE },
+  moving: { run: steadyDegraded(), media: [] },
+  asleep: { run: withSeats(steadyDegraded(), { [DARK.seat]: { render_state: 'idle', activity_state: 'idle' } }), media: REDUCE },
+  strapped: { run: strapped(), media: REDUCE },
+};
+/** What one load of a leg shows: the inspection at rest, `DARK.seat`'s figures, its mark and its facts, and its desk top's luminance. */
+const lagRead = async (chrome, c, leg, badged) => {
+  const p = await open(chrome, { ...c, media: LAG_LEGS[leg].media, run: badged ? withSeats(LAG_LEGS[leg].run, {}, [DARK.seat]) : LAG_LEGS[leg].run });
+  if (p.failed) throw new Error(`${leg}, ${badged ? 'badged' : 'unbadged'}: ${p.failed}`);
+  try {
+    const i = leg === 'moving' ? await p.settle() : await rested(p);
+    const page = await p.ev(`(() => {
+      const mark = document.querySelector('#floor3d-marks .floor3d-mark[data-key="${DARK.seat}"]');
+      return {
+        mark: mark === null ? null : Number(getComputedStyle(mark).opacity),
+        levels: mark === null ? null : [...mark.children].map((g) => g.dataset.level),
+        facts: document.querySelector('#floor3d-labels .floor3d-facts[data-key="${DARK.seat}"]')?.textContent ?? null,
+      };
+    })()`);
+    const desk = i.desks.find((x) => x.key === DARK.seat);
+    await p.ev(`['floor3d-labels', 'floor3d-marks'].forEach((id) => { document.getElementById(id).style.visibility = 'hidden'; })`);
+    await sleep(200);
+    return { i, ...page, desk, body: i.clock.find((x) => x.key === DARK.seat) ?? null, top: patchLuminance(png(await p.shot()), p.stage, desk.top), errors: p.errors };
+  } finally { p.close(); }
+};
+/** Every piece of a desk, its screen, its strap and its bodies against what it is owed: its lighting's figures, times the fade where it is `badged`'s art. */
+const lagLightDefects = (i, badged, when) => {
+  const lighting = new Map(i.desks.map((x) => [x.key, x.lighting]));
+  const sources = [
+    ...i.lit.map((x) => ['furniture', x.desk, x.light, true]),
+    ...i.room.screens.map((x) => ['screen', x.desk, x.light, false]),
+    ...i.room.straps.map((x) => ['strap', x.desk, x.light, true]),
+    // a helper on the couch is a fact (§ 7.4)
+    ...i.clock.filter((x) => x.desk !== null).map((x) => [x.key === x.desk ? 'sitter' : `helper ${x.key}`, x.desk, x.light, x.key === x.desk]),
+  ];
+  return sources.flatMap(([what, key, light, art]) => {
+    const [fade, saturation] = figuresOf(lighting.get(key));
+    const want = [art && key === badged ? fade * FOLD_LAG_OPACITY : fade, saturation];
+    return sameFigures(light, want) ? [] : [`${when}: ${key}'s ${what} is drawn under [${light}] — not [${want}]`];
+  });
+};
+/** § 6's terms whose draw calls differ between the two loads, both read from `inspect().terms`. */
+const termCalls = (i) => Object.fromEntries(Object.entries(i.terms).map(([name, t]) => [name, t.calls]));
+const callDefects = (plain, badged, leg) => {
+  const [a, b] = [termCalls(plain.i), termCalls(badged.i)];
+  if (!(a.furniture > 0)) return [`CONTROL: ${leg}: the furniture drew no call — no term was measured`];
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((name) => a[name] !== b[name]).map((name) => `${leg}: the ${name} term draws ${b[name]} calls with the badge and ${a[name]} without`);
+};
+const LAG_CHECKS = {
+  lit(plain, badged) {
+    const d = [...callDefects(plain, badged, 'lit')];
+    if (plain.desk.lighting !== 'full' || badged.desk.lighting !== 'full') d.push(`CONTROL: ${DARK.seat} was drawn ${plain.desk.lighting} and, badged, ${badged.desk.lighting} — not lit in full in both`);
+    for (const [what, there] of [['furniture', badged.i.lit.some((x) => x.desk === DARK.seat)], ['screen', badged.i.room.screens.some((x) => x.desk === DARK.seat)], ['sitter', badged.body !== null]]) if (!there) d.push(`CONTROL: the badged desk draws no ${what}`);
+    const floor = 255 * [0.2126, 0.7152, 0.0722].reduce((sum, w, k) => sum + w * plain.i.look.boards[k], 0);
+    const want = floor + FOLD_LAG_OPACITY * (plain.top - floor);
+    if (!(Math.abs(plain.top - floor) > 20)) d.push(`CONTROL: the desk's top reads ${plain.top.toFixed(1)} without the badge, the floor's boards ${floor.toFixed(1)} — too close to measure a fade between`);
+    else if (Math.abs(badged.top - want) > 0.05 * Math.abs(plain.top - floor)) d.push(`the badged desk draws its top at ${badged.top.toFixed(1)} — not ${want.toFixed(1)}, ${FOLD_LAG_OPACITY} of the way from the floor's boards (${floor.toFixed(1)}) to its unbadged ${plain.top.toFixed(1)}`);
+    return d;
+  },
+  moving(plain, badged) {
+    const line = pictureLagLine(LAG_MS);
+    return [
+      ...(plain.body?.motion === true ? [] : [`CONTROL: moving: without the badge ${DARK.seat}'s clock reads motion ${plain.body?.motion}`]),
+      ...(badged.body?.motion === false ? [] : [`moving: the badged sitter's clock reads motion ${badged.body?.motion}`]),
+      ...(badged.facts?.includes(line) ? [] : [`moving: the badged desk's facts read "${badged.facts}" — without "${line}"`]),
+      ...(plain.facts?.includes(line) ? [`CONTROL: moving: the facts read "${line}" without the badge`] : []),
+    ];
+  },
+  asleep(plain, badged) {
+    if (plain.mark === null || badged.mark === null) return [`CONTROL: asleep: ${DARK.seat} has ${plain.mark === null ? 'no' : 'a'} mark over its head without the badge and ${badged.mark === null ? 'none' : 'one'} with it`];
+    return [
+      ...(plain.mark === 1 && badged.mark === FOLD_LAG_OPACITY ? [] : [`asleep: the sleeper's z's stand at opacity ${badged.mark} with the badge and ${plain.mark} without — not ${FOLD_LAG_OPACITY} and 1`]),
+      ...(JSON.stringify(plain.levels) === JSON.stringify(badged.levels) ? [] : [`asleep: the z's are lit at [${badged.levels}] with the badge and [${plain.levels}] without`]),
+    ];
+  },
+  strapped(plain, badged) {
+    return [
+      ...(badged.i.room.straps.some((x) => x.desk === DARK.seat) ? [] : [`CONTROL: strapped: ${DARK.seat} wears no strap`]),
+      ...callDefects(plain, badged, 'strapped'),
+    ];
+  },
+};
+/** The operator's reading pictures: a lagging desk beside a live one by day and by night, beside an offline one, and lagging desks with a helper and with a pennant. */
+const lagPictures = async (chrome, c, dir) => {
+  const shots = [
+    ['day', quiet(), {}, [DARK.seat], [DARK.seat, 3]],
+    ['night', atHour(quiet(), 23), {}, [DARK.seat], [DARK.seat, 3]],
+    ['beside-offline', quiet(), { 'aimla-review': { render_state: 'offline', link_state: 'offline' } }, [DARK.seat], [DARK.seat, 3]],
+    ['helper', quiet(), {}, ['aimla-pm'], ['aimla-pm', 5]],
+    ['pennant', quiet(), {}, ['aimla-review'], ['aimla-review', 5]],
+  ];
+  for (const [name, run, seats, lagging, [key, notches]] of shots) {
+    const p = await open(chrome, { ...c, media: REDUCE, run: withSeats(run, seats, lagging) }, { w: 1400, h: 1000, timezone: 'UTC' });
+    if (p.failed) throw new Error(`the ${name} picture: ${p.failed}`);
+    try {
+      await rested(p);
+      writeFileSync(join(dir, `floor3d-lag-${name}-entry.png`), await p.shot());
+      await closeUp(p, key, notches);
+      writeFileSync(join(dir, `floor3d-lag-${name}.png`), await p.shot());
+    } finally { p.close(); }
+  }
+};
+
 // ── the rows ──────────────────────────────────────────────────────────────────────────────────
 const ROWS = {
   still: {
@@ -2541,7 +2665,7 @@ const ROWS = {
     what: 'a degraded desk is lit as the 2-D floor lights it (§ 7.3): every piece of its furniture, its screen and the bodies seated at it drawn under its lighting\'s figures, for a desk of every lighting at once; and a desk the feed moves between lit and offline is redrawn live — its top, read off the canvas, faded toward the floor\'s boards by the dark figure, and lit again after it if the page was drawn before it left',
     base: { run: degraded(), media: REDUCE },
     plants: [
-      ['the bodies never lit as their desk', { plant: [P(BODIES, '        c.light(s.lighting);\n', '')] }],
+      ['the bodies never lit as their desk', { plant: [P(BODIES, '        c.light(s.lighting, s.art_fade);\n', '')] }],
       ['the screens never lit as their desk', { plant: [P(SCREENS, '            s.light.set(desk.lighting);\n', '')] }],
       ['the furniture lit in full whatever its desk', { plant: [P('js/floor3d/furniture-placements.js', 'desk: desk.key, lighting: desk.lighting', "desk: desk.key, lighting: 'full'")] }],
       ['the treatment never reaching the pixel', { plant: [P('js/floor3d/desk-light.js', '${treatment(light)}', '${treatment(`vec2( 1.0, ${light}.y )`)}')] }],
@@ -2617,6 +2741,33 @@ const ROWS = {
         if (argOf('--out') !== null && !(c.plant ?? []).length) writeFileSync(join(argOf('--out'), 'floor3d-ink-2x.png'), await p.shot());
         return { defects: d, facts: { theme: ink.theme, meshes: ink.meshes.length, pixelRatio: ratio, figures: ink.figures } };
       } finally { p.close(); }
+    },
+  },
+
+  lag: {
+    what: 'a desk badged fold_lag is drawn faded (§ 7.4): its furniture, its sitter, its strap and the marks over its head at the fold-lag fade, its screen and every other desk as their lighting alone says, its top read off the canvas half way to the floor\'s boards; its sitter stops moving and its facts say how far behind it is; and it costs no draw call',
+    base: { legs: Object.keys(LAG_LEGS) },
+    plants: [
+      ['the sitter never faded', { legs: ['lit'], plant: [P(BODIES, 'c.light(s.lighting, s.art_fade);', 'c.light(s.lighting);')] }],
+      ['the screen faded with the art', { legs: ['lit'], plant: [P(SCREENS, 's.light.set(desk.lighting);', 's.light.set(desk.lighting, desk.art_fade);')] }],
+      ['the fade never reaching the pixel', { legs: ['lit'], plant: [P('js/floor3d/desk-light.js', '${treatment(light)}', '${treatment(`vec2( 1.0, ${light}.y )`)}')] }],
+      ['a lagging desk\'s sitter still moving', { legs: ['moving'], plant: [P('js/desk/desk-render.js', 'const permitted = !lagged && ', 'const permitted = ')] }],
+      ['the z\'s at full strength over a faded sleeper', { legs: ['asleep'], plant: [P(BODIES, "        b.mark.element.style.opacity = b.spec.art_fade === 1 ? '' : String(b.spec.art_fade);\n", '')] }],
+      ['the strap never lit as its desk', { legs: ['strapped'], plant: [P('js/floor3d/desk-straps.js', '                light.set(lighting, artFade);\n', '')] }],
+      ['a second mesh for a faded strap', { legs: ['strapped'], plant: [P('js/floor3d/desk-straps.js', '                    room.add(straps.get(key).mesh);\n', "                    room.add(straps.get(key).mesh);\n                    if (artFade !== 1) room.add(onTerm(new Mesh(plane, straps.get(key).mesh.material), 'fixed'));\n")] }],
+    ],
+    async run(chrome, c) {
+      const d = [];
+      const facts = {};
+      for (const leg of c.legs) {
+        const plain = await lagRead(chrome, c, leg, false);
+        const badged = await lagRead(chrome, c, leg, true);
+        d.push(...lagLightDefects(plain.i, null, `${leg}, unbadged`), ...lagLightDefects(badged.i, DARK.seat, `${leg}, badged`), ...LAG_CHECKS[leg](plain, badged));
+        for (const r of [plain, badged]) if (r.errors.length > 0) d.push(`${leg}: uncaught: ${r.errors[0]}`);
+        facts[leg] = Object.fromEntries([['plain', plain], ['badged', badged]].map(([name, r]) => [name, { lighting: r.desk.lighting, top: Number(r.top.toFixed(1)), motion: r.body?.motion ?? null, mark: r.mark, calls: termCalls(r.i), straps: r.i.room.straps.map((x) => x.light) }]));
+      }
+      if (argOf('--out') !== null && !(c.plant ?? []).length) await lagPictures(chrome, c, argOf('--out'));
+      return { defects: d, facts };
     },
   },
 };

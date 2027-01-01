@@ -555,6 +555,8 @@ export function floorWorld(scene) {
             overflow: d.overflow,
             placeholder: d.placeholder,
             lighting: d.lighting,
+            // § 7.4's fade: the opacity the layout gave the desk's art — every art element or none — and 1 where it gave none
+            art_fade: d.elements.find((e) => e.opacity !== undefined)?.opacity ?? 1,
             slab: Object.freeze({ left: back.x, right: front.x, back: back.z, front: front.z, top: DESK_H_U, drawers: 'sitter' }),
             strap,
             // The furniture the theme draws for the desk (plan § 3.1's `parts`), each where its 2-D element stands: the
