@@ -1148,7 +1148,9 @@ on the last only when the operator has read the sandbox. Every slice: its plants
    (i) the house theme's `piece3d()` no longer draws the restroom door's leaf: `FLOOR.md` § 6.7 item 2 makes the leaf and
    the slider's field the renderer's at the scene's rects, which the world lifts (`restroom_doors`); the field is a
    material's colour, vacant or occupied, not a texture; (j) the birds fly the chord between their ends lifted by the 2-D
-   arc's lift (`arcLift()`) as a height, a desk's end its top and the birdhouse's its picture row; `HOP_SCALE` moves to
+   arc's lift (`arcLift()`) as a height, a desk's end its top and the birdhouse's its perch's picture row, and at its
+   hole the bird is centred on the hole; the birdhouse is painted into the band's picture, one draw call with it (`floor/bird.js`'s `paintBirdhouse()`, the 2-D
+   floor's shapes, its hole the windows' sky); `HOP_SCALE` moves to
    `floor/bird.js` at its second caller; (k) **§ 6's transient term is re-derived to 20**: A20's singing bird, perched
    on the origin desk while the ring runs, is a call the derivation above did not count — 1 (the ring) + 1 (the singer) +
    2 × 6 (a bird and its envelope a desk) + 6 (a cross-fade a desk) — and the total's bound is unchanged; the browser

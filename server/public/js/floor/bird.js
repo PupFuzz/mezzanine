@@ -3,7 +3,7 @@
  * ring) and of the birdhouse every floor's back wall carries, as plain shape lists the painter turns into
  * SVG (card#12241's art specification, the operator's choices of 2026-10-23: *"I choose the bird carrying the
  * envelope"*; the singing bird and one ring of notes; *"the birdhouse on a bracket … to the right of the
- * clock"*).
+ * clock"*) — and the birdhouse's canvas form, which the 3-D floor's back wall is painted with.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THIS FILE DRAWS AND DECIDES NOTHING. Which edge fires, from which desk to which, and for how many frames
@@ -17,6 +17,8 @@
  * The palette is the art specification's table, one export here; the sizes are its numbers: a bird body
  * 18 × 14.4 px, an envelope 14 × 10 px with a red seal, the ring's sixteen notes.
  */
+
+import { skyPaint } from './floor-layout.js';
 
 /** card#12241's palette, in the specification's own table order. */
 export const PALETTE = Object.freeze({
@@ -183,4 +185,44 @@ export function birdhouseShapes(portal, sky) {
         ['circle', { cx: mouth.x, cy: mouth.y, r: mouth.r, class: `portal-hole sky-${sky ?? 'unset'}`, stroke: P.portal_outline, 'stroke-width': 1.2 }],
         ['path', { d: `M ${perch.x} ${perch.top} L ${perch.x} ${perch.tip}`, stroke: P.portal_outline, 'stroke-width': 2, 'stroke-linecap': 'round' }],
     ];
+}
+
+/**
+ * THE BIRDHOUSE ON A CANVAS: `birdhouseShapes()` painted in their order through `g`, whose transform maps the scene's px.
+ * A canvas reads no stylesheet, so the hole, which the 2-D sheet fills by its class, takes its sky here from `skyPaint()`.
+ *
+ * @param {CanvasRenderingContext2D} g
+ * @param {object} portal the scene's portal geometry
+ * @param {string|null} sky the windows' sky phase, or null when the room has no value (§ 6.5)
+ */
+export function paintBirdhouse(g, portal, sky) {
+    const { mouth } = portal;
+    const { top, bot } = skyPaint(sky);
+    const hole = g.createLinearGradient(0, mouth.y - mouth.r, 0, mouth.y + mouth.r);
+
+    hole.addColorStop(0, top);
+    hole.addColorStop(1, bot);
+
+    for (const [tag, a] of birdhouseShapes(portal, sky)) {
+        const path = new Path2D(a.d ?? '');
+
+        if (tag === 'rect') {
+            path.roundRect(a.x, a.y, a.width, a.height, a.rx);
+        } else if (tag === 'circle') {
+            path.arc(a.cx, a.cy, a.r, 0, 2 * Math.PI);
+        }
+
+        const fill = tag === 'circle' ? hole : a.fill;
+
+        if (fill !== undefined) {
+            g.fillStyle = fill;
+            g.fill(path);
+        }
+
+        g.strokeStyle = a.stroke;
+        g.lineWidth = a['stroke-width'];
+        g.lineCap = a['stroke-linecap'] ?? 'butt';
+        g.lineJoin = a['stroke-linejoin'] ?? 'miter';
+        g.stroke(path);
+    }
 }
