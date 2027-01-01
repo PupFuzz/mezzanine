@@ -280,15 +280,13 @@ function sideTable(seat, slots = null) {
 }
 
 /**
- * § 5.1's monitor: what the seat is doing right now, or the desk's state line when no call is
- * open — "never a stale last action". `disabled`'s monitor is off (§ 7.1).
+ * § 5.1's monitor: what the seat is doing right now, or the desk's state line when `action` is null — "never a stale
+ * last action". `disabled`'s monitor is off (§ 7.1).
  */
-function monitor(desk, seat, label) {
+function monitor(desk, action, label) {
     if (desk.monitor === 'off') {
         return { lit: 'off', text: null, subagent_call: false };
     }
-
-    const action = seat.action ?? null;
 
     if (action === null) {
         return { lit: desk.monitor, text: label, subagent_call: false };
@@ -386,6 +384,9 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
     }
 
     const character = recognised && !unconfirmed && deskDrawsCharacter(state);
+    // § 5.1, § 7.5: a call the held object has open is running only while its agent is at the desk. On a desk that draws
+    // nobody it is the last thing the page was told.
+    const action = character ? (seat.action ?? null) : null;
     const currency = state === 'catching_up' || state === 'disabled' ? wasLabel(seat) : null;
     const dark = state === 'stale' || state === 'offline' ? darkPair(seat, ages) : null;
     const label = recognised ? labelLine(state, seat, ages, dark) : `${state} (${UNRECOGNISED})`;
@@ -408,6 +409,8 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
     // A stall moves nothing but the strap's star (A8), so one that stands no strap is still.
     const moves = act !== 'question' && (state !== 'stalled' || accountStuck);
     const held = heldId === null ? null : heldRendering(heldId, permitted && moves, options.reduce === true);
+    // The interns' states are as old as the last read of their seat, so theirs move only beside a character too (§ 6.3).
+    const internsMove = permitted && character;
     const table = sideTable(seat, facts.slots ?? null);
     const gauge = contextGauge(seat.context ?? null, ages.context_age);
 
@@ -443,11 +446,11 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
             ? { line: lagLine(seat, facts.derivation_stamp ?? null), glance: pictureLagLine(seat.derivation?.fold_lag_ms) }
             : null,
         config_note: configInvalid ? SENDING_NOTHING : null,
-        monitor: monitor(desk, seat, label),
+        monitor: monitor(desk, action, label),
         // § 5.1: "`0` renders nothing rather than a zero" — the count appears past one.
-        open_calls: Number.isInteger(seat.open_calls) && seat.open_calls > 1 ? seat.open_calls : null,
-        action: seat.action === null || seat.action === undefined ? null : {
-            started_at: seatClock(seat.action.started_at ?? null),
+        open_calls: character && Number.isInteger(seat.open_calls) && seat.open_calls > 1 ? seat.open_calls : null,
+        action: action === null ? null : {
+            started_at: seatClock(action.started_at ?? null),
             elapsed: ages.action_elapsed,
         },
         // § 2.4: the quiet age, ticking. On `idle` it is inside the Label line — "the same
@@ -473,14 +476,14 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
         // unconfirmed seat too — the bubble module reads `render_state` alone and cannot know.
         bubble: character ? taskBubble(seat) : null,
         held,
-        interns_held: internsHeld('A23', ['working'], table, permitted && dark === null, options.reduce === true),
+        interns_held: internsHeld('A23', ['working'], table, internsMove, options.reduce === true),
         // § 6.2 A25 (card#12749, card#12785): the snack break's two halves — the seat's, held by its own `idle` or
         // `working` (`SNACK_HELD`), and its interns'.
-        snack_held: character && SNACK_HELD.includes(state) ? heldRendering('A25', permitted && dark === null, options.reduce === true) : null,
-        snack_interns_held: internsHeld('A25', SNACK_HELD, table, permitted && dark === null, options.reduce === true),
+        snack_held: character && SNACK_HELD.includes(state) ? heldRendering('A25', permitted, options.reduce === true) : null,
+        snack_interns_held: internsHeld('A25', SNACK_HELD, table, internsMove, options.reduce === true),
         // § 6.2 A26 (card#12786): the restroom break's two halves, held by the same values (`SNACK_HELD`).
-        restroom_held: character && SNACK_HELD.includes(state) ? heldRendering('A26', permitted && dark === null, options.reduce === true) : null,
-        restroom_interns_held: internsHeld('A26', SNACK_HELD, table, permitted && dark === null, options.reduce === true),
+        restroom_held: character && SNACK_HELD.includes(state) ? heldRendering('A26', permitted, options.reduce === true) : null,
+        restroom_interns_held: internsHeld('A26', SNACK_HELD, table, internsMove, options.reduce === true),
     };
 }
 
@@ -497,9 +500,10 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
  *    its widening the same day to busy subagents).
  *
  * Whether it draws MOTION is the desk's treatment verdict, `permitted` — no lag, no `config_invalid`, no unrecognised
- * value, the floor not stilled — with the desk not drawn dark: the facts of a dark desk (`stale`, `offline`) are as old
- * as its last delivery, and a loop there would be motion no current fact holds (§ 6.3's first form). Otherwise the working
- * interns keep their laptops and sit still, which is A23's reduced form.
+ * value, the floor not stilled — on a desk that draws its character: the facts of a dark desk (`stale`, `offline`) are as
+ * old as its last delivery and those of an unconfirmed one as old as its last good read, and a loop there would be motion
+ * no current fact holds (§ 6.3's first form). Otherwise the working interns keep their laptops and sit still, which is
+ * A23's reduced form.
  */
 function internsHeld(id, states, table, permitted, reduce) {
     if (!table.stools.some((s) => states.includes(s.activity))) {
