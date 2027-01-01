@@ -5,7 +5,7 @@
 // the last answer that matches a URL is given: an `hourly` one is its body over every hour the URL asks for, and any other
 // refuses a stretch its body has no bucket in. One with a `gate` comes once a step `{"open": <its name>}` has let it. A step is `{"press": [<id>, <a button's words>|null]}`, `{"tick": <agent's name>}`,
 // `{"point": <x>, "on": <id>}` (no button held; `"kind"` as for a tap), `{"leave": <"mouse", or "pen">}`, `{"retry": <a smaller chart's title>}`, `{"tap": <x>, "kind": <"touch", or "pen">}` (these but the retry `"on"` a smaller chart by its title too), `{"drag": [<x>, <to x>, ...], "on": <id>}`, `{"hold": [<x>, <to x>, ...], "on": <id>}` (a drag not let go), `{"menu": <x>, "button": <2, or 0 for a Ctrl+click>, "on": <id>}` (a press whose lift the menu it opens keeps), `{"wheel": {...}}` (a
-// `WheelEvent`'s members), `{"key": <a key, "Shift+" before it>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. A step that is also
+// `WheelEvent`'s members), `{"focus": <id, or a smaller chart's title>}`, `{"key": <a key, "Shift+" before it>, "on": <a smaller chart's title, or none for the main chart>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. A step that is also
 // `"soon"` is read, and followed by the next, while a waiting answer is still on its way, and one that is `"late"` waits for a slow one. stdout: a reading of the page
 // after its start and after each step: what each written element says while it shows, each smaller chart by its title, the addresses put in the bar, and
 // the reads made. Any other step's reads have ended by its reading, a waiting one included.
@@ -14,6 +14,8 @@ import { Element } from '../Floor/fake-floor-page.mjs';
 
 const { ids, hidden, box, search, now, answers, steps } = JSON.parse(readFileSync(0, 'utf8'));
 const classes = new Map();
+/** The elements brought into sight since the last reading. */
+const scrolled = [];
 const gates = new Map();
 const gate = (name) => gates.get(name) ?? gates.set(name, Promise.withResolvers()).get(name);
 
@@ -54,9 +56,14 @@ class Part extends Element {
     setPointerCapture() {}
 
     focus() {
-        document.activeElement = this;
-        this.fire('focus');
+        if (document.activeElement !== this) {
+            document.activeElement?.fire('blur');
+            document.activeElement = this;
+            this.fire('focus');
+        }
     }
+
+    scrollIntoView() { scrolled.push(ids.find((id) => page.get(id) === this)); }
 }
 
 const page = new Map(ids.map((id) => [id, new Part(id)]));
@@ -132,20 +139,29 @@ function everyHour(body, from, to) {
 /** The parts of a drawing whose class is `name`. */
 const drawnAs = (name, node) => [...(node.attrs.class === name ? [node] : []), ...node.children.flatMap((child) => drawnAs(name, child))];
 
-/** The element the keyboard is on by its id, or `null` where it is on none that shows. */
+/** The element the keyboard is on by its id, or as a part of a smaller chart's card by its title, or `null` where it is on none that shows. */
 function focused() {
     const on = document.activeElement;
 
-    return on === null || on.nearest((node) => node.hidden) !== null ? null : ids.find((id) => page.get(id) === on) ?? on.name;
+    if (on === null || on.nearest((node) => node.hidden) !== null) {
+        return null;
+    }
+
+    const card = cards().find((each) => each.contains(on));
+
+    return ids.find((id) => page.get(id) === on) ?? (card === undefined ? on.name : `${card.attrs['aria-label']} ${on.name}`);
 }
 
 /** A smaller chart's card: the words over it, whether it is drawn and dimmed, its readout, and its table's rows. */
 function panel(card) {
     const [, said, trouble, retry, drawn] = card.children;
-    const [readout, , , table] = drawn.children;
+    const [readout, , plot, table] = drawn.children;
+    const [svg] = plot.children;
+    const [ring] = drawnAs('stats-ring', svg);
     const shows = (node) => (node.hidden ? null : node.words());
 
-    return { said: shows(said), trouble: shows(trouble), retry: shows(retry), drawn: !drawn.hidden, dimmed: drawn.classes().has('dimmed'), saidDimmed: said.classes().has('dimmed'), readout: readout.words(), rows: table.children[1].children[0].children[1]?.children.length ?? 0 };
+    return { said: shows(said), trouble: shows(trouble), retry: shows(retry), drawn: !drawn.hidden, dimmed: drawn.classes().has('dimmed'), saidDimmed: said.classes().has('dimmed'), readout: readout.words(), rows: table.children[1].children[0].children[1]?.children.length ?? 0,
+        stop: [svg.attrs.role, svg.attrs.tabindex, svg.attrs['aria-keyshortcuts']], name: svg.attrs['aria-label'] ?? null, live: readout.attrs['aria-live'] ?? null, ringed: ring?.attrs.visibility === 'visible' };
 }
 
 const cards = () => [...page.get('stats-states').children, ...page.get('stats-more').children];
@@ -182,6 +198,7 @@ function reading() {
         name: el('chart').attrs['aria-label'] ?? null,
         busy: el('card').attrs['aria-busy'] === 'true',
         focus: focused(),
+        scrolled: scrolled.splice(0),
         // Where the ringed bar's left side is drawn, and what the sheets over the chart say.
         ring: ring?.attrs.visibility === 'visible' ? Number(ring.attrs.x) : null,
         sheets: drawnAs('stats-sheet-words', el('chart')).map((node) => node.textContent),
@@ -252,7 +269,8 @@ const ACTS = {
     kind: () => {},
     button: () => {},
     wheel: ({ x = 0, times = 1, ...delta }) => { moving.push(Array.from({ length: times }, () => page.get('stats-chart').fire('wheel', x, 'mouse', { deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, ...delta }).prevented === true)); },
-    key: (key) => page.get('stats-chart').fire('keydown', 0, 'mouse', { key: key.replace('Shift+', ''), shiftKey: key.startsWith('Shift+') }),
+    focus: (on) => target(on).focus(),
+    key: (key, { on = 'stats-chart' }) => target(on).fire('keydown', 0, 'mouse', { key: key.replace('Shift+', ''), shiftKey: key.startsWith('Shift+') }),
     card: (key) => page.get('stats-drill').fire('keydown', 0, 'mouse', { key }),
     row: (name) => click(page.get('stats-drill-agents').children.map((item) => item.children[0]).find((button) => button.children[1].textContent === name)),
     back: (query) => { window.location.search = query; listening.popstate(); },

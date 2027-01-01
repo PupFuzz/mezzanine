@@ -181,10 +181,12 @@ function cardParts(box, title) {
         make('details', 'stats-table'), make('table'),
     ];
     const retry = Object.assign(make('button'), { type: 'button', textContent: 'retry' });
-    const svg = svgShape(doc, { el: 'svg', attrs: { class: 'stats-chart', role: 'img' } });
+    const svg = svgShape(doc, { el: 'svg', attrs: { class: 'stats-chart' } });
     const scroll = make('div', 'stats-table-box');
 
     trouble.setAttribute('role', 'status');
+    // Takes the keyboard from a chart that has gone, and is no stop of its own.
+    said.setAttribute('tabindex', '-1');
     section.setAttribute('aria-label', title);
     sheet.setAttribute('aria-label', title);
     plot.append(svg);
@@ -205,22 +207,43 @@ function cardParts(box, title) {
  * @param {Element} box what holds it
  * @param {Window} window
  * @param {string} title
- * @param {{draw: function(object, number): object, readout: function(object, number|null): string, table: function(object): object}} kind
- *        what its models are drawn, read out and written down by
+ * @param {{draw: function(object, number): object, readout: function(object, number|null): string, table: function(object): object,
+ *          places: function(object): Array<number>, usual: function(object): number}} kind what its models are drawn, read out and written
+ *        down by; the name of each of a model's places, which outlives the drawing (when its bucket begins, or its hour of the
+ *        week); and the place its readout tells while none is pointed at
  */
-export function chartPanel(box, window, title, { draw, readout, table }) {
+export function chartPanel(box, window, title, { draw, readout, table, places, usual }) {
+    const doc = box.ownerDocument;
     const { said, trouble, retry, drawn, reading, legend, plot, sheet, svg } = cardParts(box, title);
     const canvas = chartCanvas(svg);
     let chart = null;
     let drawing = null;
     let again = null;
-    /** What is under the pointer or was last tapped, or `null`. */
+    /** The name of the place under the pointer, last tapped or moved to by the keyboard, or `null`. */
     let pointed = null;
 
+    /** Where that is in the drawing: `null` for none, and -1 where it is not in it. */
+    const place = () => (pointed === null ? null : places(chart).indexOf(pointed));
+
+    /** The readout's words stay while the keyboard is ahead of the drawing, which follows once the move has settled. */
     function readOut() {
-        sayIn(reading, readout(chart, pointed));
-        canvas.mark(pointed === null ? null : drawing.box(pointed));
+        const at = place();
+
+        canvas.mark(at === null || at === -1 ? null : drawing.box(at));
+
+        if (at !== -1) {
+            sayIn(reading, readout(chart, at));
+        }
     }
+
+    function point(name) {
+        if (name !== pointed) {
+            pointed = name;
+            readOut();
+        }
+    }
+
+    const told = () => pointed ?? places(chart)[usual(chart)];
 
     function redraw() {
         if (drawn.hidden) {
@@ -234,19 +257,29 @@ export function chartPanel(box, window, title, { draw, readout, table }) {
         readOut();
     }
 
-    canvas.follow((x, y) => drawing.at(x, y), (at) => {
-        if (at !== pointed) {
-            pointed = at;
-            readOut();
-        }
+    canvas.follow((x, y) => drawing.at(x, y), (at) => point(at === null ? null : places(chart)[at]));
+    // Only the chart the keyboard is on speaks: a load would else announce every one of them.
+    svg.addEventListener('focus', () => {
+        reading.setAttribute('aria-live', 'polite');
+        point(told());
     });
+    svg.addEventListener('blur', () => reading.removeAttribute('aria-live'));
     retry.addEventListener('click', () => again());
     new window.ResizeObserver(redraw).observe(plot);
 
     return {
+        svg,
+        told,
+        point,
+        focus: (options) => svg.focus(options),
+        /** The place before or after the one told, and the first or the last. */
+        step: (by) => point(places(chart)[Math.min(places(chart).length - 1, Math.max(0, places(chart).indexOf(told()) + by))]),
+        end: (which) => point(places(chart).at(-which)),
         paint(next) {
+            const on = doc.activeElement;
+
             chart = next;
-            pointed = null;
+            pointed = on === svg ? pointed : null;
             canvas.forget();
             sayIn(said, next.none ?? next.said);
             sayIn(trouble, null);
@@ -255,9 +288,18 @@ export function chartPanel(box, window, title, { draw, readout, table }) {
             [said, drawn].forEach((node) => node.classList.remove('dimmed'));
 
             if (next.none === null) {
-                legend.replaceChildren(...next.unit === undefined ? [] : legendOf(box.ownerDocument, next));
+                legend.replaceChildren(...next.unit === undefined ? [] : legendOf(doc, next));
                 paintSheet(sheet, table(next));
+
+                if (place() === -1) {
+                    sayIn(reading, readout(next, null));
+                }
+
                 redraw();
+            }
+
+            if (on === (next.none === null ? said : svg)) {
+                (next.none === null ? svg : said).focus({ preventScroll: true });
             }
         },
         /** What stands is of another view than the page's, until its own answer comes. */

@@ -379,6 +379,100 @@ class TheStatsPageTest extends FeedTestCase
         $this->assertSame($day, $keys(['-', '-', '+', '+'])['range']);
     }
 
+    public function test_every_smaller_chart_is_one_tab_stop_with_the_main_charts_keys(): void
+    {
+        $stops = fn (?string $modules = null): array => array_map(fn (array $panel): array => $panel['stop'], $this->readings([], $this->everyHour(), $modules)[0]['panels']);
+        $keys = 'ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight + - Home End Enter Escape';
+        $all = $stops();
+
+        $this->assertCount(9, $all);
+        // An hour of the week has no card to open.
+        $this->assertSame(['group', '0', str_replace(' Enter', '', $keys)], array_pop($all));
+        $this->assertSame([['group', '0', $keys]], array_values(array_unique($all, SORT_REGULAR)));
+
+        $without = $stops($this->mutatedModules(['stats-moves.js', 'others.timed.forEach(bucketKeys);', 'others.timed.slice(1).forEach(bucketKeys);']));
+        $this->assertSame([null, null, null], $without['Where the time went'], 'CONTROL: a smaller chart with no tab stop went unseen');
+    }
+
+    public function test_the_keys_of_a_smaller_chart_move_its_bucket_the_screen_and_the_zoom(): void
+    {
+        $press = fn (string $on, array $keys, ?string $modules = null): array => array_last($this->readings(
+            [['focus' => $on], ['on' => $on] + array_combine(array_map(fn (int $i): string => "key{$i}", array_keys($keys)), $keys)], $this->everyHour(), $modules));
+        $day = 'Tue 25 Aug, 12:00 — Wed 26 Aug, 12:00 · your local time';
+        $before = 'Mon 24 Aug, 12:00 — Tue 25 Aug, 12:00 · your local time';
+
+        // One drawn from the total, and one from a read of its own.
+        foreach (['Where the time went', 'Helpers by type'] as $on) {
+            $at = fn (array $keys, ?string $modules = null): array => [substr(($r = $press($on, $keys, $modules))['panels'][$on]['readout'], 0, strlen('Wed 26 Aug, 10:00')), $r['range'], $r['panels'][$on]['ringed'], $r['focus']];
+
+            $this->assertSame(['Wed 26 Aug, 09:00', $day, true, "{$on} svg"], $at(['ArrowLeft', 'ArrowLeft']), $on);
+            $this->assertSame(['Wed 26 Aug, 11:00', $day, true, "{$on} svg"], $at(['ArrowLeft', 'ArrowRight', 'ArrowRight']), $on);
+            $this->assertSame(['Tue 25 Aug, 11:00', $before, true, "{$on} svg"], $at(['Shift+ArrowLeft']), $on);
+            $this->assertSame(['Mon 24 Aug, 12:00', $before, true, "{$on} svg"], $at(['Home']), $on);
+            $this->assertSame(['Wed 26 Aug, 11:00', $day, true, "{$on} svg"], $at(['Home', 'End']), $on);
+            $this->assertSame(['Wed 26 Aug, 10:00', 'Tue 25 Aug, 03:00 — Wed 26 Aug, 12:00 · your local time', true, "{$on} svg"], $at(['ArrowLeft', '-', '-']), $on);
+            $this->assertSame(['Wed 26 Aug, 11:00', $day, true, "{$on} svg"], $at(['-', '-', '+', '+']), $on);
+
+            $dead = $at(['ArrowLeft', 'ArrowLeft'], $this->mutatedModules(['stats-moves.js', 'step: (by) => pointAt(pointedAt() + by),', 'step: () => {},']));
+            $this->assertSame('Wed 26 Aug, 11:00', $dead[0], "CONTROL: keys that do nothing on {$on} went unseen");
+        }
+
+        $lost = $press('Where the time went', ['Shift+ArrowLeft'], $this->mutatedModules(['stats-panel-view.js', 'pointed = on === svg ? pointed : null;', 'pointed = null;']))['panels']['Where the time went'];
+        $this->assertFalse($lost['ringed'], 'CONTROL: a keyboard that loses its bucket as the chart follows went unseen');
+    }
+
+    public function test_the_hours_of_the_day_are_walked_through_by_the_keyboard(): void
+    {
+        $on = 'Hours of the day';
+        $at = fn (string ...$keys): string => strstr(array_last($this->readings(
+            [['focus' => $on], ...array_map(fn (string $key): array => ['key' => $key, 'on' => $on], $keys)], $this->everyHour()))['panels'][$on]['readout'], ' ·', true);
+
+        // Every hour is as busy as the next: the first is the busiest.
+        $this->assertSame('Tue, 12:00 – 13:00', $at('End', 'Home', ...array_fill(0, 36, 'ArrowRight')));
+        $this->assertSame(['Mon, 00:00 – 01:00', 'Sun, 23:00 – 00:00', 'Sun, 23:00 – 00:00', 'Sun, 22:00 – 23:00'], [$at('Home', 'ArrowLeft'), $at('End'), $at('End', 'ArrowRight'), $at('End', 'ArrowLeft')]);
+
+        [, , $earlier, $entered] = $this->readings([['focus' => $on], ['key' => 'Shift+ArrowLeft', 'on' => $on], ['key' => 'Enter', 'on' => $on]], $this->everyHour());
+        $this->assertStringStartsWith('Mon 24 Aug, 12:00', $earlier['range']);
+        $this->assertNull($entered['card']);
+    }
+
+    public function test_enter_on_a_smaller_chart_opens_its_bars_card_and_escape_gives_the_keyboard_back(): void
+    {
+        foreach (['Turns and tool calls', 'Helpers by type'] as $on) {
+            [, , $open, $shut, $next] = $this->readings([['focus' => $on], ['key' => 'ArrowLeft', 'key2' => 'Enter', 'on' => $on], ['card' => 'Escape'], ['key' => 'ArrowLeft', 'on' => $on]], $this->everyHour());
+
+            $this->assertSame(['Wed 26 Aug, 10:00 – 11:00', 'stats-drill', ['stats-plot']], [$open['card']['when'] ?? null, $open['focus'], $open['scrolled']], $on);
+            $this->assertStringStartsWith('Wed 26 Aug, 10:00 – 11:00', $open['readout'], 'the main chart, which the card stands in, rings the same bar');
+            $this->assertEqualsWithDelta($open['ring'] - 308, $open['cardAt'], 0.1);
+            $this->assertSame([null, "{$on} svg"], [$shut['card'], $shut['focus']]);
+            $this->assertStringStartsWith('Wed 26 Aug, 09:00 – 10:00', $next['panels'][$on]['readout'], 'and the keys go on from the bar that was open');
+        }
+
+        // Opened while the window is still on its way, before the smaller chart has followed it.
+        [, , $moved] = $this->readings([['focus' => $on], ['key' => 'Shift+ArrowLeft', 'key2' => 'Enter', 'on' => $on]], $this->everyHour());
+        $this->assertSame('Tue 25 Aug, 11:00 – 12:00', $moved['card']['when'] ?? null);
+    }
+
+    public function test_only_the_chart_the_keyboard_is_on_is_read_aloud(): void
+    {
+        $live = fn (array $reading): array => array_keys(array_filter($reading['panels'], fn (array $panel): bool => $panel['live'] !== null));
+        [$first, $on, $off] = $this->readings([['focus' => 'Ways of working'], ['focus' => 'stats-chart']], $this->everyHour());
+
+        $this->assertSame([[], ['Ways of working'], []], [$live($first), $live($on), $live($off)]);
+    }
+
+    public function test_a_chart_that_goes_from_under_the_keyboard_leaves_it_on_the_sentence_in_its_place(): void
+    {
+        $on = 'Helpers by type';
+        $run = fn (?string $modules = null): array => array_map(fn (array $r): ?string => $r['focus'], array_slice($this->readings([['focus' => $on],
+            ['answers' => [['body' => ['series' => []]] + $this->helpers()], 'key' => 'Shift+ArrowLeft', 'on' => $on],
+            ['answers' => [$this->helpers()], 'back' => '?step=1h&from=2026-08-25T12:00:00.000Z&to=2026-08-26T12:00:00.000Z'],
+        ], $this->everyHour(), $modules), 1));
+
+        $this->assertSame(["{$on} svg", "{$on} p", "{$on} svg"], $run());
+        $this->assertNull($run($this->mutatedModules(['stats-panel-view.js', 'if (on === (next.none === null ? said : svg))', 'if (false)']))[1], 'CONTROL: a keyboard lost with its chart went unseen');
+    }
+
     public function test_a_press_on_a_bar_opens_its_agents_and_a_press_on_one_filters_to_it(): void
     {
         $h = self::HOUR_MS;

@@ -239,7 +239,6 @@ export function startStatsPage(doc, window) {
         picture: filter.picture,
         choose: (key) => go({ ...control.view(), agents: [key] }),
         finer: (bucket) => go(finerView(bucket, time.holding().step, time.holding().agents, window.Date.now())),
-        shut: card.focus,
         opened: () => small.cardOpened(),
     });
     const small = smallWindow(window, { filter: el('filter'), line: el('filter-words'), shut: el('filter-shut'), plot: el('plot'), card: el('drill') }, drill.shut);
@@ -254,7 +253,7 @@ export function startStatsPage(doc, window) {
     });
     /** The agents of a range are asked for once: ticking one asks only for the chart. */
     const loadAgents = askedOnce(window, (body) => filter.list(body?.agents ?? null));
-    const moves = chartMoves(window, { chart: el('chart'), overview: el('overview') }, { card, drill, time, strip, coming: () => pending });
+    const moves = chartMoves(window, { chart: el('chart'), overview: el('overview') }, { card, drill, time, strip, others, coming: () => pending });
     /** Counts the views asked for, so that an answer to one already left is dropped. */
     let asked = 0;
     /** The view whose answer is on its way, or `null`. */
@@ -381,8 +380,8 @@ export function startStatsPage(doc, window) {
         }
     }
 
-    function openBucket(bucket, x, band) {
-        drill.open(bucket, time.holding().step, { x, band, width: el('plot').clientWidth });
+    function openBucket(bucket, x, band, back) {
+        drill.open(bucket, time.holding().step, { x, band, width: el('plot').clientWidth }, back);
     }
 
     async function load(view) {

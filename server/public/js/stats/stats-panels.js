@@ -4,15 +4,15 @@
  * day are asked for here once it has, so a view the server refuses or cannot answer is said once, over the main chart.
  */
 
-import { hoursDrawing, hoursGrid, hoursReadout, hoursTable, hoursView } from './stats-hours.js';
-import { BREAKDOWNS, TOTALS, breakdownChart, panelReadout, panelTable, totalCharts } from './stats-measures.js';
+import { busiest, hoursDrawing, hoursGrid, hoursReadout, hoursTable, hoursView } from './stats-hours.js';
+import { BREAKDOWNS, TOTALS, breakdownChart, newest, panelReadout, panelTable, totalCharts } from './stats-measures.js';
 import { seriesUrl } from './stats-model.js';
 import { chartPanel, laneDrawing, paintTiles, stackDrawing } from './stats-panel-view.js';
 
 /** What a chart of the main chart's buckets is read out and written down by. */
-const OVER_TIME = { readout: panelReadout, table: panelTable };
+const OVER_TIME = { readout: panelReadout, table: panelTable, places: ({ buckets }) => buckets.map(({ start }) => start), usual: newest };
 
-const HOURS = { draw: hoursDrawing, readout: hoursReadout, table: hoursTable };
+const HOURS = { draw: hoursDrawing, readout: hoursReadout, table: hoursTable, places: ({ cells }) => [...cells.keys()], usual: busiest };
 
 /**
  * @param {Window} window
@@ -25,15 +25,17 @@ export function otherCharts(window, el, read, zone) {
     const lanes = (title, i) => chartPanel(more, window, title, { ...OVER_TIME, draw: (chart, width) => laneDrawing(chart, width, `stats-dust-${i}`) });
     const states = chartPanel(el('states'), window, 'Where the time went', { ...OVER_TIME, draw: stackDrawing });
     const totals = TOTALS.map(({ title }, i) => lanes(title, i));
+    const breakdowns = BREAKDOWNS.map(({ title }, i) => lanes(title, TOTALS.length + i));
+    const hours = chartPanel(more, window, 'Hours of the day', HOURS);
     /** The panels with a read of their own: the address of a view's, and what its answer is drawn as. */
     const asking = [
         ...BREAKDOWNS.map((breakdown, i) => ({
-            card: lanes(breakdown.title, TOTALS.length + i),
+            card: breakdowns[i],
             url: (view) => seriesUrl(view, zone, breakdown.measures, breakdown.by),
             chart: (body, view, counts) => breakdownChart(counts, body, breakdown),
         })),
         {
-            card: chartPanel(more, window, 'Hours of the day', HOURS),
+            card: hours,
             url: (view) => seriesUrl(hoursView(view), zone, ['working_ms']),
             chart: (body, view) => hoursGrid(body, view),
         },
@@ -56,6 +58,9 @@ export function otherCharts(window, el, read, zone) {
     }
 
     return {
+        /** The charts over the main chart's own buckets, and the one over the hours of the week: each a tab stop `stats-moves.js` moves. */
+        timed: [states, ...totals, ...breakdowns],
+        hours,
         /** The view's total, as the main chart is drawn from it. */
         paint(chart, answer, view) {
             const drawn = totalCharts(chart, answer, view.agents);

@@ -212,9 +212,12 @@ export function breakdownChart(chart, answer, { by, title, measures: [measure], 
     });
 }
 
+/** The place of the newest bucket with figures, which a chart that is drawn has. */
+export const newest = ({ buckets }) => buckets.findLastIndex(({ absent }) => absent === null);
+
 /** One bucket of a panel in a line, or the newest with figures for `null`. A breakdown names only what it has some of. */
 export function panelReadout({ buckets, lanes, sparse }, at) {
-    const i = at ?? buckets.findLastIndex(({ absent }) => absent === null);
+    const i = at ?? newest({ buckets });
     const { when, absent, note } = buckets[i];
     const figures = lanes.filter(({ values }) => values[i] !== null && !(sparse && values[i] === 0))
         .map(({ name, unit, values }) => `${name}: ${valueWords(values[i], unit)}`);

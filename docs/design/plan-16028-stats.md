@@ -1217,7 +1217,7 @@ All under `public/js/stats/`, loaded only by `/stats`, versioned by the existing
 | `stats-card.js` | no | the card the main chart stands in: the drawing, its readout and its table, and what stands in their place |
 | `stats-held.js` | yes | the cache of loaded ranges: the buckets held for one step and one choice of agents, numbered so that a bucket's number never changes while others join it |
 | `stats-timeline.js` | no | the window on those buckets: what a pan and a zoom do to it, when a move has ended, and what is fetched so that a screen is ready each side |
-| `stats-moves.js` | no | the gestures and the keyboard, over `wire/camera-gestures.js`, the one the floor and the lobby use, and what each does to the window, the card and the strip |
+| `stats-moves.js` | no | the gestures, over `wire/camera-gestures.js`, the one the floor and the lobby use, the keyboard of every chart, and what each does to the window, the card and the strip |
 | `stats-strip.js` | its shapes are | the overview strip |
 | `stats-drill.js` | its rows are | the drill-down card |
 | `stats-sheet.js` | no | a small window: the filter as a sheet and its ways out, one sheet at a time, the chart kept in sight over a bar's card, and the card shut when a phone is turned |
@@ -1278,9 +1278,19 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
 - **The breakdowns and the hours are asked for once the total has come**, four reads more, so a view
   that is refused or fails is said once, over the main chart. One that fails alone says so on its own
   card, with a retry, over what it last drew, dimmed.
-- **A panel's readout is not a live region** until the panel takes the keyboard: a load would announce
-  nine of them, and only a pointer changes one. Its table is its non-visual form.
-- **Not in it:** the keyboard group of § 10.5 on these charts, and one pointer reading out all of them.
+- **Each of them is one tab stop** with § 10.5's keys, by the same code as the main chart's. They move the
+  page's one window, so a key that slides or zooms it moves every chart, and these follow when the move has
+  come to rest (§ 10.11). The chart the keyboard is on keeps its bucket as it is drawn again.
+- **Enter on a smaller chart** opens its bucket's card where it always stands, beside that bar on the main
+  chart, which is scrolled into sight. Escape and the card's *×* lead back to the chart it was opened from.
+- **On *Hours of the day*** the arrows, Home and End walk through the 168 hours of the week, and Shift with an
+  arrow, *+* and *−* move the page's range as elsewhere, the zoom about its middle. Enter does nothing there:
+  an hour of the week is no bucket, and has no card.
+- **A chart that leaves while the keyboard is on it**, as *Errors by kind* does over a range without one, leaves
+  the keyboard on the sentence in its place, and takes it back when it is drawn again.
+- **A panel's readout is a live region** only while the panel has the keyboard: a load would else announce
+  nine of them. Its table is its non-visual form.
+- **Not in it:** one pointer reading out all of these charts.
 
 ### 10.11 The interactions, as built (row 6)
 
