@@ -1845,3 +1845,171 @@ entertaining half's `[data-person-alert]` element. An element that nothing fills
 which this repository's rules for the card exclude, so the element arrives with the control that
 uses it (§ 8.2, § 14). Nothing in the source contradicts the review here; the difference is which
 pull request carries one line.
+
+## 18. Amendment — on the 3-D floor no label stands over a waiting desk's pennant
+
+Added 2027-01-01. It amends `FLOOR.md` § 5.1's *the pennant* for the 3-D floor and changes nothing on
+the 2-D floor. Nothing in §§ 1–17 decides it: § 5 names the pennant only as another pull request's
+work on `floor3d/floor-labels.js` (§ 14's table).
+
+### 18.1 The problem, and its evidence
+
+`FLOOR.md` § 13 row 130 decides that a wait *has to be seen from across the room and from any side
+of the 3-D view*. The pictures of 2027-01-01 (`floor3d-treehouse-waiting-pennants-*.png`, eight
+poses; the card's comment of that day gives the share of each pennant left uncovered) show it is
+not: at the opening view one pennant in six is plainly visible, and two are wholly behind their own
+desk's facts plaque. A helper on the desk's couch is half behind the same plaque
+(`crop3d-desk-long-lived-helper.png`).
+
+Three things in the code produce it, and each is as written, not a slip:
+
+1. **The pennant was built to lose.** `.floor3d-prop { z-index: 0 !important }`
+   (`server/public/css/mezzanine.css`, the rule under *The 3-D floor's drawings among the labels*)
+   draws it under every plaque, and `PRIORITY` (`floor3d/floor-labels.js:81`) leaves it out of the
+   overlap cull, so a plaque that crosses it is neither moved nor hidden. § 5.1 records both (*it
+   stands behind every other label, the overlap cull neither hides it nor counts it*), against row
+   130's own reason.
+2. **The facts plaque grows across the pennant as the view draws back.** Its anchor is the CENTRE
+   of the 2-D plate (`anchor3d()`, `floor/floor-world.js:339`, called at `:648`), and a label is
+   one size on the screen at every distance. In the 2-D layout the plate's left edge is x 216 and
+   the pennant's point x 198 (`node` over `deskRects()`: `pennant` x 199, `label` x 220 less
+   `FACTS_PLATE_PAD`; the pennant's anchor is `Math.min(e.x + e.w / 2, plan.x + plan.w)`,
+   `floor-world.js:674`), so 18 scene px part them. At the opening view a scene px is about 0.6 CSS
+   px (read off `…-home.png`: a 180 px desk is about 108 px wide), so a two-line plaque about 142
+   px wide, centred, reaches about 38 px left of where its 2-D edge stands, and the pennant's 12
+   px are inside it.
+3. **The facts plaque floats at a seated helper's head.** `anchor3d()` turns the plate's offset
+   above the sitter's feet into a height over the desk's foot line, which is the front couch
+   seats' own depth, and the plaque's lower half hangs from there over whoever sits on them.
+
+The status and the bubble cross the pennant too, from other poses (the card's figures for w1 to
+w3), so no change to the facts plaque alone makes row 130 true.
+
+### 18.2 What a viewer sees
+
+- **A standing pennant is always whole.** From every pose and at every width, no plaque is drawn
+  over it. A plaque that would cross it is hidden, as two plaques that would cross each other
+  already are, and comes back when the view moves.
+- **At the opening view the facts are still on the desk.** The facts plaque starts at the edge of
+  its own column, beside the pennant, and extends away from the desk over its own couch, from in
+  front and from behind. The pennant stands just inside the desk's end instead of astride it.
+- From the side, where the column is seen end on, the plaque and the pennant meet and the plaque is
+  the one hidden.
+
+### 18.3 The change
+
+| # | Where | Change |
+|---|---|---|
+| R1 | `floor3d/label-cull.js` `cullOverlaps()` | a label may be handed in as `held`: it is always kept, and it culls what meets it. The walk and the order are unchanged |
+| R1 | `floor3d/floor-labels.js` `placeOf()`, `PRIORITY`, `cull()` | a prop whose `member` is `asking` takes the place `pennant`, first in `PRIORITY`, handed to the cull as `held`. The padlock and the in-tray stay outside the cull |
+| R2 | `floor/floor-world.js`, the `facts` label and the `asking` anchor | each anchor carries `away`, the side of its point the label extends to along the floor's `x`: `+1` for the facts, whose point becomes the plate's left edge (`plate.x`) at the height it has today; `-1` for the pennant, whose point is unchanged |
+| R2 | `floor3d/floor-labels.js` `place(right)` | for an anchor with `away`, the label's horizontal pin is the edge that puts it on that side as this camera sees it: `right.x * away >= 0` pins its left edge, else its right. One line, beside the `anchorPoint()` call; every other label's pin is untouched |
+
+R1 is the guarantee and R2 is what keeps R1 from costing the opening view its facts. R2 follows
+`PIN`'s own rule (`floor-world.js:313`: *a label's size is screen px, which no gap in the world would
+hold*): the two labels extend to opposite sides of two points 18 scene px apart, so from in front
+and from behind they cannot meet at any zoom, a phone's included. The stylesheet's `z-index: 0`
+stays: no desk label is drawn over the pennant once what meets it is hidden (the thought of an agent walking past is outside the cull and can pass in front of one), and a culled name shown for
+the keyboard's focus may still stand over one, which is the focus rule's and is kept.
+
+On top of PR 883 (`light()` takes `desk.art_fade`): no line of R1 or R2 is one it changes.
+
+**Rejected.** *(A) The pennant drawn over every plaque* (`z-index` above the labels): one rule, but
+it covers a 12 px strip of words wherever it crosses, and at the opening view that strip is the
+context figure on the facts plaque. *(B) R1 alone*: true to row 130, but at the opening view it
+hides the facts on every desk whose plaque crosses its pennant today, five of the six pictured.
+*(C) R2 alone*: the status, the bubble and a neighbour's plaques still cross the pennant from other
+poses. *(D) A taller pennant over the monitor*: row 130's own rejected (C).
+
+### 18.4 The population, and what this does not cover
+
+Every label kind that can stand over a pennant is every place in `PRIORITY`
+(`grep -n "const PRIORITY" server/public/js/floor3d/floor-labels.js`); R1 covers them all by being
+first, so a kind added later is covered without an edit. The labels that stay outside the cull are
+the ones `placeOf()` gives no place: the padlock, the in-tray and the burst. They are drawings at
+`z-index: 0` like the pennant, and document order decides between them; a desk both waiting and
+stuck on its account draws its padlock at the desk's front, below the pennant's height. Not
+defended: the furniture and the walls, which are the canvas and always under every label.
+
+**The helper is not fixed by this section.** R2 leaves the plaque over the couch. Whether a label
+may cover a helper is § 18.7's question.
+
+### 18.5 What could falsify it, and what is not verified
+
+The figures in § 18.1 are read off the layout and one picture; § 18.9 has what a browser showed.
+
+| Hazard | The check that catches it |
+|---|---|
+| R2 moves the facts plaque about half its width along the row, into the next desk's name or its sitter's words, and the cull then hides the facts at the opening view, which is what R2 exists to prevent | § 18.6's second assertion. If it fails on the pictured floor, stop and report: the fallback is (B), with the loss stated |
+| Two pennants in one line of sight at a low tilt: both are `held`, both stay, one over the other | accepted: each is still a pennant in the attention colour. `label-cull-probe.mjs`'s *no two kept boxes intersect* is restated as *no two kept boxes intersect unless both are held* |
+| At the side view the plaque jumps its own width as its pin changes | seen on the turned pictures; the column is end on there and R1 hides the plaque where it meets the pennant |
+| A name culled by a pennant is a link nobody can press | the name shows on focus, and the list view and the roster carry every desk; § 18.6 counts the names culled by a pennant at the opening view and the figure goes in the pull request |
+
+### 18.6 Proof
+
+- **`tests/Feature/Floor/label-cull-probe.mjs`** (`TheThreeDFloorsLabelsCullInReadingOrderTest`): a
+  `held` box last in reading order, meeting a kept word. Today the word is kept; after R1 it is
+  culled and the held one kept. Plant: drop `held` in `cullOverlaps()`.
+- **`tools/design/floor3d.browser.mjs`, the `labels` row**, on a run with waiting desks (no row of
+  the file has one today: `grep -n blocked tools/design/floor3d.browser.mjs` prints nothing, so the
+  row's run gains seats with `render_state: 'blocked'`, as `strap`'s run sets `stalled`). At the
+  opening view, at each turn limit, at each tilt limit, three notches in (`closeUp()`), from
+  behind (azimuth π, which the row already reaches) and at 390 × 844 (the `resize` row's size):
+  1. for every `[data-prop="pennant"]`, no drawn, un-culled word label's box meets its box, the
+     predicate `ACTS_READ` already uses for an act's prop. **Fails on today's code at the opening
+     view.**
+  2. at the opening view on the desktop stage, every waiting desk's facts label that is un-culled
+     on today's code is un-culled after the change. Plant: `away` taken off the facts anchor.
+- **Pictures retaken**: the eight `floor3d-treehouse-waiting-pennants-*` poses, one at 390 px wide,
+  and `crop3d-desk-long-lived-helper.png`, by the run that took them.
+
+### 18.7 The owner's decision this leaves open
+
+**May a label cover a helper on its couch?** The operator's ruling of 2026-11-19 moved the status
+and the bubble off the SITTER; no row speaks for a helper, and `FLOOR.md` § 13 row 148 gives a helper
+no sign of its own.
+
+- **A. Leave it.** The facts plaque stays over the couch. Example: at the opening view a helper's
+  head is under *working · last activity 2m ago*; it is whole from three notches in. The bubble and
+  the roster still name the helper.
+- **B. The plaque stands above a seated helper's head** (its lower edge on the front row's head
+  height, on desks with a helper). Example: the helper is whole from in front; the plaque rises
+  about 11 px at the opening view into the status line's place, so on those desks the cull is
+  likely to hide the facts there instead. A back-row helper is still covered.
+- **C. The facts yield to a helper's body**, as they now do to the pennant. Example: a desk with a
+  helper shows no facts plaque until the view is close enough to part them. It needs each helper's
+  box on the screen, which nothing computes today.
+
+**Recommended: A for this card, and B only after a picture shows the facts survive it at the opening
+view.** B and C each trade the desk's facts for the helper in the view most people see.
+
+### 18.8 Documents the build carries
+
+- `FLOOR.md` § 5.1 *the pennant*, the 3-D sentence: *it stands behind every other label, the overlap
+  cull neither hides it nor counts it* becomes what § 18.2 says; § 13 row 130 gains a dated note
+  citing this section (no row renumbered); row 133's rejected (C), *the facts plaque covers it in
+  the entry view*, gains a note that it held until this change; Appendix B row 83 names
+  `label-cull.js` and the two checks of § 18.6.
+- `plan-15935-delight.md` § 4.6, *On the 3-D floor the pennant is a label anchored at the desk's
+  corner*: add that every label gives way to it.
+- The header comments of `floor3d/floor-labels.js` (*A PROP IS A DRAWING*, *LABELS THAT WOULD
+  OVERLAP*), `label-cull.js`, `PIN`'s comment, and the stylesheet's comment over `.floor3d-prop`.
+- `tools/design/README.md` where it lists the `labels` row; `docs/changelog.d/15935.md`, its one
+  line extended.
+
+### 18.9 As built
+
+Built 2027-01-01 as R1 and R2 say, § 18.7's option A. Read in a browser over a floor with a waiting agent at five of
+its six desks (`waitingFloor()` in `tools/design/floor3d.browser.mjs`):
+
+| Opening view | Facts cards shown, of the five waiting desks: before, after | Names hidden by a pennant: after |
+|---|---|---|
+| 1,280 × 800 | 1, 5 | 2 |
+| 1,440 × 900 | 5, 5 | 0 |
+| 1,600 × 1,100 (the size of § 18.1's pictures) | 5, 5 | 0 |
+| 1,920 × 1,080 | 5, 5 | 0 |
+| 390 × 844 | 0, 1 | 5 |
+
+The `labels` row reads the 1,600 × 1,100 and the 390 × 844 views, because every waiting desk's facts are shown at the
+first before the change. On a phone every waiting desk's name gives way (and at 1,280 × 800 two desks' status lines with their names) to its pennant until the view is closer; the
+list view and the roster carry the names.

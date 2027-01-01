@@ -7,6 +7,7 @@
 //   node tools/design/floor-chrome.browser.mjs              # judge the shipped view and stylesheet
 //   node tools/design/floor-chrome.browser.mjs --selftest   # …and see each check red on its own planted defect
 //   node tools/design/floor-chrome.browser.mjs --stats      # the Stats page's rows alone, with or without --selftest
+//   node tools/design/floor-chrome.browser.mjs --tables     # the console's tables alone, with or without --selftest
 //   node tools/design/floor-chrome.browser.mjs --chrome <path>   # or $CHROME
 //
 // ⛔ THE PAGE IS THE SERVED MARKUP: `render-floor-view.php` renders `floor.blade.php` through the layout
@@ -68,6 +69,10 @@
 //   `TheCameraMovesTheViewerAndNeverTheFleetTest`'s `camera_page` run, so a chrome change that moves the drawing's
 //   height reds here until the row, the run and the fit are re-measured.
 //
+// ⛔ THE CONSOLE's TABLES — every page `console-table-pages.php` holds, over its invented record, at a phone's height and
+// every width of `MENU_WIDTHS`, 390 px among them:
+//   **tables** — the page gains no sideways scroll, and each of its tables has a row.
+//
 // ⛔ THE STATS PAGE's ROWS (`docs/design/plan-16028-stats.md` § 10.5) are `stats-page.mjs`'s: `/stats` as it is served, with its
 // own scripts over an invented record, in both windows of `PHONES` and at every width of `MENU_WIDTHS`:
 //   **stats-sideways** — the page gains no sideways scroll, in a phone's window with every table open as well.
@@ -82,6 +87,8 @@
 //   **stats-shut** — there, a finger opens the filter, and shuts it by its own button and by a press outside it; Escape shuts
 //   it and gives its line the keyboard.
 //   **stats-one** — there, the filter opens in the place of a bar's card, and by the keyboard a card in the place of the filter.
+//   **stats-keys** — with the keyboard alone, Tab meets every chart once, an arrow moves each one's bucket, and Enter on a smaller
+//   chart shows that bucket's card, from which Escape leads back to the chart.
 //   **stats-turned** — a phone turned either way with a bar's card open shuts it and gives the chart the keyboard.
 //   **stats-finger** — one finger moved up the chart scrolls the page and moves no chart, and moved across it the reverse; and
 //   the chart and the strip leave the browser the upright way alone (`touch-action: pan-y`), which a page with nothing to
@@ -208,6 +215,9 @@ const PLANTS = {
   surface: ['.floor-hint-row {\n    flex: 0 0 24px;', '.floor-hint-row {\n    flex: 0 0 24px;\n    margin-bottom: 8px;'],
 };
 
+/** The console tables' plant. */
+const TABLES_PLANT = ['.table-box {\n    overflow-x: auto;', '.table-box {\n    overflow-x: visible;', [PHONES[0]]];
+
 /** The windows a wall screen is measured in: two televisions, a monitor on its end, a tablet and a phone. */
 const WALL_WINDOWS = [[1920, 1080], [3840, 2160], [1080, 1920], [1024, 768], [390, 844]].map(([w, h]) => ({ w, h }));
 
@@ -219,17 +229,23 @@ const BELL = `<script type="module">
   document.title = 'ready';
 </script>`;
 
-function page(view) {
-  const html = execFileSync('php', [join(HERE, 'render-floor-view.php'), view], { encoding: 'utf8' });
+/** A page with no bell, ready once its stylesheet is in. */
+const LAID_OUT = `<script>addEventListener('load', () => { document.title = 'ready'; });</script>`;
+
+const rendered = (view) => execFileSync('php', [join(HERE, 'render-floor-view.php'), view], { encoding: 'utf8' });
+
+/** The view as served, its scripts dropped and `script` in their place, which titles the page `ready`. */
+function page(view, script = BELL) {
+  const html = rendered(view);
 
   return html
     .replace(/<script type="module"[^>]*><\/script>/g, '')
     .replace(/href="[^"]*\/css\/mezzanine\.css\?v=\d+"/, 'href="/css/mezzanine.css"')
-    .replace('</body>', `${BELL}</body>`);
+    .replace('</body>', `${script}</body>`);
 }
 
 /** The Stats page with its own scripts, its addresses those of this tool's server. */
-const statsPage = () => execFileSync('php', [join(HERE, 'render-floor-view.php'), 'stats'], { encoding: 'utf8' })
+const statsPage = () => rendered('stats')
   .replace(/https?:(\\?\/){2}[a-z0-9.-]+(:\d+)?/gi, '')
   .replace('</body>', `${STATS_READY}</body>`);
 
@@ -422,6 +438,34 @@ async function problemDefects(chrome, url) {
 
     return needs === has ? [] : [['problem', `${at}: a problem line ${has} px wide holds ${needs} px of text`]];
   });
+}
+
+/** The console's pages that hold a table, at each width of the sweep. */
+async function tableDefects(chrome, url, paths) {
+  const out = [];
+
+  for (const path of paths) {
+    const b = await browser(chrome, MENU_WIDTHS[0], PHONES[0].h, 'ready');
+
+    try {
+      await b.load(new URL(path, url).href);
+
+      for (const width of MENU_WIDTHS) {
+        await b.page('Emulation.setDeviceMetricsOverride', { width, height: PHONES[0].h, deviceScaleFactor: 1, mobile: false });
+        const { needs, rows } = await b.evaluate(`({
+          needs: document.documentElement.scrollWidth,
+          rows: [...document.querySelectorAll('table')].map((table) => table.querySelectorAll('tbody > tr > td:not([colspan])').length),
+        })`);
+
+        if (needs > width) out.push(['tables', `${width}x${PHONES[0].h} ${path}: the page is ${needs} px wide in a ${width} px window`]);
+        if (rows.length === 0 || rows.includes(0)) out.push(['tables', `${width}x${PHONES[0].h} ${path}: a table with no row, or no table, was measured`]);
+      }
+    } finally {
+      b.close();
+    }
+  }
+
+  return out;
 }
 
 /** Every control of the page, shown, its `<details>` open and an empty one given a letter, with the ones the scripts make. */
@@ -638,6 +682,17 @@ async function judgeStats(chrome, sheet, planted) {
   }
 }
 
+/** The console tables' defects, under `sheet`. */
+async function judgeTables(chrome, pages, sheet) {
+  const server = await serve(pages, sheet);
+
+  try {
+    return await tableDefects(chrome, `http://127.0.0.1:${server.address().port}/`, Object.keys(pages));
+  } finally {
+    server.close();
+  }
+}
+
 const chrome = findChrome();
 
 if (chrome === null) {
@@ -645,11 +700,18 @@ if (chrome === null) {
   process.exit(1);
 }
 
-const statsAlone = process.argv.includes('--stats');
-const pages = statsAlone ? {} : { '/': page('floor'), '/3d': page('floor3d'), '/dashboard': page('dashboard') };
-const STATS = statsPage();
+/** The part of this tool a run judges: one of them where its flag is given, each of them otherwise. */
+const ALONE = ['stats', 'tables'].find((part) => process.argv.includes(`--${part}`));
+const judged = (part) => ALONE === undefined || ALONE === part;
+const pages = judged('chrome') ? { '/': page('floor'), '/3d': page('floor3d'), '/dashboard': page('dashboard') } : {};
+const tables = judged('tables') ? Object.fromEntries(rendered('tables').split('\n').map((name) => [`/${name}`, page(name, LAID_OUT)])) : {};
+const STATS = judged('stats') ? statsPage() : '';
 const shipped = readFileSync(SHEET, 'utf8');
-const shippedDefects = [...statsAlone ? [] : await judge(chrome, pages, shipped), ...await judgeStats(chrome, shipped)];
+const shippedDefects = [
+  ...judged('chrome') ? await judge(chrome, pages, shipped) : [],
+  ...judged('tables') ? await judgeTables(chrome, tables, shipped) : [],
+  ...judged('stats') ? await judgeStats(chrome, shipped) : [],
+];
 
 for (const [, line] of shippedDefects) console.log(`DEFECT ${line}`);
 
@@ -657,12 +719,13 @@ let failed = shippedDefects.length > 0;
 
 /** Every check's plant: its file, its anchor there, what takes the anchor's place, the windows it must red at, and what judges it. */
 const plants = [
-  ...statsAlone ? [] : Object.entries(PLANTS).map(([check, plant]) => [check, ['css/mezzanine.css', ...plant], (sheet) => judge(chrome, pages, sheet)]),
-  ...Object.entries(statsPlants(PHONES)).map(([check, plant]) => [check, plant, (sheet, planted) => judgeStats(chrome, sheet, planted)]),
+  ...judged('chrome') ? Object.entries(PLANTS).map(([check, plant]) => [check, ['css/mezzanine.css', ...plant], (sheet) => judge(chrome, pages, sheet)]) : [],
+  ...judged('tables') ? [['tables', ['css/mezzanine.css', ...TABLES_PLANT], (sheet) => judgeTables(chrome, tables, sheet)]] : [],
+  ...judged('stats') ? Object.entries(statsPlants(PHONES)).map(([check, plant]) => [check, plant, (sheet, planted) => judgeStats(chrome, sheet, planted)]) : [],
 ];
 
 if (process.argv.includes('--selftest')) {
-  for (const [check, [file, anchor, replacement, windows = []], judged] of plants) {
+  for (const [check, [file, anchor, replacement, windows = []], judgeWith] of plants) {
     const text = readFileSync(join(PUBLIC, file), 'utf8');
 
     if (text.split(anchor).length !== 2) {
@@ -672,7 +735,7 @@ if (process.argv.includes('--selftest')) {
     }
 
     const planted = text.replace(anchor, replacement);
-    const caught = (await (file.endsWith('.css') ? judged(planted) : judged(shipped, { [`/${file}`]: planted }))).filter(([c]) => c === check.split(' ')[0]);
+    const caught = (await (file.endsWith('.css') ? judgeWith(planted) : judgeWith(shipped, { [`/${file}`]: planted }))).filter(([c]) => c === check.split(' ')[0]);
     const missed = windows.filter(({ w, h }) => !caught.some(([, line]) => line.startsWith(`${w}x${h} `)));
     const bit = caught.length > 0 && missed.length === 0;
     console.log(`SELFTEST ${check}: ${bit ? `caught (${caught[0][1]})` : `NOT CAUGHT${missed.map(({ w, h }) => ` at ${w}x${h}`).join(',')}`}`);
@@ -681,8 +744,9 @@ if (process.argv.includes('--selftest')) {
 }
 
 const passed = [
-  ...statsAlone ? [] : [`${RUNS.length} runs, the account menu for ${MENU_VIEWERS.length} viewers, the health line for ${HEALTH_VIEWERS.length} and the count of who needs a person, the bell and the nav for ${ATTENTION.viewers.length} at ${MENU_WIDTHS.length} widths, the wall screen in ${WALL_WINDOWS.length} windows`],
-  `the Stats page in ${PHONES.length} windows and at ${MENU_WIDTHS.length} widths`,
+  ...judged('chrome') ? [`${RUNS.length} runs, the account menu for ${MENU_VIEWERS.length} viewers, the health line for ${HEALTH_VIEWERS.length} and the count of who needs a person, the bell and the nav for ${ATTENTION.viewers.length} at ${MENU_WIDTHS.length} widths, the wall screen in ${WALL_WINDOWS.length} windows`] : [],
+  ...judged('tables') ? [`${Object.keys(tables).length} console pages with a table at ${MENU_WIDTHS.length} widths`] : [],
+  ...judged('stats') ? [`the Stats page in ${PHONES.length} windows and at ${MENU_WIDTHS.length} widths`] : [],
   ...process.argv.includes('--selftest') ? [`${plants.length} plants caught`] : [],
 ];
 

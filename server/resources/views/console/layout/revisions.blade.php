@@ -16,50 +16,52 @@
             <a href="{{ route('admin.layout.edit') }}">compose the first one</a>.
         </p>
     @else
-        <table>
-            <thead>
-                <tr><th>Revision</th><th>What it records</th><th>Floors</th><th>Authored</th><th></th></tr>
-            </thead>
-            <tbody>
-                @foreach ($revisions as $revision)
-                    <tr>
-                        <td>
-                            {{ $revision['revision'] }}
-                            @if ($version === $revision['revision'])
-                                <br><strong>current</strong>
-                            @endif
-                        </td>
-                        <td>
-                            @if ($revision['restored_from'] !== null)
-                                a restore of revision {{ $revision['restored_from'] }}
-                            @else
-                                a save
-                            @endif
-                            ({{ number_format($revision['bytes']) }} bytes)
-                        </td>
-                        <td>
-                            @if ($revision['floors'] === null)
-                                <strong>this document can no longer be read</strong>
-                            @else
-                                {{ $revision['floors'] }} composed
-                            @endif
-                        </td>
-                        <td><x-utc-time :at="$revision['authored_at']" /><br>by {{ $revision['authored_by'] }}</td>
-                        <td>
-                            <a href="{{ route('admin.layout.export', $revision['revision']) }}">Export
-                                <code>.json</code></a>
+        <div class="table-box">
+            <table>
+                <thead>
+                    <tr><th>Revision</th><th>What it records</th><th>Floors</th><th>Authored</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach ($revisions as $revision)
+                        <tr>
+                            <td>
+                                {{ $revision['revision'] }}
+                                @if ($version === $revision['revision'])
+                                    <br><strong>current</strong>
+                                @endif
+                            </td>
+                            <td>
+                                @if ($revision['restored_from'] !== null)
+                                    a restore of revision {{ $revision['restored_from'] }}
+                                @else
+                                    a save
+                                @endif
+                                ({{ number_format($revision['bytes']) }} bytes)
+                            </td>
+                            <td>
+                                @if ($revision['floors'] === null)
+                                    <strong>this document can no longer be read</strong>
+                                @else
+                                    {{ $revision['floors'] }} composed
+                                @endif
+                            </td>
+                            <td><x-utc-time :at="$revision['authored_at']" /><br>by {{ $revision['authored_by'] }}</td>
+                            <td>
+                                <a href="{{ route('admin.layout.export', $revision['revision']) }}">Export
+                                    <code>.json</code></a>
 
-                            @if ($version !== $revision['revision'])
-                                <form method="POST" action="{{ route('admin.layout.restore', $revision['revision']) }}">
-                                    @csrf
-                                    <button type="submit">Restore this one</button>
-                                </form>
-                            @endif
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
+                                @if ($version !== $revision['revision'])
+                                    <form method="POST" action="{{ route('admin.layout.restore', $revision['revision']) }}">
+                                        @csrf
+                                        <button type="submit">Restore this one</button>
+                                    </form>
+                                @endif
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
 
         @if (count($revisions) > 1)
             <h2>Compare two revisions</h2>

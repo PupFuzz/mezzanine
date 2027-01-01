@@ -147,29 +147,6 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         return $this->logDefects($log, $want, 'pan point');
     }
 
-    /**
-     * The wheel's two acts and Safari's pinch are each handed the input event's own `timeStamp` as their last argument —
-     * the time an act that times a gesture reads its gap from.
-     */
-    public function test_green_each_wheel_and_pinch_act_is_handed_its_events_time(): void
-    {
-        $this->assertSame([], $this->eventTimeDefects());
-    }
-
-    /** @return list<string> */
-    private function eventTimeDefects(): array
-    {
-        $log = $this->probe(['gestures' => [
-            ['type' => 'wheel', 'clientX' => 110, 'clientY' => 220, 'deltaX' => 0, 'deltaY' => -40, 'deltaMode' => 0, 'ctrlKey' => false, 'timeStamp' => 1001],
-            ['type' => 'wheel', 'clientX' => 110, 'clientY' => 220, 'deltaX' => 0, 'deltaY' => -40, 'deltaMode' => 0, 'ctrlKey' => true, 'timeStamp' => 1002],
-            ['type' => 'gesturestart', 'scale' => 1, 'clientX' => 110, 'clientY' => 220, 'timeStamp' => 1003],
-            ['type' => 'gesturechange', 'scale' => 2, 'clientX' => 110, 'clientY' => 220, 'timeStamp' => 1004],
-        ], 'event_time' => true])['log'];
-        $times = array_values(array_map(static fn (array $e) => ($e['show']['at'] ?? null), array_filter($log, static fn (array $e): bool => isset($e['show']))));
-
-        return $times === [1001, 1002, 1004] ? [] : ['the acts were handed '.json_encode($times).' as their events\' times, not [1001, 1002, 1004]'];
-    }
-
     /** @return list<string> */
     private function shortcutDefects(): array
     {

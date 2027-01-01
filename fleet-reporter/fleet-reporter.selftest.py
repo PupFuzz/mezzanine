@@ -6127,27 +6127,52 @@ eq("a live pid on a lock 10 s old — a reused pid, or a holder hung far past an
    "broken and counted", (1, None), (s19g_aged.counters().get("write_lock_broken"),
                                      s19g_aged.counters().get("write_lock_timeout")))
 
-# A full disk creates the lock file and then refuses the pid that goes in it. The suite cannot fill a disk, so a preload
-# refuses the one write made to the lock's descriptor.
-LOCK_FULL = """'use strict';
-const fs = require('fs'), open = fs.openSync, write = fs.writeSync;
+# A full disk creates a lock file and then refuses the body that goes in it, or takes a part of it. The suite cannot fill
+# a disk, so a preload meets the first write made to the descriptor of the lock `FR_LOCK` names, as `FR_LOCK_THEN` says:
+# `full` refuses it, `cut` takes ten bytes of it, and `stop` lets it land and sends this process a SIGTERM. Two faults are
+# not the lock's: `state` has no room for `state.json`, and `inodes` can create no file at all. A process it starts is
+# noted in `FR_STARTS`, and then run to its end when `FR_RUN` is set, else not run.
+LOCK_FAULT = """'use strict';
+const fs = require('fs'), open = fs.openSync, write = fs.writeSync, then = process.env.FR_LOCK_THEN;
+const text = fs.writeFileSync, refuse = () => { throw Object.assign(new Error('simulated'), { code: 'ENOSPC' }); };
 let lock = null;
-fs.openSync = function (file, ...rest) { const fd = open.call(fs, file, ...rest); if (String(file).endsWith('write.lock')) lock = fd; return fd; };
-fs.writeSync = function (fd, ...rest) {
-  if (fd !== lock) return write.call(fs, fd, ...rest);
+fs.writeFileSync = function (file, ...rest) {
+  if (then === 'state' && /state\\.json\\.[^/\\\\]*tmp$/.test(String(file))) refuse();
+  if (then === 'inodes' && typeof file === 'string' && !fs.existsSync(file)) refuse();
+  return text.call(fs, file, ...rest);
+};
+fs.openSync = function (file, ...rest) { if (then === 'inodes' && !fs.existsSync(file)) refuse(); const fd = open.call(fs, file, ...rest); if (String(file).endsWith(process.env.FR_LOCK)) lock = fd; return fd; };
+fs.writeSync = function (fd, b, ...rest) {
+  if (fd !== lock || !['full', 'cut', 'stop'].includes(then)) return write.call(fs, fd, b, ...rest);
   lock = null;
-  throw Object.assign(new Error('simulated'), { code: 'ENOSPC' });
+  if (then === 'cut') return write.call(fs, fd, b, 0, 10);
+  if (then === 'stop') { const n = write.call(fs, fd, b, ...rest); process.kill(process.pid, 'SIGTERM'); return n; }
+  refuse();
+};
+const cp = require('child_process');
+cp.spawn = (file, args, opts) => {
+  fs.appendFileSync(process.env.FR_STARTS, args[1] + '\\n');
+  if (process.env.FR_RUN) cp.spawnSync(file, args, { env: opts.env, stdio: 'ignore' });
+  return { unref() {} };
 };
 """
-lock_full_js = TMP / "lock-full.cjs"
-lock_full_js.write_text(LOCK_FULL, encoding="utf-8")
+lock_fault_js = TMP / "lock-fault.cjs"
+lock_fault_js.write_text(LOCK_FAULT, encoding="utf-8")
+
+
+def lock_fault(s: Seat, lock: str, then: str) -> dict:
+    """The environment under which this seat's process meets the fault `then`, at its write to `lock` when it is the lock's."""
+    return {"NODE_OPTIONS": s.env(freeze=False)["NODE_OPTIONS"] + f' --require "{lock_fault_js.as_posix()}"',
+            "FR_LOCK": lock, "FR_LOCK_THEN": then, "FR_STARTS": s.root / "starts"}
+
+
+LEAVES_LOCK = plant(("    if (!keepUnwritten) fs.rmSync(lock, { force: true });\n", ""))
 
 
 def lock_refused(name: str, reporter: Path = REPORTER) -> dict:
     """One hook that cannot write its pid into the lock: whether the lock is left behind, and what the hook spooled."""
     s = seat(name, ingest=DEAD)
-    r = hook(s, "PreToolUse", pre(tuid="wl_full"), reporter=reporter,
-             NODE_OPTIONS=s.env()["NODE_OPTIONS"] + f' --require "{lock_full_js.as_posix()}"')
+    r = hook(s, "PreToolUse", pre(tuid="wl_full"), reporter=reporter, **lock_fault(s, "write.lock", "full"))
     return {"hook": (r.returncode, r.stdout, r.stderr), "lock left": (s.spool / "write.lock").exists(),
             "starts": [k for _, k in spool_times(s)].count("tool.start")}
 
@@ -6156,7 +6181,137 @@ UNLOCKED = {"hook": (0, "", ""), "lock left": False, "starts": 1}
 eq("a lock whose pid cannot be written is removed, so the seat's next writer does not wait it out; the event is still spooled",
    UNLOCKED, lock_refused("write-lock-full"))
 eq("RED: a writer that leaves it behind locks the next one out", {**UNLOCKED, "lock left": True},
-   lock_refused("write-lock-full-red", plant(("    fs.rmSync(lock, { force: true });\n", ""))))
+   lock_refused("write-lock-full-red", LEAVES_LOCK))
+
+
+def flusher_start(name: str, then: str, reporter: Path = REPORTER) -> dict:
+    """One flusher start that meets `then` at its write to `flusher.lock`, then a second on a sound machine: how the
+    first ended, whether it left a lock, and whether the second took the seat, which its claim of `state.json` shows."""
+    s = seat(name, ingest=DEAD)
+    lock = s.spool / "flusher.lock"
+    lock.unlink(missing_ok=True)
+
+    def start(**envx) -> subprocess.CompletedProcess:
+        return subprocess.run(["node", str(reporter), "flusher"], capture_output=True, text=True, cwd=str(HERE),
+                              env=s.env(freeze=False, FLEET_REPORTER_ONE_PASS="1", **envx), timeout=TestClock.HANG_S)
+
+    def owner() -> "int | None":
+        return s.state().get("owner_pid") if (s.spool / "state.json").exists() else None
+
+    first = start(**lock_fault(s, "flusher.lock", then))
+    left, before = lock.exists(), owner()
+    start()
+    return {"first": (first.returncode, first.stdout, first.stderr), "lock left": left, "next start runs": owner() != before}
+
+
+def age_starts(s: Seat) -> None:
+    """Put the seat's flusher lock, and a hook's claim to start a flusher, past K.LOCK_STALE_MS."""
+    aged = time.time() - 91
+    for f in s.spool.glob("flusher.*"):
+        os.utime(f, (aged, aged))
+
+
+def full_disk_starts(name: str, reporter: Path = REPORTER) -> dict:
+    """A flusher that cannot write its lock, then hooks that can write none either: how many of three hooks start a
+    flusher, and how many of one more does once the lock the first left, if it left one, is past K.LOCK_STALE_MS."""
+    s = seat(name, ingest=DEAD)
+    lock, starts = s.spool / "flusher.lock", s.root / "starts"
+    lock.unlink(missing_ok=True)
+    fault = lock_fault(s, "flusher.lock", "full")
+    subprocess.run(["node", str(reporter), "flusher"], capture_output=True, cwd=str(HERE), check=True,
+                   env=s.env(freeze=False, FLEET_REPORTER_ONE_PASS="1", **fault), timeout=TestClock.HANG_S)
+
+    def started(hooks: int) -> int:
+        starts.write_text("", encoding="utf-8")
+        for i in range(hooks):
+            hook(s, "PreToolUse", pre(tuid=f"fd_{i}"), reporter=reporter, freeze=False, **fault)
+        return starts.read_text(encoding="utf-8").splitlines().count("flusher")
+
+    young = started(3)
+    age_starts(s)
+    return {"while the lock is young": young, "once it is stale": started(1)}
+
+
+LIMITED = {"while the lock is young": 0, "once it is stale": 1}
+eq("on a full disk the lock a flusher could not write stays, so the seat's hooks start one flusher per 90 s", LIMITED,
+   full_disk_starts("flusher-lock-full"))
+eq("RED: a flusher that removes the lock it could not write has a hook start another at once",
+   {**LIMITED, "while the lock is young": 1},
+   full_disk_starts("flusher-lock-full-red", plant(("createLock(lock, body, true)", "createLock(lock, body)"))))
+
+
+def hook_starts(name: str, then: str, reporter: Path = REPORTER) -> dict:
+    """How many flushers four hooks start, one after another, on a seat with no flusher whose disk does `then`; each
+    flusher runs one pass, under the same fault, before its hook ends. Then how many one more hook starts once what the
+    first four left is past K.LOCK_STALE_MS, and how many one starts on a sound disk after that."""
+    s = seat(name, ingest=DEAD)
+    starts = s.root / "starts"
+    (s.spool / "flusher.lock").unlink(missing_ok=True)
+
+    def started(hooks: int, fault: str) -> int:
+        starts.write_text("", encoding="utf-8")
+        for i in range(hooks):
+            hook(s, "PreToolUse", pre(tuid=f"hs_{i}"), reporter=reporter, freeze=False, FR_RUN="1",
+                 FLEET_REPORTER_ONE_PASS="1", **lock_fault(s, "flusher.lock", fault))
+        return starts.read_text(encoding="utf-8").splitlines().count("flusher")
+
+    young = started(4, then)
+    age_starts(s)
+    stale = started(1, then)
+    age_starts(s)
+    return {"four hooks": young, "90 s later": stale, "the disk is sound": started(1, "sound")}
+
+
+def hooks_at_once(name: str, reporter: Path = REPORTER) -> int:
+    """Ten hooks running together on a seat with no flusher, and no flusher takes its lock while they run: how many of
+    them start one."""
+    s = seat(name, ingest=DEAD)
+    (s.spool / "flusher.lock").unlink(missing_ok=True)
+    starts = s.root / "starts"
+    starts.write_text("", encoding="utf-8")
+    env = s.env(freeze=False, **lock_fault(s, "flusher.lock", "sound"))
+    procs = [subprocess.Popen(["node", str(reporter), "hook", "PreToolUse"], stdin=subprocess.PIPE, text=True,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, cwd=str(HERE)) for _ in range(10)]
+    for i, p in enumerate(procs):
+        p.stdin.write(json.dumps(pre(tuid=f"ao_{i}")))
+        p.stdin.close()
+    for p in procs:
+        p.wait(timeout=TestClock.HANG_S)
+    return starts.read_text(encoding="utf-8").splitlines().count("flusher")
+
+
+NO_CLAIM = ("    if (!takeLock(path.join(spool, START_CLAIM), '')) return false;\n", "")
+NO_ROOM = {"four hooks": 1, "90 s later": 1, "the disk is sound": 1}
+NO_INODE = {"four hooks": 0, "90 s later": 0, "the disk is sound": 1}
+SOUND = {"four hooks": 4, "90 s later": 1, "the disk is sound": 1}
+eq("while the disk has no room for state.json, the seat's hooks start one flusher per 90 s", NO_ROOM,
+   hook_starts("flusher-state-full", "state"))
+eq("while the disk can create no file, no hook starts a flusher that could not take its lock; the first hook after does",
+   NO_INODE, hook_starts("flusher-no-inode", "inodes"))
+eq("a flusher that took the seat and ended is replaced by the next hook, with no wait", SOUND,
+   hook_starts("flusher-claim-cleared", "sound"))
+eq("ten hooks at once on a seat with no flusher start one", 1, hooks_at_once("flusher-at-once"))
+eq("RED: with no claim before the start, every hook starts a flusher on a disk with no room for state.json",
+   {**NO_ROOM, "four hooks": 4}, hook_starts("flusher-state-full-red", "state", plant(NO_CLAIM)))
+eq("RED:   … and on a disk that can create no file", {**NO_INODE, "four hooks": 4, "90 s later": 1},
+   hook_starts("flusher-no-inode-red", "inodes", plant(NO_CLAIM)))
+eq("RED:   … and so does each of ten hooks at once", 10, hooks_at_once("flusher-at-once-red", plant(NO_CLAIM)))
+eq("RED: a flusher that leaves the claim behind when it takes the seat holds its own replacement off for 90 s",
+   {**SOUND, "four hooks": 1}, hook_starts("flusher-claim-cleared-red", "sound", plant(("  dropStartClaim(spool);\n", ""))))
+
+STARTED = {"first": (0, "", ""), "lock left": False, "next start runs": True}
+eq("a flusher whose lock the disk takes in two parts writes it whole, and so removes it when it ends", STARTED,
+   flusher_start("flusher-lock-cut", "cut"))
+eq("RED: a lock written in one call is cut short, and the flusher that wrote it does not know it for its own",
+   {**STARTED, "lock left": True, "next start runs": False},
+   flusher_start("flusher-lock-cut-red", "cut", plant(("writeRest(fd, { buf: Buffer.from(body, 'utf8'), off: 0 });", "fs.writeSync(fd, Buffer.from(body, 'utf8'));"))))
+eq("a flusher told to stop as it takes its lock ends by itself and removes the lock, so the next flusher starts at once",
+   STARTED, flusher_start("flusher-stop-at-start", "stop"))
+LISTENS = "  process.on('SIGTERM', halt); process.on('SIGINT', halt);\n"
+eq("RED: a flusher that listens for the stop only after it has its lock is ended by it, and its lock holds the next one off",
+   {"first": (-signal.SIGTERM, "", ""), "lock left": True, "next start runs": False},
+   flusher_start("flusher-stop-at-start-red", "stop",
+                 plant((LISTENS, ""), ("  if (seat === null) return;\n", "  if (seat === null) return;\n" + LISTENS))))
 
 
 print("\n== 20. A BACKGROUND DISPATCH STAYS OPEN UNTIL ITS SubagentStop (§ 8.5, card#11799) ==")

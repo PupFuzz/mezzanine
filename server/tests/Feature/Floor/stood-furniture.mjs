@@ -19,6 +19,13 @@ const inert = new Proxy(function () {}, { get: (_, name) => (name === Symbol.toP
 const pixel = new Proxy({}, { get: (_, name) => (name === 'getImageData' ? () => ({ data: [0, 0, 0, 255] }) : inert), set: () => true });
 const canvas = () => ({ width: 1, height: 1, getContext: () => pixel });
 
+/** The browser's `Path2D` for a room painted on `inertPage`'s canvases, its back wall's birdhouse included: it holds nothing. */
+export class InertPath2D {
+    roundRect() {}
+
+    arc() {}
+}
+
 /** The document a room is made over (`floor3d/room-paint.js`): its canvases and its styles draw nothing. */
 export const inertPage = {
     createElement: (name) => (name === 'canvas' ? canvas() : inert),
@@ -45,6 +52,14 @@ export async function furnitureKit() {
         KITMAP: await import(pathToFileURL(join(KIT, 'map.js')).href),
         HOUSE: await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', 'studio', 'theme.js')).href),
     };
+}
+
+/** How many primitives the kit file `name` stands, read off its own JSON chunk: a mesh's, once for each node that draws it. */
+export function kitPrimitives(name) {
+    const bytes = readFileSync(join(KIT, name));
+    const { nodes, meshes } = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'));
+
+    return nodes.filter((n) => n.mesh !== undefined).reduce((sum, n) => sum + meshes[n.mesh].primitives.length, 0);
 }
 
 /** `createFurniture()`'s options for the house theme over `kit` (`furnitureKit()`), with `ready` and `fetch` the caller's. */

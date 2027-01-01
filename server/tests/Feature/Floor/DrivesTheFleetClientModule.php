@@ -233,6 +233,31 @@ trait DrivesTheFleetClientModule
     }
 
     /**
+     * `$run` with every snapshot `503` answered by a web server's own HTML page in place of the JSON refusal, for
+     * `replay()`'s overrides. The page is the one `discovery_non_object` carries.
+     *
+     * @return array{http: array<string, list<array<string, mixed>>>}
+     */
+    protected function refusedWithAPage(string $run): array
+    {
+        $page = array_column($this->fixture('discovery_non_object')['http']['/api/fleet/snapshot'], 'text')[0];
+        $http = $this->fixture($run)['http'];
+        $pages = 0;
+
+        foreach ($http['/api/fleet/snapshot'] as $i => $answer) {
+            if ($answer['status'] === 503) {
+                unset($answer['body']);
+                $http['/api/fleet/snapshot'][$i] = ['text' => $page] + $answer;
+                $pages++;
+            }
+        }
+
+        $this->assertGreaterThan(0, $pages, "[{$run}] scripts no snapshot 503 to answer with a page");
+
+        return ['http' => $http];
+    }
+
+    /**
      * Every run of a scenario, for the determinism bound: `repeat` runs in ONE probe process.
      *
      * @return list<array<string, mixed>>

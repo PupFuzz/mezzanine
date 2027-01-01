@@ -26,75 +26,77 @@
     @if ($revisions === [])
         <p>This room has no revisions — nobody has authored a map for it.</p>
     @else
-        <table>
-            <thead>
-                <tr>
-                    <th>Revision</th><th>What it records</th><th>Desk slots</th>
-                    <th>Reserved desk</th><th>Authored</th><th></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach ($revisions as $revision)
+        <div class="table-box">
+            <table>
+                <thead>
                     <tr>
-                        <td>
-                            {{ $revision['revision'] }}
-                            @if ($current !== null && (int) $current->map_version === $revision['revision'])
-                                <br><strong>current</strong>
-                            @endif
-                        </td>
-                        <td>
-                            @if ($revision['removal'])
-                                <strong>the map was removed</strong> — the room went back to the
-                                shipped default
-                            @elseif ($revision['restored_from'] !== null)
-                                a restore of revision {{ $revision['restored_from'] }}
-                                ({{ number_format($revision['bytes']) }} bytes)
-                            @else
-                                a save ({{ number_format($revision['bytes']) }} bytes)
-                            @endif
-                        </td>
-                        <td>
-                            {{-- `S` is derived from the document by the one parser that owns it,
-                                 never stored beside it (§ 10.3). A revision this application can
-                                 no longer read says so rather than showing a zero. --}}
-                            @if ($revision['removal'])
-                                —
-                            @elseif ($revision['slots'] === null)
-                                <strong>this document can no longer be read</strong>
-                            @else
-                                {{ $revision['slots'] }}
-                            @endif
-                        </td>
-                        <td>
-                            {{-- card#11144: the one desk the map reserves for a role, named by its
-                                 Tiled id, or `none` — read by the same parse as `S`. --}}
-                            @if ($revision['removal'])
-                                —
-                            @elseif ($revision['reserved'] === null)
-                                <strong>this document can no longer be read</strong>
-                            @else
-                                reserved: {{ $revision['reserved'] }}
-                            @endif
-                        </td>
-                        <td><x-utc-time :at="$revision['authored_at']" /><br>by {{ $revision['authored_by'] }}</td>
-                        <td>
-                            @unless ($revision['removal'])
-                                <a href="{{ route('admin.floors.export', [$installId, $revision['revision']]) }}">Export
-                                    <code>.tmj</code></a>
-                            @endunless
-
-                            @if ($current === null || (int) $current->map_version !== $revision['revision'])
-                                <form method="POST"
-                                      action="{{ route('admin.floors.restore', [$installId, $revision['revision']]) }}">
-                                    @csrf
-                                    <button type="submit">Restore this one</button>
-                                </form>
-                            @endif
-                        </td>
+                        <th>Revision</th><th>What it records</th><th>Desk slots</th>
+                        <th>Reserved desk</th><th>Authored</th><th></th>
                     </tr>
-                @endforeach
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach ($revisions as $revision)
+                        <tr>
+                            <td>
+                                {{ $revision['revision'] }}
+                                @if ($current !== null && (int) $current->map_version === $revision['revision'])
+                                    <br><strong>current</strong>
+                                @endif
+                            </td>
+                            <td>
+                                @if ($revision['removal'])
+                                    <strong>the map was removed</strong> — the room went back to the
+                                    shipped default
+                                @elseif ($revision['restored_from'] !== null)
+                                    a restore of revision {{ $revision['restored_from'] }}
+                                    ({{ number_format($revision['bytes']) }} bytes)
+                                @else
+                                    a save ({{ number_format($revision['bytes']) }} bytes)
+                                @endif
+                            </td>
+                            <td>
+                                {{-- `S` is derived from the document by the one parser that owns it,
+                                     never stored beside it (§ 10.3). A revision this application can
+                                     no longer read says so rather than showing a zero. --}}
+                                @if ($revision['removal'])
+                                    —
+                                @elseif ($revision['slots'] === null)
+                                    <strong>this document can no longer be read</strong>
+                                @else
+                                    {{ $revision['slots'] }}
+                                @endif
+                            </td>
+                            <td>
+                                {{-- card#11144: the one desk the map reserves for a role, named by its
+                                     Tiled id, or `none` — read by the same parse as `S`. --}}
+                                @if ($revision['removal'])
+                                    —
+                                @elseif ($revision['reserved'] === null)
+                                    <strong>this document can no longer be read</strong>
+                                @else
+                                    reserved: {{ $revision['reserved'] }}
+                                @endif
+                            </td>
+                            <td><x-utc-time :at="$revision['authored_at']" /><br>by {{ $revision['authored_by'] }}</td>
+                            <td>
+                                @unless ($revision['removal'])
+                                    <a href="{{ route('admin.floors.export', [$installId, $revision['revision']]) }}">Export
+                                        <code>.tmj</code></a>
+                                @endunless
+
+                                @if ($current === null || (int) $current->map_version !== $revision['revision'])
+                                    <form method="POST"
+                                          action="{{ route('admin.floors.restore', [$installId, $revision['revision']]) }}">
+                                        @csrf
+                                        <button type="submit">Restore this one</button>
+                                    </form>
+                                @endif
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
 
         @if (count($revisions) > 1)
             <h2>Compare two revisions</h2>

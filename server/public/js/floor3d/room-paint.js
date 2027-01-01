@@ -6,8 +6,8 @@
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT DECIDES NOTHING ABOUT THE FLOOR: the plane is the theme's `plane()` document and the band the theme's band
- * documents, rasterised as the painter draws them; the clock's hands and the windows' sky are drawn into the band's
- * picture from the scene, as the painter draws them, so A17's room tick is a cut — the picture drawn again.
+ * documents, rasterised as the painter draws them; the clock's hands, the windows' sky and the birdhouse are drawn into
+ * the band's picture from the scene, as the painter draws them, so A17's room tick is a cut — the picture drawn again.
  *
  * ⛔ WHAT MOVES IN THE ROOM IS THE SCENE's, STEPPED FROM THE PAINT — but for the elevator's leaves on the viewer's ride,
  * placed at the ride's own clock, read on every frame — AND EACH PART STATES ITS OWN MOTION: the elevator's
@@ -40,6 +40,7 @@ import { onTerm } from './terms.js';
 import { roomDoors } from './room-doors.js';
 import { deskScreens } from './desk-screens.js';
 import { deskStraps } from './desk-straps.js';
+import { paintBirdhouse } from '../floor/bird.js';
 import { SKY_PAINT } from '../floor/floor-layout.js';
 import { skyMarks } from '../floor/window-light.js';
 
@@ -372,6 +373,12 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
                         g.stroke();
                     }
                 }
+
+                g.save();
+                g.scale(k, k);
+                g.translate(-b.x, -b.y);
+                paintBirdhouse(g, b.portal, b.portal.sky);
+                g.restore();
             });
             band.material.alphaTest = 0.5;
             band.position.set(world.band.x, 0, world.band.z);

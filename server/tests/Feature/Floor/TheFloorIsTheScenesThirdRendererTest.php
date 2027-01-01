@@ -202,6 +202,8 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
                 'height: 0, pin: PIN.foot', 'height: MONITOR_TOP / SCALE, pin: PIN.foot', 'labels', false],
             'a prop read as on the floor by comparing its foot with its desk\'s, two sums' => ['../floor/floor-world.js',
                 'height: 0, pin: PIN.foot', 'height: e.y + e.h >= plan.y + plan.h ? 0 : MONITOR_TOP / SCALE, pin: PIN.foot', 'labels', false],
+            'a pennant that extends over the facts' => ['../floor/floor-world.js', 'away: -1, x: along', 'away: 1, x: along', 'labels', false],
+            'the facts hung from their column\'s middle' => ['../floor/floor-world.js', 'x: column.x, away: 1', 'away: 1', 'labels', false],
             'a pennant hung by its left edge' => ['../floor/floor-world.js',
                 'depth: d.depth_y, beside: null, pin: PIN.centre };', 'depth: d.depth_y, beside: null, pin: { x: 0, y: 0.5 } };', 'labels', false],
             'a prop hung by its left edge at a placeholder desk alone' => ['../floor/floor-world.js',

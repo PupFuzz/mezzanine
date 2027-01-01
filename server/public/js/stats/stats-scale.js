@@ -224,10 +224,12 @@ export function timeTicks(buckets, step, apart, number = 0) {
 
 /**
  * A chart's own scales: `count` equal bands across `area`, the first of them `lead` buckets into the chart's own, and values
- * from its foot to `top`.
+ * from its foot to `top`. `area.right` is the room the drawing leaves to the right of the area, where that is not the room
+ * to its left.
  */
 export function chartScale(count, top, area, lead = 0) {
     const band = area.width / count;
+    const width = area.left + area.width + (area.right ?? area.left);
 
     return {
         band,
@@ -238,5 +240,7 @@ export function chartScale(count, top, area, lead = 0) {
         at: (x) => (x < area.left || x >= area.left + area.width ? null : Math.floor(Math.min((x - area.left) / band, count - 1e-6) + lead)),
         /** How far across the plot a distance across the drawing is, as a share of its width. */
         share: (x) => (x - area.left) / area.width,
+        /** The nearest place to `x` from which what reaches `half` to each side stays in the drawing. */
+        inside: (x, half) => clamp(x, half, width - half),
     };
 }
