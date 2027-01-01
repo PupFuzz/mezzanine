@@ -63,9 +63,12 @@ function cellWords({ value, collected }) {
     return value === null ? 'not collected' : countWords(value);
 }
 
+/** The place of the busiest hour of the week. */
+export const busiest = ({ cells, most }) => cells.findIndex(({ value }) => value === most);
+
 /** One square in words, or the busiest hour of the week for `null`. */
-export function hoursReadout({ cells, most }, at) {
-    const cell = at === null ? cells.find(({ value }) => value === most) : cells[at];
+export function hoursReadout(grid, at) {
+    const cell = grid.cells[at ?? busiest(grid)];
 
     return `${at === null ? 'Busiest: ' : ''}${cell.when} · ${cellWords(cell)}${cell.value === null ? '' : ' working on average'}`;
 }
