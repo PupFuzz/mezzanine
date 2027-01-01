@@ -504,6 +504,18 @@ final class FleetClientPlants
         ],
     ];
 
+    /** P38 — a `503` is read as if it always carried a JSON body. */
+    public const BODY503 = [
+        [
+            <<<'JS'
+            this.#store = { server_time: res.body?.server_time ?? null };
+            JS,
+            <<<'JS'
+            this.#store = { server_time: res.body.server_time ?? null };
+            JS,
+        ],
+    ];
+
     /** P24 — one discovery at a time: a second is issued while one is in flight. */
     public const OVERLAP = [
         [

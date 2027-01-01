@@ -144,6 +144,46 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
             'a maintenance page answered 200 reached the row walk and threw');
     }
 
+    /**
+     * A web server in front of the application answers a `503` with a page of its own, which is not JSON. A discovery
+     * refused that way leaves the client where the JSON `503` does, event by event: the store statement, the
+     * disagreement still standing with its check still to come, and the next heartbeat's retry. Only the instant the
+     * statement names, which the page does not carry, differs.
+     */
+    public function test_a_discovery_refused_with_a_page_ends_as_the_json_refusal_does(): void
+    {
+        $json = $this->replay('discovery_fails');
+        $page = $this->replay('discovery_fails', null, $this->refusedWithAPage('discovery_fails'));
+
+        $this->assertSame($this->discoveryStates($json), $this->discoveryStates($page));
+
+        $stated = array_values(array_unique(array_filter(array_map(
+            static fn (array $r): ?string => $r['failure']['statement'], $page['records']))));
+
+        $this->assertSame(['fleet state is unavailable — the store could not be read at not reported'], $stated);
+        $this->assertCount(4, $this->snapshotRequests($page), 'the next heartbeat did not retry the refused discovery');
+        $this->assertSame($this->fixture('discovery_fails')['final'], $this->finalSeats($page));
+    }
+
+    /**
+     * What a discovery's answer decides, at every settled event.
+     *
+     * @param  array<string, mixed>  $result
+     * @return list<array<string, mixed>>
+     */
+    private function discoveryStates(array $result): array
+    {
+        return array_map(static fn (array $r): array => [
+            'at' => $r['at'],
+            'phase' => $r['phase'],
+            'requests' => $r['requests'],
+            'discrepancy' => $r['discrepancy_state'],
+            'stated' => $r['failure']['statement'] !== null,
+            'kept' => $r['failure']['kept'],
+            'held' => array_map(static fn (array $seat): int => $seat['state_version'], $r['seats']),
+        ], $result['records']);
+    }
+
     /** H3 — an older discovery row against a newer live delta: the guard keeps the newer one. */
     public function test_an_older_discovery_row_does_not_overwrite_a_newer_live_delta(): void
     {
@@ -303,6 +343,15 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
             'P23 did not bite: the body check was removed and the non-object body still did not throw');
         $this->assertCount(3, $this->snapshotRequests($okonly),
             'P23 did not bite on the request count: the throw did not strand the in-flight pair');
+
+        // P38 — a `503` read as if it always carried a JSON body. ⚠ The defect IS an unhandled rejection.
+        $body503 = $this->replay('discovery_fails', $this->plantedClient(FleetClientPlants::BODY503[0]),
+            $this->refusedWithAPage('discovery_fails'), false, true);
+
+        $this->assertNotSame([], $body503['rejections'],
+            'P38 did not bite: the null check was removed and a page answered 503 still did not throw');
+        $this->assertCount(3, $this->snapshotRequests($body503),
+            'P38 did not bite on the request count: the throw did not strand the in-flight pair');
 
         // P24 — a second discovery is issued while one is in flight.
         $overlap = $this->replay('discovery_overlap', $this->plantedClient(FleetClientPlants::OVERLAP[0]), [], true);
