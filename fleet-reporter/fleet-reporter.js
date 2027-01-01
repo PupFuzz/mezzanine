@@ -69,7 +69,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.16';
+const REPORTER_VERSION = '0.11.17';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
@@ -3593,6 +3593,14 @@ function spawnFlusher(script, env) {
  * enough that a flusher busy in a 15 s POST is never declared dead, and under two intervals, so
  * a crashed one is replaced by the next hook fire.
  *
+ * ONE HOOK CLAIMS THE START. A flusher takes its lock some 100 ms after the hook that started it, and one that
+ * cannot claim the seat leaves no lock: hooks that read the lock alone would each start another. So a hook creates
+ * `START_CLAIM` beside the lock before it starts one, and starts none while that file is younger than
+ * K.LOCK_STALE_MS. The flusher that takes the seat removes it (`claimSeat`), so one that then ends is replaced with no
+ * wait; one that fails to start leaves it, and the next try is K.LOCK_STALE_MS later. The claim is an empty file, which
+ * a disk with no room still takes. Where not even that can be created (no inode left, a spool this account cannot
+ * write) the flusher could not create its lock either, so none is started until it can.
+ *
  * P-7: detached, stdio ignored, unref'd — the hook must not wait on the flusher's lifetime —
  * and windowsHide, without which every respawn flashes a console window on a Windows seat.  */
 function maybeRespawnFlusher(spool, configPathUsed) {
@@ -3601,11 +3609,20 @@ function maybeRespawnFlusher(spool, configPathUsed) {
     let fresh = false;
     try { fresh = (now() - fs.statSync(lock).mtimeMs) < K.LOCK_STALE_MS; } catch (e) { fresh = false; }
     if (fresh) return false;
+    ensureDir(spool);   // with light hooks a new seat's first hook delivers to the tray and has made no spool
+    if (!takeLock(path.join(spool, START_CLAIM), '')) return false;
     const env = Object.assign({}, process.env);
     if (configPathUsed) env.FLEET_REPORTER_CONFIG = configPathUsed;
     spawnFlusher(__filename, env);
     return true;
   } catch (e) { return false; }
+}
+
+const START_CLAIM = 'flusher.start';
+
+/* The flusher that takes the seat lets the next hook start one. */
+function dropStartClaim(spool) {
+  try { fs.unlinkSync(path.join(spool, START_CLAIM)); } catch (e) { /* none, when no hook started this flusher; or Windows holds it open, and it ages out */ }
 }
 
 function spoolBytes(spool) {
@@ -4117,10 +4134,6 @@ function saveState(spool, state, opts) {
   return true;
 }
 
-/* § 2.3 — exclusive create, atomic on both platforms. A starting flusher that loses the create
- * reads the lock: a mtime newer than 90 s means a live owner and it exits 0 immediately; an
- * older one is unlinked ONLY IF the mtime it read is still the one on disk, and the exclusive
- * create is retried exactly once. Losing that retry is also an immediate exit 0. */
 /* Field 22 of /proc/<pid>/stat — the process's start, in clock ticks since boot — or null where there is no /proc
  * or no such process. The kernel's own counter, so a wall-clock step moves it not at all.
  * `comm`, field 2, is in parentheses and may itself hold spaces and parentheses, so the fields are split after
@@ -4142,18 +4155,13 @@ function procStartTicks(pid) {
  * whose flusher does not write it (`install.js`'s `holderRuns`). */
 const LOCK_BEGAN_AT_KEY = 'began_at';
 
-function acquireLock(spool, state) {
-  const lock = path.join(spool, 'flusher.lock');
-  // On Linux the lock also carries this process's own start ticks, an identity no wall-clock step can move; the
-  // installer compares it with the pid's live /proc entry to tell this flusher from a reused pid. `process.uptime()`
-  // counts from the process's own start, before node reads the script: measured on Linux by the order of the
-  // execve, the instant and the script's open; on every OS install.selftest.py's held-read case reds if it is not.
-  const ticks = process.platform === 'linux' ? procStartTicks(process.pid) : null;
-  const body = JSON.stringify({ pid: process.pid, started_at: state.owner_started_at, ...(ticks === null ? {} : { start_ticks: ticks }),
-    [LOCK_BEGAN_AT_KEY]: rfc3339(Math.floor(now() - process.uptime() * 1000)) });
-  ensureDir(spool);
-  // A lock the disk has no room for stays, and ages like any other: its mtime is what holds every hook's respawn, so a
-  // seat on a full disk starts a flusher once per K.LOCK_STALE_MS and not once per hook.
+/* § 2.3 — take `lock` by exclusive create, atomic on both platforms; false when another process has it or it cannot be
+ * created. The loser of the create reads the file: a mtime newer than K.LOCK_STALE_MS means it is held; an older one is
+ * unlinked ONLY IF the mtime read is still the one on disk, and the create is retried exactly once. It takes a flusher's
+ * `flusher.lock` and a hook's `START_CLAIM`.
+ *
+ * One the disk has no room for stays and ages like any other: its mtime holds the next start off. */
+function takeLock(lock, body) {
   const tryCreate = () => {
     try { createLock(lock, body, true); return true; } catch (e) { return false; }
   };
@@ -4167,6 +4175,19 @@ function acquireLock(spool, state) {
     fs.unlinkSync(lock);
   } catch (e) { return false; }
   return tryCreate();
+}
+
+/* Take `flusher.lock` for this process. False is an immediate exit 0. */
+function acquireLock(spool, state) {
+  // On Linux the lock also carries this process's own start ticks, an identity no wall-clock step can move; the
+  // installer compares it with the pid's live /proc entry to tell this flusher from a reused pid. `process.uptime()`
+  // counts from the process's own start, before node reads the script: measured on Linux by the order of the
+  // execve, the instant and the script's open; on every OS install.selftest.py's held-read case reds if it is not.
+  const ticks = process.platform === 'linux' ? procStartTicks(process.pid) : null;
+  const body = JSON.stringify({ pid: process.pid, started_at: state.owner_started_at, ...(ticks === null ? {} : { start_ticks: ticks }),
+    [LOCK_BEGAN_AT_KEY]: rfc3339(Math.floor(now() - process.uptime() * 1000)) });
+  ensureDir(spool);
+  return takeLock(path.join(spool, 'flusher.lock'), body);
 }
 
 /* § 2.3 — the lock's mtime is the liveness every hook reads, so it is renewed at the start of
@@ -5239,6 +5260,7 @@ function claimSeat() {
     releaseLock(spool, state);
     return null;
   }
+  dropStartClaim(spool);
   for (const m of startLog) logLine(spool, 'flusher', m);
   if (reset) { count('state_reset'); logLine(spool, 'flusher', 'state.json unreadable — new seq_epoch, re-sending from the oldest bucket'); }
   else if (minted) logLine(spool, 'flusher', 'no state.json (a first start, or lost state) — new seq_epoch, sending from the oldest bucket');
@@ -5345,7 +5367,8 @@ async function flusherMain() {
   const halt = () => { running = false; for (const done of [...sleepers]) done(); };
   /* LISTENED FOR BEFORE THE LOCK IS TAKEN: a signal with no listener ends the process where it stands, and a lock it
    * left would hold every new flusher off for K.LOCK_STALE_MS. One that lands during the start is acted on once the
-   * start is done: no pass runs, and the exit below releases the lock. */
+   * start is done: no lane runs, so nothing is sent; a seat without light hooks still makes its one seat pass; and the
+   * exit below releases the lock. */
   process.on('SIGTERM', halt); process.on('SIGINT', halt);
 
   const seat = claimSeat();

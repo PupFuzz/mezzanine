@@ -94,7 +94,8 @@ export function wallRuns(walls) {
  * carrying its `desk` key): before a monitor whose screen is lit, a glow across the monitor's width from its front to the
  * top's edge at the sitter; round a desk lamp, a pool. Each lies with its fade inside the desk's top — the decal is a
  * flat quad at the top's height, so past its edge it would hang in the air — and is drawn under its desk's treatment
- * (`look.js`'s `treated()`, the strength times its `fade`). None by day, none for a placeholder's desk.
+ * (`look.js`'s `treated()`, the strength times its `fade`) — the lamp's, whose lamp is the desk's art, also times its
+ * `art_fade` (§ 7.4), while the lit screen is a fact and glows unfaded. None by day, none for a placeholder's desk.
  */
 export function deskGlows(world, footprints, phase) {
     const level = glowLevel(phase);
@@ -105,15 +106,15 @@ export function deskGlows(world, footprints, phase) {
         return out;
     }
 
-    /** A glow filling the box `x0..x1` by `z0..z1` on desk `d`'s top, its fade inside it. */
-    const glow = (kind, d, figures, round, x0, x1, z0, z1) => {
+    /** A glow filling the box `x0..x1` by `z0..z1` on desk `d`'s top, its soft edge inside it, its strength times `fade`. */
+    const glow = (kind, d, figures, fade, round, x0, x1, z0, z1) => {
         const X = (x1 - x0) / 2;
         const Z = (z1 - z0) / 2;
         const soft = figures.soft * Math.min(X, Z);
 
         out.push({
             kind, x: (x0 + x1) / 2, y: d.slab.top, z: (z0 + z1) / 2, hw: X - soft, hd: Z - soft, turn: 0, round, soft,
-            strength: figures.strength * level * LIGHTING[d.lighting].fade, blend: 'glow', colour: treated(figures.colour, d.lighting),
+            strength: figures.strength * level * fade, blend: 'glow', colour: treated(figures.colour, d.lighting),
         });
     };
 
@@ -128,13 +129,13 @@ export function deskGlows(world, footprints, phase) {
 
         if (f.kind === 'monitorFrame' && d.screen !== null && d.screen.lit !== 'off') {
             // the screen faces its sitter, toward −z: the glow lies from the monitor's front to the top's edge there
-            glow('screen', d, LOOK.glow.screen, 0.5, Math.max(left, f.at.x - f.hw), Math.min(right, f.at.x + f.hw), back, f.at.z - f.hd);
+            glow('screen', d, LOOK.glow.screen, LIGHTING[d.lighting].fade, 0.5, Math.max(left, f.at.x - f.hw), Math.min(right, f.at.x + f.hw), back, f.at.z - f.hd);
         } else if (f.kind === 'deskProps') {
             // a pool centred on the lamp, as far across and as deep as the top's nearer edge each way lets it reach
             const rx = Math.min(f.at.x - left, right - f.at.x);
             const rz = Math.min(f.at.z - back, d.slab.front - f.at.z);
 
-            glow('lamp', d, LOOK.glow.lamp, 1, f.at.x - rx, f.at.x + rx, f.at.z - rz, f.at.z + rz);
+            glow('lamp', d, LOOK.glow.lamp, LIGHTING[d.lighting].fade * d.art_fade, 1, f.at.x - rx, f.at.x + rx, f.at.z - rz, f.at.z + rz);
         }
     }
 

@@ -103,6 +103,34 @@ import { framesNothing } from './camera.js';
 /** How far a press must move, in CSS px, before it is a drag and no longer a click. */
 export const DRAG_SLOP_PX = 4;
 
+/**
+ * Watches the presses on `element` and answers, when asked, whether the one held is a tap or a click still: one pointer
+ * alone, never `DRAG_SLOP_PX` from where it went down — a second finger, or a move that far, ends it for good.
+ *
+ * @param {EventTarget} element heard ahead of whatever reads the same events on its document, so the answer is the event's own
+ * @returns {function(): boolean} `false` too while nothing is pressed
+ */
+export function tapHeld(element) {
+    /** Where the press went down, while it is a tap. */
+    let from = null;
+    const end = () => {
+        from = null;
+    };
+
+    element.addEventListener('pointerdown', (event) => {
+        from = event.isPrimary ? { x: event.clientX, y: event.clientY } : null;
+    });
+    element.addEventListener('pointermove', (event) => {
+        if (from !== null && Math.hypot(event.clientX - from.x, event.clientY - from.y) >= DRAG_SLOP_PX) {
+            end();
+        }
+    });
+    element.addEventListener('pointerup', end);
+    element.addEventListener('pointercancel', end);
+
+    return () => from !== null;
+}
+
 /** Whether a pointer moves with no primary button held: nothing presses it any more, whatever the browser has told of its lift. */
 export const unpressed = ({ buttons }) => (buttons & 1) === 0;
 
