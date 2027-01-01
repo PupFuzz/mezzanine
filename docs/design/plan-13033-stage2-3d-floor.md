@@ -1789,7 +1789,8 @@ the cap floor before the edges and after them, and the floor's total calls uncha
    diagonals, a smooth sphere lines nothing, a flat face split by a T-junction with a zero-area triangle along it lines
    its border and nothing inside, a leaf lines its border and not its diagonal. `furniture`: over the shipped default,
    every stood mesh is marked and inked, every material compiles with the line and the rim (and, at a desk, the desk's
-   treatment after both), at `LOOK.edge`'s figures in the house theme's colours. `shader`: an inked material treated as a
+   treatment after both), at `LOOK.edge`'s figures in the house theme's colours, and carries the marks `edgeMarks()`
+   gives its own positions, a lengthened couch included. `shader`: an inked material treated as a
    desk's patches Three's own source in that order. `rules`: `LOOK.edge.ink` mixes a fill as `themes/paint.js`'s
    `brushes().line()` does. Plants: every edge a line; the T-junction search dropped; a zero-area triangle counted as a
    neighbour; a kit primitive unmarked; a kit material uninked; the rim painted after the pixel is shown; the line mixed
@@ -2207,14 +2208,16 @@ chooses for any key is printed by the probe (`printed.lean`, a species at `seate
 
 `tests/Feature/Floor/seated-body-probe.mjs`, read by `ASeatedCharacterIsClearOfItsFurnitureTest` over the shipped
 default and `leave-stale` (a stale desk's empty chair): every species seated at a desk through the shipped modules, its
-points read through Three's own skinning, held to furniture measured off the kit's files — the `seated` leg (no point
+points read through Three's own skinning, held to the chair's boxes at its placement (`chairSolids()`) and to the rest
+measured off the kit's files — the `seated` leg (no point
 in the desk, the chair's seat, arms or back, the monitor or the lamp, awake or asleep), `rest` (a forward sleeper's head
 on the desk), `face` (awake, the face's eyes-and-mouth ellipse over the desk's top and seen past the desk, the monitor
 and the lamp from the entry and from the desk focused seven and nine notches in), `empty` (an empty chair behind its
 own desk, facing it, its front between the desk and the sitter's line), `moved` (a floor painted again with its desk
 elsewhere stands the sitter and its chair as a floor first painted so, measuring the body again only where the desk or
 its chair changed) and `chair` (the `CHAIR` record and
-`ON_DESK_DEPTH` are the files'). The test's plants red each leg; the first is the body standing on the floor as it did.
+`ON_DESK_DEPTH` are the files', and the chair's file stood at a placement lies inside the boxes `chairSolids()` gives).
+The test's plants red each leg; the first is the body standing on the floor as it did.
 
 ### 16.5 Not defended
 

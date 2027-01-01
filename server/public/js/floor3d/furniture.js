@@ -220,7 +220,8 @@ function footprintOf(kind, box, m, p) {
 /**
  * The couch's file lengthened by `stretch` file units between its arms: every vertex right of the middle of its seat
  * moves out by that much — the whole right arm, and the seat's and the back's right ends — so the arms keep their
- * thickness at every length (every vertex stands at one arm or the other: `COUCH`, re-measured by the world probe).
+ * thickness at every length (every vertex stands at one arm or the other: `COUCH`, re-measured by the world probe). Its
+ * edges are marked once its vertices stand where they are drawn, so its marks are those of its own length.
  */
 function lengthened(model, stretch) {
     const middle = model.box.min.x + (COUCH.seat.left + COUCH.seat.right) / 2;
@@ -234,7 +235,7 @@ function lengthened(model, stretch) {
             }
         }
 
-        return { geometry: out, material };
+        return { geometry: marked(out), material };
     });
     const box = model.box.clone();
 
