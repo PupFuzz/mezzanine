@@ -12,8 +12,9 @@
  * - `furniture` — over every drawn scene, the shipped `floor3d/furniture.js` stands the world's furniture and every mesh's
  *   geometry carries an `edgeMark` a vertex, every material compiles with the line and the rim (and, at a desk, the
  *   desk's treatment after both), and the figures the materials share are `LOOK.edge`'s in the house theme's colours; and
- *   every mesh carries the marks `edgeMarks()` gives its own positions and normals as it stands, a desk's couch included,
- *   whose shape changes after its file is marked;
+ *   every mesh carries the marks `edgeMarks()` gives its own positions and normals as it stands, which catches one marked
+ *   before its triangles came to meet as they do — parts marked before their merge, a couch torn by its lengthening. A
+ *   mark is 0 or 1, so a couch lengthened whole keeps its file's marks and is not one of them;
  * - `shader` — a toon material inked and then treated as a desk's patches Three's own source: the mark is passed from
  *   the vertex stage, the line is painted once the normal is known, the rim once the light is summed and before the
  *   pixel is written, and a desk's treatment after both, so a dimmed desk dims its edges;

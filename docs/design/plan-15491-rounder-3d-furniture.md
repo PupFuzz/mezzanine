@@ -742,12 +742,24 @@ kit's directory. The `.glb` question of [§ 4](#4-the-pieces-after-slice-1) is a
 
 Each row names the planted defect that turns it red. The builder sees each red once, then removes the plant.
 
-**Rows 4a, 6 and 8b are in place ahead of slice 1**, over today's furniture, with `lengthened()` marking the couch after
-it moves its vertices. Two things they leave to slice 1. Row 6 counts a kit file's primitives; a built kind's count is
-its model's materials. Row 8b's plant reds only under the continued line: today's marks are 0s and 1s, which lengthening
-does not change, so the couch is drawn as it was and the plant was seen red in a copy of the tree carrying Appendix B's
-rule. Of row 4, the `chair` leg already holds the kit chair's file, stood by `fitted()` at two widths, to the boxes
-`chairSolids()` gives, so that row 4a's legs read boxes the file is held to.
+**The checks of rows 4a, 6 and 8b are in place ahead of slice 1**, over today's furniture, with no change to what the
+floor draws.
+
+- Row 6 counts a kit file's primitives; slice 1 adds a built kind's count, its model's materials.
+- Of row 4, the `chair` leg holds the kit chair's file, stood by `fitted()` at two widths, to the boxes `chairSolids()`
+  gives, so the boxes row 4a's legs read are held to the file.
+- Row 8b catches today a mesh whose marks were made before its triangles came to meet as they stand. Seen red on two
+  plants: a first-party piece's parts marked one by one before they are merged, and a couch whose lengthening moves one
+  corner of a triangle and not the others. It cannot catch today a couch marked before `lengthened()` moves its vertices
+  as it does now: the marks are 0s and 1s, and that move changes none of them.
+
+**Two things rows 8a and 8b ask of slice 1**, both met when the continued line goes into `edgeMarks()`:
+
+- `lengthened()` marks the couch again after it moves the vertices, and row 8b's plant — that marking left out — is seen
+  red then.
+- The `marks` leg's T-junction case goes red under Appendix B's rule: its helper `lines()` reads any edge whose marks are
+  not all 1 as a crease, and a continued line stands in the marks of an edge that is no crease. Slice 1 teaches the helper
+  to tell the two apart; the case's expected lines stay.
 
 | # | Check | What it holds | The plant that reds it |
 |---|---|---|---|
@@ -761,7 +773,7 @@ rule. Of row 4, the `chair` leg already holds the kit chair's file, stood by `fi
 | 7 | `furniture-first-probe.mjs` (`TheThreeDFloorIsFurnishedFromItsFirstFrameTest`) | a built kind is drawn on the first stand, with no request; a file that fails is still reported — its failing file moved from the chair's to the monitor's | the built kinds stood only after the first file answers |
 | 8 | `ink-probe.mjs`, `furniture` leg (unchanged) | every stood mesh is marked and inked | a built geometry left unmarked |
 | 8a | `ink-probe.mjs`, new `continued` leg (`TheThreeDFloorsFurnitureIsInkedTest`) | on a strip of two flat quads beside a crease, the triangle that meets the crease at a corner carries its line — 0 at that corner, the strip's width at the other two — and a cube's marks are what they are today. **Each guard has a case of its own**, a fan of three flat triangles round the end of a crease, given with its marks in Appendix B part 5: where the neighbour's far corner lies across the crease's line (*a neighbour the line would cross*), the neighbour's marks are today's; where the neighbour runs back along the line, it carries no line from that crease — its marks are those part 5 prints with both guards, which hold the line of the fan's other crease alone | the continuation dropped from `edgeMarks()`; the guard against a neighbour the line would cross dropped, which changes the first fan's marks and not the second's; the guard against a neighbour running back along the line dropped, which changes the second's and not the first's (each seen on the candidate function, part 5) |
-| 8b | `ink-probe.mjs`, `furniture` leg, strengthened (the same class) | every stood mesh carries the marks `edgeMarks()` gives its own positions and normals as it stands, to 1e-5 — so a couch lengthened after it loaded is marked at its length ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)) | `lengthened()` left carrying the marks of the file's length |
+| 8b | `ink-probe.mjs`, `furniture` leg, strengthened (the same class) | every stood mesh carries the marks `edgeMarks()` gives its own positions and normals as it stands, to 1e-5 — so a couch lengthened after it loaded is marked at its length ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)) | `lengthened()` left carrying the marks of the file's length, once row 8a's continued line is in; today's two are above |
 | 9 | `tools/floor-models/selftest.mjs`, `paint` leg, widened to `BUILT` kinds | `PAINT` names exactly the materials each file or model carries, each mapped to a colour of every theme's `PALETTE` | a part given a material `PAINT` lacks; `body`'s path misspelt for `cottage` |
 | 10 | `bin/asset-provenance.py` | `models.js` has its manifest row and hash; the two deleted files have none | the row left out |
 | 11 | `TheArtRouteServesOnlyWhatTheGatesJudgedTest` | the asset route serves `models.js` | — the existing rule: an unlisted file is refused |
@@ -1053,10 +1065,11 @@ request's head must not move between the pictures and the merge; if it does, the
   measured is that the same model fitted to another placement stays inside that placement's boxes; the 0.54 width
   of an empty chair is computed from an assumed 2-D chair width, not read from a built world.
 - **The marking rule inside `edgeMarks()`.** It was run as a function over the marks `edgeMarks()` returns, in
-  node and in the prototype page; it is not built into `ink.js`, and `ink-probe.mjs` was not run against it. Its
+  node and in the prototype page; it is not built into `ink.js`. `ink-probe.mjs` run against a copy carrying it reds one case, the `marks` leg's
+  T-junction ([§ 8](#8-tests-and-checks-each-able-to-fail)). Its
   cost in the build, sharing the edge table `edgeMarks()` holds, is not measured. The pixels it adds away from a
   crease on the kit's chair and the water cooler were not looked at for this plan; those on the built shapes were
-  read by eye in one view each. `lengthened()` marking after it moves, and rows 8a and 8b, are not built. The
+  read by eye in one view each. `lengthened()` marking after it moves, and row 8a, are not built; row 8b's check is, without the plant that needs them. The
   pictures are at a pixel ratio of 1.
 - **The two-chord corner on a piece.** Its triangles and creases are measured on a bare slab, and its line was
   seen only in a software drawing of that slab. No couch or monitor has been modelled, and row 3's check of an

@@ -1790,11 +1790,11 @@ the cap floor before the edges and after them, and the floor's total calls uncha
    its border and nothing inside, a leaf lines its border and not its diagonal. `furniture`: over the shipped default,
    every stood mesh is marked and inked, every material compiles with the line and the rim (and, at a desk, the desk's
    treatment after both), at `LOOK.edge`'s figures in the house theme's colours, and carries the marks `edgeMarks()`
-   gives its own positions, a lengthened couch included. `shader`: an inked material treated as a
+   gives its own positions as it stands. `shader`: an inked material treated as a
    desk's patches Three's own source in that order. `rules`: `LOOK.edge.ink` mixes a fill as `themes/paint.js`'s
    `brushes().line()` does. Plants: every edge a line; the T-junction search dropped; a zero-area triangle counted as a
    neighbour; a kit primitive unmarked; a kit material uninked; the rim painted after the pixel is shown; the line mixed
-   a third of the way.
+   a third of the way; a first-party piece's parts marked before they are merged; a couch torn by its lengthening.
 2. `tools/design/floor3d.browser.mjs`'s `ink` row, on the cap floor drawn at a pixel ratio of 2: every furniture mesh
    marked and inked, the widths at that ratio, the colours the floor theme's `RULES`. Plants: the widths at a pixel
    ratio of 1; a kit material uninked.
