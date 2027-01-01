@@ -1096,7 +1096,8 @@ Top to bottom:
    it showing the range in view. It is asked for at the finest of day, week and month step that
    § 9.3 allows for that much history: day step up to 800 days, week step after that.
 
-All time charts share one horizontal axis and move together.
+All time charts share one horizontal axis and move together. A date label at a chart's edge moves inward, so
+that it is read whole.
 
 **The page says what its figures mean**, in one standing line under the controls: *These charts
 record what the floor showed at the time. A helper that says nothing for an hour leaves the floor until its
