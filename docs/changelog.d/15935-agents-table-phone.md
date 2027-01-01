@@ -1,0 +1,1 @@
+- **card#15935** — **The admin pages with a table fit a phone's screen.** On *Agents*, *Users*, *Agent tokens*, *Rooms*, *Room maps* and both revision lists, a table wider than the window scrolls sideways inside its own box, and the page around it stays the window's width.

@@ -835,6 +835,12 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     color: var(--lamp);
 }
 
+/* ── The console's tables — each scrolls sideways inside its own box where the window is narrower than it ── */
+
+.table-box {
+    overflow-x: auto;
+}
+
 /* ── The console's landing page — one card per module ─────────────────────────────────────────── */
 
 .console-cards {
