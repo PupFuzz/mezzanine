@@ -3,10 +3,12 @@
 namespace Tests\Feature\Fold;
 
 use App\Fold\Clock;
+use App\Ingest\KindRegistry;
 use App\Read\SeatObject;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * AT-D2-10 — rebuild equals fold.
@@ -16,16 +18,32 @@ use Illuminate\Support\Facades\Http;
  * construction."
  *
  * ⚠ SIZE. § 11 asks for "a 10,000-event fixture covering every kind". This drives a fixture
- * covering EVERY KIND the ingest knows (all fourteen), replayed at a size the suite can run on
- * every commit rather than at 10,000. The equality is the property; the volume is a stress test,
- * and running it here would trade a check that runs on every push for one nobody waits for. The
- * shortfall is named in the PR body rather than left for a reviewer to notice.
+ * covering EVERY KIND the ingest knows, which `deliverEveryKind()` checks against `KindRegistry`,
+ * replayed at a size the suite can run on every commit rather than at 10,000. The equality is the
+ * property; the volume is a stress test, and running it here would trade a check that runs on every
+ * push for one nobody waits for.
  */
 class At10RebuildEqualsFoldTest extends FoldTestCase
 {
-    public function test_a_rebuilt_seat_equals_the_incrementally_folded_one_column_for_column(): void
+    /**
+     * The one seat under both titles it can carry without a board: a to-do in progress outranks the
+     * open dispatch call's title (§ 4.9), so a fixture holding only the first would stop comparing
+     * `task_as_of` as derived from the call.
+     *
+     * @return array<string, array{?string, string}>
+     */
+    public static function titles(): array
     {
-        $this->deliverEveryKind();
+        return [
+            'a to-do in progress' => ['Measuring the room', 'todo'],
+            'no to-do, so the open dispatch call' => [null, 'telemetry'],
+        ];
+    }
+
+    #[DataProvider('titles')]
+    public function test_a_rebuilt_seat_equals_the_incrementally_folded_one_column_for_column(?string $todo, string $source): void
+    {
+        $this->deliverEveryKind($todo);
         $this->fold();
 
         $folded = $this->snapshot();
@@ -39,6 +57,16 @@ class At10RebuildEqualsFoldTest extends FoldTestCase
         // The comparison can only discriminate on a column that is POPULATED on both sides.
         $this->assertNotNull($folded['seat_state']['task_title'], 'the fixture opened no titled call');
         $this->assertNotNull($folded['seat_state']['task_as_of']);
+        $this->assertSame($source, $folded['seat_state']['task_source']);
+
+        // The same control on the columns `todo.progress` and `subagent.activity` write.
+        $this->assertSame($todo, $folded['seat_state']['todo_title']);
+        $this->assertNotNull($folded['seat_state']['todo_as_of'], 'the fold projected no todo.progress');
+        $this->assertContains('idle', array_column($folded['calls'], 'activity_state'), 'the fold projected no subagent.activity');
+
+        // A quarantined event is skipped by the fold and by the replay alike, so the two would agree
+        // about a kind neither had projected.
+        $this->assertSame(0, (int) $folded['seat_state']['fold_errors'], 'the fold quarantined an event of the fixture');
 
         // ⛔ THE REBUILD RUNS AT A LATER WALL CLOCK THAN THE FOLD, AND THAT IS THE WHOLE POINT
         // OF THIS LINE — card #9214.
@@ -202,9 +230,10 @@ class At10RebuildEqualsFoldTest extends FoldTestCase
     }
 
     /**
-     * Every kind `KindRegistry` knows, in one stream: the fourteen the ingest accepts.
+     * Every kind `KindRegistry` knows, in one stream. The check at the end reads the kinds the ingest
+     * STORED, so a kind added to the registry and not to this fixture fails every test that calls it.
      */
-    private function deliverEveryKind(): void
+    private function deliverEveryKind(?string $todo = 'Measuring the room'): void
     {
         $call = $this->ulid();
         $dispatch = $this->ulid();
@@ -305,7 +334,17 @@ class At10RebuildEqualsFoldTest extends FoldTestCase
                 'call_id' => $live, 'title' => 'rebuild the seat from the log',
                 'title_truncated' => false, 'subagent_type' => 'coder',
             ], $next),
+            $this->event('subagent.activity', ['call_id' => $live, 'activity_state' => 'idle'], $next),
+            $this->event('todo.progress', [
+                'title' => $todo, 'title_truncated' => false, 'tool_name' => 'TaskUpdate',
+            ], $next),
         ]);
+
+        $this->assertEqualsCanonicalizing(
+            array_keys(KindRegistry::KINDS),
+            DB::table('events')->where('seat_ref', $this->seatRef)->distinct()->pluck('kind')->all(),
+            'the fixture does not deliver every kind the ingest knows',
+        );
     }
 
     /**
