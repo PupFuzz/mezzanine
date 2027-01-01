@@ -91,14 +91,15 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
     /**
      * What the world draws a body for: each sitter, each intern, each walker — its key, body and where it stands. `key` and
      * `species` are what the 2-D painter hands the character tree for the same body: a seat's key and its delivered
-     * `character.species`; an intern's key and its own delivered `subagents[].species` (card#13258).
+     * `character.species`; an intern's key and its own delivered `subagents[].species` (card#13258). A sitter is its desk's
+     * art and takes its `art_fade`; an intern is a fact (`FLOOR.md` § 7.4) and a walker is at no desk, so neither does.
      */
     const wantedBodies = () => {
         const out = new Map();
 
         for (const d of world.desks) {
             if (d.sitter !== null && d.sitter.pose !== 'empty-chair') {
-                out.set(d.key, { key: d.key, species: d.sitter.species, chibi: false, h: d.sitter.h, at: d.sitter.at, turn: 0, pose: d.sitter.pose, held: d.sitter.animation ?? null, act: d.sitter.act, walker: null, desk: d.key, seat: d, lighting: d.lighting });
+                out.set(d.key, { key: d.key, species: d.sitter.species, chibi: false, h: d.sitter.h, at: d.sitter.at, turn: 0, pose: d.sitter.pose, held: d.sitter.animation ?? null, act: d.sitter.act, walker: null, desk: d.key, seat: d, lighting: d.lighting, art_fade: d.art_fade });
             }
 
             for (const n of d.interns) {
@@ -238,6 +239,8 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
         b.mark ??= markOf('floor3d-mark', true);
         b.mark.element.dataset.key = b.spec.key;
+        // a page element reads no desk lighting: the marks fade with the sitter they stand over (§ 7.4)
+        b.mark.element.style.opacity = b.spec.art_fade === 1 ? '' : String(b.spec.art_fade);
 
         const glyphs = m.kind === 'zs' ? ['z', 'z', 'Z'] : [m.kind];
         const sig = JSON.stringify([m.kind, m.levels]);
@@ -364,7 +367,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
             return null;
         }
 
-        c.light(s.lighting);
+        c.light(s.lighting, s.art_fade);
 
         if (s.walker !== null) {
             const fx = s.walker.effect;

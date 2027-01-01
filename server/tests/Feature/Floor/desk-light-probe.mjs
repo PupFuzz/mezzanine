@@ -8,15 +8,20 @@
  * - `table` — every lighting the desk model draws (`desk/desk-poses.js`'s `DESK`, and the `dimmed` of a desk it cannot
  *   confirm) has its figures in `LIGHTING`, and the 2-D painter's `lighting-*` classes say exactly those figures: an
  *   opacity of the member's `fade` and a `saturate()` of its `saturation`, and no class for a member that changes nothing;
- * - `furniture` — over every drawn scene, its desks given every lighting in turn, the shipped `floor3d/furniture.js`
+ *   `lightOf()` answers every member's figures with the fade times a desk's `art_fade`, unfaded and at the layout's
+ *   fold-lag fade;
+ * - `world` — over the same desks, `floor/floor-world.js`'s `art_fade` is the opacity the layout gave the desk's art, and 1
+ *   at a desk whose art carries none;
+ * - `furniture` — over every drawn scene, its desks given every lighting in turn and every second one the layout's
+ *   fold-lag fade on its art, the shipped `floor3d/furniture.js`
  *   stands the world's furniture and every instance standing at a desk carries that desk's figures in its `deskLight`
- *   attribute, a desk's lighting changed and painted again is carried too, and each desk has as many such instances as
+ *   attribute, a desk's lighting and fade changed and painted again are carried too, and each desk has as many such instances as
  *   the pieces placed at it — desk, chair, monitor, lamp, couches — are drawn in: one a primitive of each one's kit file;
  * - `shader` — a toon material treated per instance and a basic material under one desk's uniform each patch Three's own
  *   shader source: the treatment is applied after the colour-space conversion (on the pixel as shown, where the 2-D
  *   floor's opacity and `saturate()` act), from the attribute or the uniform the material was patched for, and found by
- *   `treatment()`'s statement, which run over sample colours under every lighting's figures draws each as the 2-D floor
- *   does — saturated by Filter Effects' `saturate()` and faded toward the floor's colour (the shared `deskFloor` uniform
+ *   `treatment()`'s statement, which run over sample colours under every lighting's figures, lagging and not, draws each as
+ *   the 2-D floor does — saturated by Filter Effects' `saturate()` and faded (the desk's opacity, and its art's) toward the floor's colour (the shared `deskFloor` uniform
  *   `showFloor()` sets), not toward black; and each variant compiles to a program of its own.
  *
  * ⚠ WHAT IT DOES NOT SEE: a GPU — that the page draws a dimmed desk faded toward the floor, and its bodies and screen with it, is
@@ -39,12 +44,13 @@ registerHooks({ resolve: (specifier, context, next) => (specifier === 'three' ? 
 const { MeshBasicMaterial, ShaderLib } = await import(THREE);
 const { DESK, LIGHTING } = await import(js('desk/desk-poses.js'));
 const { STYLE } = await import(js('floor/painter.js'));
+const { FOLD_LAG_OPACITY } = await import(js('floor/desk-layout.js'));
 const { floorWorld } = await import(js('floor/floor-world.js'));
 const { deskLight, lightOf, showFloor, treatEachInstance, treatment } = await import(js('floor3d/desk-light.js'));
 const { placementsOf } = await import(js('floor3d/furniture-placements.js'));
 const { toon } = await import(js('floor3d/toon.js'));
 
-const legs = { table: [], furniture: [], shader: [] };
+const legs = { table: [], world: [], furniture: [], shader: [] };
 const printed = { classes: {}, furniture: {}, shader: {} };
 const same = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
 
@@ -80,6 +86,17 @@ for (const [lighting, { fade, saturation }] of Object.entries(LIGHTING)) {
     if (!same(lightOf(lighting), [fade, saturation])) legs.table.push(`the 3-D floor's figures for "${lighting}" are [${lightOf(lighting)}] — not the table's`);
 }
 
+/** A desk's `art_fade`: unfaded, and the layout's fold-lag fade. */
+const ART_FADES = [1, FOLD_LAG_OPACITY];
+/** The figures art at `artFade` is owed under `lighting`, from the table. */
+const owed = (lighting, artFade) => [LIGHTING[lighting].fade * artFade, LIGHTING[lighting].saturation];
+
+for (const lighting of Object.keys(LIGHTING)) {
+    for (const f of ART_FADES) {
+        if (!same(lightOf(lighting, f), owed(lighting, f))) legs.table.push(`the 3-D floor's figures for art at ${f} under "${lighting}" are [${lightOf(lighting, f)}] — not [${owed(lighting, f)}]`);
+    }
+}
+
 if (Object.keys(printed.classes).length === 0) legs.table.push('CONTROL: no lighting was read');
 
 // ── furniture: every instance at a desk carries its desk's figures ──
@@ -97,17 +114,32 @@ const instancesAt = (world) => {
 
     return out;
 };
-/** `scene` with its desks lit in turn through every member, starting at `shift`. */
-const lit = (scene, shift) => ({ ...scene, desks: scene.desks.map((d, i) => ({ ...d, lighting: members[(i + shift) % members.length] })) });
+/** What § 7.4 fades at a desk, by element kind, written here from the document. */
+const ART = ['chair', 'character', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table', 'prop', 'placeholder'];
+/** The fade of desk `i`'s art on the paint `shift`: every second desk's is the layout's. */
+const fadeAt = (i, shift) => ART_FADES[(i + shift) % 2];
+/** `scene` with its desks lit in turn through every member, starting at `shift`, and every second one's art faded as the layout fades it. */
+const lit = (scene, shift) => ({ ...scene, desks: scene.desks.map((d, i) => ({
+    ...d,
+    lighting: members[(i + shift) % members.length],
+    elements: d.elements.map((e) => (fadeAt(i, shift) !== 1 && ART.includes(e.kind) ? { ...e, opacity: fadeAt(i, shift) } : e)),
+})) });
 
 for (const { run, scene } of scenes) {
     const { furniture, complete } = await standFurniture(wire, floorWorld(lit(scene, 0)));
 
     if (!complete) legs.furniture.push(`CONTROL: [${run}] a kit file never answered — the furniture was not stood`);
 
-    // a second paint, every desk's lighting moved on by one: the furniture is stood again under the new figures
+    // a second paint, every desk's lighting and fade moved on by one: the furniture is stood again under the new figures
     for (const shift of [0, 1]) {
         const world = floorWorld(lit(scene, shift));
+
+        const fades = new Map(scene.desks.map((d, i) => [d.key, fadeAt(i, shift)]));
+
+        for (const d of world.desks) {
+            if (d.art_fade !== fades.get(d.key)) legs.world.push(`[${run}] paint ${shift + 1}: desk ${d.key}'s art_fade is ${d.art_fade} — not the ${fades.get(d.key)} its art is laid out at`);
+        }
+        for (const f of ART_FADES) if (![...fades.values()].includes(f)) legs.world.push(`CONTROL: [${run}] no desk's art was laid out at ${f}`);
 
         furniture.rebuild(world);
 
@@ -121,8 +153,8 @@ for (const { run, scene } of scenes) {
 
             if (d === undefined) {
                 legs.furniture.push(`[${run}] an instance is lit as desk ${desk}, which the world does not hold`);
-            } else if (!same(light, lightOf(d.lighting))) {
-                legs.furniture.push(`[${run}] paint ${shift + 1}: an instance at ${desk} (lighting ${d.lighting}) is drawn under [${light}] — not [${lightOf(d.lighting)}]`);
+            } else if (!same(light, owed(d.lighting, fades.get(desk)))) {
+                legs.furniture.push(`[${run}] paint ${shift + 1}: an instance at ${desk} (lighting ${d.lighting}, art at ${fades.get(desk)}) is drawn under [${light}] — not [${owed(d.lighting, fades.get(desk))}]`);
             }
         }
 
@@ -158,11 +190,11 @@ const uniform = compiled(uniformMaterial, ShaderLib.basic);
 
 /** Filter Effects Level 1's `saturate()` matrix mixes a colour toward its luminance under these weights. */
 const SATURATE = [0.213, 0.715, 0.072];
-/** `rgb` as the 2-D floor shows a desk lit `[fade, saturation]` over a floor coloured `floorRgb`: saturated, then faded. */
-const twoD = (rgb, [fade, saturation], floorRgb) => {
+/** `rgb` as the 2-D floor shows art at the opacity `artFade` in a desk lit `[fade, saturation]` over a floor coloured `floorRgb`: saturated, then faded by both. */
+const twoD = (rgb, [fade, saturation], artFade, floorRgb) => {
     const y = rgb.reduce((sum, v, i) => sum + v * SATURATE[i], 0);
 
-    return rgb.map((v, i) => floorRgb[i] + fade * (y + saturation * (v - y) - floorRgb[i]));
+    return rgb.map((v, i) => floorRgb[i] + fade * artFade * (y + saturation * (v - y) - floorRgb[i]));
 };
 /** GLSL's `vec3`, `dot` and `mix` over arrays, enough to run the treatment's statement as JavaScript. */
 const glsl = {
@@ -179,9 +211,9 @@ const pixelOf = (statement, symbol, rgb, [fade, saturation], floorRgb) => {
     return pixel.rgb;
 };
 const under = [0.25, 0.5, 0.75];
-/** Every lighting's figures over a few colours, the treatment's inputs it is held to the 2-D floor over. */
-const cases = Object.entries(LIGHTING).flatMap(([lighting, { fade, saturation }]) =>
-    [[0.8, 0.3, 0.1], [0.1, 0.6, 0.9], [1, 1, 1]].map((rgb) => ({ lighting, figures: [fade, saturation], rgb })));
+/** Every lighting's figures, lagging and not, over a few colours, the treatment's inputs it is held to the 2-D floor over. */
+const cases = Object.entries(LIGHTING).flatMap(([lighting, { fade, saturation }]) => ART_FADES.flatMap((artFade) =>
+    [[0.8, 0.3, 0.1], [0.1, 0.6, 0.9], [1, 1, 1]].map((rgb) => ({ lighting, figures: [fade, saturation], artFade, rgb }))));
 
 for (const [name, shader, symbol] of [['per instance', perInstance, 'vDeskLight'], ['uniform', uniform, 'deskLight']]) {
     const statement = treatment(symbol);
@@ -197,12 +229,12 @@ for (const [name, shader, symbol] of [['per instance', perInstance, 'vDeskLight'
     if (!after(shader.fragmentShader, statement)) legs.shader.push(`the ${name} shader treats the pixel before its colour-space conversion — not as the 2-D floor's opacity and saturate() act`);
 
     // the first sample drawn otherwise than the 2-D floor draws it, one defect a shader
-    for (const { lighting, figures, rgb } of cases) {
-        const want = twoD(rgb, figures, under);
+    for (const { lighting, figures, artFade, rgb } of cases) {
+        const want = twoD(rgb, figures, artFade, under);
         let got;
 
         try {
-            got = pixelOf(statement, symbol, rgb, figures, under);
+            got = pixelOf(statement, symbol, rgb, lightOf(lighting, artFade), under);
         } catch (e) {
             got = e;
         }
@@ -213,7 +245,7 @@ for (const [name, shader, symbol] of [['per instance', perInstance, 'vDeskLight'
         }
 
         if (!same(got, want)) {
-            legs.shader.push(`the ${name} shader draws [${rgb}] lit "${lighting}" as [${got}] — not [${want.map((v) => v.toFixed(4))}], saturated and faded toward the floor's colour [${under}] as the 2-D floor does`);
+            legs.shader.push(`the ${name} shader draws [${rgb}] lit "${lighting}", its art at ${artFade}, as [${got}] — not [${want.map((v) => v.toFixed(4))}], saturated and faded toward the floor's colour [${under}] as the 2-D floor does`);
             break;
         }
     }
@@ -234,8 +266,10 @@ for (const [name, shader] of [['per instance', perInstance], ['uniform', uniform
     if (!same(shader.uniforms.deskFloor?.value.toArray() ?? [], boards)) legs.shader.push(`the floor's colour shown is not the deskFloor the ${name} material is drawn with`);
 }
 
-light.set('dark');
-if (!same(uniform.uniforms.deskLight?.value.toArray() ?? [], lightOf('dark'))) legs.shader.push('a desk\'s lighting set is not the uniform its material is drawn with');
+for (const artFade of ART_FADES) {
+    light.set('dark', artFade);
+    if (!same(uniform.uniforms.deskLight?.value.toArray() ?? [], owed('dark', artFade))) legs.shader.push(`a desk's lighting set, its art at ${artFade}, is not the uniform its material is drawn with`);
+}
 
 const keys = new Set([treatEachInstance(toon()).customProgramCacheKey(), deskLight().treat(toon()).customProgramCacheKey(), toon().customProgramCacheKey()]);
 

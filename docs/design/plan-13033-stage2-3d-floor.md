@@ -1625,7 +1625,7 @@ ratio's cap, and red under a second plant, the light never tinted for the phase.
   in 3-D — so an offline desk reads quiet and switched off; multiplying it by `fade` drew it near-black (card#15107). What the desk stands
   because of its seat (a prop label, § 3.9) takes the same figures as its element's opacity and `saturate()`. **Open:** the
   desk's labels that hold words stay at full light, where the 2-D desk group dims its chip and facts with the rest. The
-  fold-lag fade (`FLOOR.md` § 7.4), which this pass did not draw, is § 17.
+  fold-lag fade (`FLOOR.md` § 7.4) is § 17's.
 
 **The next passes, ranked, one line each — the operator's to choose:**
 
@@ -2234,7 +2234,7 @@ The test's plants red each leg; the first is the body standing on the floor as i
 
 ## 17. A desk that has fallen behind, in 3-D — the fold-lag fade (card#15935, 2026-12-31)
 
-A design, not yet built. It lives here and not in `plan-15935-practical-ux.md` because that plan owns the page's words,
+Built 2027-01-01 (`FLOOR.md` Appendix B row 98); § 17.1 records the floor as it stood before. It lives here and not in `plan-15935-practical-ux.md` because that plan owns the page's words,
 roster and chrome and says nothing of a desk's materials; how a desk's state is drawn on the 3-D floor is this plan's
 (§ 14.6 records the desk lighting, § 14.11 its glow, § 7 only cites them), and the figures it extends are
 `floor3d/desk-light.js`'s.
@@ -2270,7 +2270,7 @@ instead of showing what is behind it — faded and quiet, never see-through and 
 an opacity over a flat floor, so "see-through" and "the floor's colour" are the same picture there; in 3-D they part,
 and the recorded rule says which one the 3-D floor draws. The fade is the second user of that rule, not a new one.
 ⚠ `FLOOR.md` itself does not record that rule — `grep -n "desk-light" docs/design/FLOOR.md` finds one line, Appendix B's
-record of the night glow — so the build writes it there (§ 17.8).
+record of the night glow, before this build, which writes it there (§ 17.8).
 
 **Why a product of figures.** On the 2-D floor the desk's group carries its lighting's opacity and the art run inside it
 carries 0.5, so the art is shown at `fade × 0.5` over the floor and the facts at `fade`. `treatment()` already draws
