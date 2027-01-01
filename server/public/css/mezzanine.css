@@ -3835,14 +3835,14 @@ html:has(> .page-wall) {
     box-shadow: 0 0 0 3px var(--lamp-dim);
 }
 
-#stats-chart:focus-visible {
+.stats-chart:focus-visible {
     border-radius: 8px;
     outline: 3px solid var(--stats-helpers);
     outline-offset: 2px;
 }
 
 /* Pressed with a pointer, its bar is ringed already. */
-#stats-chart:focus:not(:focus-visible) {
+.stats-chart:focus:not(:focus-visible) {
     outline: none;
 }
 
