@@ -1280,8 +1280,10 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   card, with a retry, over what it last drew, dimmed.
 - **Each of them is one tab stop** with § 10.5's keys, by the same code as the main chart's. They move the
   page's one window, so a key that slides or zooms it moves every chart, and these follow when the move has
-  come to rest (§ 10.11). The chart the keyboard is on keeps its bucket as it is drawn again.
-- **Enter on a smaller chart** opens its bucket's card where it always stands, beside that bar on the main
+  come to rest (§ 10.11). The chart the keyboard is on keeps its bucket as it is drawn again. Where the page
+  has gone to a range without that bucket, by the back button or a move of the main chart, the readout tells
+  the newest bucket with figures and the keys go on from there.
+- **Enter on a smaller chart** opens the card of the bucket its readout tells where the card always stands, beside that bar on the main
   chart, which is scrolled into sight. Escape and the card's *×* lead back to the chart it was opened from.
 - **On *Hours of the day*** the arrows, Home and End walk through the 168 hours of the week, and Shift with an
   arrow, *+* and *−* move the page's range as elsewhere, the zoom about its middle. Enter does nothing there:

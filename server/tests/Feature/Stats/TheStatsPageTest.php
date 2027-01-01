@@ -453,6 +453,47 @@ class TheStatsPageTest extends FeedTestCase
         $this->assertSame('Tue 25 Aug, 11:00 – 12:00', $moved['card']['when'] ?? null);
     }
 
+    public function test_a_key_acts_on_the_bar_a_smaller_chart_reads_out_after_the_range_has_gone_elsewhere(): void
+    {
+        $when = fn (string $words): string => substr($words, 0, strlen('Wed 26 Aug, 11:00 – 12:00'));
+        $day = '?step=1h&from=2026-08-25T12:00:00.000Z&to=2026-08-26T12:00:00.000Z';
+
+        foreach (['stats-chart' => 'the main chart', 'Turns and tool calls' => 'one from the total', 'Helpers by type' => 'one with a read of its own'] as $on => $which) {
+            $read = fn (array $reading): string => $when($on === 'stats-chart' ? $reading['readout'] : $reading['panels'][$on]['readout']);
+            $routes = [
+                'the back button' => [['key' => 'Shift+ArrowLeft', 'on' => $on], ['back' => $day]],
+                'a wheel on the main chart' => [['key' => 'Home', 'on' => $on], ['wheel' => ['deltaX' => 1000, 'x' => 534]]],
+            ];
+
+            foreach ($routes as $route => $away) {
+                $after = fn (string $key): array => array_slice($this->readings([['focus' => $on], ...$away, ['key' => $key, 'on' => $on]], $this->everyHour()), -2);
+                [$before, $open] = $after('Enter');
+                [, $left] = $after('ArrowLeft');
+
+                $this->assertSame('Wed 26 Aug, 11:00 – 12:00', $read($before), "{$which}, {$route}");
+                $this->assertSame($read($before), $open['card']['when'] ?? null, "{$which}, {$route}");
+                $this->assertSame(['Wed 26 Aug, 10:00 – 11:00', $before['range'], []], [$read($left), $left['range'], $left['addresses']], "{$which}, {$route}");
+            }
+        }
+
+        // The wheel has not come to rest, and the smaller chart still tells its first bar: that one is opened.
+        [, , , $soon] = $this->readings([['focus' => 'Helpers by type'], ['key' => 'Home', 'on' => 'Helpers by type'],
+            ['wheel' => ['deltaX' => 1000, 'x' => 534], 'key' => 'Enter', 'on' => 'Helpers by type']], $this->everyHour());
+        $this->assertSame('Mon 24 Aug, 12:00 – 13:00', $when($soon['card']['when'] ?? ''));
+    }
+
+    public function test_a_screen_moved_by_a_key_while_the_window_is_part_way_across_a_bar_lands_on_a_bar(): void
+    {
+        // 130 of the plot's 1000 px are three bars and a part of one.
+        foreach (['stats-chart', 'Turns and tool calls'] as $on) {
+            [, , $moved, $open] = $this->readings([['focus' => $on], ['wheel' => ['deltaX' => -130, 'x' => 534], 'key' => 'Shift+ArrowLeft', 'on' => $on], ['key' => 'Enter', 'on' => $on]], $this->everyHour());
+            $shown = $on === 'stats-chart' ? ['readout' => $moved['readout'], 'ringed' => $moved['ring'] !== null] : $moved['panels'][$on];
+
+            $this->assertTrue($shown['ringed'], $on);
+            $this->assertStringStartsWith($open['card']['when'] ?? 'no card', $shown['readout'], $on);
+        }
+    }
+
     public function test_only_the_chart_the_keyboard_is_on_is_read_aloud(): void
     {
         $live = fn (array $reading): array => array_keys(array_filter($reading['panels'], fn (array $panel): bool => $panel['live'] !== null));

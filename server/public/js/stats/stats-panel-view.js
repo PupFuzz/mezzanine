@@ -221,6 +221,8 @@ export function chartPanel(box, window, title, { draw, readout, table, places, u
     let again = null;
     /** The name of the place under the pointer, last tapped or moved to by the keyboard, or `null`. */
     let pointed = null;
+    /** The name of the place the readout's words are of. */
+    let read = null;
 
     /** Where that is in the drawing: `null` for none, and -1 where it is not in it. */
     const place = () => (pointed === null ? null : places(chart).indexOf(pointed));
@@ -232,8 +234,14 @@ export function chartPanel(box, window, title, { draw, readout, table, places, u
         canvas.mark(at === null || at === -1 ? null : drawing.box(at));
 
         if (at !== -1) {
-            sayIn(reading, readout(chart, at));
+            say(at);
         }
+    }
+
+    /** One place in words, or the usual one for `null`. */
+    function say(at) {
+        read = places(chart)[at ?? usual(chart)];
+        sayIn(reading, readout(chart, at));
     }
 
     function point(name) {
@@ -270,6 +278,7 @@ export function chartPanel(box, window, title, { draw, readout, table, places, u
     return {
         svg,
         told,
+        read: () => read,
         point,
         focus: (options) => svg.focus(options),
         /** The place before or after the one told, and the first or the last. */
@@ -292,7 +301,7 @@ export function chartPanel(box, window, title, { draw, readout, table, places, u
                 paintSheet(sheet, table(next));
 
                 if (place() === -1) {
-                    sayIn(reading, readout(next, null));
+                    say(null);
                 }
 
                 redraw();
