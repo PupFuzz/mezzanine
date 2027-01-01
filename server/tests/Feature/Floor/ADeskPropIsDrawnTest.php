@@ -375,9 +375,9 @@ class ADeskPropIsDrawnTest extends TestCase
     }
 
     /**
-     * FLOOR.md § 7.3's lighting alone, the opacity and the saturation of the whole desk; § 7.4's fold-lag fade is not covered.
+     * FLOOR.md § 7.3's lighting, the opacity and the saturation of the whole desk, with § 7.4's fold-lag fade on its art.
      *
-     * @return list<string> each case whose prop on the 3-D floor has other § 7.3 lighting than its desk on the 2-D one
+     * @return list<string> each case whose prop on the 3-D floor is drawn under other figures than on the 2-D one
      */
     private function lightDefects(array $read): array
     {
@@ -385,14 +385,14 @@ class ADeskPropIsDrawnTest extends TestCase
 
         foreach ($read['cases'] as $case => $c) {
             if ($c['props'] !== [] && $c['light']['two_d'] !== $c['light']['three_d']) {
-                $defects[] = "[{$case}] the 3-D prop is drawn under ".json_encode($c['light']['three_d']).', its desk on the 2-D floor under '.json_encode($c['light']['two_d']);
+                $defects[] = "[{$case}] the 3-D prop is drawn under ".json_encode($c['light']['three_d']).', on the 2-D floor under '.json_encode($c['light']['two_d']);
             }
         }
 
         return $defects;
     }
 
-    /** § 7.3: a desk that is not live is faded or desaturated with everything it stands, on both floors. */
+    /** § 7.3: a desk that is not live is faded or desaturated with everything it stands, on both floors; § 7.4: a lagging one's props are faded with its art. */
     public function test_green_a_prop_is_lit_as_its_desk_is(): void
     {
         $read = $this->read();
@@ -404,6 +404,8 @@ class ADeskPropIsDrawnTest extends TestCase
             'tray, catching up' => ['opacity' => '', 'filter' => 'saturate(0.3)'],
             'tray, stale' => ['opacity' => '0.72', 'filter' => ''],
             'tray, offline' => ['opacity' => '0.45', 'filter' => ''],
+            'tray, lagged' => ['opacity' => '0.5', 'filter' => ''],
+            'tray, stale, lagged' => ['opacity' => '0.36', 'filter' => ''],
         ] as $case => $light) {
             $this->assertSame(['tray-full'], array_column($read['cases'][$case]['props'], 'prop'), $case);
             $this->assertSame($light, $read['cases'][$case]['light']['three_d'], $case);
@@ -638,9 +640,10 @@ class ADeskPropIsDrawnTest extends TestCase
         $labels = '../floor3d/floor-labels.js';
 
         foreach ([
-            'no lighting' => ['light(entry.element, desk.lighting);', '', '[tray, stale]'],
+            'no lighting' => ['light(entry.element, desk.lighting, desk.art_fade);', '', '[tray, stale]'],
             'no fade' => ["style.opacity = fade === 1 ? '' : String(fade);", '', '[tray, offline]'],
             'no desaturation' => ["style.filter = saturation === 1 ? '' : `saturate(\${saturation})`;", '', '[tray, catching up]'],
+            'no fold-lag fade' => ['lightOf(lighting, artFade)', 'lightOf(lighting)', '[tray, lagged]'],
             'a desk that comes back left dark' => ["style.opacity = fade === 1 ? '' : String(fade);", 'if (fade !== 1) style.opacity = String(fade);', '[context at 95]'],
         ] as $name => [$from, $to, $caught]) {
             $this->assertStringContainsString($caught, implode("\n", $this->lightDefects($this->read($this->mutatedModules([$labels, $from, $to])))), $name);
