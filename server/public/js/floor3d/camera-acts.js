@@ -10,7 +10,7 @@
  * `←`/`→` the azimuth, `↑`/`↓` the tilt, within the limits the controls hold — by the turn a drag of `PAN_STEP_PX`
  * across the stage makes (`wire/camera.js`'s `turnOf()`, a drag's rate); Shift + an arrow pans the target
  * along the floor by the same step; `+`/`−` and the zoom buttons dolly by the house notch (`ZOOM_STEP`); *Fit the floor*
- * sets the entry pose; Page Up / Page Down raise and lower the eye by `RISE_STEP` (`riseStep()`), and Alt + a vertical
+ * sets the entry pose and ends a glide; Page Up / Page Down raise and lower the eye by `RISE_STEP` (`riseStep()`), and Alt + a vertical
  * drag by its movement (`rise()`, which the renderer hands the drag `stage-gestures.js` reads). The keys wire hands each arrow as a drag of the scene (`dx`, `dy`) with its
  * modifiers, so the view moves the way the arrow points, as on every page. Each act ends in the controls' own update
  * (every public method of theirs updates) and the renderer's clamp, and answers the camera the wire gates on.
@@ -37,7 +37,7 @@ export const SHORTCUTS = '+ - ArrowLeft ArrowRight ArrowUp ArrowDown Shift+Arrow
 /**
  * @param {object} controls `rotateLeft(angle)`, `rotateUp(angle)`, `pan(dx, dy)`, `dollyIn(scale)`, `dollyOut(scale)`,
  *        `getDistance()`, `target` and `object.position` (each with `x`, `y`, `z` and `set(x, y, z)`), `object.fov`
- *        (degrees) and `update()` — `OrbitControls`'s public members and its perspective camera's
+ *        (degrees), `enableDamping` and `update()` — `OrbitControls`'s public members and its perspective camera's
  * @param {{surface: function(): {width: number, height: number}, entry: function(): {position: object, target: object},
  *          clamp: function(): void, bounds: function(): object|null}} view the stage's size, the entry pose
  *        (`view-limits.js`'s `limits().entry`, re-derived on a resize), the renderer's clamp, and the box the
@@ -154,7 +154,13 @@ export function cameraActs(controls, { surface, entry, clamp, bounds }) {
 
         fit() {
             const { position, target } = entry();
+            const { enableDamping } = controls;
 
+            // One update undamped pays out all that is left of a turn or a pan still gliding, so the pose set next is
+            // where the view stays.
+            controls.enableDamping = false;
+            controls.update();
+            controls.enableDamping = enableDamping;
             controls.target.set(target.x, target.y, target.z);
             controls.object.position.set(position.x, position.y, position.z);
             controls.update();

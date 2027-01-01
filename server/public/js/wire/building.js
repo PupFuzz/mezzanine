@@ -336,8 +336,8 @@ export class Building {
      *
      * ⚠ AN IGNORED MESSAGE CHANGES NOTHING HERE, AS D2 WRITES IT — including the version the client
      * was told for that room. A map held for a room the client stopped rendering therefore stays at its
-     * old version until `/api/building` is read again; whether that can be reached depends on how step
-     * 7's floor route keeps this cache across routes, which is not designed yet.
+     * old version until `/api/building` is read again. The floor screen (`floor/floor-screen.js`) keeps one
+     * `Building` for the life of its page, and enters its rooms again after each layout read.
      *
      * @param {Iterable<string>} rendered the rooms the client renders now
      * @returns {Promise<{applied: boolean, line: string|null}>} `line` is § 2.5's one event-log line

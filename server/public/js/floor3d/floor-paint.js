@@ -19,7 +19,9 @@
  *
  * ⛔ THE CAMERA IS `OrbitControls`, READING THE POINTER ITSELF (the operator's Q2 answer; `FLOOR.md` § 4.5): left-drag or
  * one finger turns, right-drag or two fingers pan ALONG THE FLOOR, the wheel and a pinch dolly, within `limits()` as
- * `view-limits.js`'s `configureControls()` sets them — recomputed on a resize. An Alt + left-drag is taken from the
+ * `view-limits.js`'s `configureControls()` sets them — recomputed on a resize and on a change of the floor's own
+ * size, each of which fits the floor again while nothing the viewer did has moved the view since it was last fitted; the
+ * slip of a click or a tap, less than a drag (`DRAG_SLOP_PX`), is no such move. An Alt + left-drag is taken from the
  * controls before they see it (`stage-gestures.js`): its vertical movement raises or lowers the eye
  * (`camera-acts.js`'s `rise()`). After every update the camera is held in the office by `view-limits.js`'s
  * `confineControls()` — the one clamp, which the keys' acts, the rise and a label's focus reach through the same
@@ -96,6 +98,7 @@ import { stageGestures } from './stage-gestures.js';
 import { inspectFloor } from './floor-inspect.js';
 import { floorWorld } from '../floor/floor-world.js';
 import { cabTheme, paintCab } from '../floor/cab-paint.js';
+import { tapHeld } from '../wire/camera-gestures.js';
 
 /**
  * The 3-D floor's renderer.
@@ -174,28 +177,30 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     let moved = null;
     let turned = false;
     let led = false;
+    /** whether the view follows the floor's fit: nothing the viewer did has moved it, past a click's slip, since it last stood there */
+    let fitted = true;
+    /** whether the pointer holds the controls, so that a change of theirs is the viewer's own and no coast's or limit's */
+    let steering = false;
+    /** whether the press held is a click or a tap still (`tapHeld()`): the slip it turns the view by is no move of the viewer's */
+    let tapping = null;
 
     /**
      * The world's limits over the stage, re-derived on every resize and every change of the floor's extent. The first
-     * stand the camera at the entry, so none are taken before the stage's size is reported; later ones leave it.
+     * stand the camera at the entry, so none are taken before the stage's size is reported; later ones leave it, but where
+     * `refit` asks for the entry they give.
      */
-    const reLimit = () => {
+    const reLimit = (refit) => {
         if (world === null || character === null || surface.width === 0) {
             return;
         }
 
-        const fresh = view === null;
+        const first = view === null;
 
         view = limits(world.extent, surface, character);
         configureControls(controls, view);
 
-        if (fresh) {
-            const { position, target } = view.entry;
-
-            controls.target.set(target.x, target.y, target.z);
-            camera.position.set(position.x, position.y, position.z);
-            controls.update();
-            pose = { eye: position, target };
+        if (first || refit) {
+            standAtEntry();
         }
     };
 
@@ -212,6 +217,19 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
         clamp,
         bounds: () => bounds,
     });
+
+    /** The camera at the entry pose, which is the fit; the confinement starts from there. */
+    const standAtEntry = () => {
+        pose = { eye: view.entry.position, target: view.entry.target };
+        acts.fit();
+        fitted = true;
+    };
+
+    /** The viewer moves the view — `byFocus` where the keyboard's focus leads it — so a resize leaves it where it is. */
+    const viewerMoves = (byFocus = false) => {
+        led = byFocus;
+        fitted = false;
+    };
 
     // ── the scene graph ────────────────────────────────────────────────────────────────────────
     const roomGroup = onTerm(new Group(), 'fixed');
@@ -347,11 +365,17 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     const wake = loop.wake;
 
     controls.addEventListener('change', () => {
+        fitted = fitted && (!steering || tapping());
         turned = true;
         wake();
     });
+    // A press alone moves nothing, so it is the change it makes that takes the view from the fit.
     controls.addEventListener('start', () => {
         led = false;
+        steering = true;
+    });
+    controls.addEventListener('end', () => {
+        steering = false;
     });
 
     canvas.addEventListener('webglcontextlost', (event) => {
@@ -435,7 +459,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
         markRenderer.setSize(s.width, s.height);
         camera.aspect = s.width / s.height;
         camera.updateProjectionMatrix();
-        reLimit();
+        reLimit(fitted);
         wake();
     };
 
@@ -447,7 +471,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
             return {
                 /** The camera an act left: the 3-D camera is the controls', so showing one is drawing a frame. */
                 show: () => {
-                    led = false;
+                    viewerMoves();
                     wake();
                 },
                 /** The camera a paint draws at: the controls' own, so the frame's is passed through untouched. */
@@ -457,7 +481,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     led = false;
 
                     if (view !== null) {
-                        acts.fit();
+                        standAtEntry();
                     }
 
                     wake();
@@ -467,7 +491,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     const desk = world?.desks.find((drawn) => drawn.key === key);
 
                     if (desk !== undefined) {
-                        led = false;
+                        viewerMoves();
                         acts.lookAt(middleOf(desk.slab), inset);
                         wake();
                     }
@@ -479,19 +503,22 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     resize(s);
                 },
                 /** The pointer on the stage: the controls', an Alt + left-drag the rise's, a click on the doorway the ride's. */
-                gestures: (stage) => stageGestures(stage, controls, {
-                    framed: () => view !== null,
-                    rise: (dy) => {
-                        led = false;
-                        acts.rise(dy);
-                        wake();
-                    },
-                    click: (clientX, clientY) => {
-                        if (hooks !== null && atDoorway(clientX, clientY)) {
-                            hooks.ride();
-                        }
-                    },
-                }),
+                gestures: (stage) => {
+                    tapping = tapHeld(stage);
+                    stageGestures(stage, controls, {
+                        framed: () => view !== null,
+                        rise: (dy) => {
+                            viewerMoves();
+                            acts.rise(dy);
+                            wake();
+                        },
+                        click: (clientX, clientY) => {
+                            if (hooks !== null && atDoorway(clientX, clientY)) {
+                                hooks.ride();
+                            }
+                        },
+                    });
+                },
                 keys: { acts, shortcuts: SHORTCUTS },
             };
         },
@@ -504,7 +531,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                 link: hooks.link,
                 focused: (point, what) => {
                     // Keyboard focus on a desk's name or the elevator (plan § 3.6).
-                    led = true;
+                    viewerMoves(true);
                     acts.lookAt(point);
                     focusLine.textContent = `looking at ${what}`;
                     wake();
@@ -554,7 +581,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
                     if (extent === null || extent.w !== world.extent.w || extent.d !== world.extent.d) {
                         character = { w: art.characters.SCENE_W, h: art.characters.SCENE_H };
-                        reLimit();
+                        reLimit(fitted);
                     }
 
                     const at = window.performance.now();

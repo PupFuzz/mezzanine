@@ -87,6 +87,10 @@ export const NOT_LISTED = Object.freeze({
     chip: {
         reason: 'the glance word the DESK draws for the state; this row prints the glyph and the label line, raw string included',
     },
+    'monitor.glance': {
+        reason: "what the desk's screen draws (§ 5.1): this row prints `monitor.text`, the held call, which a desk that "
+            + 'draws nobody gives up for its state line; the glyph and the label line on this row say that nobody is there',
+    },
     'lag.glance': {
         reason: 'the lag line in the words the DESK draws; this row prints `lag.line` itself, with its *as of* stamp',
     },
