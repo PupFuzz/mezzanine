@@ -11,7 +11,10 @@
  *   round its border and none on its diagonal;
  * - `furniture` — over every drawn scene, the shipped `floor3d/furniture.js` stands the world's furniture and every mesh's
  *   geometry carries an `edgeMark` a vertex, every material compiles with the line and the rim (and, at a desk, the
- *   desk's treatment after both), and the figures the materials share are `LOOK.edge`'s in the house theme's colours;
+ *   desk's treatment after both), and the figures the materials share are `LOOK.edge`'s in the house theme's colours; and
+ *   every mesh carries the marks `edgeMarks()` gives its own positions and normals as it stands, which catches one marked
+ *   before its triangles came to meet as they do — parts marked before their merge, a couch torn by its lengthening. A
+ *   mark is 0 or 1, so a couch lengthened whole keeps its file's marks and is not one of them;
  * - `shader` — a toon material inked and then treated as a desk's patches Three's own source: the mark is passed from
  *   the vertex stage, the line is painted once the normal is known, the rim once the light is summed and before the
  *   pixel is written, and a desk's treatment after both, so a dimmed desk dims its edges;
@@ -151,9 +154,24 @@ const want = {
     shape: [LOOK.edge.width, LOOK.edge.rim.width, LOOK.edge.rim.strength, LOOK.edge.ink],
 };
 const close = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+/** How far a mark may stand from the one its triangle's own positions give it. */
+const MARK_EPS = 1e-5;
+/** How many of a stood geometry's triangles carry a mark other than `edgeMarks()` gives its own positions and normals. */
+const staleTriangles = (geometry) => {
+    const [position, normal, held] = ['position', 'normal', 'edgeMark'].map((name) => geometry.getAttribute(name).array);
+    const own = edgeMarks(position, normal);
+    const stale = new Set();
+
+    own.forEach((v, i) => {
+        if (Math.abs(v - held[i]) > MARK_EPS) stale.add(Math.floor(i / 9));
+    });
+
+    return stale.size;
+};
 
 for (const { run, scene } of scenes) {
-    const { furniture, group, complete } = await standFurniture(wire, floorWorld(scene));
+    const world = floorWorld(scene);
+    const { furniture, group, complete } = await standFurniture(wire, world);
 
     if (!complete) legs.furniture.push(`CONTROL: [${run}] a kit file never answered — the furniture was not stood`);
 
@@ -165,6 +183,15 @@ for (const { run, scene } of scenes) {
     if (meshes.length === 0) legs.furniture.push(`CONTROL: [${run}] the furniture stood no mesh`);
     if (unmarked > 0) legs.furniture.push(`[${run}] ${unmarked} of ${meshes.length} meshes carry no edge mark a vertex`);
     if (uninked > 0) legs.furniture.push(`[${run}] ${uninked} of ${meshes.length} meshes' materials draw no edges`);
+
+    // a couch is the piece whose shape changes after its file is marked
+    if (!world.desks.some((d) => (d.parts.sideTable ?? []).length > 0)) legs.furniture.push(`CONTROL: [${run}] no desk stands a couch — no lengthened piece was read`);
+
+    for (const { geometry, material } of group.children.filter((m) => m.geometry.hasAttribute('edgeMark'))) {
+        const stale = staleTriangles(geometry);
+
+        if (stale > 0) legs.furniture.push(`[${run}] ${stale} of ${geometry.getAttribute('position').count / 3} triangles of a mesh drawn in #${material.color.getHexString()} carry marks other than their own positions give them`);
+    }
 
     for (const [name, value] of Object.entries(want)) {
         if (!close(figures[name], value)) legs.furniture.push(`[${run}] the edges' ${name} is [${figures[name]}] — not [${value}] (the house theme's RULES, LOOK.edge at pixel ratio 1)`);

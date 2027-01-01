@@ -47,6 +47,14 @@ export async function furnitureKit() {
     };
 }
 
+/** How many primitives the kit file `name` stands, read off its own JSON chunk: a mesh's, once for each node that draws it. */
+export function kitPrimitives(name) {
+    const bytes = readFileSync(join(KIT, name));
+    const { nodes, meshes } = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'));
+
+    return nodes.filter((n) => n.mesh !== undefined).reduce((sum, n) => sum + meshes[n.mesh].primitives.length, 0);
+}
+
 /** `createFurniture()`'s options for the house theme over `kit` (`furnitureKit()`), with `ready` and `fetch` the caller's. */
 export function furnitureOptions({ KITMAP, HOUSE }, { ready, fetch }) {
     return {
