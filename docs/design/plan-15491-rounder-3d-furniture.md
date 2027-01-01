@@ -1,6 +1,7 @@
 # Plan — rounder furniture on the 3-D floor, the desk and the chair first (card#15491)
 
-**Status:** a design and a build plan. Nothing is built. It answers the operator's choice of 2026-12-23 on
+**Status:** a design and a build plan. The two picture tools of [§ 10](#10-how-the-operator-sees-it-before-the-merge)
+items 1 and 2 are built; no furniture is. It answers the operator's choice of 2026-12-23 on
 card#15491 (comment 22957): *"Rounder 3D furniture: YES (large; design first)."* The card's rule holds for every
 slice below: proposals come with before-and-after pictures, and nothing ships until the operator picks it.
 
@@ -692,7 +693,7 @@ One pull request each. Each ends at the picture gate of [§ 10](#10-how-the-oper
 | `server/public/js/floor3d/furniture.js` | a `BUILT` kind's model made from its part list in the kind map's `MODELS` and stood by the code that stands a file's; the empty kind map (`NO_KIT`) gains `BUILT` and `MODELS`; `lengthened()` marks the couch after it moves its vertices ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)). No import is added |
 | `server/public/js/floor3d/ink.js` | `edgeMarks()` continues a crease's line across the diagonal of a flat quad ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)). The shader's text does not change |
 | `server/public/js/floor/floor-world.js` | the `CHAIR` record's comment: it is the built chair's proportions, its `w`, `h` and `d` the units its other figures are written in and no longer a file's measured box. **No value changes** |
-| `tools/floor-models/sheet3d.browser.mjs` (new) | the furniture sheet ([§ 10](#10-how-the-operator-sees-it-before-the-merge)) |
+| `tools/floor-models/sheet3d.browser.mjs` | built ahead of the slice: the furniture sheet ([§ 10](#10-how-the-operator-sees-it-before-the-merge)). It draws the new rows once the models directory differs from the base commit's |
 | tests, probes and the browser tool | [§ 8](#8-tests-and-checks-each-able-to-fail) |
 | documents | [§ 9](#9-the-documents-each-slice-makes-wrong) |
 
@@ -742,6 +743,25 @@ kit's directory. The `.glb` question of [§ 4](#4-the-pieces-after-slice-1) is a
 
 Each row names the planted defect that turns it red. The builder sees each red once, then removes the plant.
 
+**The checks of rows 4a, 6 and 8b are in place ahead of slice 1**, over today's furniture, with no change to what the
+floor draws.
+
+- Row 6 counts a kit file's primitives; slice 1 adds a built kind's count, its model's materials.
+- Of row 4, the `chair` leg holds the kit chair's file, stood by `fitted()` at two widths, to the boxes `chairSolids()`
+  gives, so the boxes row 4a's legs read are held to the file.
+- Row 8b catches today a mesh whose marks were made before its triangles came to meet as they stand. Seen red on two
+  plants: a first-party piece's parts marked one by one before they are merged, and a couch whose lengthening moves one
+  corner of a triangle and not the others. It cannot catch today a couch marked before `lengthened()` moves its vertices
+  as it does now: the marks are 0s and 1s, and that move changes none of them.
+
+**Two things rows 8a and 8b ask of slice 1**, both met when the continued line goes into `edgeMarks()`:
+
+- `lengthened()` marks the couch again after it moves the vertices, and row 8b's plant — that marking left out — is seen
+  red then.
+- The `marks` leg's T-junction case goes red under Appendix B's rule: its helper `lines()` reads any edge whose marks are
+  not all 1 as a crease, and a continued line stands in the marks of an edge that is no crease. Slice 1 teaches the helper
+  to tell the two apart; the case's expected lines stay.
+
 | # | Check | What it holds | The plant that reds it |
 |---|---|---|---|
 | 1 | `tools/floor-models/selftest.mjs`, `totality` leg | every kind is in exactly one of `FILES`, `BUILT`, `PIECE3D`, `MISSING` | `desk` left in `FILES` as well as `BUILT`; `chair` in neither |
@@ -750,11 +770,11 @@ Each row names the planted defect that turns it red. The builder sees each red o
 | 4 | `seated-body-probe.mjs`, `chair` leg (`ASeatedCharacterIsClearOfItsFurnitureTest`), rewritten by fractions | the `CHAIR` record is the built chair's proportions: with the model stood by `fitted()` at a desk's own chair and again at a chair 1.8 times as wide and raised, every vertex is inside the four boxes `chairSolids()` gives for that placement, and the cushion's top is at that placement's seat top. The comparison of the record's `w`, `h` and `d` with a box's size is removed: the model's box is not the record's ([§ 3.4](#34-the-chair)) | the arms' radius doubled; the cushion lowered 0.02 |
 | 4a | the same, `seated` and `empty` legs, edited | each takes its chair's boxes from `chairSolids()` of the placement — the `seated` leg the four boxes, the `empty` leg their bound — and no longer from a file's box corner and the record's raw offsets. Left as it is, the `seated` leg would hold bodies clear of a chair narrower and lower than the one drawn, and pass. The `face` leg needs no edit in slice 1: it reads no chair (line 315) | a body seated 0.02 into the right arm of a chair fitted wide: `seat-fit.js`'s widening of the chair cut, in the probe's mutated copy of the tree, until a wide body's side stands 0.02 inside its arm |
 | 5 | the same, new `desk` leg | the built desk's highest point is the slab's top, and its top's bevel is at most `REST` | the top lowered 0.02; the bevel raised to 0.05 |
-| 6 | `desk-light-probe.mjs`, `furniture` leg, strengthened (`TheThreeDFloorDimsADegradedDeskTest`) | at every desk, the lit instances `furniture.lit()` reports for it number the sum, over the placements stood there — desk, chair, monitor, lamp, couches — of the materials of each one's model: a file's primitives or a built model's materials. `lit()` reports one entry a mesh and an instance and names no kind, and it is left so: counting needs no change to shipped code, where naming the kind needs one through every caller of `instanced()`. Today the leg asks only that every lit instance carries its desk's figures and that each desk has one, which the monitor alone satisfies | the built model stood without its placements' lighting, so each desk is short by its desk's and its chair's materials |
+| 6 | `desk-light-probe.mjs`, `furniture` leg, strengthened (`TheThreeDFloorDimsADegradedDeskTest`) | at every desk, the lit instances `furniture.lit()` reports for it number the sum, over the placements stood there — desk, chair, monitor, lamp, couches — of the materials of each one's model: a file's primitives or a built model's materials. `lit()` reports one entry a mesh and an instance and names no kind, and it is left so: counting needs no change to shipped code, where naming the kind needs one through every caller of `instanced()`. A leg that asked only that each desk has a lit instance would be satisfied by the monitor alone | the built model stood without its placements' lighting, so each desk is short by its desk's and its chair's materials |
 | 7 | `furniture-first-probe.mjs` (`TheThreeDFloorIsFurnishedFromItsFirstFrameTest`) | a built kind is drawn on the first stand, with no request; a file that fails is still reported — its failing file moved from the chair's to the monitor's | the built kinds stood only after the first file answers |
 | 8 | `ink-probe.mjs`, `furniture` leg (unchanged) | every stood mesh is marked and inked | a built geometry left unmarked |
 | 8a | `ink-probe.mjs`, new `continued` leg (`TheThreeDFloorsFurnitureIsInkedTest`) | on a strip of two flat quads beside a crease, the triangle that meets the crease at a corner carries its line — 0 at that corner, the strip's width at the other two — and a cube's marks are what they are today. **Each guard has a case of its own**, a fan of three flat triangles round the end of a crease, given with its marks in Appendix B part 5: where the neighbour's far corner lies across the crease's line (*a neighbour the line would cross*), the neighbour's marks are today's; where the neighbour runs back along the line, it carries no line from that crease — its marks are those part 5 prints with both guards, which hold the line of the fan's other crease alone | the continuation dropped from `edgeMarks()`; the guard against a neighbour the line would cross dropped, which changes the first fan's marks and not the second's; the guard against a neighbour running back along the line dropped, which changes the second's and not the first's (each seen on the candidate function, part 5) |
-| 8b | `ink-probe.mjs`, `furniture` leg, strengthened (the same class) | every stood mesh carries the marks `edgeMarks()` gives its own positions and normals as it stands, to 1e-5 — so a couch lengthened after it loaded is marked at its length ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)) | `lengthened()` left carrying the marks of the file's length |
+| 8b | `ink-probe.mjs`, `furniture` leg, strengthened (the same class) | every stood mesh carries the marks `edgeMarks()` gives its own positions and normals as it stands, to 1e-5 — so a couch lengthened after it loaded is marked at its length ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)) | `lengthened()` left carrying the marks of the file's length, once row 8a's continued line is in; today's two are above |
 | 9 | `tools/floor-models/selftest.mjs`, `paint` leg, widened to `BUILT` kinds | `PAINT` names exactly the materials each file or model carries, each mapped to a colour of every theme's `PALETTE` | a part given a material `PAINT` lacks; `body`'s path misspelt for `cottage` |
 | 10 | `bin/asset-provenance.py` | `models.js` has its manifest row and hash; the two deleted files have none | the row left out |
 | 11 | `TheArtRouteServesOnlyWhatTheGatesJudgedTest` | the asset route serves `models.js` | — the existing rule: an unlisted file is refused |
@@ -831,7 +851,7 @@ sandbox's checkout is the live one.
 
 **Which pictures.**
 
-1. **The furniture sheet** — `node tools/floor-models/sheet3d.browser.mjs --out <dir>`, the tool slice 1 adds, in
+1. **The furniture sheet** — `node tools/floor-models/sheet3d.browser.mjs --out <dir>`, in
    the shape of the character sheet (`tools/characters/sheet3d.browser.mjs`). One desk with its chair, monitor
    and lamp and a seated character, on a plain floor under the floor's own light and edge rules. For each theme
    (`studio`, `cottage`) and each of day and night, two rows — today's pieces and the new — in three views: from
@@ -846,7 +866,7 @@ sandbox's checkout is the live one.
    ([§ 3.2](#32-what-rounder-is-as-rules) rule 1).
 2. **The whole floor** — `node tools/design/floor3d.browser.mjs --row look --out <dir>`, run once on the base
    commit and once on the head: the cap floor at 12:00 and at 23:00, each from the entry, close to a desk, and
-   turned to the sitters' side, at 1,400 × 1,000. Six before-and-after pairs in the house theme. The row gains a
+   turned to the sitters' side, at 1,400 × 1,000. Six before-and-after pairs in the house theme. The row takes a
    `--theme` argument for its pictures, which serves the same floor with its theme set to `cottage`; four more
    pairs, entry and close, day and night. The review of 2026-12-24 on card#15491 left *"a drawn cottage-theme
    scene"* unchecked; these are the first.
@@ -1046,10 +1066,11 @@ request's head must not move between the pictures and the merge; if it does, the
   measured is that the same model fitted to another placement stays inside that placement's boxes; the 0.54 width
   of an empty chair is computed from an assumed 2-D chair width, not read from a built world.
 - **The marking rule inside `edgeMarks()`.** It was run as a function over the marks `edgeMarks()` returns, in
-  node and in the prototype page; it is not built into `ink.js`, and `ink-probe.mjs` was not run against it. Its
+  node and in the prototype page; it is not built into `ink.js`. `ink-probe.mjs` run against a copy carrying it reds one case, the `marks` leg's
+  T-junction ([§ 8](#8-tests-and-checks-each-able-to-fail)). Its
   cost in the build, sharing the edge table `edgeMarks()` holds, is not measured. The pixels it adds away from a
   crease on the kit's chair and the water cooler were not looked at for this plan; those on the built shapes were
-  read by eye in one view each. `lengthened()` marking after it moves, and rows 8a and 8b, are not built. The
+  read by eye in one view each. `lengthened()` marking after it moves, and row 8a, are not built; row 8b's check is, without the plant that needs them. The
   pictures are at a pixel ratio of 1.
 - **The two-chord corner on a piece.** Its triangles and creases are measured on a bare slab, and its line was
   seen only in a software drawing of that slab. No couch or monitor has been modelled, and row 3's check of an
