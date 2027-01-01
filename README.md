@@ -418,7 +418,9 @@ to it; a link naming a room reaches the floor that holds the room. A room no flo
 **Unassigned** floor, last in the directory, until it is placed.
 
 **A floor can be left on a screen across the room**: add `?wall=1` to the lobby's address (`/dashboard?wall=1`) or to a
-floor's, 2-D or 3-D, in a signed-in browser. The controls are put away, the page tours the floors with somebody on them
+floor's, 2-D or 3-D, in a signed-in browser. Tick **Remember me** when you sign that
+browser in: a reload after the screen has slept or the server has been out of reach then gets back in, where without it
+the reload can land on the sign-in page. The controls are put away, the page tours the floors with somebody on them
 every 30 seconds, and it stays where an agent needs a person. Escape leaves. `docs/design/FLOOR.md` § 4.4 has the rules.
 
 **Floors are named and given rooms on the Floors page** (`/admin/building`, card#13117). A floor is created with a

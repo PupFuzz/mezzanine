@@ -5154,8 +5154,8 @@ so no time zone enters it; the window's end is the `server_time` the answer carr
   `at`.
 - **Turns received while the fold was stopped count from their receipt, not from when it caught up, if their seat is still
   reporting when it does.** The turns of a seat that has by then been silent for more than 300 s are left out, because the
-  fold finds it `stale` or `offline`. A rebuild run while the seat is reporting again adds them. A turn cut by a
-  silence of more than 900 s is the exception two bullets down.
+  fold finds it `stale` or `offline`. A rebuild run while the seat is reporting again adds those not received while
+  it was `catching_up`. A turn cut by a silence of more than 900 s is the exception two bullets down.
 - **Most turns that ended during an outage of more than about five minutes are not counted.** A turn is counted only where
   the fold moves its seat from `working` to `idle`, and a seat renders those two only while its link is `live`
   ([§ 4.2](#42-render-precedence)). A reporter that reaches this server again puts a heartbeat ahead of the events it

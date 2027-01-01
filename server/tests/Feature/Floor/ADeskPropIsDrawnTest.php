@@ -463,17 +463,23 @@ class ADeskPropIsDrawnTest extends TestCase
     public function test_green_the_strap_lies_across_the_desks_front_and_covers_nothing_else(): void
     {
         $this->assertSame([], $this->strapDefects($this->read()));
+        $this->assertContains('character', $this->read()['cases']['locked, reduced']['layers'], 'no sitter was painted beside the strap');
     }
 
-    /** @return list<string> every way the strap's ink meets another element of its desk, or fails to cross its front */
+    /** @return list<string> every way the strap's ink meets another element of its desk, fails to cross its front, or lies behind the character the 2-D painter drew */
     private function strapDefects(array $read): array
     {
         $defects = [];
 
         foreach ([...self::LOCKED, 'tray beside a strap'] as $case) {
             $elements = $read['cases'][$case]['elements'];
+            $layers = $read['cases'][$case]['layers'];
             $strap = array_values(array_filter($elements, static fn (array $e): bool => $e['kind'] === 'prop' && $e['prop'] === 'strap'))[0];
             $ink = $this->strapInk($strap, $read['drawings']);
+
+            if (in_array('character', $layers, true) && array_search('character', $layers, true) > array_search('prop', $layers, true)) {
+                $defects[] = "[{$case}] the strap is painted behind the sitter";
+            }
 
             foreach ($elements as $e) {
                 foreach ($ink as $part => $r) {

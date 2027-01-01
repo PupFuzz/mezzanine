@@ -1927,8 +1927,9 @@ does. `App\Support\WallScreen` reads the parameter and puts one class on the bod
 - **Leaving it:** a key, a pointer's movement or a touch shows *Exit wall screen* for **5 s**; that button, or
   Escape, opens the same page without the parameter.
 - ⚠ **It needs a session that lasts.** Signed out, it shows the sign-in prompt ([§ 9](#9-failure-paths-and-their-observables)
-  F6) and does nothing else. The session is kept alive while the stream is connected; whether anything else ends it on a
-  screen left up for weeks has not been measured.
+  F6) and does nothing else. Whoever signs the screen in ticks *Remember me*, so that a reload after a
+  sleep or an outage that outlasted the session gets back in. The session is kept alive while the stream is connected; whether
+  anything else ends it on a screen left up for weeks has not been measured.
 
 A navigation says nothing about an agent, so the tour takes no [§ 6.2](#62-the-animation-table--the-closed-set) row, and
 reduced motion changes nothing.
@@ -3875,8 +3876,7 @@ this document's own headline test unsatisfiable:
   [§ 11](#11-acceptance-tests)'s to state. An edge animation with no causing message is the defect the
   honesty principle exists to refuse.
 - **`held`** — a render **held** for exactly as long as a delivered field has a value: the working,
-  thinking, attention, sleeping and replay loops, the interns' typing at the side table (A23), and the states whose held render carries no motion at
-  all (`stalled`, `unknown`). A held render has **no causing message** — it is entered whenever the
+  thinking, attention, sleeping, `stalled`, `unknown` and replay loops, and the interns' typing at the side table (A23). A held render has **no causing message** — it is entered whenever the
   object the client holds says so, and that object may have arrived by delta, by snapshot, by resync or
   by fetch. What makes the class is those two facts plus a third: **one render may be entered and left
   more than once on one seat**, so a held render has a beginning and an end where an edge animation has
@@ -13397,11 +13397,11 @@ the 3-D floor's half at row 95.*
   *Strap twinkle* on both floors, and the character beside it is one drawing throughout; under reduced motion, on a desk whose treatment stops
   its loop and with no character tree loaded it is its first frame, the brightest, throughout.
 - **GREEN — what it covers:** the band's ink crosses the desk's front, and neither it nor the padlock's box meets the monitor, the
-  nameplate, the chip, the facts or the in-tray, read off the drawing.
+  nameplate, the chip, the facts or the in-tray, read off the drawing; the 2-D painter draws it after the character.
 - **GREEN — the 3-D floor:** a strap on the front face of every such desk and no other, as wide as the desk's top and in the upper
   half of its front; its padlock's label by its foot at the strap's.
 - **RED, each planted and seen red:** a strap for every stall; an account error left out; one drawn with the character alone; one
-  for a seat the page cannot confirm, or gone quiet; laid over the monitor, over the name, short of the desk's end; a star that never
+  for a seat the page cannot confirm, or gone quiet; laid over the monitor, over the name, short of the desk's end; painted behind the character; a star that never
   twinkles, or twinkles through reduced motion; a creature that steps beside it; a 3-D strap on the desk's back, on the floor, or missing; a 3-D padlock
   at the desk's corner or hung at the monitor's height.
 - **What it does not see:** whether the picture reads as a strap, or how it looks in the 3-D floor's light —
