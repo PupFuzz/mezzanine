@@ -41,7 +41,8 @@ const controls = {
     pan: (dx, dy) => log.push(['pan', dx, dy]),
     dollyIn: (s) => log.push(['dollyIn', s]),
     dollyOut: (s) => log.push(['dollyOut', s]),
-    update: () => log.push(['update']),
+    enableDamping: true,
+    update: () => log.push(controls.enableDamping ? ['update'] : ['update', 'undamped']),
     getDistance: () => distance,
     // the limits the renderer configures them with (`configureControls()`), read by the eye's own lowering
     maxPolarAngle: L.MAX_POLAR,
@@ -217,12 +218,12 @@ for (const dy of [PAN_STEP_PX, -PAN_STEP_PX]) {
     }
 }
 
-// *Fit the floor*: the entry pose set, the controls updated, the renderer's clamp called.
+// *Fit the floor*: what is left of a glide paid out undamped, the entry pose set, the controls updated, the renderer's clamp called.
 log.length = 0;
 acts.fit();
 
-if (JSON.stringify(log) !== JSON.stringify([['target.set', 0, 0, 0], ['position.set', 0, 3, 4], ['update'], ['clamp']])) {
-    legs.fit.push(`Fit called ${JSON.stringify(log)} — not the entry pose set, an update and the clamp`);
+if (JSON.stringify(log) !== JSON.stringify([['update', 'undamped'], ['target.set', 0, 0, 0], ['position.set', 0, 3, 4], ['update'], ['clamp']])) {
+    legs.fit.push(`Fit called ${JSON.stringify(log)} — not an undamped update, the entry pose set, an update and the clamp`);
 }
 
 // A point of the floor brought to the middle of what a card over the stage leaves: the eye goes by the target's own vector,

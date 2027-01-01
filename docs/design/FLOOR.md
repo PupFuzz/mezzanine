@@ -1953,7 +1953,11 @@ floor segment now names another floor opens that floor and reads this notice (op
 - **A wall screen ([§ 4.4](#44-routes-and-what-each-one-fetches)) is fitted again after every resize of its drawing**, whatever
   view it had, since nobody is there to press *Fit the floor*. On any other page a resize or a phone's rotation fits the floor again
   while the viewer has not moved the view since it opened or was last fitted — on the 3-D floor as on the flat one — and
-  keeps a view they moved.
+  keeps a view they moved. A press that moves less than a drag (`DRAG_SLOP_PX`, **4** CSS px, `wire/camera-gestures.js`, the one
+  figure on every page) is a click or a tap and no such move: on the flat floor it moves nothing, and on the 3-D floor, where it
+  turns or slides the view by the slip, the view still counts as not moved. **The 3-D floor is fitted again on the same terms when
+  the floor itself changes size**, as when another room's map arrives; the flat floor then keeps its zoom and place, held to the
+  new extent.
 - **The floor is drawn at every viewport size — there is no minimum and no substitute view.** Operator
   ruling 2026-10-01, card#7341: *"All screens should display with any browser size. If the resolution is
   less than browser window resolution, user should be able scroll in any direction within the browser
@@ -2086,8 +2090,8 @@ floor segment now names another floor opens that floor and reads this notice (op
   the room's height — projects inside the stage less 8 px a side, so the floor spans the stage's width edge to edge**,
   or its height on a stage too short for that (the operator's ruling on card#13033: *"The initial zoom default should
   be to fit the entire floor in the full available width of the browser"*), set from those figures (a
-  setting, no glide, [§ 6.5](#65-a-snapshot-never-animates)), and *Fit the floor* the same pose, which a resize takes again
-  while the view is still at it (the first bullet of this section); damped with
+  setting, no glide, [§ 6.5](#65-a-snapshot-never-animates)), and *Fit the floor* the same pose, which ends a turn or a pan still gliding and which a
+  resize or a change of the floor's size takes again while the viewer has not moved the view (the first bullet of this section); damped with
   motion on, every move a cut under `prefers-reduced-motion`. ⛔ **The eye moves into the office and stays in it** (card#13033, the
   seat's ruling on the operator's words *"if I use the right mouse button to move, I can advance towards the office
   but I cannot keep moving forward into the office"*, *"I can use the mouse scroll wheel to zoom in. But I want to be
