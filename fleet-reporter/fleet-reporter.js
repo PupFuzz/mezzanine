@@ -3102,8 +3102,8 @@ function onPreToolUse({ ctx, payload, ix, sid, agentId, atMs, emit }) {
   // § 6.5 — agent_scope is labelled from the harness's own agent_id PAYLOAD FIELD and from
   // nothing else. Both branches ride the heartbeat as the `agent_scope_subagent` predicate,
   // so a harness that starts sending agent_id everywhere (constant true) or stops sending
-  // it (constant false) is an alarm rather than a silent re-meaning. It LABELS; nothing in
-  // the pipeline gates on it.
+  // it (constant false) is an alarm rather than a silent re-meaning. It LABELS: it closes
+  // no call and selects no state; the server's step (FLEET-STATE § 4.11) is chosen by it.
   predicate('agent_scope_subagent', !!agentId);
   const parentCallId = parentCallOf(ix, agentId);
   resumeSubagent(ctx, ix, sid, parentCallId);
