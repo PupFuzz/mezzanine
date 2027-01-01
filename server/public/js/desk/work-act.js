@@ -82,6 +82,17 @@ export function ownTool(seat) {
     return action === null || isHelperCall(action) || DISPATCH.includes(action.tool_name) ? null : action.tool_name;
 }
 
+/**
+ * Whether the time of the seat's open call may stand beside its step's words: the step is that call, or there is no step.
+ * The wire gives the step no start time and no call id. Its newest own command is `step`, so an open call that is the
+ * agent's own and has the open step's tool is that command.
+ */
+export function timesStep(seat) {
+    const step = seat.step ?? null;
+
+    return step === null || (step.open === true && seat.action?.tool_name === step.tool_name && !isHelperCall(seat.action));
+}
+
 /** The act of a seat (§ 6.9's table), or `null` for one that is not `working`. */
 export function workAct(seat) {
     if (seat.render_state !== 'working') {
