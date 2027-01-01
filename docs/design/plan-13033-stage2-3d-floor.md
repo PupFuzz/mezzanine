@@ -2456,9 +2456,10 @@ tool is put in the night phase was not read for this design; the night-glow row 
 - **Not defended:** a fade tween (a cut on both floors; a tween would be a § 6.2 row); `fold_lag` on a dark desk looking
   nearly absent (the 2-D floor draws the same 0.225).
 
-### 17.10 What a person should see — two seat rulings, 2026-12-31
+### 17.10 What a person should see — three seat rulings, 2026-12-31
 
-Both were put as open questions with a recommendation, and the seat ruled as recommended; each is reversible.
+The first two were put as open questions with a recommendation and ruled as recommended; the third was ruled on the
+design review's finding. Each is reversible.
 
 1. **The fade is 0.5 on both floors**, one figure in § 12, judged on picture 3 (a lagging desk beside an offline one).
    A 3-D figure of its own would sit further from offline's 0.45 at the price of a second number and of the two floors
