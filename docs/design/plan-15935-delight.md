@@ -303,7 +303,7 @@ Notes that make the table one answer rather than several:
   still runs. Reading `step` alone would draw that desk as `delegate` if a helper is out and as plain `work`
   if none is. `action` is the newest open call of any scope; the three tests in item 2 are what make it the
   main agent's own. `agent_scope` is a label the reporter sets and can be null
-  (`FLEET-STATE.md`'s `calls` table: *"label only, never gated on"*); a null scope passes the test, as it does
+  (`FLEET-STATE.md`'s `calls` table: *"a label: closes no call, selects no state"*); a null scope passes the test, as it does
   in the step's own query (*"A null `agent_scope` is not a helper's call"*, `StateRecompute.php`, the comment
   above `stepCall()`), and `parent_call_id` is the second, independent test.
 - **The tool groups are the bubble's.** Rows 6 to 13 use the tool names of `FLOOR.md § 5.1`'s phrase table,
@@ -652,10 +652,10 @@ header); `floor/desk-layout.js`, `floor/scene.js`, `floor/painter.js` (the prop 
   and rule 3 (the away desk) says the pennant stays and the act does not;
 - `§ 5.6`, the null-render table, two cells the act table contradicts as they stand. The `step` cell says
   that with a null `step` *"no surface reads `action` in its place, because `action` may be a helper's
-  call"*: the act prop does read `action` there, behind the own-tool tests, and the cell
+  call"*: the work act does read `action` there, behind the own-tool tests, and the cell
   names that one surface and those tests. The `action.agent_scope` cell says a null scope is *"Never
   defaulted to `main`"*: `ownTool` draws a call with a null scope and a null parent as the agent's own, as
-  the step's own query does (`stepCall()` in `StateRecompute.php`), and the cell says so for the act prop
+  the step's own query does (`stepCall()` in `StateRecompute.php`), and the cell says so for the work act
   alone; the monitor's marker keeps the rule as written. Both are changes to recorded rules and are the
   maintainer's to accept with the pull request that builds the acts;
 - `§ 7.1`: the Desk column's `working` and `blocked` cells;
