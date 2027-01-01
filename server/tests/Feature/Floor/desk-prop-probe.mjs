@@ -9,6 +9,7 @@
  * - `two_d`: the frames the 2-D painter's `<image>` showed, one a tick, as indices into the prop's drawing (`null`: no image);
  * - `three_d`: the frames the 3-D label showed at each quarter second, and the wait it asked for each time;
  * - `body`: how many drawings the 2-D painter's image of the character showed over those ticks (0: no character);
+ * - `layers` (but for a working desk's act): the class of each `<image>` the 2-D painter drew, bottom first;
  * - `light`: the treatment each floor draws that prop under — `two_d` the painter's own rule for its desk's group, `three_d` what the
  *   label's element carries, written over a held label whose desk stood in another lighting before;
  * - `swapped` (the acts alone): the frames `two_d` reads, after `swapProps()` put each other prop in turn in the slot the
@@ -72,8 +73,8 @@ async function placed(over, facts, options, { away = false, placeholder = false 
     return placeDesk(away ? awayDesk(model) : model, seat.seat_id, seat.install_id, null, { x: 0, y: 0 }, ctx, { overflow: false, slot: null, object_id: null });
 }
 
-/** Every image a painted tree holds, by its class. */
-const images = (node, cls) => [...(node.name === 'image' && node.getAttribute('class') === cls ? [node] : []), ...node.children.flatMap((c) => images(c, cls))];
+/** Every image a painted tree holds, bottom first; `cls` for those of one class. */
+const images = (node, cls = null) => [...(node.name === 'image' && (cls === null || node.getAttribute('class') === cls) ? [node] : []), ...node.children.flatMap((c) => images(c, cls))];
 
 /** What the painter's style sheet says of the class its desk group wears: `{ opacity, filter }`, `''` for one it leaves alone. */
 function treatment(node) {
@@ -106,7 +107,7 @@ function painted(desk, tree, failed) {
     const frames = looped(desk, undefined, () => body !== undefined && bodies.add(body.getAttribute('href')));
 
     if (!desk.elements.some((e) => e.member === 'act')) {
-        return { frames, light, body: bodies.size };
+        return { frames, light, body: bodies.size, layers: images(host).map((image) => image.getAttribute('class')) };
     }
 
     const slot = desk.elements.find((e) => e.member === 'act');

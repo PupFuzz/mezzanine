@@ -1927,8 +1927,11 @@ does. `App\Support\WallScreen` reads the parameter and puts one class on the bod
 - **Leaving it:** a key, a pointer's movement or a touch shows *Exit wall screen* for **5 s**; that button, or
   Escape, opens the same page without the parameter.
 - ⚠ **It needs a session that lasts.** Signed out, it shows the sign-in prompt ([§ 9](#9-failure-paths-and-their-observables)
-  F6) and does nothing else. The session is kept alive while the stream is connected; whether anything else ends it on a
-  screen left up for weeks has not been measured.
+  F6) and does nothing else. Whoever signs the screen in ticks *Remember me*, so that a reload after a
+  sleep or an outage that outlasted the session gets back in. They sign it in with an **observer** account, because whoever
+  reaches its keyboard has that account, with no password or code asked, for up to 400 days; *Sign out everywhere else* on the
+  recovery codes page, pressed in another browser signed in to the same account, ends it. The session is kept alive while the stream is connected; whether
+  anything else ends it on a screen left up for weeks has not been measured.
 
 A navigation says nothing about an agent, so the tour takes no [§ 6.2](#62-the-animation-table--the-closed-set) row, and
 reduced motion changes nothing.
@@ -1948,7 +1951,9 @@ floor segment now names another floor opens that floor and reads this notice (op
 ### 4.5 The viewport rule and the camera
 
 - **A wall screen ([§ 4.4](#44-routes-and-what-each-one-fetches)) is fitted again after every resize of its drawing**, whatever
-  view it had, since nobody is there to press *Fit the floor*. On any other page a resize keeps a view the viewer moved.
+  view it had, since nobody is there to press *Fit the floor*. On any other page a resize or a phone's rotation fits the floor again
+  while the viewer has not moved the view since it opened or was last fitted — on the 3-D floor as on the flat one — and
+  keeps a view they moved.
 - **The floor is drawn at every viewport size — there is no minimum and no substitute view.** Operator
   ruling 2026-10-01, card#7341: *"All screens should display with any browser size. If the resolution is
   less than browser window resolution, user should be able scroll in any direction within the browser
@@ -2081,7 +2086,8 @@ floor segment now names another floor opens that floor and reads this notice (op
   the room's height — projects inside the stage less 8 px a side, so the floor spans the stage's width edge to edge**,
   or its height on a stage too short for that (the operator's ruling on card#13033: *"The initial zoom default should
   be to fit the entire floor in the full available width of the browser"*), set from those figures (a
-  setting, no glide, [§ 6.5](#65-a-snapshot-never-animates)), and *Fit the floor* the same pose; damped with
+  setting, no glide, [§ 6.5](#65-a-snapshot-never-animates)), and *Fit the floor* the same pose, which a resize takes again
+  while the view is still at it (the first bullet of this section); damped with
   motion on, every move a cut under `prefers-reduced-motion`. ⛔ **The eye moves into the office and stays in it** (card#13033, the
   seat's ruling on the operator's words *"if I use the right mouse button to move, I can advance towards the office
   but I cannot keep moving forward into the office"*, *"I can use the mouse scroll wheel to zoom in. But I want to be
@@ -3875,8 +3881,7 @@ this document's own headline test unsatisfiable:
   [§ 11](#11-acceptance-tests)'s to state. An edge animation with no causing message is the defect the
   honesty principle exists to refuse.
 - **`held`** — a render **held** for exactly as long as a delivered field has a value: the working,
-  thinking, attention, sleeping and replay loops, the interns' typing at the side table (A23), and the states whose held render carries no motion at
-  all (`stalled`, `unknown`). A held render has **no causing message** — it is entered whenever the
+  thinking, attention, sleeping, `stalled`, `unknown` and replay loops, and the interns' typing at the side table (A23). A held render has **no causing message** — it is entered whenever the
   object the client holds says so, and that object may have arrived by delta, by snapshot, by resync or
   by fetch. What makes the class is those two facts plus a third: **one render may be entered and left
   more than once on one seat**, so a held render has a beginning and an end where an edge animation has
@@ -13397,11 +13402,11 @@ the 3-D floor's half at row 95.*
   *Strap twinkle* on both floors, and the character beside it is one drawing throughout; under reduced motion, on a desk whose treatment stops
   its loop and with no character tree loaded it is its first frame, the brightest, throughout.
 - **GREEN — what it covers:** the band's ink crosses the desk's front, and neither it nor the padlock's box meets the monitor, the
-  nameplate, the chip, the facts or the in-tray, read off the drawing.
+  nameplate, the chip, the facts or the in-tray, read off the drawing; the 2-D painter draws it after the character.
 - **GREEN — the 3-D floor:** a strap on the front face of every such desk and no other, as wide as the desk's top and in the upper
   half of its front; its padlock's label by its foot at the strap's.
 - **RED, each planted and seen red:** a strap for every stall; an account error left out; one drawn with the character alone; one
-  for a seat the page cannot confirm, or gone quiet; laid over the monitor, over the name, short of the desk's end; a star that never
+  for a seat the page cannot confirm, or gone quiet; laid over the monitor, over the name, short of the desk's end; painted behind the character; a star that never
   twinkles, or twinkles through reduced motion; a creature that steps beside it; a 3-D strap on the desk's back, on the floor, or missing; a 3-D padlock
   at the desk's corner or hung at the monitor's height.
 - **What it does not see:** whether the picture reads as a strap, or how it looks in the 3-D floor's light —
