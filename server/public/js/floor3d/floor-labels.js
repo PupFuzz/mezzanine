@@ -21,19 +21,25 @@
  * (`floor-world.js`'s `anchorPoint()`), its point is moved that far along the camera's right on every frame (`place()`),
  * and its element stands on the point by the corner the anchor's `pin` names — the status hanging from it, the bubble
  * standing on it — so each begins clear of the body from every side the camera orbits to and the two never cover each
- * other. A work act's prop stands so on the viewer's left. Every other label is centred on its point.
+ * other. A work act's prop stands so on the viewer's left. Every other label is centred on its point, but the two below.
+ *
+ * ⛔ THE FACTS AND THE PENNANT EXTEND AWAY FROM EACH OTHER: each anchor names a side along the floor (`away`), and `place()`
+ * pins the label by the edge that puts it on that side as the camera sees it, the facts over the desk's own couch and the
+ * pennant over its desk. A label is one size on the screen at every distance, so from in front and from behind it is the
+ * points that part them, at any zoom; seen from the desk's side they meet, and the cull hides the facts.
  *
  * ⛔ LABELS THAT WOULD OVERLAP ARE CULLED, NEVER REMOVED (plan § 3.7: stage 1's `cullOverlaps()`, reused): after each
- * render the drawn labels' boxes are read off the stage and the cull keeps, in `PRIORITY`'s order and the desks' reading
- * order within it, each label that overlaps none already kept; a culled label is made transparent and lets the pointer
- * through, but stays in its place in the document, so the accessibility tree is unchanged and its box is still measured
- * on the next frame. A culled name that takes the keyboard's focus is shown.
+ * render the drawn labels' boxes are read off the stage and the cull keeps every waiting desk's pennant, then, in
+ * `PRIORITY`'s order and the desks' reading order within it, each label that overlaps none already kept; a culled label
+ * is made transparent and lets the pointer through, but stays in its place in the document, so the accessibility tree is
+ * unchanged and its box is still measured on the next frame. A culled name that takes the keyboard's focus is shown.
  *
  * ⛔ A PROP IS A DRAWING, NOT WORDS (the pennant a waiting desk stands, a work act's, `floor/desk-layout.js`): its element holds the
  * prop's frames as images, all but one of them `hidden` and `data-frame` naming that one, stepped by the held loop it moves on (`step()`), its still
  * wherever that loop does not run. It is hidden from the accessibility tree, the status and the chip saying in words what it
- * stands for. One the seat stands (a pennant, the strap's padlock, an in-tray) takes no part in the cull: it is never culled, and it
- * hides no label. A work act's (`FLOOR.md` § 6.9) is in it last of all: it hides no label, and goes where one covers it.
+ * stands for. A pennant is never culled and hides every label it meets: a wait is seen from any side. The strap's padlock
+ * and an in-tray take no part in the cull: neither is culled, and neither hides a label. A work act's (`FLOOR.md` § 6.9)
+ * is in it last of all: it hides no label, and goes where one covers it.
  *
  * ⛔ A WORK ACT's PROP HAS ONE ELEMENT A DESK, WHICHEVER PROP STANDS IN IT, and none drawn in it for an act with no prop. So a
  * prop put in at its dwell's end (`swap()`) changes the element's pictures and nothing else of the layer.
@@ -71,14 +77,14 @@ import { lightOf } from './desk-light.js';
 import { BURST_SIZE, burstAttrs, burstShapes } from '../floor/burst.js';
 import { ELEVATOR_NAME, node, onPress, shapes, svgUri } from '../floor/cab-paint.js';
 
-/** The place a label takes in the cull: its kind, or a work act's prop's own. */
-const placeOf = ({ kind, member }) => (member === 'act' ? 'act' : kind);
+/** The place a label takes in the cull: its kind, or for a pennant and a work act's prop, one of its own. */
+const placeOf = ({ kind, member }) => ({ asking: 'pennant', act: 'act' }[member] ?? kind);
 
 /**
- * Which labels win a contended place on the stage, first to last: every desk's name, then its status, chip, bubble, facts,
- * and a work act's prop. A label with no place here takes no part in the cull.
+ * Which labels win a contended place on the stage, first to last: every waiting desk's pennant, then every
+ * desk's name, then its status, chip, bubble, facts, and a work act's prop. A label with no place here takes no part in the cull.
  */
-const PRIORITY = Object.freeze(['name', 'status', 'chip', 'bubble', 'facts', 'act']);
+const PRIORITY = Object.freeze(['pennant', 'name', 'status', 'chip', 'bubble', 'facts', 'act']);
 
 /** The labels that are drawings and hold no words. */
 const DRAWINGS = Object.freeze(['prop', 'burst']);
@@ -187,7 +193,7 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
 
         const object = new CSS2DObject(element);
 
-        // the point of its box the world stands on the anchor's point (`PIN`)
+        // the point of its box the world stands on the anchor's point (`PIN`); `place()` sets the side of one with an `away`
         object.center.set(label.anchor.pin.x, label.anchor.pin.y);
 
         group.add(object);
@@ -368,11 +374,16 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
 
         /**
          * Every label stood at its anchor as the camera whose right is `right` sees it (`anchorPoint()`) — each frame,
-         * before the labels are rendered, so a label beside its sitter stays on the viewer's right as the camera turns.
+         * before the labels are rendered, so a label beside its sitter stays on the viewer's right as the camera turns, and
+         * one with an `away` stays on that side of its point along the floor.
          */
         place(right) {
-            for (const entry of held.values()) {
-                entry.object.position.copy(anchorPoint(slab, entry.anchor, right));
+            for (const { object, anchor } of held.values()) {
+                object.position.copy(anchorPoint(slab, anchor, right));
+
+                if (anchor.away !== undefined) {
+                    object.center.x = right.x * anchor.away >= 0 ? 0 : 1;
+                }
             }
         },
 
@@ -420,7 +431,7 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
             }));
             const rank = (id) => PRIORITY.indexOf(held.get(id).place) * order.length + order.indexOf(id);
             // `cullOverlaps()` keeps in reading order over `at`; the order handed it here is the priority above.
-            const { culled } = cullOverlaps(drawn.map((id) => ({ key: id, at: { x: 0, y: rank(id) } })), boxes);
+            const { culled } = cullOverlaps(drawn.map((id) => ({ key: id, at: { x: 0, y: rank(id) }, held: held.get(id).place === 'pennant' })), boxes);
 
             for (const [id, entry] of held) {
                 entry.element.toggleAttribute('data-culled', culled.has(id));

@@ -413,6 +413,31 @@ const degraded = () => {
   return run;
 };
 
+/** `run`'s `aimla` floor with a seat at every desk of its map: the seats it has, then copies of `seat` named `<prefix>-<n>`, each its own species. */
+const staffed = (run, seat, prefix) => {
+  const snap = run.http['/api/fleet/snapshot'][0].body;
+  const install = snap.installs.find((i) => i.install_id === 'aimla');
+  const desks = run.http['/api/building/rooms/aimla/map'][0].body.map.layers.find((l) => l.name === 'desks').objects.length;
+  const species = ['fox', 'pumpkin', 'owl', 'radish', 'panda', 'lemon', 'frog', 'bear'];
+  while (install.seats.length < desks) {
+    const n = install.seats.length;
+    install.seats.push({ ...structuredClone(seat), seat_id: `${prefix}-${n}`, character: { species: species[n % species.length] }, protocol_agent_name: `${prefix}-${n}` });
+  }
+  snap.fleet.seats_total = snap.fleet.seats_live = snap.installs.reduce((n, i) => n + i.seats.length, 0);
+  return install.seats;
+};
+
+/** floor_rides with a seat at every desk of the floor, all but the first desk's agent waiting on a person. */
+const waitingFloor = () => {
+  const run = structuredClone(quiet());
+  const { seats } = run.http['/api/fleet/snapshot'][0].body.installs.find((i) => i.install_id === 'aimla');
+  const asking = seats.find((s) => s.render_state === 'blocked');
+  const { render_state, activity_state, blocked_since, action, longest_open_call, open_calls, open_turn } = asking;
+  const [, ...rest] = staffed(run, asking, 'aimla-wait');
+  for (const seat of rest) Object.assign(seat, { render_state, activity_state, blocked_since, action, longest_open_call, open_calls, open_turn });
+  return run;
+};
+
 /**
  * § 6's CAP FLOOR: the shipped default's desks every one staffed — `interns_cap`'s seats with two more cloned in, each
  * holding § 8.1's cap of interns — and every standing kind of the tileset placed at least once on the default map.
@@ -423,17 +448,10 @@ const capFloor = () => {
   const install = snap.installs.find((i) => i.install_id === 'aimla');
   const full = install.seats.find((s) => (s.subagents ?? []).length === 8);
   const map = run.http['/api/building/rooms/aimla/map'][0].body.map;
-  const desks = map.layers.find((l) => l.name === 'desks').objects.length;
-  const species = ['fox', 'pumpkin', 'owl', 'radish', 'panda', 'lemon', 'frog', 'bear'];
-  while (install.seats.length < desks) {
-    const n = install.seats.length;
-    install.seats.push({ ...structuredClone(full), seat_id: `aimla-cap-${n}`, character: { species: species[n % species.length] }, protocol_agent_name: `aimla-cap-${n}` });
-  }
-  for (const s of install.seats) {
+  for (const s of staffed(run, full, 'aimla-cap')) {
     s.subagents = structuredClone(full.subagents);
     s.subagents_open = full.subagents_open;
   }
-  snap.fleet.seats_total = snap.fleet.seats_live = snap.installs.reduce((n, i) => n + i.seats.length, 0);
   // every standing kind of the tileset on the map's furniture layer, along its open front rows
   const tsx = readFileSync(join(REPO, 'resources', 'floor', 'tiles', 'floor-plane.tsx'), 'utf8');
   const kinds = new Map([...tsx.matchAll(/<tile id="(\d+)">\s*<properties>\s*<property name="kind" value="([a-z-]+)"/g)].map((m) => [Number(m[1]), m[2]]));
@@ -666,19 +684,22 @@ const LOOP = 'js/floor3d/frame-loop.js';
 
 /** The seat whose commands the `acts` row's run changes. */
 const ACTOR = 'aimla-pm';
+/** Page code: the labels drawn and not culled (`drawn`), and those of `props` a drawn words label's box meets, each with what meets it (`under()`). */
+const PROPS_UNDER = `const drawn = [...document.querySelectorAll('#floor3d-labels .floor3d-label')].filter((e) => e.style.display !== 'none' && e.dataset.culled === undefined);
+  const box = (e) => e.getBoundingClientRect();
+  const words = drawn.filter((e) => !['prop', 'burst'].includes(e.dataset.kind)).map((e) => [e, box(e)]);
+  const meets = (a, w) => a.left < w.right && w.left < a.right && a.top < w.bottom && w.top < a.bottom;
+  const under = (props) => props.map((e) => [e, words.filter(([, w]) => meets(box(e), w)).map(([w]) => w)]).filter(([, over]) => over.length > 0);`;
 /** The page at one instant: the actor's pose and its prop, and every act's prop shown, those over a label's words named. */
 const ACTS_READ = `(() => {
   const i = document.getElementById('floor3d-canvas').inspect();
-  const drawn = [...document.querySelectorAll('#floor3d-labels .floor3d-label')].filter((e) => e.style.display !== 'none' && e.dataset.culled === undefined);
-  const box = (e) => e.getBoundingClientRect();
-  const words = drawn.filter((e) => !['prop', 'burst'].includes(e.dataset.kind)).map(box);
+  ${PROPS_UNDER}
   const props = drawn.filter((e) => e.dataset.member === 'act' && e.childElementCount > 0);
-  const over = props.filter((e) => { const a = box(e); return words.some((w) => a.left < w.right && w.left < a.right && a.top < w.bottom && w.top < a.bottom); });
   return {
     pose: i.clock.find((r) => r.key === '${ACTOR}')?.pose ?? null,
     prop: document.querySelector('#floor3d-labels [data-member="act"][data-key="${ACTOR}"]')?.dataset.prop ?? null,
     shown: props.map((e) => [e.dataset.key, e.dataset.prop]),
-    over: over.map((e) => e.dataset.key),
+    over: under(props).map(([e]) => e.dataset.key),
   };
 })()`;
 
@@ -712,6 +733,68 @@ const actsDefects = (seen) => {
   const covering = [...new Set(seen.flatMap((s) => s.over))];
   if (covering.length > 0) d.push(`the prop of ${covering.join(', ')} is drawn over a label's words`);
   return [d, { props, poses: turns('pose'), shown: seen.at(-1).shown }];
+};
+
+// ── the labels row's waiting leg: no words over a waiting desk's pennant (`FLOOR.md` § 5.1) ─────────────────────────
+/**
+ * The pennants standing and shown, each word label over one (`<its desk>/<kind> over <the pennant's desk>`), the waiting
+ * desks whose facts are not shown, and the names hidden where a pennant stands.
+ */
+const PENNANTS_READ = `(() => {
+  ${PROPS_UNDER}
+  const pennants = [...document.querySelectorAll('#floor3d-labels [data-prop="pennant"]')];
+  const shown = pennants.filter((e) => drawn.includes(e));
+  const hidden = (kind) => [...document.querySelectorAll('#floor3d-labels .floor3d-' + kind)].filter((e) => !drawn.includes(e));
+  return {
+    standing: pennants.length,
+    shown: shown.length,
+    over: under(shown).flatMap(([e, over]) => over.map((w) => w.dataset.key + '/' + w.dataset.kind + ' over ' + e.dataset.key)),
+    factsGone: hidden('facts').map((e) => e.dataset.key).filter((key) => pennants.some((e) => e.dataset.key === key)),
+    namesGone: hidden('name').filter((e) => e.style.display !== 'none' && shown.some((q) => meets(box(q), box(e)))).map((e) => e.dataset.key),
+  };
+})()`;
+/** The camera turned by the arrow keys until it looks along `azimuth`. */
+const turnTo = async (p, azimuth) => {
+  const off = (i) => { const a = azimuth - i.azimuth; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); };
+  let i = await p.inspect();
+  for (let k = 0; k < 400 && off(i) > 0.05; k++) { await p.key('ArrowLeft', 'ArrowLeft'); i = await p.settle(50); }
+  if (off(i) > 0.05) throw new Error(`the arrow keys left the camera at azimuth ${i.azimuth.toFixed(2)}, not ${azimuth.toFixed(2)}`);
+};
+/** The camera tilted by `key` as far as it goes. */
+const tilt = async (p, key) => { for (let k = 0; k < 60; k++) await p.key(key, key); };
+/** The poses the pennants are read from, each reached from the opening view. */
+const PENNANT_POSES = {
+  opening: async () => {},
+  left: (p) => turnTo(p, -Math.PI / 2),
+  right: (p) => turnTo(p, Math.PI / 2),
+  behind: (p) => turnTo(p, Math.PI),
+  above: (p) => tilt(p, 'ArrowUp'),
+  low: (p) => tilt(p, 'ArrowDown'),
+  close: async (p) => closeUp(p, readingOrder((await p.inspect()).desks).at(-1), 3),
+};
+/** `waitingFloor()` read from every pose, and from the opening view of a phone: `[defects, the readings]`. */
+const waitingLeg = async (chrome, c, out) => {
+  const d = [];
+  const facts = {};
+  for (const [size, poses] of [[{ w: 1600, h: 1100 }, Object.keys(PENNANT_POSES)], [{ w: 390, h: 844 }, ['opening']]]) {
+    const p = await open(chrome, { ...c, run: waitingFloor() }, size);
+    if (p.failed) return [[p.failed], facts];
+    try {
+      for (const pose of poses) {
+        const name = size.w === 390 ? 'phone' : pose;
+        await p.ev(`(() => { document.getElementById('floor-fit').click(); document.getElementById('floor-drawing').focus(); })()`);
+        await PENNANT_POSES[pose](p);
+        const i = await rested(p);
+        const r = { ...await p.ev(PENNANTS_READ), polar: Math.round(deg(i.polar)), azimuth: Math.round(deg(i.azimuth)) };
+        if (out !== null) writeFileSync(join(out, `floor3d-pennants-${name}.png`), await p.shot());
+        facts[name] = r;
+        if (r.shown === 0) d.push(`CONTROL: ${name}: no waiting desk's pennant is shown — nothing was read`);
+        if (r.over.length > 0) d.push(`${name}: words are drawn over a waiting desk's pennant: ${r.over.join(', ')}`);
+      }
+    } finally { p.close(); }
+  }
+  if (facts.opening.factsGone.length > 0) d.push(`the opening view hides the facts of the waiting desks ${facts.opening.factsGone.join(', ')}`);
+  return [d, facts];
 };
 
 // ── the lag row: a `fold_lag` desk's art faded on the 3-D floor (`FLOOR.md` § 7.4; the plan's § 17) ──────────────────
@@ -1529,28 +1612,32 @@ const ROWS = {
   },
 
   labels: {
-    what: 'the labels: the status reads the same from in front of its desk and from behind it, and from both it and the bubble start to the right of its sitter\'s face, the bubble over the status and clear of it; every status and bubble a plaque at most three quarters its own colour, its ink at WCAG AA on it over white and over black; every desk bubble\'s text and status\'s at most 160 px wide, the status on one line cut with an ellipsis, the bubble\'s title at most two lines and its source one; a Tab onto a desk\'s name moves the target to that desk; every desk is a row of the list view while a label behind the eye is not drawn',
-    base: { run: long(), media: REDUCE },
+    what: 'the labels: the status reads the same from in front of its desk and from behind it, and from both it and the bubble start to the right of its sitter\'s face, the bubble over the status and clear of it; every status and bubble a plaque at most three quarters its own colour, its ink at WCAG AA on it over white and over black; every desk bubble\'s text and status\'s at most 160 px wide, the status on one line cut with an ellipsis, the bubble\'s title at most two lines and its source one; a Tab onto a desk\'s name moves the target to that desk; every desk is a row of the list view while a label behind the eye is not drawn; and with five agents waiting on a person no words are drawn over a pennant from any pose read or on a phone, and the opening view shows every waiting desk\'s facts',
+    base: { run: long(), media: REDUCE, legs: ['words', 'waiting'] },
     plants: [
-      ['the bubble\'s title wrapped free, more than two lines tall', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 2;\n    line-clamp: 2;\n', '')] }],
-      ['a fifth line, the title on two over three', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 1;\n    line-clamp: 1;\n', '')] }],
-      ['the status as wide as its text', { plant: [P('css/mezzanine.css', '.floor3d-status,\n.floor3d-bubble:not(.floor3d-thought) {', '.floor3d-bubble:not(.floor3d-thought) {')] }],
-      ['the status running past its plaque, cut by nothing', { plant: [P('css/mezzanine.css', '.floor3d-status > span,\n', '')] }],
-      ['the bubble as wide as it was before', { plant: [P('css/mezzanine.css', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 160px;', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 200px;')] }],
-      ['the status drawn on the monitor only, with no label', { plant: [P('js/floor3d/floor-labels.js', '            const wanted = [...world.labels]', "            const wanted = [...world.labels].filter((l) => l.kind !== 'status')")] }],
-      ['a focused name leaving the target where it was', { plant: [P('js/floor3d/floor-labels.js', '                focused(middleOf(slab), seat);', '')] }],
-      ['every label centred on its point, the status over its sitter\'s face', { plant: [P('js/floor3d/floor-labels.js', '        object.center.set(label.anchor.pin.x, label.anchor.pin.y);', '')] }],
-      ['the bubble hanging from the status\'s point, over the status', { plant: [P('js/floor/floor-world.js', "anchor: beside(PIN.stand), model", "anchor: beside(PIN.hang), model")] }],
-      ['the status moved along the floor\'s x, not the camera\'s right (on the viewer\'s left from behind)', { plant: [P('js/floor/floor-world.js', 'return { x: p.x + right.x * reach, y: p.y + anchor.height / UNIT, z: p.z + right.z * reach };', 'return { x: p.x + reach, y: p.y + anchor.height / UNIT, z: p.z };')] }],
-      ['the status\'s plaque opaque', { plant: [P('css/mezzanine.css', '        background: color-mix(in srgb, var(--scene-monitor) 75%, transparent);', '        background: var(--scene-monitor);')] }],
-      ['the status in the screen\'s teal on its translucent plaque', { plant: [P('css/mezzanine.css', '    background: var(--scene-monitor);\n    color: var(--ink);', '    background: var(--scene-monitor);\n    color: var(--scene-monitor-on);')] }],
+      ['the bubble\'s title wrapped free, more than two lines tall', { legs: ['words'], plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 2;\n    line-clamp: 2;\n', '')] }],
+      ['a fifth line, the title on two over three', { legs: ['words'], plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 1;\n    line-clamp: 1;\n', '')] }],
+      ['the status as wide as its text', { legs: ['words'], plant: [P('css/mezzanine.css', '.floor3d-status,\n.floor3d-bubble:not(.floor3d-thought) {', '.floor3d-bubble:not(.floor3d-thought) {')] }],
+      ['the status running past its plaque, cut by nothing', { legs: ['words'], plant: [P('css/mezzanine.css', '.floor3d-status > span,\n', '')] }],
+      ['the bubble as wide as it was before', { legs: ['words'], plant: [P('css/mezzanine.css', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 160px;', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 200px;')] }],
+      ['the status drawn on the monitor only, with no label', { legs: ['words'], plant: [P('js/floor3d/floor-labels.js', '            const wanted = [...world.labels]', "            const wanted = [...world.labels].filter((l) => l.kind !== 'status')")] }],
+      ['a focused name leaving the target where it was', { legs: ['words'], plant: [P('js/floor3d/floor-labels.js', '                focused(middleOf(slab), seat);', '')] }],
+      ['every label centred on its point, the status over its sitter\'s face', { legs: ['words'], plant: [P('js/floor3d/floor-labels.js', '        object.center.set(label.anchor.pin.x, label.anchor.pin.y);', '')] }],
+      ['the bubble hanging from the status\'s point, over the status', { legs: ['words'], plant: [P('js/floor/floor-world.js', "anchor: beside(PIN.stand), model", "anchor: beside(PIN.hang), model")] }],
+      ['the status moved along the floor\'s x, not the camera\'s right (on the viewer\'s left from behind)', { legs: ['words'], plant: [P('js/floor/floor-world.js', 'return { x: p.x + right.x * reach, y: p.y + anchor.height / UNIT, z: p.z + right.z * reach };', 'return { x: p.x + reach, y: p.y + anchor.height / UNIT, z: p.z };')] }],
+      ['the status\'s plaque opaque', { legs: ['words'], plant: [P('css/mezzanine.css', '        background: color-mix(in srgb, var(--scene-monitor) 75%, transparent);', '        background: var(--scene-monitor);')] }],
+      ['the status in the screen\'s teal on its translucent plaque', { legs: ['words'], plant: [P('css/mezzanine.css', '    background: var(--scene-monitor);\n    color: var(--ink);', '    background: var(--scene-monitor);\n    color: var(--scene-monitor-on);')] }],
+      ['a pennant the cull leaves out', { legs: ['waiting'], plant: [P('js/floor3d/floor-labels.js', "['pennant', 'name'", "['name'")] }],
+      ['the facts centred on the edge of their column', { legs: ['waiting'], plant: [P('js/floor/floor-world.js', 'x: column.x, away: 1 }', 'x: column.x }')] }],
     ],
     async run(chrome, c) {
+      const out = argOf('--out') !== null && !(c.plant ?? []).length ? argOf('--out') : null;
+      const [d, waiting] = c.legs.includes('waiting') ? await waitingLeg(chrome, c, out) : [[], null];
+      if (!c.legs.includes('words')) return { defects: d, facts: { waiting } };
       const p = await open(chrome, c);
       if (p.failed) return { defects: [p.failed], facts: {} };
       try {
-        const d = [];
-        const f = {};
+        const f = { waiting };
         // Tab from the stage onto the elevator's control, the layer's first, and on onto the first desk's name
         await p.ev(`document.getElementById('floor-drawing').focus()`);
         await p.key('Tab', 'Tab');
@@ -1580,7 +1667,6 @@ const ROWS = {
           else if (!(s.bubble.left > s.face.x)) d.push(`${side}, ${focused}'s bubble starts at x ${s.bubble.left.toFixed(0)}, not to the right of its sitter's face at x ${s.face.x.toFixed(0)}`);
           else if (!(s.bubble.bottom <= s.top)) d.push(`${side}, ${focused}'s bubble reaches down to y ${s.bubble.bottom.toFixed(1)}, over its status, whose top is at y ${s.top.toFixed(1)}`);
         };
-        const out = argOf('--out') !== null && !(c.plant ?? []).length ? argOf('--out') : null;
         const front = await status();
         if (out !== null) writeFileSync(join(out, 'floor3d-labels-front.png'), await p.shot());
         for (let k = 0; k < 400 && Math.abs(Math.abs(i.azimuth) - Math.PI) > 0.05; k++) { await p.key('ArrowLeft', 'ArrowLeft'); if (k % 4 === 3) i = await p.inspect(); }

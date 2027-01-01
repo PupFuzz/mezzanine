@@ -2031,8 +2031,10 @@ main > section.lobby {
 
 /*
  * The 3-D floor's drawings among the labels (`floor3d/floor-labels.js`), a desk's prop, one frame of it shown at a time, and
- * the finish burst: no plaque, and no control, so a press on one reaches the camera. Each stands behind every plaque, whose words it may not cover: the labels'
- * renderer writes each label's `z-index` on the element, from 1 up, which only an `!important` rule outranks.
+ * the finish burst: no plaque, and no control, so a press on one reaches the camera. Each stands behind every plaque, whose
+ * words it may not cover; a pennant is whole all the same, because the cull hides every plaque that meets it
+ * (`floor3d/label-cull.js`). The labels' renderer writes each label's `z-index` on the element, from 1 up, which only an
+ * `!important` rule outranks.
  */
 .floor3d-prop,
 .floor3d-burst {

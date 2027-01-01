@@ -9,7 +9,8 @@
  *   nothing pinned), and `began`, the instant its effect began there;
  * - `three_d` adds the label's `node` (the same number while it is the same element), whether it is `hidden` from the
  *   accessibility tree and `culled`, and its `desk`; `kept` is the kinds of the worded labels the overlap cull left — one
- *   label, every box being the same.
+ *   label, every box being the same. A waiting desk's pennant is left out of the world handed over: it hides every label
+ *   its box meets, so on this page it would hide them all, and no word would be left for a burst to hide.
  *
  * ⚠ WHAT IT DOES NOT SEE: the stylesheet's motion, and where either drawing lands on the screen —
  * `tools/design/floor-ride.browser.mjs` and `floor3d.browser.mjs`'s `burst` rows read those.
@@ -67,7 +68,9 @@ const container = new Element('div');
 const labels = floorLabels(container, new Group(), { select() {}, link: () => '', focused() {}, ride() {}, failed() {} }, { characters: null, props });
 const nodes = [];
 const three = scenes.map(({ scene }) => {
-    labels.sync(floorWorld(scene));
+    const world = floorWorld(scene);
+
+    labels.sync({ ...world, labels: world.labels.filter((label) => label.member !== 'asking') });
     labels.cull();
 
     return {
