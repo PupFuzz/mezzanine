@@ -31,8 +31,8 @@
  * tree's `internFrames()` drawn under the intern key `seat~<call_id>`, which this probe writes from the
  * published rule rather than importing it: its laptop still where § 6.2 A23 draws no motion, and its
  * typing loop from its own offset where it does, which since card#12451 is exactly while its desk's side-table
- * rendering moves — held by the interns' own `activity_state` and moving while the desk's treatment permits it (written
- * here from that rule, never read off the model's `interns_held` or the stool's element) — inside a dashed edge when
+ * rendering moves — held by the interns' own `activity_state` and moving while the desk's treatment permits it and the
+ * desk draws its character (written here from that rule, never read off the model's `interns_held` or the stool's element) — inside a dashed edge when
  * untitled; or, where its art
  * is reported failed, § 9 F14's glyph in its rect, that stool alone. The reorder check paints each seat
  * of two or more interns twice, with distinct `started_at`s ascending then descending — which reverses the places a fresh
@@ -185,11 +185,11 @@ const deliveredOf = (seat, callId) => seat.subagents.find((s) => s.call_id === c
  * read off the model's own `interns_held` — reading the model's answer would hold the painter to whatever the model says,
  * so a model that typed on a stilled desk would read clean: the side table moves while an intern it draws is `working`,
  * the desk's treatment permits motion (no lag badge, no `config_invalid` note, no unrecognised value — this probe stills
- * no floor and reduces no motion) and the desk is not drawn dark. Moving, the loop's start plus the stub's offset into
+ * no floor and reduces no motion) and the desk draws its character, which a dark or an unconfirmed one does not. Moving, the loop's start plus the stub's offset into
  * its loop of four; else the still.
  */
 const internStart = (desk) => (desk.side_table.stools.some((s) => s.activity === 'working') && desk.lag === null
-    && desk.config_note === null && desk.unrecognised.length === 0 && desk.dark === null ? 1 + (STUB_OFFSET % 4) : 0);
+    && desk.config_note === null && desk.unrecognised.length === 0 && desk.character ? 1 + (STUB_OFFSET % 4) : 0);
 const internForms = { typing: 0, still: 0 };
 
 /**
