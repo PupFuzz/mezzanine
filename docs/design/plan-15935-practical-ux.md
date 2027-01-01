@@ -1909,7 +1909,7 @@ R1 is the guarantee and R2 is what keeps R1 from costing the opening view its fa
 `PIN`'s own rule (`floor-world.js:313`: *a label's size is screen px, which no gap in the world would
 hold*): the two labels extend to opposite sides of two points 18 scene px apart, so from in front
 and from behind they cannot meet at any zoom, a phone's included. The stylesheet's `z-index: 0`
-stays: nothing is drawn over the pennant once what meets it is hidden, and a culled name shown for
+stays: no desk label is drawn over the pennant once what meets it is hidden (the thought of an agent walking past is outside the cull and can pass in front of one), and a culled name shown for
 the keyboard's focus may still stand over one, which is the focus rule's and is kept.
 
 On top of PR 883 (`light()` takes `desk.art_fade`): no line of R1 or R2 is one it changes.
@@ -2011,5 +2011,5 @@ its six desks (`waitingFloor()` in `tools/design/floor3d.browser.mjs`):
 | 390 × 844 | 0, 1 | 5 |
 
 The `labels` row reads the 1,600 × 1,100 and the 390 × 844 views, because every waiting desk's facts are shown at the
-first before the change. On a phone every waiting desk's name gives way to its pennant until the view is closer; the
+first before the change. On a phone every waiting desk's name gives way (and at 1,280 × 800 two desks' status lines with their names) to its pennant until the view is closer; the
 list view and the roster carry the names.

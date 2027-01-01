@@ -3005,8 +3005,8 @@ home from one or walking in from the elevator stands it from the moment the seat
 stands none. It waves between its two frames on [A7](#62-the-animation-table--the-closed-set)'s loop while A7 holds the
 desk and its loop runs, and stands raised and still everywhere else: over an empty chair, under reduced motion, and on a
 desk whose treatment stops its loop. On the 3-D floor it is its picture as a label, one size on the screen at every
-distance, at the desk's front right corner and the monitor's height, and it is always whole: no name, status, bubble or
-facts card is drawn over it from any side or at any width. The overlap cull keeps every pennant first and hides each label that would
+distance, at the desk's front right corner and the monitor's height, and it is always whole: no desk's name, status, bubble or
+facts card is drawn over it from any side or at any width (the thought of an agent walking past is outside the cull and can pass in front of it). The overlap cull keeps every pennant first and hides each label that would
 cross one, which comes back when the view moves (a name the keyboard's focus is on is shown all the same). The pennant
 extends from its corner over the desk, and the desk's facts card from its column's edge away from the desk, so in front
 and behind the two stand side by side. A screen reader is given the state in the desk's status line instead. Its drawings are `resources/floor/acts.js`, one set for every theme;
