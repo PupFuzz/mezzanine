@@ -1936,7 +1936,7 @@ may cover a helper is § 18.7's question.
 
 ### 18.5 What could falsify it, and what is not verified
 
-None of this was run in a browser; the figures in § 18.1 are read off the layout and one picture.
+The figures in § 18.1 are read off the layout and one picture; § 18.9 has what a browser showed.
 
 | Hazard | The check that catches it |
 |---|---|
@@ -1996,3 +1996,20 @@ view.** B and C each trade the desk's facts for the helper in the view most peop
   OVERLAP*), `label-cull.js`, `PIN`'s comment, and the stylesheet's comment over `.floor3d-prop`.
 - `tools/design/README.md` where it lists the `labels` row; `docs/changelog.d/15935.md`, its one
   line extended.
+
+### 18.9 As built
+
+Built 2027-01-01 as R1 and R2 say, § 18.7's option A. Read in a browser over a floor with a waiting agent at five of
+its six desks (`waitingFloor()` in `tools/design/floor3d.browser.mjs`):
+
+| Opening view | Facts cards shown, of the five waiting desks: before, after | Names hidden by a pennant: after |
+|---|---|---|
+| 1,280 × 800 | 1, 5 | 2 |
+| 1,440 × 900 | 5, 5 | 0 |
+| 1,600 × 1,100 (the size of § 18.1's pictures) | 5, 5 | 0 |
+| 1,920 × 1,080 | 5, 5 | 0 |
+| 390 × 844 | 0, 1 | 5 |
+
+The `labels` row reads the 1,600 × 1,100 and the 390 × 844 views, because every waiting desk's facts are shown at the
+first before the change. On a phone every waiting desk's name gives way to its pennant until the view is closer; the
+list view and the roster carry the names.

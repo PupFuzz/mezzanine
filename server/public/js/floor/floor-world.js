@@ -315,7 +315,9 @@ function footOf(desk) {
  * top-left (`CSS2DObject`'s `center`): a label over its element is centred there; beside a sitter the status hangs from
  * the point and the bubble stands on it, both reaching right, so the two meet at one line and neither covers the other
  * at any zoom — a label's size is screen px, which no gap in the world would hold. A prop drawn on the floor stands on its
- * point by its foot, and a work act's by the corner of its foot nearer its sitter.
+ * point by its foot, and a work act's by the corner of its foot nearer its sitter. An anchor with an `away` — the side of
+ * its point its label extends to along the floor's `x`, `1` or `-1` — stands on its point by the edge that puts it there
+ * as the camera sees it (`floor3d/floor-labels.js`'s `place()`), and its pin gives the height alone.
  */
 export const PIN = Object.freeze({
     centre: Object.freeze({ x: 0.5, y: 0.5 }),
@@ -648,7 +650,13 @@ export function floorWorld(scene) {
         if (facts.length > 0) {
             const [plate] = of('facts-plate');
 
-            label('facts', plate ?? union(facts), { model: Object.freeze(facts.map((e) => Object.freeze({ kind: e.kind, text: e.text }))) });
+            // from the edge of its own column away from the desk, clear of the pennant at the desk's end
+            const column = plate ?? union(facts);
+
+            label('facts', column, {
+                anchor: Object.freeze({ ...anchor3d(column, d), x: column.x, away: 1 }),
+                model: Object.freeze(facts.map((e) => Object.freeze({ kind: e.kind, text: e.text }))),
+            });
         }
 
         if (d.bubble !== null) {
@@ -677,7 +685,7 @@ export function floorWorld(scene) {
             const along = Math.min(e.x + e.w / 2, plan.x + plan.w);
             const anchor = {
                 act: () => ({ x: d.anchor_x, depth: sitterZ, height: DESK_H / SCALE, beside: -reach, pin: PIN.left }),
-                asking: () => ({ ...centred, x: along, height: MONITOR_TOP / SCALE }),
+                asking: () => ({ ...centred, away: -1, x: along, height: MONITOR_TOP / SCALE }),
                 in_tray: () => ({ ...centred, x: along, height: 0, pin: PIN.foot }),
                 account_stuck: () => ({ ...centred, x: along, height: (strap.at.y - strap.h / 2) * UNIT, pin: PIN.buckle }),
             }[e.member]();
