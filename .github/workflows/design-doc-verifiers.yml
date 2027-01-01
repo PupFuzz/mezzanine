@@ -237,8 +237,9 @@ jobs:
 
       # card#13033 stage 2: the 3-D floor (`/floor/{floor}/3d`) draws in this pinned Chromium — no uncaught exception, a
       # WebGL 2 context, the entry pose at the home tilt, every label one element in reading order after a desk that
-      # arrives late, each kit file fetched once — and without WebGL 2 is its statement and its list. Its two static rows
-      # only, with their planted controls; its rows that time a gesture, a tween or a frame rate are run by hand.
+      # arrives late, each kit file fetched once — and without WebGL 2, or with its context lost, is its statement
+      # and its list. Its two static rows only, with their planted controls; its rows that time a gesture, a tween or a
+      # frame rate are run by hand.
       # `!cancelled()`: independent of the row above.
       - name: The 3-D floor draws its world and labels, and is its statement and list without WebGL 2, with the rows' own planted controls
         if: ${{ !cancelled() }}
