@@ -220,7 +220,8 @@ D2 § 6.13's rules read unchanged over that population, with **one filter ahead 
    activity event, not a close, not a seat's retirement, not a list that grows, **not a rebuild** (§ 3.5). It is as
    stable as `call_id`, which is decision 47's property held by a stored row rather than by a draw.
 5. **The close frees it.** Rule 1's population excludes the call from `closed_at` on, whoever wrote the close —
-   the reporter's `tool.end` or `subagent.stop`, or the sweeper's orphan close or `quiesce()` — and nothing writes
+   the reporter's `tool.end` or `subagent.stop`, the fold at a `session.end` that does not carry the call (an
+   `inferred_silence` one leaves it open), or the sweeper's orphan close or `quiesce()` — and nothing writes
    `species` then: the row keeps the body the intern wore, as a retired seat does. A helper the sweeper let go comes back
    at its next command (card#16148) in that body, even where another has been given it meanwhile.
 
@@ -408,7 +409,8 @@ batch boundary between the two, delivered out of order, up to the reporter's spo
 later in the worst case. Such a row is purged up to that gap before its `tool.start`, and a full rebuild run
 inside the gap replays that `tool.start` with no row and allocates for it afresh — one allocation, against the
 replay's snapshot, for a call whose spawn is already gone from the log. The new body is drawn only while the
-replay leaves the call open — until a close in the log replays, or a sweep closes it (behaviour (a) below).
+replay leaves the call open — until a close in the log replays, a later `session.end` that does not carry it is folded,
+or a sweep closes it (behaviour (a) below).
 Not defended with a margin: the route
 needs a late `tool.start`, a purge in the gap, and a rebuild in the gap, and its worst outcome is a body that may
 differ from the one the intern wore, for as long as the call stays open. An open
@@ -425,7 +427,8 @@ instrument.
 `Sweep::orphanCloses()`) or `quiesce()` (`server_offline`), each an UPDATE on `calls` and no event — is
 reopened by the replay, with its species (the row is found), and its `orphan_due_at` is written again from the
 receipts in the log. Where the log holds no close of it, the next sweep closes it again if that ceiling has passed
-or the seat is `offline`. Since card#16148 the live fold reopens such a call too, at its helper's next command, so the
+or the seat is `offline`, and a `session.end` of its session that does not carry it closes it before that (an
+`inferred_silence` one does not). Since card#16148 the live fold reopens such a call too, at its helper's next command, so the
 two differ only for a helper that started none after the close: one `quiesce()` closed is drawn for what is left of its
 60 minutes (D2 § 6.6). While it is open it is
 on `subagents[]` in the body its row holds, which is the honest replay of the log. *(b)* The replay allocates afresh only for a call
