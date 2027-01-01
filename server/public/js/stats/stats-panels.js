@@ -5,28 +5,56 @@
  */
 
 import { busiest, hoursDrawing, hoursGrid, hoursReadout, hoursTable, hoursView } from './stats-hours.js';
-import { BREAKDOWNS, TOTALS, breakdownChart, newest, panelReadout, panelTable, totalCharts } from './stats-measures.js';
+import { BREAKDOWNS, TOTALS, breakdownChart, panelReadout, panelTable, totalCharts } from './stats-measures.js';
 import { seriesUrl } from './stats-model.js';
 import { chartPanel, laneDrawing, paintTiles, stackDrawing } from './stats-panel-view.js';
 
-/** What a chart of the main chart's buckets is read out and written down by. */
-const OVER_TIME = { readout: panelReadout, table: panelTable, places: ({ buckets }) => buckets.map(({ start }) => start), usual: newest };
+const HOURS = {
+    draw: hoursDrawing,
+    table: hoursTable,
+    places: ({ cells }) => [...cells.keys()],
+    told(grid, pointed) {
+        const at = pointed ?? busiest(grid);
 
-const HOURS = { draw: hoursDrawing, readout: hoursReadout, table: hoursTable, places: ({ cells }) => [...cells.keys()], usual: busiest };
+        return { name: at, words: hoursReadout(grid, pointed), at };
+    },
+};
 
 /**
  * @param {Window} window
  * @param {function(string): Element} el the page's element of a name
  * @param {function(string): Promise<{body?: object}>} read one read of the server, `body` only where it answered
  * @param {string} zone the viewer's
+ * @param {object} card `stats-card.js`'s, whose bars these charts tell
  */
-export function otherCharts(window, el, read, zone) {
+export function otherCharts(window, el, read, zone, card) {
+    /** What a chart of the main chart's buckets is read out and written down by. */
+    const OVER_TIME = {
+        table: panelTable,
+        places: ({ buckets }) => buckets.map(({ start }) => start),
+        told(chart, pointed) {
+            const bar = card.bar(pointed);
+            // A day and its first hour begin together, and a drawing may still be of the step before.
+            const at = chart.buckets.findIndex(({ start, end }) => start === bar?.start && end === bar.end);
+
+            return { name: bar?.start, words: at === -1 ? bar?.when : panelReadout(chart, at), at };
+        },
+        kept: card.opened,
+    };
     const [tiles, others, more] = [el('tiles'), el('others'), el('more')];
     const lanes = (title, i) => chartPanel(more, window, title, { ...OVER_TIME, draw: (chart, width) => laneDrawing(chart, width, `stats-dust-${i}`) });
     const states = chartPanel(el('states'), window, 'Where the time went', { ...OVER_TIME, draw: stackDrawing });
     const totals = TOTALS.map(({ title }, i) => lanes(title, i));
     const breakdowns = BREAKDOWNS.map(({ title }, i) => lanes(title, TOTALS.length + i));
     const hours = chartPanel(more, window, 'Hours of the day', HOURS);
+    const timed = [states, ...totals, ...breakdowns];
+
+    // One chart at a time is read aloud: the one the keyboard is on.
+    [...timed, hours].forEach(({ svg }) => {
+        svg.addEventListener('focus', () => card.speak(false));
+        svg.addEventListener('blur', () => card.speak(true));
+    });
+
     /** The panels with a read of their own: the address of a view's, and what its answer is drawn as. */
     const asking = [
         ...BREAKDOWNS.map((breakdown, i) => ({
@@ -59,8 +87,10 @@ export function otherCharts(window, el, read, zone) {
 
     return {
         /** The charts over the main chart's own buckets, and the one over the hours of the week: each a tab stop `stats-moves.js` moves. */
-        timed: [states, ...totals, ...breakdowns],
+        timed,
         hours,
+        /** The charts over time tell their bars again, by the main chart as it now stands. */
+        readOut: () => timed.forEach((panel) => panel.readOut()),
         /** The view's total, as the main chart is drawn from it. */
         paint(chart, answer, view) {
             const drawn = totalCharts(chart, answer, view.agents);
@@ -80,7 +110,7 @@ export function otherCharts(window, el, read, zone) {
         /** What stands is of the view before, whose next answer did not come. */
         dim() {
             tiles.classList.add('dimmed');
-            [states, ...totals, ...asking.map(({ card }) => card)].forEach((card) => card.dim());
+            [...timed, hours].forEach((panel) => panel.dim(true));
         },
         /** There is nothing to draw. */
         hide() {

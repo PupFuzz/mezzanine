@@ -152,11 +152,15 @@ export function chartMoves(window, { chart, overview }, { card, drill, time, str
     /**
      * The keys of a chart drawn over the window's buckets.
      *
-     * @param {{svg: Element, told: function(): number|undefined, read: function(): number, point: function(number): void, focus: function(object): void}} on
-     *        when the bucket it was last put on begins, and the one its readout's words are of, what puts it on another, and what gives
-     *        it the keyboard
+     * @param {{svg: Element, told: function(): number|undefined, point: function(number): void, focus: function(object): void, follows?: boolean,
+     *          readOut?: function(): void}} on
+     *        when the bucket its readout tells begins, which is the one every key acts on; what puts it on another; what gives it the
+     *        keyboard; and whether its drawing `follows` a move only once that has ended, with what has it tell its bucket meanwhile
      */
     function bucketKeys(on) {
+        /** The number of the bucket told, or `null` where there is none or the page no longer holds it. */
+        const number = () => time.numberOf(on.told());
+
         /** The keyboard's bucket is this one, and no longer the one a card is open on. */
         function ring(start) {
             drill.shut();
@@ -164,30 +168,26 @@ export function chartMoves(window, { chart, overview }, { card, drill, time, str
         }
 
         /** The keyboard's bucket put on another, which the window follows as far as it must. */
-        function pointAt(number) {
+        function pointAt(to) {
             const [first, last] = time.ends();
-            const at = Math.min(last, Math.max(first, number));
+            const at = Math.min(last, Math.max(first, to));
+            const start = time.timeAt(at);
 
-            ring(time.timeAt(at));
-            time.reach(at);
-        }
-
-        /**
-         * The keyboard's bucket, by number. A key that goes ahead of a smaller chart's drawing leaves its bucket in the window; one
-         * outside it is of a view before, and the keys then go on from the bucket the words are of.
-         */
-        function pointedAt() {
-            const { first, count } = time.window();
-            const at = time.numberAt(on.told());
-
-            return at >= Math.floor(first) && at < first + count ? at : time.numberAt(on.read());
+            // A chart that follows tells a bucket of the main chart's, which has it once the window has come to it.
+            if (on.follows) {
+                time.reach(at);
+                ring(start);
+            } else {
+                ring(start);
+                time.reach(at);
+            }
         }
 
         chartKeys(on.svg, {
-            movable: () => movable() && on.told() !== undefined,
-            step: (by) => pointAt(pointedAt() + by),
+            movable: () => movable() && number() !== null,
+            step: (by) => pointAt(number() + by),
             screen(by) {
-                const [at, { count }] = [pointedAt(), time.window()];
+                const [at, { count }] = [number(), time.window()];
 
                 time.pan(by);
 
@@ -199,17 +199,22 @@ export function chartMoves(window, { chart, overview }, { card, drill, time, str
             zoom(factor) {
                 const { first, count } = time.window();
 
-                time.zoom((pointedAt() + 0.5 - first) / count, factor);
+                time.zoom((number() + 0.5 - first) / count, factor);
+
+                // A bucket pointed at earlier may have come back into the window, and the main chart has told it already.
+                if (on.follows) {
+                    on.readOut();
+                }
             },
             end: (which) => pointAt(time.ends()[which]),
             open() {
-                // A move still under way ends here, and so does one that brings the bar into the window, so that the card is put
-                // beside a bar at rest.
-                time.released();
-                pointAt(pointedAt());
+                const at = number();
+
+                // The bar is brought into the window and the move ends, so that the card is put beside a bar at rest.
+                pointAt(at);
                 time.released();
 
-                const start = on.told();
+                const start = time.timeAt(at);
 
                 card.open(start, (seen) => {
                     on.point(start);
@@ -221,8 +226,8 @@ export function chartMoves(window, { chart, overview }, { card, drill, time, str
     }
 
     chartGestures(chart, card.painter, { movable, pan: time.pan, zoom: time.zoom });
-    bucketKeys({ svg: chart, told: () => card.told()?.start, read: () => card.told().start, point: card.point, focus: card.focus });
-    others.timed.forEach(bucketKeys);
+    bucketKeys({ svg: chart, told: () => card.told()?.start, point: card.point, focus: card.focus });
+    others.timed.forEach((panel) => bucketKeys({ ...panel, follows: true }));
     // An hour of the week is no bucket: it has no card, and a zoom has only the window's middle to go about.
     chartKeys(others.hours.svg, { movable, step: others.hours.step, end: others.hours.end, screen: time.pan, zoom: (factor) => time.zoom(0.5, factor), shut: drill.shut });
     stripGestures(overview, { movable, span: time.range, timeAt: strip.timeAt, moveTo: time.panTo });

@@ -14,6 +14,10 @@ import { axisShapes, bandBox, f, hatch, layout, paintRows, sheetShapes, timeShap
 
 const STACK_HEIGHT = 210;
 
+/** What a readout says of a bar its drawing does not have: its figures are on their way, or the read for them did not come. */
+const TO_COME = 'figures to come';
+const NOT_LOADED = 'not loaded';
+
 /** The marks each state's fill carries over its ground, so that no state is told by its colour alone: a tile of 8 pixels. */
 const MARKS = {
     working: [],
@@ -207,12 +211,14 @@ function cardParts(box, title) {
  * @param {Element} box what holds it
  * @param {Window} window
  * @param {string} title
- * @param {{draw: function(object, number): object, readout: function(object, number|null): string, table: function(object): object,
- *          places: function(object): Array<number>, usual: function(object): number}} kind what its models are drawn, read out and written
- *        down by; the name of each of a model's places, which outlives the drawing (when its bucket begins, or its hour of the
- *        week); and the place its readout tells while none is pointed at
+ * @param {{draw: function(object, number): object, table: function(object): object, places: function(object): Array<number>,
+ *          told: function(object, number|null): {name: number|undefined, words: string|undefined, at: number}, kept: function(): number|undefined}} kind
+ *        what its models are drawn and written down by; the name of each of a model's places, which outlives the drawing (when its
+ *        bucket begins, or its hour of the week); what its readout tells for the place pointed at, or for `null`: that place's
+ *        name, `undefined` where there is none to tell, its words, and where it is in the drawing, -1 where the drawing lacks it;
+ *        and the name of a place that stays pointed at whoever has the keyboard, if any
  */
-export function chartPanel(box, window, title, { draw, readout, table, places, usual }) {
+export function chartPanel(box, window, title, { draw, table, places, told: toldOf, kept = () => undefined }) {
     const doc = box.ownerDocument;
     const { said, trouble, retry, drawn, reading, legend, plot, sheet, svg } = cardParts(box, title);
     const canvas = chartCanvas(svg);
@@ -221,37 +227,29 @@ export function chartPanel(box, window, title, { draw, readout, table, places, u
     let again = null;
     /** The name of the place under the pointer, last tapped or moved to by the keyboard, or `null`. */
     let pointed = null;
-    /** The name of the place the readout's words are of. */
-    let read = null;
+    /** The name of the place the readout tells, which is the one a key acts on; `undefined` while it tells none. */
+    let told;
+    /** Whether the read the drawing waits for did not come. */
+    let lost = false;
 
-    /** Where that is in the drawing: `null` for none, and -1 where it is not in it. */
-    const place = () => (pointed === null ? null : places(chart).indexOf(pointed));
-
-    /** The readout's words stay while the keyboard is ahead of the drawing, which follows once the move has settled. */
+    /** The place to tell, its ring and its words. A chart that does not show tells nothing. */
     function readOut() {
-        const at = place();
-
-        canvas.mark(at === null || at === -1 ? null : drawing.box(at));
-
-        if (at !== -1) {
-            say(at);
+        if (drawn.hidden) {
+            return;
         }
+
+        const { name, words, at } = toldOf(chart, pointed);
+
+        told = name;
+        canvas.mark(at === -1 || name !== pointed ? null : drawing.box(at));
+        sayIn(reading, at === -1 ? [words, lost ? NOT_LOADED : TO_COME].filter((part) => part !== undefined).join(' · ') : words);
     }
 
-    /** One place in words, or the usual one for `null`. */
-    function say(at) {
-        read = places(chart)[at ?? usual(chart)];
-        sayIn(reading, readout(chart, at));
-    }
-
+    /** Reads out at the same place again too: what was told may be another, which stood in for it. */
     function point(name) {
-        if (name !== pointed) {
-            pointed = name;
-            readOut();
-        }
+        pointed = name;
+        readOut();
     }
-
-    const told = () => pointed ?? places(chart)[usual(chart)];
 
     function redraw() {
         if (drawn.hidden) {
@@ -269,7 +267,7 @@ export function chartPanel(box, window, title, { draw, readout, table, places, u
     // Only the chart the keyboard is on speaks: a load would else announce every one of them.
     svg.addEventListener('focus', () => {
         reading.setAttribute('aria-live', 'polite');
-        point(told());
+        point(told ?? null);
     });
     svg.addEventListener('blur', () => reading.removeAttribute('aria-live'));
     retry.addEventListener('click', () => again());
@@ -277,18 +275,19 @@ export function chartPanel(box, window, title, { draw, readout, table, places, u
 
     return {
         svg,
-        told,
-        read: () => read,
+        told: () => told,
         point,
+        readOut,
         focus: (options) => svg.focus(options),
         /** The place before or after the one told, and the first or the last. */
-        step: (by) => point(places(chart)[Math.min(places(chart).length - 1, Math.max(0, places(chart).indexOf(told()) + by))]),
+        step: (by) => point(places(chart)[Math.min(places(chart).length - 1, Math.max(0, places(chart).indexOf(told) + by))]),
         end: (which) => point(places(chart).at(-which)),
         paint(next) {
             const on = doc.activeElement;
 
             chart = next;
-            pointed = on === svg ? pointed : null;
+            pointed = on === svg || on === said || pointed === kept() ? pointed : null;
+            lost = false;
             canvas.forget();
             sayIn(said, next.none ?? next.said);
             sayIn(trouble, null);
@@ -299,11 +298,6 @@ export function chartPanel(box, window, title, { draw, readout, table, places, u
             if (next.none === null) {
                 legend.replaceChildren(...next.unit === undefined ? [] : legendOf(doc, next));
                 paintSheet(sheet, table(next));
-
-                if (place() === -1) {
-                    say(null);
-                }
-
                 redraw();
             }
 
@@ -311,10 +305,16 @@ export function chartPanel(box, window, title, { draw, readout, table, places, u
                 (next.none === null ? svg : said).focus({ preventScroll: true });
             }
         },
-        /** What stands is of another view than the page's, until its own answer comes. */
-        dim: () => [said, drawn].forEach((node) => node.classList.add('dimmed')),
+        /** What stands is of another view than the page's: its own answer is on its way, or, where that is `gone`, did not come. */
+        dim(gone = false) {
+            [said, drawn].forEach((node) => node.classList.add('dimmed'));
+            lost = gone;
+            readOut();
+        },
         trouble(ask) {
             again = ask;
+            lost = true;
+            readOut();
             sayIn(trouble, 'This chart could not be loaded.');
             retry.hidden = false;
 

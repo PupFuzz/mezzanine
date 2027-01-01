@@ -8,8 +8,8 @@
  * ⛔ THE ADDRESS IS THE VIEW: every press writes it, and so does a pan or a zoom when it ends; a reload, the back button and
  * a shared link read it back.
  *
- * ⛔ WHAT WAS LAST DRAWN STAYS while the next answer is on its way and when it does not come — dimmed then, under a line
- * that says so (§ 10.4) — so a failure is never a chart of zeros.
+ * ⛔ WHAT WAS LAST DRAWN STAYS while the next answer is on its way and when it does not come, so a failure is never a chart of
+ * zeros: it is dimmed then, under a line that says so (§ 10.4), unless what was read ahead has brought the view whole.
  */
 
 import { agentPictures } from '../floor/agent-picture.js';
@@ -230,7 +230,7 @@ export function startStatsPage(doc, window) {
     const filter = agentFilter(el, go, JSON.parse(el('body').dataset.furnitureBox));
     const control = controls(doc, window, el, go);
     const address = addressBar(window, show);
-    const others = otherCharts(window, el, (url) => read(window, url), zone);
+    const others = otherCharts(window, el, (url) => read(window, url), zone, card);
     const strip = overviewStrip(el('overview'), el('strip'));
     const time = timeline(window, { series: (view) => read(window, requestsOf(view, zone).series), moved, settled, landed, offer: control.offer, pressed: () => moves.pressed() });
     const drill = drillCard({ card: el('drill'), when: el('drill-when'), words: el('drill-words'), agents: el('drill-agents'), finer: el('drill-finer'), shut: el('drill-shut') }, {
@@ -331,7 +331,8 @@ export function startStatsPage(doc, window) {
 
     /**
      * The view a pan or a zoom ended at, and the held buckets it covers: read only where not all of it is held. One that ends
-     * where it began leaves the page as it was painted, and only the main chart, which followed the hand, is drawn again.
+     * where it began leaves the page as it was painted: the main chart, which followed the hand, is drawn again, and the other
+     * charts over time, which may have been told of a bar on the way, tell theirs again.
      */
     function settled(rest, chart, answer) {
         const still = answer !== null && painted?.rest === searchOf(rest);
@@ -351,6 +352,7 @@ export function startStatsPage(doc, window) {
 
         if (still) {
             card.slide(chart);
+            others.readOut();
         } else {
             paint(view, chart, answer);
         }
