@@ -1928,7 +1928,9 @@ does. `App\Support\WallScreen` reads the parameter and puts one class on the bod
   Escape, opens the same page without the parameter.
 - ⚠ **It needs a session that lasts.** Signed out, it shows the sign-in prompt ([§ 9](#9-failure-paths-and-their-observables)
   F6) and does nothing else. Whoever signs the screen in ticks *Remember me*, so that a reload after a
-  sleep or an outage that outlasted the session gets back in. The session is kept alive while the stream is connected; whether
+  sleep or an outage that outlasted the session gets back in. They sign it in with an **observer** account, because whoever
+  reaches its keyboard has that account, with no password or code asked, for up to 400 days; *Sign out everywhere else* on the
+  recovery codes page, pressed in another browser signed in to the same account, ends it. The session is kept alive while the stream is connected; whether
   anything else ends it on a screen left up for weeks has not been measured.
 
 A navigation says nothing about an agent, so the tour takes no [§ 6.2](#62-the-animation-table--the-closed-set) row, and

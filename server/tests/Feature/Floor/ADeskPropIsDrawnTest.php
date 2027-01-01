@@ -674,13 +674,14 @@ class ADeskPropIsDrawnTest extends TestCase
         }
     }
 
-    /** The strap over what it must leave clear, each way round. */
+    /** The strap over what it must leave clear, each way round, and under the character it must cover. */
     public function test_red_a_strap_laid_over_a_fact(): void
     {
         foreach ([
             'over the monitor' => ['strap: { x: desk.x, y: slab,', 'strap: { x: desk.x, y: slab - 2,', "buckle covers the desk's monitor-frame"],
             'over the name' => ['strap: { x: desk.x, y: slab,', 'strap: { x: desk.x, y: slab + 30,', "covers the desk's nameplate"],
             'short of the desk\'s end' => ['strap: { x: desk.x, y: slab,', 'strap: { x: desk.x + 12, y: slab,', 'the band does not cross'],
+            'behind the character' => ["asset: propAsset('strap'), animation: beside });", "asset: propAsset('strap'), animation: beside });\n        elements.splice(elements.findIndex((e) => e.kind === 'character'), 0, elements.pop());", '[locked, reduced] the strap is painted behind the sitter'],
         ] as $name => [$from, $to, $caught]) {
             $this->assertStringContainsString($caught, implode("\n", $this->strapDefects($this->read($this->mutatedModules(['../floor/desk-layout.js', $from, $to])))), $name);
         }
