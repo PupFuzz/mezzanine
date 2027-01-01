@@ -21,6 +21,8 @@ class ADeskThatDrawsNobodyShowsNoLiveWorkTest extends TestCase
 
     private const KEY = 'win-1';
 
+    private const READ = '/api/fleet/seats/'.self::KEY;
+
     private const COMMAND = 'Bash: composer test';
 
     /** The holds of the interns: their typing, and the two breaks that take them from their stools. */
@@ -56,6 +58,31 @@ class ADeskThatDrawsNobodyShowsNoLiveWorkTest extends TestCase
     public static function emptyDesks(): array
     {
         return ['the page cannot confirm it' => ['unconfirmed'], 'it went stale' => ['stale']];
+    }
+
+    /**
+     * § 11's precedence over the interns' rows, through the page losing the agent and reading it again: each hold is left
+     * `unconfirmed` and entered still, then left `confirmed` and entered moving.
+     */
+    public function test_the_interns_rows_name_why_they_stopped_and_why_they_moved_again(): void
+    {
+        $result = $this->recoveredRun();
+        $frames = $this->frames($result);
+
+        $this->assertSame([false, true], [end($frames)['desk']['unconfirmed'], end($frames)['desk']['interns_held']['motion']],
+            'the run does not end with the agent confirmed and its helper moving');
+
+        $rows = array_filter($result['animation_log'], static fn (array $r): bool => $r['class'] === 'held' && $r['seat_id'] === self::KEY);
+        $left = array_filter($rows, static fn (array $r): bool => $r['phase'] === 'left');
+
+        $this->assertNotContains(null, array_column($left, 'cause'), 'a row was left with no cause');
+
+        foreach (['A23', 'A25', 'A26'] as $id) {
+            $causes = array_column(array_filter($left, static fn (array $r): bool => $r['animation_id'] === $id), 'cause');
+
+            $this->assertSame(1, count(array_keys($causes, 'confirmed', true)), "{$id} was not left once for the recovery: ".json_encode($causes));
+            $this->assertContains('unconfirmed', $causes, "{$id} was not left when the page lost the agent");
+        }
     }
 
     /** Each rule dropped from the desk model, and seen on the desk it is for. */
@@ -126,9 +153,11 @@ class ADeskThatDrawsNobodyShowsNoLiveWorkTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function busyRun(bool $stale = false, ?string $dir = null): array
+    private function busyRun(bool $stale = false, ?string $dir = null, ?array $reads = null): array
     {
-        $confirm = json_decode(str_replace('aimla-win', 'aimla', json_encode($this->fixture(self::RUN))), true);
+        $run = $this->fixture(self::RUN);
+        $run['http'][self::READ] = $reads ?? $run['http'][self::READ];
+        $confirm = json_decode(str_replace('aimla-win', 'aimla', json_encode($run)), true);
         $room = $this->fixture('scene_default');
 
         return $this->floorRun(self::RUN, $dir, [
@@ -136,6 +165,17 @@ class ADeskThatDrawsNobodyShowsNoLiveWorkTest extends TestCase
             'messages' => $stale ? [] : $confirm['messages'],
             'floor' => $room['floor'],
         ]);
+    }
+
+    /** The busy run whose third read of the agent answers, `missing_repair`'s answer at a version past every message of the run. */
+    private function recoveredRun(): array
+    {
+        $refused = $this->fixture(self::RUN)['http'][self::READ][0];
+        $answers = $this->fixture('missing_repair')['http'][self::READ];
+        $answer = end($answers);
+        $answer['body']['state_version'] = 1000;
+
+        return $this->busyRun(reads: [$refused, $refused, $answer]);
     }
 
     /** What a run's `http` serves, the agent of it busy. */
