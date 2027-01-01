@@ -1379,8 +1379,8 @@ the picture is current.
 6. `server/resources/views/partials/floor-page.blade.php:107`: remove the second *Lobby* link.
 7. `server/resources/views/console/layout.blade.php`: remove *Back to the floor* (line 22).
 8. `server/public/css/mezzanine.css`: a new block under a banner comment, using the existing tokens
-   (`--panel`, `--line`, `--lamp`, `.pill`). Header 56 px, wrapping under 600 px; nav items 34 px;
-   the menu 270 px wide and right-aligned; `.page-floor main` 100dvh; remove the `--reveal` rule
+   (`--panel`, `--line`, `--lamp`, `.pill`). Header 56 px, wrapping to a second row where its
+   parts do not fit on one; nav items 34 px; the menu 270 px wide and right-aligned; `.page-floor main` 100dvh; remove the `--reveal` rule
    (line 162) and its uses.
 9. Do not add a script to the `<head>`, do not link a second stylesheet, do not add an element for a
    control that this pull request does not ship.

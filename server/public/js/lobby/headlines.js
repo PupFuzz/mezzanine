@@ -2,10 +2,9 @@
  * WHAT THE LOBBY's NOTICE BOARD SAYS — `docs/design/FLOOR.md` § 4.1's notes, as pure functions over the seats the page holds.
  * `lobby/notice-board.js` paints them.
  *
- * The notes read `render_state`, `blocked_since`, `subagents_open`, `longest_open_call`, `context.used_pct` and `seat_id`
- * over the confirmed seats, the server's answer over the last 24 hours (`last-day.js`), and this page's own count of the
- * deltas it applied (§ 5.5). Which seat's context is the fullest
- * and whose call the longest are `lobby-model.js`'s answers, the plaques' own.
+ * The notes read `render_state`, `blocked_since`, `stalled_since`, `subagents_open`, `longest_open_call`, `context.used_pct`
+ * and `seat_id` over the confirmed seats, the server's answer over the last 24 hours (`last-day.js`), and this page's own
+ * count of the deltas it applied (§ 5.5). Which seat's context is the fullest and whose call the longest are `lobby-model.js`'s answers, the plaques' own.
  */
 
 import { DASH, GLANCE_STATE, hourMinute } from '../desk/state-words.js';

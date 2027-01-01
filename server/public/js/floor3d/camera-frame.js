@@ -122,7 +122,7 @@ function basis(camera) {
  * A world point on the stage: CSS px from the stage's top-left, and its depth along the camera's line of sight (world
  * units; not positive behind the camera).
  */
-export function projectPoint(camera, surface, point) {
+function projectPoint(camera, surface, point) {
     const { forward, right, up } = basis(camera);
     const rel = sub(point, camera.position);
     const depth = dot(rel, forward);

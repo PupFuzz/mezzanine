@@ -1,0 +1,291 @@
+#!/usr/bin/env node
+// THE 3-D FURNITURE SHEET, AS PNGS — one desk with its chair, monitor and lamp and a seated character, stood by the 3-D
+// floor's own modules on a plain floor under the floor's own light, ground shade and edge rules, and photographed in
+// headless Chromium: the pieces as a base commit draws them (*today*) over the pieces as this tree draws them (*new*).
+// `docs/design/plan-15491-rounder-3d-furniture.md` § 10 item 1 is what it is for: an eye's reading before a merge. It
+// gates nothing.
+//
+//   node tools/floor-models/sheet3d.browser.mjs --out <dir>                  every sheet
+//   node tools/floor-models/sheet3d.browser.mjs --out <dir> --base <commit>  *today* from that commit (default: where this
+//                                                                            branch left origin/dev)
+//   …and --chrome <path> or $CHROME, as every browser tool here.
+//
+// The sheets:
+//   furniture-<theme>-<phase>.png  each theme of the registry by day and at night: the desk from the front at the floor's
+//                                  home tilt, close from the room's side, and from the sitter's side
+//   furniture-chair-fit.png        the chair fitted round bodies of different build
+//   furniture-edge-close.png       the edge line close: a corner of an empty chair's cushion, and the desk's long edge
+//
+// THE ROWS ARE TREES. *Today* is every module, model and theme read out of the base commit by git; *new* is the same read
+// from this checkout. The *new* row is drawn when `resources/floor/models` differs from the base. The close sheet has one
+// more, *today, lines as marked here* — the base commit with this checkout's `floor3d/ink.js` — drawn when that file
+// differs. A row not drawn is left off the sheets and the tool prints a line saying so.
+//
+// ⚠ THE DESK IS BUILT HERE, NOT SERVED: one desk at the scene's own measures (`desk-layout.js`'s `deskRects()` through
+// `floorWorld()`), with no interns, walls or labels, each view framed on it — so a piece stands larger than on a whole
+// floor. `tools/design/floor3d.browser.mjs --row look` photographs the whole floor.
+
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { dirname, extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { browser, findChrome } from '../design/headless-chromium.mjs';
+import { THEMES } from '../../resources/floor/themes/index.js';
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const INK = 'server/public/js/floor3d/ink.js';
+const MODELS = 'resources/floor/models';
+const argv = process.argv.slice(2);
+const argOf = (flag) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : null; };
+const out = argOf('--out');
+if (!out) { console.error('usage: sheet3d.browser.mjs --out <dir> [--base <commit>] [--chrome path]'); process.exit(2); }
+
+const git = (...args) => execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const base = argOf('--base') === null ? git('merge-base', 'HEAD', 'origin/dev') : git('rev-parse', '--verify', `${argOf('--base')}^{commit}`);
+/** Whether `path` in this checkout differs from the base commit's. */
+const differs = (path) => git('diff', '--name-only', base, '--', path) !== '';
+
+// ── the trees: each a reader of a repository path, its bytes or `null` ──
+const here = (path) => (existsSync(join(REPO, path)) ? readFileSync(join(REPO, path)) : null);
+const held = new Map();
+const atBase = (path) => {
+  if (!held.has(path)) {
+    const r = spawnSync('git', ['-C', REPO, 'show', `${base}:${path}`], { maxBuffer: 1 << 28 });
+    held.set(path, r.status === 0 ? r.stdout : null);
+  }
+  return held.get(path);
+};
+const TODAY = { id: 'today', label: 'today', note: base.slice(0, 8), read: atBase };
+const NEW = { id: 'new', label: 'new', note: 'this tree', read: here };
+const MARKED = { id: 'marked', label: 'today, lines', note: 'as marked here', read: (path) => (path === INK ? here(path) : atBase(path)) };
+const rows = [TODAY, ...(differs(MODELS) ? [NEW] : [])];
+const closeRows = [TODAY, ...(differs(INK) ? [MARKED] : []), ...rows.slice(1)];
+
+// ── the page a tree is drawn on ──
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>loading</title>
+<link rel="stylesheet" href="/server/public/css/mezzanine.css">
+<script type="importmap">{"imports":{"three":"/server/public/js/vendor/three/three.module.js"}}</script></head><body>
+<script type="module">
+  const js = (path) => import('/server/public/js/' + path);
+  const { Color, Group, Mesh, PerspectiveCamera, PlaneGeometry } = await js('vendor/three/three.module.js');
+  const { stage } = await import('/tools/characters/stage3d.js');
+  const C = await import('/art/characters/index.js');
+  const { FURNITURE_BOX } = await import('/art/floor/furniture-box.js');
+  const { deskRects } = await js('floor/desk-layout.js');
+  const { ART_W, deskSlab } = await js('floor/desk-geometry.js');
+  const { UNIT, chairSolids, floorWorld } = await js('floor/floor-world.js');
+  const { createFurniture, loadKitMap } = await js('floor3d/furniture.js');
+  const { floorBodies } = await js('floor3d/body-paint.js');
+  const { deskScreens } = await js('floor3d/desk-screens.js');
+  const { groundShade } = await js('floor3d/ground-shade.js');
+  const { shadeRects } = await js('floor3d/shade-rects.js');
+  const { LOOK, boardsShown, glowLevel } = await js('floor3d/look.js');
+  const { showFloor } = await js('floor3d/desk-light.js');
+  const { toon } = await js('floor3d/toon.js');
+  const { FOV, HOME_POLAR, framingDistance, orbitCamera } = await js('floor3d/camera-frame.js');
+  const map = await loadKitMap();
+  const css = getComputedStyle(document.documentElement);
+  const colours = { monitor: css.getPropertyValue('--scene-monitor').trim(), monitorOn: css.getPropertyValue('--scene-monitor-on').trim() };
+
+  /** How far the plain floor reaches each way from the desk's middle, scene px: past every view's edge. */
+  const REACH = 5000;
+
+  /** A world of one desk in the middle of a plain floor, its sitter's species, or nobody's (null). */
+  const worldOf = (species) => {
+    const R = deskRects(FURNITURE_BOX, { w: C.SCENE_W, h: C.SCENE_H });
+    const plan = deskSlab({ x: 0, y: FURNITURE_BOX.height });
+    const at = (kind, rect, fields = {}) => ({ kind, ...R[rect], ...fields });
+    const extent = { x: plan.x + plan.w / 2 - REACH, y: plan.y + plan.h / 2 - REACH, w: 2 * REACH, h: 2 * REACH };
+    return floorWorld({
+      band: null, extent, walls: [], rugs: [], daylight: [], scenery: [], effects: [], slot_feet: {},
+      planes: [{ install_id: 'sheet', ...extent, doc: null }],
+      desks: [{
+        key: 'sheet/desk', seat_id: 'desk', install_id: 'sheet', overflow: false, placeholder: false, lighting: 'full',
+        box: { x: 0, y: 0, w: FURNITURE_BOX.width, h: FURNITURE_BOX.height }, anchor_x: R.character.x + R.character.w / 2, depth_y: plan.y + plan.h, seat_facing: { x: 0, y: 1 }, bubble: null,
+        elements: [
+          at('chair', 'chair'), at('monitor-frame', 'monitor-frame'), at('desk-props', 'desk-props'), at('monitor', 'monitor', { lit: 'on' }), at('monitor-text', 'monitor-text', { text: 'Bash: run the tests' }),
+          ...(species === null ? [] : [at('character', 'character', { species, pose: 'at-keyboard', glyph: null, act: null, animation: null })]),
+        ],
+      }],
+    });
+  };
+
+  /** The world stood on the stage \`st\` in its theme and phase: \`{ world, chair, shoot(camera), clear() }\`, each picture a PNG's data URL. */
+  const stood = async (st, { theme, phase, species, edit = (w) => w }) => {
+    const world = edit(worldOf(species));
+    const { PALETTE, RULES } = await import('/art/floor/themes/' + theme + '/theme.js');
+    const failures = [];
+    const failed = (ids) => failures.push(...ids);
+    const [room, creatures, pieces] = [new Group(), new Group(), new Group()];
+    const art = () => ({ characters: C });
+    const floor = new Mesh(new PlaneGeometry(2 * REACH / UNIT, 2 * REACH / UNIT).rotateX(-Math.PI / 2), toon({ color: new Color(PALETTE.floor.boards) }));
+    room.add(floor);
+    showFloor(boardsShown(PALETTE, null, phase));
+    // the sitter built and fitted on its chair, or reported as art that failed
+    const bodies = await new Promise((resolve) => {
+      const b = floorBodies({ document, creatures, wake() {}, art, failed: (ids) => { failed(ids); resolve(b); }, now: () => 0, marks: new Group(), seated: () => resolve(b) });
+      b.paint(world, 0);
+      if (species === null) resolve(b);
+    });
+    bodies.place(0);
+    const chairs = bodies.chairs();
+    // the furniture once every file it asked for has answered
+    const furniture = await new Promise((resolve) => {
+      let answered = 0;
+      const f = createFurniture(pieces, { map, theme, palette: PALETTE, rules: RULES, pixelRatio: 1, piece3d: null, dressing3d: null, reduce: true, failed, ready: () => { if (++answered === f.requested().length) resolve(f); } });
+      f.rebuild(world, chairs);
+      if (f.requested().length === 0) resolve(f);
+    });
+    if (failures.length > 0) throw new Error('art that could not be drawn: ' + failures.join(', '));
+    furniture.glow(glowLevel(phase));
+    const screens = deskScreens({ document, room, colours, art });
+    screens.stand(world);
+    screens.place(0);
+    groundShade({ group: room }).stand(shadeRects(world, furniture.footprints(), bodies.still(), [], phase), world.planes);
+    st.scene.add(room, creatures, pieces);
+    return {
+      world,
+      chair: chairs.get('sheet/desk') ?? world.desks[0].chair,
+      shoot({ position, target }) {
+        const camera = new PerspectiveCamera((FOV * 180) / Math.PI, st.canvas.width / st.canvas.height, 0.05, 1000);
+        camera.position.set(position.x, position.y, position.z);
+        camera.lookAt(target.x, target.y, target.z);
+        camera.layers.enableAll();
+        st.renderer.render(st.scene, camera);
+        return st.canvas.toDataURL('image/png');
+      },
+      clear() { st.scene.remove(room, creatures, pieces); furniture.dispose(); },
+    };
+  };
+
+  const DEG = Math.PI / 180;
+  /** A camera \`polar\` from vertical and \`azimuth\` from the room's side, at the least distance that frames the desk and its sitter. */
+  const framed = (world, size, polar, azimuth, share = 1) => {
+    const { slab, chair, sitter } = world.desks[0];
+    const box = [[slab.left, slab.right], [0, sitter.at.y + sitter.h], [chair.at.z - chair.d / 2, slab.front]];
+    const target = { x: (slab.left + slab.right) / 2, y: box[1][1] * 0.45, z: (box[2][0] + box[2][1]) / 2 };
+    const corners = box[0].flatMap((x) => box[1].flatMap((y) => box[2].map((z) => ({ x, y, z }))));
+    // \`framingDistance()\` frames from azimuth 0, so the corners are turned to it
+    const turned = corners.map((c) => { const [x, z] = [c.x - target.x, c.z - target.z]; return { x: target.x + x * Math.cos(azimuth) - z * Math.sin(azimuth), y: c.y, z: target.z + x * Math.sin(azimuth) + z * Math.cos(azimuth) }; });
+    return orbitCamera(target, polar, azimuth, share * framingDistance(target, polar, turned, size, { x: 24, y: 24 }));
+  };
+
+  /** One theme and phase's three views. */
+  window.desk = async (size, theme, phase) => {
+    const s = await stood(stage(size.width, size.height, { phase }), { theme, phase, species: 'fox' });
+    return [framed(s.world, size, HOME_POLAR, 0), framed(s.world, size, 60 * DEG, 24 * DEG, 0.75), framed(s.world, size, 58 * DEG, 152 * DEG, 0.8)].map((camera) => s.shoot(camera));
+  };
+  /** The chair fitted round each species' body, seen from behind it and to its side; and how wide each chair came out. */
+  window.fitted = async (size, species) => {
+    const st = stage(size.width, size.height, { phase: 'day' });
+    const pictures = [];
+    for (const one of species) {
+      const s = await stood(st, { theme: 'studio', phase: 'day', species: one });
+      pictures.push({ picture: s.shoot(framed(s.world, size, 60 * DEG, 140 * DEG, 0.8)), w: s.chair.w, label: C.SPECIES[one].label });
+      s.clear();
+    }
+    return pictures;
+  };
+  /** The edge line close: a front corner of an empty chair's cushion, its chair drawn back from its desk, and the desk's long edge on the room's side. */
+  window.close = async (size) => {
+    const back = (w) => ({ ...w, desks: w.desks.map((d) => ({ ...d, chair: { ...d.chair, at: { ...d.chair.at, z: d.chair.at.z - 1.5 } } })) });
+    const s = await stood(stage(size.width, size.height, { phase: 'day' }), { theme: 'studio', phase: 'day', species: null, edit: back });
+    const { chair, slab } = s.world.desks[0];
+    const { max } = chairSolids(chair).seat;
+    return [
+      orbitCamera({ x: max.x - 0.06, y: max.y - 0.02, z: max.z - 0.04 }, 52 * DEG, 30 * DEG, 0.45),
+      orbitCamera({ x: slab.left + (slab.right - slab.left) * 0.6, y: slab.top, z: slab.front }, 55 * DEG, 30 * DEG, 0.6),
+    ].map((camera) => s.shoot(camera));
+  };
+
+  /** A sheet: a title and a note over a grid, \`rows\` each \`{ label, note, cells }\` of data URLs under \`heads\`. */
+  window.sheet = async (size, title, note, heads, rows) => {
+    const [LEFT, TOP, GAP] = [130, 84, 8];
+    const g = Object.assign(document.createElement('canvas'), { width: LEFT + heads.length * (size.width + GAP), height: TOP + rows.length * (size.height + GAP) }).getContext('2d');
+    const write = (font, colour, text, x, y) => { g.font = font; g.fillStyle = colour; g.fillText(text, x, y); };
+    g.fillStyle = '#f3ece2'; g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+    write('600 18px sans-serif', '#3b2f2a', title, 12, 26);
+    write('13px sans-serif', '#7a6a5e', note, 12, 47);
+    heads.forEach((h, i) => write('600 13px sans-serif', '#3b2f2a', h, LEFT + i * (size.width + GAP) + 4, TOP - 10));
+    for (const [r, row] of rows.entries()) {
+      const y = TOP + r * (size.height + GAP);
+      write('600 15px sans-serif', '#3b2f2a', row.label, 12, y + size.height / 2);
+      write('12px sans-serif', '#7a6a5e', row.note, 12, y + size.height / 2 + 18);
+      for (const [i, cell] of row.cells.entries()) {
+        const img = new Image(); img.src = cell; await img.decode();
+        g.drawImage(img, LEFT + i * (size.width + GAP), y);
+      }
+    }
+    return g.canvas.toDataURL('image/png');
+  };
+  document.title = 'ready';
+</script></body></html>`;
+
+// ── a tree served: the client at its repository path, its art at the asset route's, and the tools from this checkout ──
+const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary' };
+const serveTree = async ({ read }) => {
+  const server = createServer((req, res) => {
+    const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).slice(1);
+    if (path === 'sheet.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(PAGE); return; }
+    const body = path.startsWith('tools/') ? here(path) : read(path.startsWith('art/') ? `resources/${path.slice('art/'.length)}` : path);
+    if (body === null) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' });
+    res.end(body);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return server;
+};
+
+const chrome = findChrome();
+if (chrome === null) { console.error('no Chromium found: pass --chrome <path> or set $CHROME'); process.exit(1); }
+
+/** What `draw` answers of a page on `tree`. */
+const onTree = async (tree, draw) => {
+  const server = await serveTree(tree);
+  const b = await browser(chrome, 1200, 800, 'ready');
+  try {
+    await b.load(`http://127.0.0.1:${server.address().port}/sheet.html`);
+    return await draw((fn, ...args) => b.evaluate(`window.${fn}(...${JSON.stringify(args)})`));
+  } finally { b.close(); server.close(); }
+};
+
+const CELL = { width: 560, height: 420 };
+const CLOSE = { width: 720, height: 540 };
+const PHASES = ['day', 'night'];
+/** Bodies from narrow to wide, as the chair is fitted round them. */
+const BUILDS = ['radish', 'fox', 'owl', 'pumpkin'];
+
+try {
+  const drawn = new Map();
+  for (const tree of closeRows) {
+    drawn.set(tree.id, await onTree(tree, async (call) => {
+      const cells = { close: await call('close', CLOSE) };
+      if (!rows.includes(tree)) return cells;
+      for (const theme of THEMES) for (const phase of PHASES) cells[`${theme}-${phase}`] = await call('desk', CELL, theme, phase);
+      cells.fitted = await call('fitted', CELL, BUILDS);
+      return cells;
+    }));
+  }
+  const row = (key) => (tree) => ({ label: tree.label, note: tree.note, cells: drawn.get(tree.id)[key] });
+  const sheets = THEMES.flatMap((theme) => PHASES.map((phase) => [`furniture-${theme}-${phase}.png`, CELL, `The desk, its chair, its monitor and its lamp — the ${theme} theme, ${phase}`,
+    'Each view framed on the desk, so the pieces stand larger than on a whole floor.', ['from the front, at the floor\'s home tilt', 'close, from the room\'s side', 'from the sitter\'s side'], rows.map(row(`${theme}-${phase}`))]));
+  const fits = rows.map((tree) => drawn.get(tree.id).fitted);
+  sheets.push(['furniture-chair-fit.png', CELL, 'The chair fitted round bodies of different build — the studio theme, day', 'Each column names the width of its chair, in world units.',
+    fits[0].map(({ label, w }) => `${label} — chair ${w.toFixed(2)} wide`), rows.map((tree, k) => ({ label: tree.label, note: tree.note, cells: fits[k].map((f) => f.picture) }))]);
+  sheets.push(['furniture-edge-close.png', CLOSE, 'The edge line close — the studio theme, day', 'The chair stands empty and drawn back from its desk.',
+    ['a corner of the chair\'s cushion', 'the desk\'s long edge, on the room\'s side'], closeRows.map(row('close'))]);
+
+  mkdirSync(out, { recursive: true });
+  await onTree(TODAY, async (call) => {
+    for (const [file, ...args] of sheets) {
+      writeFileSync(join(out, file), Buffer.from((await call('sheet', ...args)).split(',')[1], 'base64'));
+      console.log(join(out, file));
+    }
+  });
+  if (!rows.includes(NEW)) console.log(`no "new" row: ${MODELS} is as ${base.slice(0, 8)} has it`);
+  if (!closeRows.includes(MARKED)) console.log(`no "today, lines as marked here" row: ${INK} is as ${base.slice(0, 8)} has it`);
+} catch (e) {
+  console.error(`FAIL — ${e.message.split('\n')[0]}`);
+  process.exit(1);
+}
