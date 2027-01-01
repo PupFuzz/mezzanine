@@ -28,7 +28,7 @@
  */
 
 import { svgShape } from '../wire/svg-shape.js';
-import { CAB_STYLE, ELEVATOR_NAME, LANDING, clippedTo, drawCabInterior, rideLeaves } from '../floor/cab-paint.js';
+import { CAB_STYLE, ELEVATOR_NAME, LANDING, clippedTo, drawCabInterior, onPress, rideLeaves } from '../floor/cab-paint.js';
 import { lobbyScene, roomArt, windowArt } from './building-scene.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -109,14 +109,7 @@ export function roomDrawing(doc, ride) {
     const s = scene.surround;
 
     control.append(...leaves, svgShape(doc, { el: 'rect', attrs: { x: s.x, y: s.y, width: s.w, height: s.h, class: 'elevator-hit' } }));
-    control.addEventListener('click', () => ride());
-    // A `role="button"` activates on Enter and on Space; Space's default would scroll the page.
-    control.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            ride();
-        }
-    });
+    onPress(control, ride);
     art.append(control);
 
     // A press falls through a walker to the elevator behind it.
