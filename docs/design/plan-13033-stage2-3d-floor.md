@@ -598,7 +598,8 @@ controls are configured with, and the probe reads it):
   unchanged and moves it along the floor — is the browser leg's (§ 8 item 5);
 - **Distance**: `minDistance` = **1.2 units** (one character's height: closer than that the near plane cuts a head),
   `maxDistance` = 1.5 × the fit distance of the extent — stage 1's `fitDistance()`, which takes the stage's aspect
-  and is therefore **recomputed on every resize** (the limits and the entry pose with it); far enough to see the
+  and is therefore **recomputed on every resize** (the limits and the entry pose with it), the camera moved to the
+  new entry pose only while the viewer has not moved it since it was last there; far enough to see the
   whole floor with a margin, not so far that it is a dot. **At the dolly limit the wheel is released to the page**
   (the 2-D pages' rule at the drawing's edge, `FLOOR.md` § 4.5): a wheel that would move the camera no closer or no
   farther scrolls the page instead — to confirm in slice 4 against the library's wheel handling; the test: a wheel at
@@ -610,7 +611,9 @@ controls are configured with, and the probe reads it):
 - **Entry (B2)**: the target at the extent's centre, the camera at azimuth 0 (in front) and **polar 50°** — stage
   1's home tilt, so the floor opens as the slab showed it — at the fit distance: set directly from those spherical
   figures, never by a library fit (`camera-controls`'s fit rounds to an axis view; `OrbitControls` has none). *Fit the
-  floor* is the same pose, re-derived on resize; a setting, no glide (§ 6.5). The browser leg asserts the polar angle
+  floor* is the same pose, re-derived on resize, and a resize or a phone's rotation takes it again while the viewer has
+  not turned, panned, zoomed or raised the view or gone to a desk since; a view they moved stays where it is. A setting,
+  no glide (§ 6.5). The browser leg asserts the polar angle
   is 50° ± 0.5° at entry and after *Fit*. The pose is first taken once the stage's size is reported and a floor is painted, never
   before: a tab opened in the background paints the floor and measures nothing until it is shown. ⚠ **As built (card#15491): the entry's polar is 36°** — the operator's choice
   among rendered angles (`FLOOR.md` § 12's *Floor 3-D camera*) — and the browser leg reads `HOME_POLAR`. ⚠ **As built (card#13033, the operator's *"fit the entire floor in the full
@@ -1790,11 +1793,12 @@ the cap floor before the edges and after them, and the floor's total calls uncha
    diagonals, a smooth sphere lines nothing, a flat face split by a T-junction with a zero-area triangle along it lines
    its border and nothing inside, a leaf lines its border and not its diagonal. `furniture`: over the shipped default,
    every stood mesh is marked and inked, every material compiles with the line and the rim (and, at a desk, the desk's
-   treatment after both), at `LOOK.edge`'s figures in the house theme's colours. `shader`: an inked material treated as a
+   treatment after both), at `LOOK.edge`'s figures in the house theme's colours, and carries the marks `edgeMarks()`
+   gives its own positions as it stands. `shader`: an inked material treated as a
    desk's patches Three's own source in that order. `rules`: `LOOK.edge.ink` mixes a fill as `themes/paint.js`'s
    `brushes().line()` does. Plants: every edge a line; the T-junction search dropped; a zero-area triangle counted as a
    neighbour; a kit primitive unmarked; a kit material uninked; the rim painted after the pixel is shown; the line mixed
-   a third of the way.
+   a third of the way; a first-party piece's parts marked before they are merged; a couch torn by its lengthening.
 2. `tools/design/floor3d.browser.mjs`'s `ink` row, on the cap floor drawn at a pixel ratio of 2: every furniture mesh
    marked and inked, the widths at that ratio, the colours the floor theme's `RULES`. Plants: the widths at a pixel
    ratio of 1; a kit material uninked.
@@ -2208,14 +2212,16 @@ chooses for any key is printed by the probe (`printed.lean`, a species at `seate
 
 `tests/Feature/Floor/seated-body-probe.mjs`, read by `ASeatedCharacterIsClearOfItsFurnitureTest` over the shipped
 default and `leave-stale` (a stale desk's empty chair): every species seated at a desk through the shipped modules, its
-points read through Three's own skinning, held to furniture measured off the kit's files — the `seated` leg (no point
+points read through Three's own skinning, held to the chair's boxes at its placement (`chairSolids()`) and to the rest
+measured off the kit's files — the `seated` leg (no point
 in the desk, the chair's seat, arms or back, the monitor or the lamp, awake or asleep), `rest` (a forward sleeper's head
 on the desk), `face` (awake, the face's eyes-and-mouth ellipse over the desk's top and seen past the desk, the monitor
 and the lamp from the entry and from the desk focused seven and nine notches in), `empty` (an empty chair behind its
 own desk, facing it, its front between the desk and the sitter's line), `moved` (a floor painted again with its desk
 elsewhere stands the sitter and its chair as a floor first painted so, measuring the body again only where the desk or
 its chair changed) and `chair` (the `CHAIR` record and
-`ON_DESK_DEPTH` are the files'). The test's plants red each leg; the first is the body standing on the floor as it did.
+`ON_DESK_DEPTH` are the files', and the chair's file stood at a placement lies inside the boxes `chairSolids()` gives).
+The test's plants red each leg; the first is the body standing on the floor as it did.
 
 ### 16.5 Not defended
 
