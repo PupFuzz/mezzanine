@@ -1,9 +1,10 @@
 // THE 3-D CREATURES' STAGE — a browser module the character tools share (card#13033 stage 2 slice 3): one WebGL renderer
 // over a transparent ground, the floor's light rig (`floor3d/look.js`'s figures, in the windowless `unset` phase, as
-// `floor3d/floor-paint.js` lights a room without windows), and a camera that frames a creature's frame rect from a named
+// `floor3d/floor-paint.js` lights a room without windows, unless a caller names another), and a camera that frames a creature's frame rect from a named
 // view — so the tools judge a body under the light it is seen in.
 // `sheet3d.browser.mjs` captures the operator's reading sheet and the draw-call leg through it, and
-// `distinct.browser.mjs --source 3d` its front silhouettes, so the three read one drawing.
+// `distinct.browser.mjs --source 3d` its front silhouettes, so the three read one drawing;
+// `tools/floor-models/sheet3d.browser.mjs` draws the furniture on it, through a camera of its own.
 //
 // It renders what `server/public/js/floor3d/creature-paint.js` builds and decides nothing about a creature. Loaded from
 // the repository root by a static server, with an import map naming `three` (the vendored add-ons import it bare).
@@ -23,16 +24,16 @@ export const VIEWS = Object.freeze({
 
 /**
  * A stage of `width × height` px: its renderer (drawing buffer kept, so a picture can be copied off it after a render),
- * its scene with the floor's hemisphere and sun, and `shoot()`.
+ * its scene with the floor's hemisphere and sun in the sky `phase` (`LOOK.phases`), and `shoot()`.
  */
-export function stage(width, height, { canvas = document.createElement('canvas') } = {}) {
+export function stage(width, height, { canvas = document.createElement('canvas'), phase = 'unset' } = {}) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
   renderer.setSize(width, height, false);
   renderer.setClearColor(new Color(0, 0, 0), 0);
   const scene = new Scene();
-  scene.add(new HemisphereLight(LOOK.phases.unset.sky, LOOK.hemi.ground, LOOK.hemi.intensity));
-  const sun = new DirectionalLight(LOOK.phases.unset.sun, LOOK.sun.intensity);
+  scene.add(new HemisphereLight(LOOK.phases[phase].sky, LOOK.hemi.ground, LOOK.hemi.intensity));
+  const sun = new DirectionalLight(LOOK.phases[phase].sun, LOOK.sun.intensity);
   sun.position.set(...LOOK.sun.direction);
   scene.add(sun);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 5000);
