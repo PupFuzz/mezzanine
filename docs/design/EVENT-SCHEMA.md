@@ -328,7 +328,8 @@ on Linux and macOS; on Windows only the second is built (item 1 says why):
 
    **One hook claims the start.** Before it spawns, the hook creates the empty file `spool/flusher.start` by the same
    exclusive create and the same 90 s rule as the lock below, and a hook that does not win it spawns nothing, so hooks
-   that fire together start one flusher. The flusher that takes the seat (the lock, then `state.json`) removes the
+   that fire together start one flusher, or rarely two when they replace a claim older than 90 s; the lock ends the
+   second. The flusher that takes the seat (the lock, then `state.json`) removes the
    file, so a flusher that ends later is replaced by the next hook at once. A flusher that fails to start leaves it,
    and the seat's hooks try again 90 s after the last try. Where the file cannot be created — no inode left, or a spool
    the account cannot write — no hook spawns a flusher, because that flusher could not create its lock either; the
