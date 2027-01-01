@@ -2007,7 +2007,7 @@ CREATE TABLE calls (
   descriptor    VARCHAR(200) NULL,           -- sanitized at the reporter (D1 § 7); never re-sanitized here
   descriptor_truncated TINYINT(1) NOT NULL DEFAULT 0,
   purpose       VARCHAR(120) NULL,           -- D1 § 6.5: what the command is for; sanitized at the reporter
-  agent_scope   ENUM('main','subagent') NULL,          -- label only, never gated on
+  agent_scope   ENUM('main','subagent') NULL,          -- a label: closes no call, selects no state (§ 4.8); § 4.11's step reads it
   parent_call_id CHAR(26) CHARACTER SET ascii COLLATE ascii_bin NULL,
   is_dispatch   TINYINT(1) NOT NULL DEFAULT 0,
   title         VARCHAR(120) NULL,           -- from subagent.spawn, joined on call_id
@@ -3333,9 +3333,11 @@ never resets them, because a row counts events the retention window has since pu
 can count back. `state_rebuilds` and `rebuild_truncated` are the command's own, counted after the
 replay. **The replay does record the predicates again** ([§ 5](#5-server-side-predicates-and-their-controls)):
 `turn_clean` and `call_closed_by_wire` count once more for every replayed event that evaluates them, so their
-absolute counts rise with each rebuild. A call the sweeper had closed is reopened by the replay and closed
-again at a later sweep, which records its `false` again too, so after a full rebuild
-`call_closed_by_wire` has counted both its branches a second time and its share stays roughly what it was. The replay's transaction
+absolute counts rise with each rebuild. A call the sweeper had closed is reopened by the replay. Where the log holds no
+close of it, a later sweep closes it again and records its `false` again. Where the log holds one, the replay closes the call
+there and records what that event records for an open call: `true` at a `tool.end`, `false` at a `session.end`, nothing at a
+`subagent.stop` alone. So after a full rebuild the share of `call_closed_by_wire` stays roughly what it was, and is lower by the
+sweeper's closes that a `tool.end` or a `subagent.stop` in the log replaced. The replay's transaction
 takes the seat's `seat_state` row lock as its first statement, before anything is deleted, and is run
 again from a clean rollback on a concurrency error ([§ 6.5](#65-the-fold), card#9466).
 
@@ -3362,9 +3364,11 @@ row and the same ceiling. **`helper_returns` is a kept record, like `seat_state_
 meets neither close a helper comes back from and could not write the absences again, and `reset()` leaves both alone. Two replay behaviours stated: a
 call the SWEEPER closed (the orphan close or `quiesce()`, each an UPDATE
 that writes no event) whose helper has started no command since is reopened by the replay with its species — the row is found — and, where the log holds no
-close of it, closed again at the next sweep if its re-materialised `orphan_due_at` has passed or the seat is `offline`, so a closed
+close of it, closed again at the next sweep if its re-materialised `orphan_due_at` has passed, unless a waiting seat keeps it
+([§ 4.6](#46-every-open-fact-has-a-ceiling)), or if the seat is `offline`, or before
+that by a `session.end` of its session that does not carry it (an `inferred_silence` one closes no dispatch call), so a closed
 call's row IS drawn until then (one the sweep closed at its ceiling has that ceiling again; one `quiesce()` closed is drawn
-for what is left of its 60 minutes); and the replay allocates afresh only for a call with no row — which, the migration having
+for what is left of its 60 minutes, and longer where a waiting seat keeps it); and the replay allocates afresh only for a call with no row — which, the migration having
 backfilled every dispatch call then in `calls`, is the one gap [§ 6.7](#67-retention-and-purge)'s row bounds (a
 spawn-first call whose `tool.start` was received late). `mezzanine:rebuild` runs no seed of its own. **What a wait did to a
 helper's ceiling is reproduced** (card#16149), as the paragraph after the next states. *Read only `events`* would forbid [§ 4.2](#42-render-precedence)'s `render_state`, which has
@@ -4580,7 +4584,7 @@ snapshot repeats per seat and the delta patches.
 | `action.descriptor` | string | **yes** | ≤ 200 B, sanitized at the reporter — and **enforced at the ingest** since card#9283, so this bound holds for a consumer sizing to it rather than being a producer-side promise ([D1 § 12.1](EVENT-SCHEMA.md#121-validation-order) step 10) | `"Bash: composer test"` |
 | `action.started_at` | rfc3339_ms | no | seat clock — a narrative timestamp, never an age | `"2026-08-23T14:23:09.882Z"` |
 | `action.started_received_at` | rfc3339_ms | no | server clock — what an age is computed from | `"2026-08-23T14:23:14.201Z"` |
-| `action.agent_scope` | enum | **yes** | `main`·`subagent`; a label, never gated on | `"main"` |
+| `action.agent_scope` | enum | **yes** | `main`·`subagent`; a label: it closes no call and selects no state ([§ 4.8](#48-what-may-never-mint-a-state)). [§ 4.11](#411-the-step--what-the-main-agents-latest-command-is)'s step is chosen by it, and the floor page tells a helper's call by it | `"main"` |
 | `action.parent_call_id` | ULID | **yes** | the intern join key | `null` |
 | `longest_open_call` | object | **yes** | the **oldest** open call — the open call with the earliest `opened_received_at` among the rows `action` is the newest of ([§ 6.4](#64-ddl)'s `calls`, `closed_at IS NULL`); `null` when none is open, and **equal to `action`'s call when exactly one is** (card#12113, the prose below). A dispatch call (`Agent`/`Task`) stays this member for as long as it is open, whatever its interns open and close under it — which is the case `action` cannot show, since an intern's call replaces it ([§ 10](#10-worked-example-the-clear-trace-folded-end-to-end) E3) | see below |
 | `longest_open_call.call_id` | ULID | no | 26 chars; joins the timeline as `action.call_id` does | `"01K3TA4E5F6G7H8J9K0M1N2P3Q"` |
@@ -5154,8 +5158,8 @@ so no time zone enters it; the window's end is the `server_time` the answer carr
   `at`.
 - **Turns received while the fold was stopped count from their receipt, not from when it caught up, if their seat is still
   reporting when it does.** The turns of a seat that has by then been silent for more than 300 s are left out, because the
-  fold finds it `stale` or `offline`. A rebuild run while the seat is reporting again adds them. A turn cut by a
-  silence of more than 900 s is the exception two bullets down.
+  fold finds it `stale` or `offline`. A rebuild run while the seat is reporting again adds those not received while
+  it was `catching_up`. A turn cut by a silence of more than 900 s is the exception two bullets down.
 - **Most turns that ended during an outage of more than about five minutes are not counted.** A turn is counted only where
   the fold moves its seat from `working` to `idle`, and a seat renders those two only while its link is `live`
   ([§ 4.2](#42-render-precedence)). A reporter that reaches this server again puts a heartbeat ahead of the events it
@@ -5176,10 +5180,10 @@ so no time zone enters it; the window's end is the `server_time` the answer carr
   had already ended, that close moves the seat from `working` to `idle` and is counted. The helper's next command opens
   the call again ([§ 6.5](#65-the-fold)), and its real stop is a second such move: two turns counted for the one that
   ended.
-- **A rebuild can add turns to the count.** The replay reopens a call the sweeper had closed. Where the call's real end was
-  received later, the replay can turn that end into a move from `working` to `idle` of its own, dated by its receipt, and the
-  sweeper's row stays beside it: up to one turn more for each such call, and none more for it at a second rebuild. Where no
-  end was ever received, the call stays open until a sweep closes it again ([§ 6.6](#66-rebuild-from-the-log)), which can
+- **A rebuild can add turns to the count.** The replay reopens a call the sweeper had closed. Where the call's real end, or a
+  `session.end` that closes it, was received later, the replay can turn that event into a move from `working` to `idle` of its own, dated by its receipt, and the
+  sweeper's row stays beside it: up to one turn more for each such call, and none more for it at a second rebuild. Where neither
+  was ever received, the call stays open until a sweep closes it again ([§ 6.6](#66-rebuild-from-the-log)), which can
   add one such row, and with it one turn, at each rebuild. The live fold reopens such a call too, at its helper's next
   command ([§ 6.5](#65-the-fold)), so the two differ only for a call whose helper started nothing after the close.
 - **`mezzanine:rebuild --since=<time>` can lower `requests_answered`.** It deletes all of the seat's `attention_requests`

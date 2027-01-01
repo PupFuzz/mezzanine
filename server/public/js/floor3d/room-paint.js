@@ -1,8 +1,8 @@
 /**
  * THE 3-D FLOOR's ROOM — the floor's planes and the slab under them, its walls and the back wall (the band), drawn with
- * Three.js from the floor world (`floor/floor-world.js`), with the doors (`floor3d/room-doors.js`) and the desks' screens
- * (`floor3d/desk-screens.js`) that stand in it. One of the renderer's parts, composed by `floor3d/floor-paint.js`, which
- * owns the frame; `docs/design/plan-13033-stage2-3d-floor.md` §§ 3.4, 3.7 and 14.7.
+ * Three.js from the floor world (`floor/floor-world.js`), with the doors (`floor3d/room-doors.js`), the desks' screens
+ * (`floor3d/desk-screens.js`) and the desks' straps (`floor3d/desk-straps.js`) that stand in it. One of the renderer's
+ * parts, composed by `floor3d/floor-paint.js`, which owns the frame; `docs/design/plan-13033-stage2-3d-floor.md` §§ 3.4, 3.7 and 14.7.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT DECIDES NOTHING ABOUT THE FLOOR: the plane is the theme's `plane()` document and the band the theme's band
