@@ -695,7 +695,8 @@ export function floorWorld(scene) {
     }
 
     // A bird's end in the world: a desk's anchor on the floor, its envelope set down on the desk's top; the birdhouse's
-    // perch or hole on the band, its picture row a height. The bird flies `BIRD_LIFT` above the point, as on the 2-D floor.
+    // perch on the band, its picture row a height. The bird flies `BIRD_LIFT` above the point, as on the 2-D floor; at the
+    // birdhouse's hole its body is centred on the hole itself (`HOP_SCALE`).
     const onDesk = (p) => Object.freeze({ ...at(p), y: DESK_H_U + BIRD_LIFT / UNIT });
     const onWall = (p) => Object.freeze({ x: at(p).x, y: (top - p.y + BIRD_LIFT) / UNIT, z: slab.box.z + BIRD_DEPTH });
     const effects = [];
@@ -714,7 +715,7 @@ export function floorWorld(scene) {
                 from,
                 to,
                 ledge: portal ? onWall(fx.perch.point) : null,
-                hole: portal ? onWall(fx.perch.hole) : null,
+                hole: portal ? onWall({ x: fx.perch.hole.x, y: fx.perch.hole.y + BIRD_LIFT }) : null,
                 lift: arcLift(Math.hypot(fx.to.x - fx.from.x, fx.to.y - fx.from.y)) / UNIT,
                 // the plan heading the bird faces as it flies, about `y` (0 toward +z)
                 heading: Math.atan2(to.x - from.x, to.z - from.z),

@@ -481,7 +481,7 @@ the lock makes the extra exit 0) — and the first macOS install measures it.
 
 **Nothing supervises the flusher on Windows** (Option A, the operator's ruling of 2026-10-25, card#12335): no
 Scheduled Task, no cron analogue. The reporter's own hooks are the flusher's start — every hook that finds no
-fresh lock spawns one (`maybeRespawnFlusher`, D1 § 2.3) — so once the flusher stops, at logoff or when the
+fresh lock spawns one, unless a hook started one in the last 90 seconds that has not taken the seat (`maybeRespawnFlusher`, D1 § 2.3) — so once the flusher stops, at logoff or when the
 session that started it ends (unmeasured), the seat reads `offline` until a session's next hook starts another.
 A hook fires around a tool call, not inside one, so inside one `install.js` run no flusher would start, and the
 step therefore spawns `node <artifact> flusher` **unconditionally**, through the reporter's own spawn
