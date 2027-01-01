@@ -3045,7 +3045,7 @@ watching it. This label is watched: both branches ride the heartbeat as the `age
 predicate, and the predicate-constant alarm ([§ 9.4](#94-the-predicate-constant-alarm)) fires if the
 harness ever starts sending `agent_id` everywhere (constant `subagent`) or stops sending it at all
 (constant `main`). `agent_scope` is `null` only when the payload could not be read, it is never
-inferred from an environment variable, and **nothing in the pipeline gates on it** — it labels.
+inferred from an environment variable, and it **closes no call and selects no state** — it labels.
 
 **`parent_call_id` is the intern join key, and the harness's `agent_id` never transits.** The
 reporter resolves it locally: `SubagentStart` binds an `agent_id` to the open dispatch call as that

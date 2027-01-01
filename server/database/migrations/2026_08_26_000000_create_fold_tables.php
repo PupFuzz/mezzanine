@@ -123,7 +123,7 @@ return new class extends Migration
             $table->string('descriptor', 200)->nullable();
             $table->boolean('descriptor_truncated')->default(false);
 
-            $table->enum('agent_scope', ['main', 'subagent'])->nullable();   // label, never gated on
+            $table->enum('agent_scope', ['main', 'subagent'])->nullable();   // a label: closes no call, selects no state (D2 § 4.8)
             Ddl::ascii($table->char('parent_call_id', 26))->nullable();
             $table->boolean('is_dispatch')->default(false);
             $table->string('title', 120)->nullable();                        // from subagent.spawn
