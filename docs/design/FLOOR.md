@@ -1488,7 +1488,7 @@ draws on every paint. The frame, top to bottom:
   intern's (card#12747, [§ 12](#12-every-number-and-where-it-comes-from)'s *Call plates*), the plates every departure
   presses on its way out ([§ 6.2](#62-the-animation-table--the-closed-set)'s walk note item 9); the leaves are the lobby cab's, in the lobby's own door
   colours (`--door` / `--door-edge`, [§ 10.4](#104-the-art-direction-as-a-specification)), so the floor and
-  the lobby read as one building — and the **wall clock**, A17's, hung right of it and raised to the band's top (its rect 4 px under the band's top edge), and right of the clock, past 16 px of clear wall, the **bird portal** — card#12241's birdhouse on a bracket, its roof's peak level with the clock's top, its round hole painted with the windows' own sky: the portal every floor carries, a fixture of the frame and never of a map, so no authored furniture meets it and a floor without one cannot occur (`docs/design/COORD-STORE.md § 6.1`; the operator's ruling of 2026-10-23, *"I want the birdhouse on a bracket … to the right of the clock (with space in between them) and I want the clock raised"*). **Behind the
+  the lobby read as one building — and the **wall clock**, A17's, hung right of it and raised to the band's top (its rect 4 px under the band's top edge), and right of the clock, past 16 px of clear wall, the **bird portal** — card#12241's birdhouse on a bracket, its roof's peak level with the clock's top, its round hole painted with the windows' own sky, on both floors from one shape (`floor/bird.js`'s `birdhouseShapes()`; on the 3-D floor painted into the back wall's picture, `paintBirdhouse()`): the portal every floor carries, a fixture of the frame and never of a map, so no authored furniture meets it and a floor without one cannot occur (`docs/design/COORD-STORE.md § 6.1`; the operator's ruling of 2026-10-23, *"I want the birdhouse on a bracket … to the right of the clock (with space in between them) and I want the clock raised"*). **Behind the
   leaves is the cab** (card#12052; the operator's request of 2026-10-19 — *on the floor views, when the elevator
   door opens or closes, we should see a 3D perspective of the elevator cab*): the painter's `drawCabInterior()`
   room, [§ 4.5](#45-the-viewport-rule-and-the-camera)'s cab, fitted to the doorway and clipped to it over the
@@ -13101,7 +13101,7 @@ the world half's own test.*
   column naming those lintels and only the wall it is set into; every bird (A19, A22), A20 ring and desk row (A5, A11,
   A24) the world draws is one of the scene's effects, both ways, keyed by its desk or its intern — A27's burst is a label of
   its desk, [AT-D3-39](#at-d3-39-a-turn-that-finishes-bursts-once-over-its-desk)'s; every bird's ends are
-  its desks' tops or the birdhouse's picture rows as heights, `BIRD_LIFT` above them, and at its flight's middle it is
+  its desks' tops or the birdhouse's perch's picture row as heights, `BIRD_LIFT` above them, and at its flight's middle it is
   above the chord between them and halfway across; it is drawn nothing after its last part, and under reduced motion it
   is the still envelope at its end for the moving form's duration.
 - **GREEN — the labels are the painter's strings:** per desk the labels in the one order — name, status, chip, facts,

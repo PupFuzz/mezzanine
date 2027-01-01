@@ -19,6 +19,13 @@ const inert = new Proxy(function () {}, { get: (_, name) => (name === Symbol.toP
 const pixel = new Proxy({}, { get: (_, name) => (name === 'getImageData' ? () => ({ data: [0, 0, 0, 255] }) : inert), set: () => true });
 const canvas = () => ({ width: 1, height: 1, getContext: () => pixel });
 
+/** The browser's `Path2D` for a room painted on `inertPage`'s canvases, its back wall's birdhouse included: it holds nothing. */
+export class InertPath2D {
+    roundRect() {}
+
+    arc() {}
+}
+
 /** The document a room is made over (`floor3d/room-paint.js`): its canvases and its styles draw nothing. */
 export const inertPage = {
     createElement: (name) => (name === 'canvas' ? canvas() : inert),
