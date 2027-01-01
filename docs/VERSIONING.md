@@ -68,7 +68,8 @@ specific to Mezzanine and has no counterpart there.
    **admin bypass that exists solely so this merge commit can land**: the admin identity merges
    the back-merge with `gh pr merge <N> --merge`, never with `solo-self-merge`, which always
    squashes. [§ Branch model](#branch-model) carries why that bypass exists and the command
-   that re-derives it.
+   that re-derives it. Its head must contain the newest `dev` when it merges: nothing refuses a
+   stale one, and no test run on `dev` follows. Step 11 of the release steps has the check.
 
 ---
 
@@ -176,6 +177,13 @@ required — read a lane's `on:` block before requiring it. The pending trap is 
 `types:` narrowing when `edited` fired on a merged PR and re-judged one into a permanent red
 (card#9732): every PR that can still merge is open, so the job still produces a completed run
 under the same context, and being required is unaffected.
+
+**A merge into `dev` starts no test run.** The workflows that test the code run on `pull_request`,
+most of them also on a push to `main`, and none on a push to `dev`: the pull request's run already tested the tree the
+squash puts there. That holds only while the head contains the newest `dev` when it merges.
+`solo-self-merge` refuses a head that does not; a merge made any other way, the back-merge included,
+owes that check by hand. To see how a commit on `dev` tested, read the runs of the pull request that
+brought it: the commit itself has none.
 
 **Two rulesets beyond the two branch rulesets are load-bearing on the release flow**, and what
 each is FOR is the part this document owns — their contents are settings, read the same way as
@@ -363,33 +371,27 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
    that says nothing about a target has not said "nothing to do" about it.
    Where the verdict states what a host must satisfy, **derive the floors from the gates that
    enforce them — never copy a number into the notes, and never restate a mapping.**
-   `bin/deploy.sh` declares the bash floor and reads its own declaration; A12 owns the mapping
-   from a lockfile format to an npm floor and is the only thing that should ever state that
-   floor; `tools/verify-php-floor.py` is the PHP one's reader. Run from the repo root of the tree
+   `bin/deploy.sh` declares the bash floor and reads its own declaration;
+   `tools/verify-php-floor.py` is the PHP one's reader. Run from the repo root of the tree
    being released:
 
    ```
    ( . ./bin/deploy.sh >/dev/null
-     rev=HEAD                                   # or a release's sha — BOTH lines below then speak for that tree
+     rev=HEAD                                   # or a release's sha — the bash line then speaks for that tree
      floor=$(git show "$rev":bin/deploy.sh | bash_floor_declared)
      [ -n "$floor" ] \
        && echo "bash floor declared by $rev: $floor" \
-       || echo "NO BASH FLOOR READ AT $rev — a failed read, never 'that tree has no floor'" >&2
-     gate_a12_asset_lockfile "$rev" "$(npm --version)" )
+       || echo "NO BASH FLOOR READ AT $rev — a failed read, never 'that tree has no floor'" >&2 )
    python3 tools/verify-php-floor.py
    ```
 
-   A12's line names the npm floor and the lockfile version it came from, so **the note quotes that
-   line rather than a number**. ⚠ `npm_lockfile_version` is NOT that floor — it prints the
-   lockfile's own `lockfileVersion`, a file-format number, and a note that carries it as a host
-   requirement asks for an npm that does not exist. The gate needs a checkout that HAS `$rev` (it
-   reads the tree out of the object database, not off disk) and an `npm` on the machine, only so
-   there is a version to compare against.
+   **A server needs no Node tools for a deploy**, so the notes state no Node or npm requirement. The bash
+   line needs a checkout that HAS `$rev` (it reads the tree out of the object database, not off disk).
 
    ⚠ **`verify-php-floor.py` is the odd one out: it reads the CHECKOUT, never a rev** — its only
-   input is `--root <directory>`. So the first two lines speak for whatever `$rev` you name, and
+   input is `--root <directory>`. So the bash line speaks for whatever `$rev` you name, and
    the PHP line speaks for the files on disk; **be checked out on the tree you are releasing** and
-   all three agree. Ask about a release you are not checked out on and the PHP line is answering
+   the two agree. Ask about a release you are not checked out on and the PHP line is answering
    about a different tree.
 
    ⚠ **The bash line tests the VALUE, not itself, and that is the whole reason it is written the
@@ -399,33 +401,31 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
    or a typo of that declaration, which reads empty in exactly the same way.
 
    ⚠ **No tag up to `v0.5.0` prints a bash floor**, because `BASH_FLOOR=` entered `bin/deploy.sh`
-   with card#9616, later than all of them — and those tags are immutable, so that stays true. The
-   first release cut after card#9616 will print one. **How the older tags fail is NOT uniform, so
+   later than all of them, and A6b refuses to deploy every one of them.
+   **How the older tags fail this block is NOT uniform, so
    run the block over them rather than taking a list from here:** substitute each tag for `rev=`
    above, or read one rev directly with
    `git show <rev>:bin/deploy.sh | grep -c '^BASH_FLOOR='` (`0` = the file is there and declares
    nothing) and `git ls-tree --name-only <rev> -- ':(literal)bin/deploy.sh'` (empty = the file is
    not in that tree at all).
 
-   ⛔ **Where the rev does not carry `bin/deploy.sh`, git's own error REPLACES the refusal and
-   A12's line does not print either.** Sourcing `bin/deploy.sh` sets `set -Eeuo pipefail` in the
+   ⛔ **Where the rev does not carry `bin/deploy.sh`, git's own error REPLACES the refusal.**
+   Sourcing `bin/deploy.sh` sets `set -Eeuo pipefail` in the
    CALLING shell — its header says so — so a `git show` that cannot resolve the path fails the
-   assignment and the subshell ABORTS right there, before the `||` and before the gate. The
-   earliest tags are that case. A12 can also refuse on its own (a tree with no
-   `server/package-lock.json`), printing its `⛔ REFUSED` banner instead of its ok-line and
-   exiting the subshell the same way. Fewer lines, same verdict: anything short of three is
+   assignment and the subshell ABORTS right there, before the `||`. The
+   earliest tags are that case. Fewer lines, same verdict: anything short of two is
    FAILED, and the stderr text says which of these it was.
 
    ⛔ **Keep stderr. Never `2>&1` or `2>/dev/null` here**, and read the block as FAILED unless
-   **all three** lines printed — the bash floor, A12's npm line, and the PHP floor line. One
+   **both** lines printed — the bash floor and the PHP floor line. One
    missing line is a failure, not a floor that does not apply, and **the exit status is not the
    tell**: the missing line and the refusal on stderr are.
    `bin/deploy.sh` sources `bin/supervision.sh` from beside itself,
    so a copy of the script without its sibling — or a run from the wrong directory — fails at that
    source, and stderr is the only place that says so. Sourcing runs no deploy: the script's own
    `main` function runs only when the file is executed (§ library mode), which is what lets a
-   checker call one gate without deploying anything. git is the exception with no floor to print —
-   A3b PROBES the host instead, by design. What the host must satisfy is `bin/deploy.sh`'s header
+   checker call one gate without deploying anything. git has no floor to print:
+   no gate compares its version. What the host must satisfy is `bin/deploy.sh`'s header
    block *"⚑ WHAT THIS HOST'S TOOLS MUST BE"* to state; this step only says the notes must carry
    it.
 6. **State the wire verdict** if the accepted schema set moved — see
@@ -475,6 +475,10 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
     release PR's does. `dev` is squash-only, so the admin identity
     lands it through the ruleset's admin bypass with `gh pr merge <N> --merge`
     ([§ Branch model](#branch-model)); not with `solo-self-merge`, which always squashes.
+    **Right before merging**, run
+    `git fetch origin && git merge-base --is-ancestor origin/dev origin/sync/main-to-dev-post-v<version>`.
+    A non-zero exit means `dev` has moved: merge `dev` into the sync branch, push, and wait for
+    its tests, because nothing tests the combination after the merge.
 12. **Deploy** what the release actually requires deploying, then exercise it for real. A tag
     is not a deploy — next section.
 13. **Archive the previous release.** Once step 11's back-merge has landed on `dev`, move the
@@ -495,7 +499,7 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
     size gate beyond R7's backstop. **`release-pr-guard` R7 enforces this step** on the NEXT
     release PR — see the note below.
     ⚠ **Do it BEFORE the next release branch is cut.** An archive PR that lands on `dev` after
-    the cut makes `docs/changelog/*.md` R6a residue on that release PR, because the release head
+    the cut makes `docs/changelog/*.md` R6 residue on that release PR, because the release head
     will not have the files `dev` has just gained. The answer is the refresh from `dev` that R6
     demands anyway — never a `Release-excludes:` line, which would declare an exclusion that is
     not one.
@@ -512,13 +516,12 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
 > ✅ **And since card#9707, step 2's "off `dev`" is checked as a statement about CONTENT, not
 > only about where the branch was cut.** The same guard's **R6** asserts that the release head
 > carries what `dev` carries — every path differing from `origin/dev` outside `VERSION` and
-> `docs/CHANGELOG.md`, and every card `dev` bullets under `## [Unreleased]` that the head's
-> changelog dropped, is residue. Residue is allowed only when the PR body says so exactly, in a
-> `Release-excludes: <tokens> — <reason>` line, because **deliberately shipping without recent
-> work is legitimate and shipping without noticing is not**. `docs/changelog/` is residue to R6a
+> `docs/CHANGELOG.md` is residue. Residue is allowed only when the PR body says so exactly, in a
+> `Release-excludes: <paths> — <reason>` line, because **deliberately shipping without recent
+> work is legitimate and shipping without noticing is not**. `docs/changelog/` is residue to R6
 > like any other path — `RELEASE_ARTIFACT_PATHS` is `VERSION` and `docs/CHANGELOG.md` and nothing
 > else — which is why step 13 lands its move on `dev` first rather than riding the release
-> branch. The one other difference R6a accepts is step 4's own: a note in `docs/changelog.d/`
+> branch. The one other difference R6 accepts is step 4's own: a note in `docs/changelog.d/`
 > that the head deleted is excused only when that note's exact line, as `dev` holds it, is in the
 > head's changelog — so a note `dev` gained or edited after the cut is residue (card#12935). The rule, the escape hatch and the reason it is a tree comparison rather than an
 > ancestry test are the guard docstring's; they are not restated here. What this document adds is the measurement that bought it: PR #176

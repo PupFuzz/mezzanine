@@ -5,10 +5,10 @@
         @csrf
 
         <label for="name">Name</label>
-        <input id="name" name="name" type="text" value="{{ old('name') }}" required autofocus>
+        <input id="name" name="name" type="text" value="{{ \App\Support\SubmittedText::old('name') }}" required autofocus>
 
         <label for="email">Email</label>
-        <input id="email" name="email" type="email" value="{{ old('email') }}" required>
+        <input id="email" name="email" type="email" value="{{ \App\Support\SubmittedText::old('email') }}" required>
 
         {{-- card#9415: the role is chosen here, and the safer tier is the one already selected. --}}
         <label for="role">Role</label>

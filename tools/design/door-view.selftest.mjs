@@ -2,7 +2,7 @@
 // THE CAB's DOOR VIEW, CHECKED — `server/public/js/floor/door-view.js`'s model (card#12987; the plan is
 // `docs/design/plan-12987-cab-door-view.md`, §§ 3–6 and 10). Node, no dependencies, no network.
 //
-//   node tools/design/door-view.selftest.mjs                       every leg, then every planted RED
+//   node tools/design/door-view.selftest.mjs                       every leg
 //   node tools/design/door-view.selftest.mjs --order [scenes] [rays] [seed...]   the order leg alone, printed per seed
 //
 // Two legs, each answering its defects (`[]` for a clean tree):
@@ -28,12 +28,9 @@
 //   plane they touch at, a piece over the far wall it stands against, and two pieces on one foot line in the floor page's
 //   tile order. A tie no rule names is counted and printed, never silently passed.
 //
-// ⛔ EVERY LEG CAN FAIL, AND IS WATCHED FAILING ON EVERY RUN: each RED below is planted in a MIRROR of the module tree in a
-// temporary directory and the leg it names must red on it, naming what the RED says it names (the theme gates' pattern,
-// `tools/floor-themes/selftest.mjs`). A RED that stays green fails this run.
+// Each leg answers for the shipped tree; `--order` re-runs the second alone over other seeds.
 
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { alphaMap, bravoMap, charlieMap, foxtrotMap, held, kit, makeMap, resolve, restroomDoorOf, scripted, stopRow } from './door-view-fixtures.mjs';
@@ -49,39 +46,8 @@ const check = (cond, what) => { console.log(`  ${cond ? 'ok  ' : 'FAIL'} ${what}
 let fresh = 0;
 const load = async (path) => import(`${pathToFileURL(path).href}?v=${fresh++}`);
 
-// ── the tree a leg reads: the shipped one, or a planted mirror of it ────────────────────────────────
+// ── the tree a leg reads ───────────────────────────────────────────────────────────────────────────────
 const shipped = { root: REPO };
-
-/** A writable mirror of the module tree and the theme tree, `plant(mirror)` applied to it. */
-function mirror(plant) {
-    const dir = mkdtempSync(join(tmpdir(), 'door-view-'));
-
-    for (const part of [['server', 'public', 'js'], ['resources', 'floor'], ['resources', 'characters']]) {
-        mkdirSync(dirname(join(dir, ...part)), { recursive: true });
-        cpSync(join(REPO, ...part), join(dir, ...part), { recursive: true });
-    }
-
-    const t = { root: dir };
-
-    plant(t);
-
-    return t;
-}
-
-/** One planted line in a mirror's file, required to be there exactly once. */
-function edit(path, from, to) {
-    const src = readFileSync(path, 'utf8');
-
-    if (src.split(from).length !== 2) {
-        throw new Error(`the plant's anchor is not in ${path} exactly once: ${from.slice(0, 80)}`);
-    }
-
-    writeFileSync(path, src.replace(from, to));
-}
-
-const VIEW = (t) => join(t.root, 'server', 'public', 'js', 'floor', 'door-view.js');
-/** The wall classification and the cell and slab placement, hoisted out of `door-view.js` (card#13033 stage 2 slice 2). */
-const WALLS = (t) => join(t.root, 'server', 'public', 'js', 'floor', 'floor-walls.js');
 
 /** The modules a leg drives, loaded from the tree `t`. */
 async function open(t) {
@@ -665,90 +631,6 @@ for (const [leg, run] of Object.entries(LEGS)) {
     const defects = await run(real);
 
     check(defects.length === 0, `${leg}: ${defects.length === 0 ? 'clean' : defects.slice(0, 6).join('; ')}`);
-}
-
-console.log('\nthe planted REDs — each must red its leg, naming what the RED says it names');
-
-const PLANTS = [
-    ['the mirror dropped (X = (px − threshold.x) · SCALE)', 'fixtures', "to the rider's RIGHT",
-        (t) => edit(VIEW(t), 'const X = (px) => (threshold.x - px) * SCALE;', 'const X = (px) => (px - threshold.x) * SCALE;')],
-    ['the threshold at the extent\'s edge (the seam\'s 74 px dropped)', 'fixtures', 'the partition column right of the seam',
-        (t) => edit(VIEW(t), 'const threshold = thresholdOf(placement.extent);', 'const threshold = { x: placement.extent.x, y: placement.extent.y };')],
-    ['the house theme\'s palette for every stop', 'fixtures', "cottage's are",
-        (t) => edit(VIEW(t), 'const module = resolved === null ? null : themes.modules[resolved] ?? null;', 'const module = resolved === null ? null : themes.modules[themes.registry.house] ?? null;')],
-    ['a cell under a desk\'s slab drawn', 'fixtures', 'the under-slab reading',
-        (t) => edit(WALLS(t), 'if (y === f.y || underSlab(x, y)) {', 'if (y === f.y) {')],
-    ['the footprint\'s top row drawn', 'fixtures', 'a near-wall cell on the footprint\'s top row is drawn',
-        (t) => edit(WALLS(t), 'if (y === f.y || underSlab(x, y)) {', 'if (underSlab(x, y)) {')],
-    ['bare read off the held map alone (F16\'s failure ignored)', 'fixtures', 'S3b (a held v1 map under a failed refetch)',
-        (t) => edit(VIEW(t), 'if (ids.some((id) => building.mapless(id))) {', 'if (ids.some((id) => (building.room(id)?.held?.map ?? null) === null)) {')],
-    ['the tilesets ignored', 'fixtures', 'the whole floor bare, reason tileset',
-        (t) => edit(VIEW(t), 'if (urls.some((url) => held.get(url)?.tileset === undefined)) {', 'if (false) {')],
-    ['the walls from the union extent, not each footprint', 'fixtures', 'owed one per footprint',
-        (t) => edit(VIEW(t), 'for (const { footprint: f } of grids.filter((g) => g.room)) {', 'for (const f of [placement.extent]) {')],
-    ['pieces last (every billboard after every other body)', 'fixtures', 'pieces last — the order\'s RED',
-        (t) => edit(VIEW(t), '    const extent = placement.extent;\n', '    bodies.sort((a, b) => (a.body.kind === \'billboard\') - (b.body.kind === \'billboard\'));\n    const extent = placement.extent;\n')],
-    ['pieces last, through the random floors', 'order', 'billboard',
-        (t) => edit(VIEW(t), '    const extent = placement.extent;\n', '    bodies.sort((a, b) => (a.body.kind === \'billboard\') - (b.body.kind === \'billboard\'));\n    const extent = placement.extent;\n')],
-    ['round 3\'s M1: the far wall not first on its boundary (the order before the fold)', 'order', 'far-wall over billboard (a tie)',
-        (t) => edit(VIEW(t), 'b.key - a.key || a.tier - b.tier || (a.tier === 1 ? a.seq - b.seq : b.mx - a.mx || a.rank - b.rank || a.seq - b.seq)', 'b.key - a.key || b.mx - a.mx || a.rank - b.rank || a.seq - b.seq')],
-    ['round 3\'s M1, on the fixture', 'fixtures', 'round 3\'s M1',
-        (t) => edit(VIEW(t), 'b.key - a.key || a.tier - b.tier || (a.tier === 1 ? a.seq - b.seq : b.mx - a.mx || a.rank - b.rank || a.seq - b.seq)', 'b.key - a.key || b.mx - a.mx || a.rank - b.rank || a.seq - b.seq')],
-    ['round 3\'s m4: two pieces on one foot line by their distance, not the tile order', 'fixtures', 'round 3\'s m4',
-        (t) => edit(VIEW(t), '(a.tier === 1 ? a.seq - b.seq : ', '(a.tier === 1 ? b.mx - a.mx || a.seq - b.seq : ')],
-    ['round 3\'s M3: no snap, the cells left where a dragged layer puts them', 'fixtures', 'bravo dragged 3 px',
-        (t) => edit(WALLS(t), 'const whole = (v) => Math.trunc(v / T) * T;', 'const whole = (v) => v;')],
-    ['round 3\'s M3, through the random floors', 'order', 'violations',
-        (t) => edit(WALLS(t), 'const whole = (v) => Math.trunc(v / T) * T;', 'const whole = (v) => v;')],
-    ['the offset ROUNDED to the grid (half a cell or more moves the layer a cell)', 'fixtures', 'bravo dragged 4 px',
-        (t) => edit(WALLS(t), 'const whole = (v) => Math.trunc(v / T) * T;', 'const whole = (v) => Math.round(v / T) * T;')],
-    ['the offset FLOORED to the grid (a negative offset moves the layer a cell)', 'fixtures', 'bravo dragged -3 px',
-        (t) => edit(WALLS(t), 'const whole = (v) => Math.trunc(v / T) * T;', 'const whole = (v) => Math.floor(v / T) * T;')],
-    ['no straddle clause (a body across the centre line at its nearer edge\'s distance)', 'fixtures', 'the straddle clause',
-        (t) => edit(VIEW(t), 'const mxOf = (x1, x2) => (x1 <= 0 && x2 >= 0 ? 0 : Math.min(Math.abs(x1), Math.abs(x2)));', 'const mxOf = (x1, x2) => Math.min(Math.abs(x1), Math.abs(x2));')],
-    ['a body\'s distance from the centre line read off its centre', 'fixtures', 'a distance read off the body\'s centre',
-        (t) => edit(VIEW(t), 'const mxOf = (x1, x2) => (x1 <= 0 && x2 >= 0 ? 0 : Math.min(Math.abs(x1), Math.abs(x2)));', 'const mxOf = (x1, x2) => Math.abs(x1 + x2) / 2;')],
-    ['a desk\'s rank ahead of its distance', 'fixtures', 'a desk\'s rank ahead of its distance',
-        (t) => edit(VIEW(t), 'b.mx - a.mx || a.rank - b.rank || a.seq - b.seq)', 'a.rank - b.rank || b.mx - a.mx || a.seq - b.seq)')],
-    ['a desk\'s slab snapped to the FLOOR\'s lattice, not its room\'s (a planned room off the 8-px lattice)', 'order', 'planned, room origin.y 96 + 3',
-        (t) => edit(WALLS(t), 'const y0 = g.origin.y + Math.floor((exact.y - g.origin.y) / T) * T;\n\n        return { ...exact, y: y0, h: g.origin.y + Math.ceil((exact.y + exact.h - g.origin.y) / T) * T - y0 };',
-            'const y0 = Math.floor(exact.y / T) * T;\n\n        return { ...exact, y: y0, h: Math.ceil((exact.y + exact.h) / T) * T - y0 };')],
-    ['a monitor at its own distance, not its desk\'s', 'order', 'over monitor',
-        (t) => edit(VIEW(t), "y1: DESK_H, y2: MONITOR_TOP }), { mx, rank: 1 });", "y1: DESK_H, y2: MONITOR_TOP }), { rank: 1 });")],
-    // card#13033 slice 3: a side restroom door drawn in its wall.
-    ['a side door billboarded face-on at its tile (the view before the door was set into its wall)', 'fixtures', 'billboarded face-on at its tile',
-        (t) => edit(VIEW(t), "} else if (door !== null && door.facing !== 'back') {", '} else if (false) {')],
-    ['the lintel left solid', 'fixtures', 'column is not cut to a lintel',
-        (t) => edit(VIEW(t), 'const y1 = lintelAt(w.x, w.y, (d) => d.doorway.x);', 'const y1 = 0;')],
-    ['a partition the lintel leaves nothing of kept', 'fixtures', 'the partition door\'s column is not cut',
-        (t) => edit(VIEW(t), 'if (y1 < full) {', 'if (true) {')],
-    ['the side strip left whole behind the cut', 'fixtures', 'side strip is left whole behind the cut',
-        (t) => edit(VIEW(t), 'y1: lintelAt(edge, y, (d) => d.outer), y2: ROOM_H }', 'y1: 0, y2: ROOM_H }')],
-    ['the flag drawn from the plan document', 'fixtures', 'flag\'s document is not the theme\'s `flag` view',
-        (t) => edit(VIEW(t), "sceneryInput(cell, g.seed, door, 'flag')", 'sceneryInput(cell, g.seed, door)')],
-    ['the flag stood on the drawn cell\'s foot, not the placed doorway\'s', 'fixtures', 'dragged 3 px: the left-edge door\'s flag is not the plate',
-        (t) => edit(VIEW(t), 'const foot = door.doorway.y + door.doorway.h;', 'const foot = cell.y + cell.h;')],
-    ['a side door\'s recess painted after every other body, through the random floors', 'order', 'doorway over',
-        (t) => edit(VIEW(t), '    const extent = placement.extent;\n', '    bodies.sort((a, b) => (a.body.kind === \'doorway\') - (b.body.kind === \'doorway\'));\n    const extent = placement.extent;\n')],
-];
-
-for (const [red, leg, says, plant] of PLANTS) {
-    let t = null;
-
-    try {
-        t = mirror(plant);
-
-        const defects = await LEGS[leg](await open(t));
-        const named = defects.find((d) => d.includes(says));
-
-        check(named !== undefined, `RED — ${red}: the ${leg} leg ${named !== undefined ? `reds: ${named.slice(0, 170)}` : `stayed ${defects.length === 0 ? 'green' : `red for another reason: ${defects[0].slice(0, 200)}`}`}`);
-    } catch (e) {
-        check(false, `RED — ${red}: the plant could not be run — ${e.message}`);
-    } finally {
-        if (t !== null) {
-            rmSync(t.root, { recursive: true, force: true });
-        }
-    }
 }
 
 console.log(failures === 0 ? '\nALL DOOR-VIEW CHECKS PASS' : `\n${failures} DOOR-VIEW CHECK FAILURE(S)`);

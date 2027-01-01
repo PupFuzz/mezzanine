@@ -17,11 +17,12 @@
 //
 //   node tools/design/sleeper-zs.browser.mjs                       # judge the tree's own frames against § 12
 //   node tools/design/sleeper-zs.browser.mjs --layout above3       # the ruled layout laid on the tree's sleepers (before the build, or against any tree)
-//   node tools/design/sleeper-zs.browser.mjs --layout <name>       # …or any other LAYOUTS / FIXED entry: ruled, card12159, r1-column, diagonal, beside, on-face, above3-reversed, above3-constant
+//   node tools/design/sleeper-zs.browser.mjs --layout <name>       # …or any other LAYOUTS / FIXED entry: ruled, card12159, on-face, above3-reversed, above3-constant
 //   node tools/design/sleeper-zs.browser.mjs --selftest            # …and require every control to red the bound it exists to (below)
 //   node tools/design/sleeper-zs.browser.mjs --tree <dir>          # judge another tree
 //   node tools/design/sleeper-zs.browser.mjs --keys 3 --phases 16  # first keys per species and variant (3); phases per RISING layout loop (16; a fixed layout is judged on its still)
 //   …and --scan-eyes 400 --scan-crest 100: the keys scanned per species and variant for the EXTREMES the run adds, and for the crest table
+//   node tools/design/sleeper-zs.browser.mjs --keys 1 --scan-eyes 10 --scan-crest 10   # CI's reduced run (`browser-smoke`)
 //   --shot <png> [--shot-px 108]    # the sheet: each species' worst seat, the still; 49 draws a frame unit at the floor's fit size on a 1,440 window
 //   --strip <png> [--strip-species fox,frog,rabbit]   # every document a seat draws, the still then the loop, in a row per species
 //   …and --chrome <path> or $CHROME, as every browser tool here.
@@ -36,7 +37,8 @@
 //
 // ⛔ WHAT IS MEASURED IS INK, NOT BOXES — and what it cannot see is whether the result LOOKS right: one figure covers a smooth cap
 // edge and a leaf's tip alike. The figure bounds the worst case; the sheet and the strip are the last word. ⛔ NO BROWSER IS A
-// FAILURE, NEVER A SKIP, AND THIS IS NOT WIRED IN CI (`tools/design/README.md` names the browser tools and why).
+// FAILURE, NEVER A SKIP. CI runs it over a few keys of every species and variant; the full scan and `--selftest` are run by
+// hand (`tools/design/README.md`), so a crest only a rarer key reaches is the full scan's to find.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -94,9 +96,8 @@ const ALPHA = 40;
 
 /**
  * § 12's bounds, read from the document — never a copy here: the over-head bound held PER SPECIES, with its RESIDUALS —
- * each a species named in the row's first cell with a bound of its own (`the \`mushroom\` at **60 %**`), the pattern
- * `lobby-directory.browser.mjs`'s `RESIDUALS` uses: a residual is declared by name and capped, never a wider global
- * bound — and the z-on-z and face bounds.
+ * each a species named in the row's first cell with a bound of its own (`the \`mushroom\` at **60 %**`): a residual is
+ * declared by name and capped, never a wider global bound — and the z-on-z and face bounds.
  */
 function boundsFromDocument() {
   const md = readFileSync(join(ROOT, 'docs', 'design', 'FLOOR.md'), 'utf8');
@@ -130,8 +131,16 @@ let FACE_CLEAR = NaN;
 /** The sleeper's frame — § 12's *Character frame* — which every document is judged in, whatever viewBox the tree draws it with. */
 let VIEW = null;
 let CLEAR_NAMES = [];
-/** `doc` with its root drawn over `VIEW`: the tree's own frame, or a layout's z's laid on the base sleeper, judged in one frame. */
-const inView = (doc) => doc.replace(/viewBox="[^"]*" width="[^"]*" height="[^"]*"/, `viewBox="${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}" width="${VIEW.w}" height="${VIEW.h}"`);
+/**
+ * The box a document is rasterised over: `VIEW` grown outward to whole frame units, so every raster row covers one whole unit
+ * `[n, n + 1)` and a row's top is the floor of the ink in it — the whole-unit figure `CREST_TOP` states. Rasterised over a
+ * `VIEW` that starts or ends at a fraction of a unit, a row's top would lie up to a unit above its ink, and the canvas,
+ * whose sides are whole pixels, would squeeze the drawing.
+ */
+let GRID = null;
+const wholeUnits = (v) => { const x = Math.floor(v.x), y = Math.floor(v.y); return { x, y, w: Math.ceil(v.x + v.w) - x, h: Math.ceil(v.y + v.h) - y }; };
+/** `doc` with its root drawn over `GRID`: the tree's own frame, or a layout's z's laid on the base sleeper, judged in one frame. */
+const inView = (doc) => doc.replace(/viewBox="[^"]*" width="[^"]*" height="[^"]*"/, `viewBox="${GRID.x} ${GRID.y} ${GRID.w} ${GRID.h}" width="${GRID.w}" height="${GRID.h}"`);
 
 /**
  * THE CLEAR RECTS — what the z's must stay out of, in frame units, DERIVED FROM THE FLOOR'S OWN LAYOUT and never copied
@@ -168,12 +177,8 @@ function sameDrawing(a, b) {
   const na = a.match(num) ?? [], nb = b.match(num) ?? [];
   return na.length === nb.length && na.every((v, i) => Math.abs(Number(v) - Number(nb[i])) <= 0.03);
 }
-const Z_RE = /<g data-part="z" data-t="([\d.-]+)" data-x="([\d.-]+)" data-y="([\d.-]+)" data-h="([\d.-]+)" opacity="([\d.-]+)"><path d="[^"]*" stroke="([^"]+)"[^>]*\/><path d="[^"]*" stroke="([^"]+)"[^>]*\/><\/g>/g;
 const Z3_RE = /<g data-part="z" data-k="(\d+)" data-level="(\d)" data-x="([\d.-]+)" data-y="([\d.-]+)" data-h="([\d.-]+)"><path d="[^"]*" stroke="([^"]+)"[^>]*\/><path d="[^"]*" stroke="([^"]+)"[^>]*\/><\/g>/g;
-const zsOf = (doc) => [
-  ...[...doc.matchAll(Z_RE)].map((m) => ({ markup: m[0], t: +m[1], x: +m[2], y: +m[3], h: +m[4], o: +m[5], ink: m[6], fill: m[7] })),
-  ...[...doc.matchAll(Z3_RE)].map((m) => ({ markup: m[0], k: +m[1], level: +m[2], x: +m[3], y: +m[4], h: +m[5], o: 1, ink: m[6], core: m[7] })),
-];
+const zsOf = (doc) => [...doc.matchAll(Z3_RE)].map((m) => ({ markup: m[0], k: +m[1], level: +m[2], x: +m[3], y: +m[4], h: +m[5], o: 1, ink: m[6], core: m[7] }));
 /** The sleeper's closed eyes alone, where its document draws them (the head's own transform kept). */
 function eyesOnly(doc) {
   const head = doc.match(/<g data-part="head" transform="([^"]+)">[\s\S]*?(<g data-part="eyes-closed">(?:<path[^>]*\/>)+<\/g>)/);
@@ -197,22 +202,13 @@ const fade = (t) => Math.min(1, t / 0.15, (1 - t) / 0.4);
 /**
  * THE LAYOUTS — each a pure function of the sleeper's eye line and roll side and of the loop's phase in [0, 1), placing
  * every z. `card12159` is the path the card replaced (three z's from over the head on the roll's side, 24 → 11 units;
- * its start is card#12159's `min(56, eyes - 16)`, the crown term dropped — the crown is not in the document); `r1-column`
- * is round 1's ruling (three z's, 40 → 20, in a column on the roll-away side), which the z-on-z bound refused;
- * `diagonal` (two z's crossing the frame) and `beside` (two z's born at a fixed height beside the head) are decision
- * 70's alternatives (C) and (D); `on-face` is the face control; `ruled` is § 10.4 item 4's: two z's sized per seat by
- * `zLargeFor()`, in the roll-away edge column, the lower box `Z_EYE_GAP` above the eye line. `--layout two:…`,
- * `three:…` and `col:…` (below) are the parametric forms the search ran over.
+ * its start is card#12159's `min(56, eyes - 16)`, the crown term dropped — the crown is not in the document); `on-face`
+ * is the face control; `ruled` is round 3's column: two z's sized per seat by `zLargeFor()`, in the roll-away edge
+ * column, the lower box `Z_EYE_GAP` above the eye line.
  */
 const LAYOUTS = {
   card12159: ({ eyes, dir }, phase) => rise({ N: 3, L: 24, S: 11, amp: 3 }, phase,
     { x: 54 + dir * 2, y: Math.min(56, eyes - 24 / 2 - 4) }, { x: 54 + dir * 46, y: 11 }),
-  'r1-column': ({ eyes, dir }, phase) => rise({ N: 3, L: 40, S: 20, amp: 3, clamp: true }, phase,
-    { x: 54 - dir * (54 - 40 * 0.4 - 2), y: eyes - 40 / 2 - 2 }, { x: 54 - dir * (54 - 20 * 0.4 - 5), y: 20 / 2 + 2 }),
-  diagonal: ({ eyes, dir }, phase) => rise({ N: 2, L: 40, S: 20, amp: 0, clamp: true }, phase,
-    { x: 54 - dir * 38, y: eyes - 40 / 2 - 2 }, { x: 54 + dir * 38, y: halfBox(20).h + 1 }),
-  beside: ({ dir }, phase) => rise({ N: 2, L: 40, S: 20, amp: 0, clamp: true }, phase,
-    { x: 54 - dir * 54, y: 100 }, { x: 54 - dir * 54, y: halfBox(20).h + 1 }),
   'on-face': ({ eyes }, phase) => rise({ N: 2, L: 24, S: 20, amp: 0 }, phase, { x: 54, y: eyes + 2 }, { x: 54, y: eyes - 30 }),
   ruled: ({ eyes, dir }, phase) => {
     const L = zLargeFor(eyes);
@@ -462,7 +458,7 @@ async function pickSeats(b, C, env) {
           if (hi === null || eyes > hi.eyes) hi = { key, eyes };
         }
         if (k < SCAN_CREST) {
-          const r = await b.evaluate(`(${PAGE_CREST})(${JSON.stringify({ body: withoutZs(inView(doc)), w: VIEW.w, h: VIEW.h, scale: SCALE, alpha: ALPHA, eyesRow: eyes - 8, vy: VIEW.y })})`);
+          const r = await b.evaluate(`(${PAGE_CREST})(${JSON.stringify({ body: withoutZs(inView(doc)), w: GRID.w, h: GRID.h, scale: SCALE, alpha: ALPHA, eyesRow: eyes - 8, vy: GRID.y })})`);
           if (wide === null || r.widest > wide.w) wide = { key, w: r.widest };
           const variant = C.recipe(key, sp).variant;
           scans.push({ tkey: variant ? `${sp}/${variant}` : sp, key, top: r.top });
@@ -484,20 +480,18 @@ function framesOf(C, seat, layout, mirror, env) {
   const total = C.SLEEP_LOOP + 1;
   const own = Array.from({ length: total }, (_, frame) => C.sleepDocument(seat.key, { species: seat.sp, frame, deskTop: DESK_TOP, clear: env.clear }));
   const ownZs = own.map((doc) => { const hs = halosOf(doc); return zsOf(doc).map((z) => ({ ...z, glow: hs.find((h) => h.k === z.k)?.markup ?? '', halo: hs.find((h) => h.k === z.k) ?? null })); });
-  const fixedOwn = ownZs[0].length > 0 && ownZs[0][0].level !== undefined;
+  const fixedOwn = ownZs[0].length > 0;
   const pale = fixedOwn ? ownZs[0][0].core : null;
   own.forEach((doc, i) => {
     for (const z of ownZs[i]) {
-      const redrawn = z.level !== undefined ? z3Markup({ ...z, k: z.k }, z.level, z.ink, pale) : zMarkup(z, z.ink, z.fill);
-      if (!sameDrawing(redrawn, z.markup)) mirror.push(`${seat.key}: ${z.markup.slice(0, 120)}…`);
-      if (z.level !== undefined && !sameDrawing(glowMarkup(z, z.level), z.glow)) mirror.push(`${seat.key}: halo ${z.glow.slice(0, 100)}…`);
+      if (!sameDrawing(z3Markup(z, z.level, z.ink, pale), z.markup)) mirror.push(`${seat.key}: ${z.markup.slice(0, 120)}…`);
+      if (!sameDrawing(glowMarkup(z, z.level), z.glow)) mirror.push(`${seat.key}: halo ${z.glow.slice(0, 100)}…`);
     }
   });
   if (layout === null) return own.map((doc, i) => ({ doc: inView(doc), pose: poseOf(doc), zs: ownZs[i], fixed: fixedOwn, raster: !fixedOwn || i === 0 }));
   const base = inView(own[0]);
   const pose = poseOf(base);
-  const [first] = ownZs[0];
-  const ink = first.ink, fill = first.fill ?? first.core;
+  const [{ ink, core: fill }] = ownZs[0];
   const put = (zs) => base.replace(/<g data-part="zs">[\s\S]*<\/g><\/svg>$/, `<g data-part="zs"><g data-part="glow">${zs.map((z) => z.glow ?? '').join('')}</g>${zs.map((z) => z.markup).join('')}</g></svg>`);
   if (layout in FIXED) {
     const { L } = above3Plan(env.crown, pose.dir, env.clear);
@@ -695,7 +689,7 @@ async function measure(chrome, tree, layout, opts = {}) {
           if (z.y - hb.h < VIEW.y || z.y + hb.h > VIEW.y + VIEW.h || z.x - hb.w < VIEW.x || z.x + hb.w > VIEW.x + VIEW.w) row.clipped += 1;
         }
         const r = await b.evaluate(`(${PAGE_MEASURE})(${JSON.stringify({
-          body: withoutZs(doc), eyes: eyesOnly(doc), clear: FACE_CLEAR, zs: zs.map((z) => onlyZ(doc, z.markup)), halos: zs.filter((z) => z.glow).map((z) => onlyZ(doc, z.glow)), w: VIEW.w, h: VIEW.h, scale: SCALE, alpha: ALPHA, eyesRow: pose.eyes - 8, vx: VIEW.x, vy: VIEW.y, rects,
+          body: withoutZs(doc), eyes: eyesOnly(doc), clear: FACE_CLEAR, zs: zs.map((z) => onlyZ(doc, z.markup)), halos: zs.filter((z) => z.glow).map((z) => onlyZ(doc, z.glow)), w: GRID.w, h: GRID.h, scale: SCALE, alpha: ALPHA, eyesRow: pose.eyes - 8, vx: GRID.x, vy: GRID.y, rects,
         })})`);
         row.framesMeasured += 1;
         row.fixed = row.fixed || frames[0].fixed;
@@ -800,7 +794,7 @@ async function sheet(chrome, tree, layout, out, rows) {
   const worse = (r, a) => (a === null ? true : r.fixed ? r.zLarge < a.zLarge : r.overHead > a.overHead);
   const worst = C.SPECIES_KEYS.map((sp) => rows.filter((r) => r.sp === sp).reduce((a, r) => (worse(r, a) ? r : a), null)).filter((r) => r !== null);
   const docs = worst.map((r) => framesOf(C, { sp: r.sp, key: r.key }, layout, [], { ...env, crown: r.crown })[r.fixed ? 0 : r.worstFrame >= 0 ? r.worstFrame : (layout === null ? 0 : PHASES / 2)].doc);
-  const W = Math.round(SHOT_PX * VIEW.w / 108), H = Math.round(W * VIEW.h / VIEW.w);
+  const W = Math.round(SHOT_PX * GRID.w / 108), H = Math.round(W * GRID.h / GRID.w);
   const cols = 4;
   const cell = (d) => `<div style="background:#efe4d0;border-radius:6px"><img style="width:${W}px;height:${H}px;display:block" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(d)}"></div>`;
   const html = `<!doctype html><title>x</title><body style="margin:8px;background:#fff;display:grid;grid-template-columns:repeat(${cols},${W}px);gap:6px">${docs.map(cell).join('')}</body>`;
@@ -828,20 +822,10 @@ async function strip(chrome, tree, layout, out, species) {
   for (const sp of species) {
     const key = `sleep/${sp}/any/0`;
     const variant = C.recipe(key, sp).variant;
-    let crown = (C.CREST_TOP ?? {})[variant ? `${sp}/${variant}` : sp];
-    if (crown === undefined) {
-      const probe = await browser(chrome, 300, 500, 'ready');
-      try {
-        await probe.load('data:text/html,<title>ready</title>');
-        const doc = C.sleepDocument(key, { species: sp, frame: 0, deskTop: DESK_TOP, clear: env.clear });
-        crown = (await probe.evaluate(`(${PAGE_CREST})(${JSON.stringify({ body: withoutZs(inView(doc)), w: VIEW.w, h: VIEW.h, scale: SCALE, alpha: ALPHA, eyesRow: poseOf(doc).eyes - 8, vy: VIEW.y })})`)).top;
-      } finally {
-        probe.close();
-      }
-    }
+    const crown = C.CREST_TOP[variant ? `${sp}/${variant}` : sp];
     rowsDocs.push(framesOf(C, { sp, key }, layout, [], { ...env, crown }).map((fr) => fr.doc));
   }
-  const W = Math.round(SHOT_PX * VIEW.w / 108), H = Math.round(W * VIEW.h / VIEW.w);
+  const W = Math.round(SHOT_PX * GRID.w / 108), H = Math.round(W * GRID.h / GRID.w);
   const cols = rowsDocs[0].length;
   const cell = (d, i) => `<div style="background:#e8dcc4;border-radius:4px;position:relative"><img style="width:${W}px;height:${H}px;display:block" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(d)}"><span style="position:absolute;left:3px;top:1px;font:10px sans-serif;color:#3b2f2a">${i === 0 ? 'still' : `f${i - 1}`}</span></div>`;
   const html = `<!doctype html><title>ready</title><body style="margin:6px;background:#fff;display:grid;grid-template-columns:repeat(${cols},${W}px);gap:4px">${rowsDocs.flatMap((r) => r.map(cell)).join('')}</body>`;
@@ -856,21 +840,6 @@ async function strip(chrome, tree, layout, out, species) {
   console.log(`strip: ${out} (${species.join(', ')}; ${cols} frames each — the still, then loop frames 0–${cols - 2}; ${layout ?? 'the tree\'s own'} z's)`);
 }
 
-// `--layout two:L,S,fx,tx` — a two-z candidate on the ruled law: from `fx` units off centre on the roll-away side just
-// above the eyes, to `tx` units off centre on the roll-away side (negative: the roll's side) at the frame's top.
-const custom = LAYOUT?.match(/^(two|three):(\d+),(\d+),(-?\d+),(-?\d+)(?:,(-?\d+))?$/);
-if (custom) {
-  const [, n, L, S, fx, tx, drop = '0'] = custom;
-  LAYOUTS[LAYOUT] = ({ eyes, dir }, phase) => rise({ N: n === 'two' ? 2 : 3, L: +L, S: +S, amp: 0, clamp: true }, phase,
-    { x: 54 - dir * +fx, y: eyes - +L / 2 - 2 + +drop }, { x: 54 - dir * +tx, y: halfBox(+S).h + 1 });
-}
-// `--layout col:L,S,Y` — two z's in the roll-away edge column, the lowest born at a fixed frame height `Y`.
-const col = LAYOUT?.match(/^col:(\d+),(\d+),(\d+)$/);
-if (col) {
-  const [, L, S, Y] = col.map(Number);
-  LAYOUTS[LAYOUT] = ({ dir }, phase) => rise({ N: 2, L, S, amp: 0, clamp: true }, phase,
-    { x: 54 - dir * 54, y: Y }, { x: 54 - dir * 54, y: halfBox(S).h + 1 });
-}
 if (LAYOUT !== null && !(LAYOUT in LAYOUTS) && !(LAYOUT in FIXED)) {
   console.error(`FAIL — no layout «${LAYOUT}»; the layouts are ${[...Object.keys(LAYOUTS), ...Object.keys(FIXED)].join(', ')}`);
   process.exit(1);
@@ -891,6 +860,7 @@ LAMP = cssLamp;
 PULSE_FRAMES = bounds.pulseFrames;
 STEPS_STATED = bounds.stepsStated;
 VIEW = bounds.view;
+GRID = wholeUnits(VIEW);
 CLEAR_NAMES = ['monitor', 'props', 'desk', 'trail'];
 const judged = report(LAYOUT === null ? `the tree's own frames (${TREE})` : `layout «${LAYOUT}» over the tree's sleepers (${TREE})`, await measure(chrome, TREE, LAYOUT), bounds);
 if (SHOT !== null) await sheet(chrome, TREE, LAYOUT, SHOT, judged.rows);

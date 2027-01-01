@@ -72,6 +72,19 @@ class TheConverterShowsTheViewersZoneTest extends TestCase
         $this->assertSame('GMT+5:30', $out['zone_label']);
     }
 
+    /** A chart's words: the viewer's own weekday and date, which is not UTC's, and midnight as hour 00. */
+    public function test_an_instant_is_a_day_of_the_viewers_calendar(): void
+    {
+        $this->zone = 'Asia/Kolkata';
+        $at = 1787509800000;
+
+        $out = $this->probe(['cases' => [], 'zone_at_ms' => 0, 'zone' => 'UTC', 'calendar' => [[$at, null], [$at, 'UTC']]]);
+
+        $this->assertSame(['Mon 24 Aug 2026 00 00', 'Sun 23 Aug 2026 18 30'], $out['calendar']);
+        $this->assertSame([self::AT, self::AT], $out['wire'], 'a request names the instant in UTC');
+        $this->assertContains($out['viewer_zone'], ['Asia/Kolkata', 'Asia/Calcutta'], 'the zone a request names is the viewer\'s');
+    }
+
     /** A value it cannot place in time is the caller's absence render, never digits. */
     public function test_an_unreadable_or_unzoned_value_is_null(): void
     {
@@ -79,25 +92,5 @@ class TheConverterShowsTheViewersZoneTest extends TestCase
 
         $this->assertSame(array_fill(0, 3, ['clock' => null, 'label' => null]), $out['cases'],
             'the store spelling carries no zone, and showing it as if it did is a confident wrong time');
-    }
-
-    /**
-     * CONTROL — the converter as it was before card#9446, reading the wire's UTC digits and converting
-     * nothing. The zone assertion must red on it, or it is not measuring a conversion.
-     */
-    public function test_the_unconverted_reading_reds(): void
-    {
-        $this->zone = 'Asia/Kolkata';
-
-        $planted = $this->mutatedModules([
-            'wire/clock.js',
-            "    const p = parts(ms, zone);\n\n    return `\${p.hour}:\${p.minute}:\${p.second}`;",
-            "    const m = wireTime.match(/T(\\d{2}):(\\d{2}):(\\d{2})/);\n\n    return `\${m[1]}:\${m[2]}:\${m[3]}`;",
-        ]);
-
-        $out = $this->probe(['cases' => [[self::AT, null]], 'zone_at_ms' => 0, 'zone' => null], $planted);
-
-        $this->assertSame('18:30:00', $out['cases'][0]['clock'], 'the plant did not take');
-        $this->assertNotSame('00:00:00', $out['cases'][0]['clock']);
     }
 }

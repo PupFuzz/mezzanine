@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Building\AuthoredDocument;
 use App\Building\InvalidBuildingLayout;
+use App\Building\Layouts;
 use App\Building\RevisionDiff;
 use App\Building\Revisions;
 use App\Floor\FloorInventory;
@@ -50,7 +51,7 @@ use Illuminate\Validation\Rule;
  *
  * ⛔ AND THERE IS NO "CREATE AN INSTALL" HERE. A floor IS an install (`§ 3.1`), and an install row
  * is written by exactly one act — issuing a seat's token (`App\Fleet\SeatTokens::issue()`, from
- * the console's *Seat tokens* module or `mezzanine:ingest-token:issue`), where issuing the
+ * the console's *Agent tokens* module or `mezzanine:ingest-token:issue`), where issuing the
  * credential and creating the row are one step. (This paragraph used to say `card#9071`'s ruling
  * kept that on the CLI behind shell access; that was the "no add an agent" posture of card#9070,
  * which card#12331 superseded on the operator's 2026-10-25 request — card#9071's ruling is about
@@ -72,9 +73,14 @@ class FloorController extends Controller
 {
     public function index(): View
     {
+        // A stored layout a later rule refuses (docs/design/FLOOR.md § 9 F17) still lets this page list the rooms and
+        // their maps: it says why no room's floor is shown.
+        [$layout, $unreadable] = Layouts::layoutOrRefusal();
+
         return view('console.floors.index', [
             'active' => 'floors',
-            'rows' => FloorInventory::rows(),
+            'rows' => FloorInventory::rows($layout),
+            'unreadable' => $unreadable,
         ]);
     }
 

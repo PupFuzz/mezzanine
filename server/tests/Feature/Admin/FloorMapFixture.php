@@ -44,7 +44,7 @@ final class FloorMapFixture
             // width would make `valid(20)` an INVALID map while `valid(12)` passed, which is the
             // shape that turns a fixture into a trap for whoever next asks it for one more desk.
             'width' => self::tilesWide($slots),
-            'height' => self::tilesHigh(),
+            'height' => self::boxRows(),
             'tilewidth' => 32,
             'tileheight' => 32,
             'infinite' => false,
@@ -66,12 +66,12 @@ final class FloorMapFixture
                     'x' => 0,
                     'y' => 0,
                     'width' => self::tilesWide($slots),
-                    'height' => self::tilesHigh(),
+                    'height' => self::boxRows(),
                     'opacity' => 1,
                     'visible' => true,
                     // GID 4 is the shipped tileset's `accent` tile (id 3) — a tile the repository ships, so the
                     // valid map names no retired art (card#11046, `App\Floor\RetiredArt`).
-                    'data' => array_fill(0, self::tilesWide($slots) * self::tilesHigh(), 4),
+                    'data' => array_fill(0, self::tilesWide($slots) * self::boxRows(), 4),
                 ],
                 [
                     'id' => 2,
@@ -139,12 +139,6 @@ final class FloorMapFixture
     private static function tilesWide(int $slots): int
     {
         return max(20, (int) ceil($slots * self::box()->width / 32));
-    }
-
-    /** Tall enough in 32 px tiles to hold one row of desks at the furniture box. */
-    private static function tilesHigh(): int
-    {
-        return self::boxRows();
     }
 
     /**

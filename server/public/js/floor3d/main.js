@@ -6,9 +6,9 @@
  *
  * ⛔ WITHOUT WebGL 2 NO RENDERER IS CONSTRUCTED (§ 7, m9): the statement is shown with its link to the 2-D floor, the
  * stage and the camera's controls are withdrawn, and the page runs over a renderer that draws nothing — so the list view
- * below the stage is the page, live, and nothing redirects. A context lost later says the same and withdraws the same;
- * a restored one draws again. A page whose stylesheet lacks a colour the floor is painted in shows the statement too,
- * naming the colour, and its list view is the page the same way.
+ * below the stage is the page, live, and nothing redirects. A context lost later withdraws the same and says that the
+ * browser lost its graphics and what to do about it; a restored one draws again. A page whose stylesheet lacks a colour
+ * the floor is painted in shows the statement too, naming the colour, and its list view is the page the same way.
  *
  * ⛔ THE ONE READ THE BROWSER LEG TAKES: the canvas carries `inspect()` — the renderer's camera, frame count, walls and
  * § 6's figures (`floor-inspect.js`), read-only — because a module's scope is not reachable from the page.
@@ -26,6 +26,13 @@ function webgl(available) {
     root.dataset.webgl = available ? 'ready' : 'none';
 }
 
+/** A context the browser lost: the statement says so, and how to get the drawing back. */
+function lost() {
+    document.getElementById('floor3d-why').textContent = 'This browser lost the 3-D graphics it was drawing with';
+    document.getElementById('floor3d-recover').hidden = false;
+    webgl(false);
+}
+
 /** The page without a drawing: the screen's frames still paint the list view, the strip and the panel. */
 function listOnly() {
     return {
@@ -33,12 +40,14 @@ function listOnly() {
             show() {},
             current: (camera) => camera,
             fit() {},
+            focus() {},
+            uncover() {},
             resize: (surface) => screen.resize(surface),
             gestures() {},
             // Nothing is framed, so every key and the wheel stay the browser's.
             keys: { acts: { zoomStep: () => ({ bounds: null }), drag: () => ({ bounds: null }), camera: () => ({ bounds: null }) } },
         }),
-        create: () => ({ paint() {}, refresh() {}, paintCab() {}, cabTheme() {} }),
+        create: () => ({ paint() {}, swapProps() {}, refresh() {}, paintCab() {}, cabTheme() {} }),
     };
 }
 
@@ -50,7 +59,7 @@ function inWorld() {
     try {
         renderer = worldRenderer(document, window, {
             reduce: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-            lost: () => webgl(false),
+            lost,
             restored: () => webgl(true),
         });
     } catch (error) {

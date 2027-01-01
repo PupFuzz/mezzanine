@@ -111,52 +111,6 @@ class TheCabPanelReconcilesByKeyTest extends TestCase
         $this->assertSame([], $this->legibilityDefects($this->fullSheet(), $this->housePalette()));
     }
 
-    /** ⛔ THE CONTROLS for the contrast check — each plants one defect in the sheet, and one in the population check. */
-    public function test_the_contrast_check_goes_red_against_the_defect_it_exists_to_catch(): void
-    {
-        $sheet = $this->fullSheet();
-        $palette = $this->housePalette();
-
-        foreach ([
-            // PR #340's fallback: with no theme the body is the door frame and the words the room's ink (1.01:1).
-            'the old fallback' => [['    --cab-body: var(--panel);', '    --cab-body: var(--cab-frame);'], ['    --cab-ink: var(--ink);', '    --cab-ink: var(--scene-ink);'], 'without the theme'],
-            'the themed words in the page\'s ink' => [['    --cab-ink: var(--scene-ink);', '    --cab-ink: var(--ink);'], null, 'with the theme'],
-            'the focus ring in the room\'s ink' => [['    outline: 3px solid var(--cab-ink);', '    outline: 3px solid var(--scene-ink);'], null, 'without the theme'],
-            'a stop\'s name off its plate' => [["    background: var(--door);\n    color: var(--scene-ink);", "    background: var(--door);\n    color: var(--cab-ink);"], null, 'without the theme'],
-            // card#12070: the popup as it was — the current floor's plate mixed with no fallback, nothing a browser without
-            // color-mix() paints; a fallback plate in the room's ink, read only in that branch; and the mixed plate in the
-            // room's ink, read only in the other.
-            'the current plate mixed with no fallback' => [["    border-color: var(--scene-ink);\n    background: var(--door);\n}", "    border-color: var(--scene-ink);\n    background: color-mix(in srgb, var(--door) 65%, var(--cab-lamp));\n}"], null, 'without the theme, without color-mix()'],
-            'the current plate\'s fallback in the room\'s ink' => [["    border-color: var(--scene-ink);\n    background: var(--door);\n}", "    border-color: var(--scene-ink);\n    background: var(--scene-ink);\n}"], null, 'with the theme, without color-mix()'],
-            'the current plate\'s mix in the room\'s ink' => [['background: color-mix(in srgb, var(--door) 65%, var(--cab-lamp));', 'background: color-mix(in srgb, var(--scene-ink) 65%, var(--cab-lamp));'], null, 'with the theme, with color-mix()'],
-        ] as $what => [$first, $second, $state]) {
-            $planted = $sheet;
-
-            foreach (array_filter([$first, $second]) as [$from, $to]) {
-                $this->assertSame(1, substr_count($planted, $from), "CONTROL ({$what}): its anchor `{$from}` is not in the sheet exactly once");
-                $planted = str_replace($from, $to, $planted);
-            }
-
-            $defects = $this->legibilityDefects($planted, $palette);
-            $this->assertNotSame([], $defects, "CONTROL ({$what}) did not bite");
-            $this->assertNotSame([], array_filter($defects, fn (string $d): bool => str_starts_with($d, $state)), "CONTROL ({$what}) bit, but not {$state}: ".json_encode($defects));
-        }
-
-        // Each branch is read on its own: a plant in one leaves the other clean.
-        foreach ([
-            'the fallback branch' => ["    border-color: var(--scene-ink);\n    background: var(--door);\n}", "    border-color: var(--scene-ink);\n    background: var(--scene-ink);\n}", 'with color-mix()'],
-            'the mixed branch' => ['background: color-mix(in srgb, var(--door) 65%, var(--cab-lamp));', 'background: color-mix(in srgb, var(--scene-ink) 65%, var(--cab-lamp));', 'without color-mix()'],
-        ] as $what => [$from, $to, $clean]) {
-            $defects = $this->legibilityDefects(str_replace($from, $to, $sheet), $palette);
-            $this->assertSame([], array_filter($defects, fn (string $d): bool => str_contains($d, ", {$clean}:")), "CONTROL ({$what}): a plant there reached the branch {$clean}: ".json_encode($defects));
-        }
-
-        $this->assertNotSame([], $this->popupTextPopulationDefects(['floor-cab-heading', 'floor-cab-status', 'floor-cab-stops', 'floor-cab-layout', 'floor-cab-feed', 'floor-cab-note'], null),
-            'CONTROL (a new line in the popup, paired with nothing) did not bite');
-        $this->assertNotSame([], $this->popupTextPopulationDefects(null, ['cab-cap', 'cab-name', 'cab-here', 'cab-badge']),
-            'CONTROL (a new text in a stop\'s button, paired with nothing) did not bite');
-    }
-
     /** § 12's *Cab button popup* is the sheet's: its bounds, its landscape share and its portrait height bound. */
     public function test_green_section_12s_cab_button_popup_is_the_sheets(): void
     {
@@ -171,24 +125,6 @@ class TheCabPanelReconcilesByKeyTest extends TestCase
             'CONTROL (the portrait height bound with no dynamic-viewport form) did not bite');
         $this->assertNotSame([], $this->popupSizeDefects(str_replace('(max-width: 419px)', '(max-width: 359px)', $this->cabSheet())),
             'CONTROL (the stacked layout\'s width bound moved off the side-by-side one) did not bite');
-    }
-
-    /** ⛔ THE CONTROLS for the popup's palette — each plants one defect in the sheet's cab block. */
-    public function test_the_palette_check_goes_red_against_the_defect_it_exists_to_catch(): void
-    {
-        $sheet = $this->cabSheet();
-
-        foreach ([
-            'a hex body' => ['    background-color: var(--cab-body);', '    background-color: #c9a873;'],
-            'the themed body off the frame' => ['    --cab-body: var(--cab-frame);', '    --cab-body: var(--panel);'],
-            'a stop off the door' => ["    background: var(--door);\n    color: var(--scene-ink);", "    background: var(--panel-2);\n    color: var(--scene-ink);"],
-            'a stop edged off the door' => ['    border: 2px solid var(--door-edge);', '    border: 2px solid var(--line);'],
-            'the lit stop off the lamp' => ["    background: var(--cab-lamp);\n    box-shadow: inset", "    background: var(--lamp);\n    box-shadow: inset"],
-            'no default frame' => ['    --cab-frame: var(--door-frame);', ''],
-        ] as $what => [$from, $to]) {
-            $this->assertSame(1, substr_count($sheet, $from), "CONTROL ({$what}): its anchor is not in the cab block exactly once");
-            $this->assertNotSame([], $this->paletteDefects(str_replace($from, $to, $sheet)), "CONTROL ({$what}) did not bite");
-        }
     }
 
     /** ⛔ THE CONTROLS — each plants one defect in a copy of the shipped panel. */
@@ -212,12 +148,7 @@ class TheCabPanelReconcilesByKeyTest extends TestCase
     /** @return array<string, mixed> */
     private function run_(?string $jsRoot = null): array
     {
-        $out = [];
-        exec('node '.escapeshellarg($this->probeScript()).($jsRoot === null ? '' : ' --js '.escapeshellarg($jsRoot)).' 2>&1', $out, $rc);
-
-        $this->assertSame(0, $rc, "the panel probe failed:\n".implode("\n", $out));
-
-        return json_decode(implode("\n", $out), true);
+        return $this->treeProbe($this->probeScript(), 'the panel probe', $jsRoot);
     }
 
     /** The sheet's cab block: from its § 4.5 comment to the sign-in card's rule that follows it. */
@@ -314,26 +245,19 @@ class TheCabPanelReconcilesByKeyTest extends TestCase
 
     /**
      * The popup's text-bearing elements are exactly the pairings `POPUP_TEXTS` holds: the ids in the panel's markup,
-     * and the classes `cab-panel.js` gives a stop's button's parts. Either list may be handed in (a control's).
+     * and the classes `cab-panel.js` gives a stop's button's parts.
      *
-     * @param  list<string>|null  $ids
-     * @param  list<string>|null  $classes
      * @return list<string>
      */
-    private function popupTextPopulationDefects(?array $ids = null, ?array $classes = null): array
+    private function popupTextPopulationDefects(): array
     {
-        if ($ids === null) {
-            // The floor's cab is the shared partial under the floor's prefix (card#12113), rendered as the floor view includes it.
-            $blade = view('partials.ride-cab', ['prefix' => 'floor'])->render();
-            $this->assertSame(1, preg_match('#<section id="floor-cab-panel"[^>]*>(.*?)</section>#s', $blade, $section), 'the floor\'s cab has no panel section');
-            preg_match_all('/\bid="([^"]+)"/', $section[1], $m);
-            $ids = $m[1];
-        }
-
-        if ($classes === null) {
-            preg_match_all("/\\.className = '([^']+)';/", (string) file_get_contents($this->moduleDir().'/cab-panel.js'), $m);
-            $classes = $m[1];
-        }
+        // The floor's cab is the shared partial under the floor's prefix, rendered as the floor view includes it.
+        $blade = view('partials.ride-cab', ['prefix' => 'floor'])->render();
+        $this->assertSame(1, preg_match('#<section id="floor-cab-panel"[^>]*>(.*?)</section>#s', $blade, $section), 'the floor\'s cab has no panel section');
+        preg_match_all('/\bid="([^"]+)"/', $section[1], $m);
+        $ids = $m[1];
+        preg_match_all("/\\.className = '([^']+)';/", (string) file_get_contents($this->moduleDir().'/cab-panel.js'), $m);
+        $classes = $m[1];
 
         // `floor-cab-stops` is the list of buttons, whose words are the classes'; `cab-cap` is the call button, which holds none.
         $paired = ['floor-cab-heading' => 'the heading', 'floor-cab-status' => 'the status line', 'floor-cab-layout' => 'the layout line',

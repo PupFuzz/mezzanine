@@ -5,7 +5,7 @@
         <p>
             Every floor this deploy renders already has a map. To give a map to a floor that does
             not render yet, provision a seat for its install first — issue its token on the
-            <a href="{{ route('admin.tokens.index') }}">Seat tokens</a> page (or with
+            <a href="{{ route('admin.tokens.index') }}">Agent tokens</a> page (or with
             <code>php artisan mezzanine:ingest-token:issue</code>). This page does not create an
             install, because issuing the credential and creating the row are one act.
         </p>
@@ -23,7 +23,7 @@
             </select>
 
             <label for="map">Tiled map (<code>.tmj</code>)</label>
-            <textarea id="map" name="map" rows="20" cols="100" required>{{ old('map') }}</textarea>
+            <textarea id="map" name="map" rows="20" cols="100" required>{{ \App\Support\SubmittedText::old('map') }}</textarea>
 
             <button type="submit">Author</button>
         </form>

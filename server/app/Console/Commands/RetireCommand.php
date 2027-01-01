@@ -91,7 +91,7 @@ class RetireCommand extends Command
         }
 
         $this->info(sprintf(
-            'retired %s at %s (by %s) — state_version %d',
+            'retired %s at %s (by %s) — state_version %d. Its access tokens no longer work.',
             $seat, $result->at, $by, $result->version,
         ));
 

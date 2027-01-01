@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\ByOption;
 use App\Fleet\SeatTokenRevocation;
 use App\Fleet\SeatTokens;
 use Illuminate\Console\Command;
@@ -9,7 +10,7 @@ use Illuminate\Console\Command;
 /**
  * Revoke a seat token, by prefix — the SHELL surface of `App\Fleet\SeatTokens::revoke()`.
  *
- * ⚠ THE ACT MOVED INTO `App\Fleet\SeatTokens` IN card#12331, when the console's *Seat tokens*
+ * ⚠ THE ACT MOVED INTO `App\Fleet\SeatTokens` IN card#12331, when the console's *Agent tokens*
  * page became its second caller; this file is argument parsing, messages and an exit code, and its
  * output is unchanged. `--by` (default: the OS user) is new and lands in `ingest_tokens.revoked_by`.
  *
@@ -42,7 +43,7 @@ class RevokeIngestToken extends Command
 
         $result = SeatTokens::revoke(
             $prefix,
-            (string) ($this->option('by') ?: (get_current_user() ?: 'unknown')),
+            ByOption::author($this->option('by')),
         );
 
         if ($result->outcome === SeatTokenRevocation::NO_SUCH_PREFIX) {

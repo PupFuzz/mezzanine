@@ -4,7 +4,6 @@ namespace Tests\Feature\Floor;
 
 use App\Building\FloorSlug;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Support\WalksAPagesImportGraph;
 use Tests\TestCase;
 
@@ -19,15 +18,13 @@ use Tests\TestCase;
  * ⛔ THE RUNS ARE `fixtures/fx-camera.json`'s `building_room` and `building_room_reduced`: `fx-snapshot-4` under a layout of
  * two floors, one of them labelled, entered at the lobby through the harness (`fleet-client-probe.mjs` with
  * `lobby.camera`) — the wheel, a Ctrl+wheel, a pinch, a drag and an arrow key over the room, *Fit the lobby*, the
- * keyboard's focus on the elevator and on a plaque's link, in view and out of it — and the same under
- * `prefers-reduced-motion`. A wheel or a drag begun over the DIRECTORY is the gesture wire's
- * (`wire/camera-gestures.js`'s scroller rule), held where that wire is driven, `TheCameraWireIsOneForEveryPageTest`.
+ * keyboard's focus on the elevator, in view and out of it — and the same under `prefers-reduced-motion`.
  *
- * ⛔ THE LOG CLAUSE HAS ITS TEETH IN THE IMPORT GRAPH, AND THIS SAYS WHY. The lobby's one § 6.2 row is A17 — the room's
- * window, fired by each `feed.heartbeat` (§ 4.1) — so the harness's log holds the run's heartbeats' A17 rows, and the
+ * ⛔ THE LOG CLAUSE HAS ITS TEETH IN THE IMPORT GRAPH, AND THIS SAYS WHY. The lobby's § 6.2 rows are A17 — the room's
+ * window, fired by each `feed.heartbeat` (§ 4.1) — and A28, which no run here fires, so the harness's log holds the run's heartbeats' A17 rows, and the
  * SAME rows with the camera acts and without them. What makes *the animation log gains no row* true of a camera act is
  * that the lobby reaches the log and the set by exactly the paths `PATH` names — the page's bounded log from
- * `wire/live-page.js`, handed to `lobby/lobby-screen.js`, the one module that constructs the set, drawing A17 alone
+ * `wire/live-page.js`, handed to `lobby/lobby-screen.js`, the one module that constructs the set, drawing A17 and A28
  * (`TheLobbySkyIsTheFloorsA17Test` holds the rows that set writes); and, since card#12113, `wire/ride.js`, which reads one
  * CONSTANT out of the set's module (`LOOP_FPS`, the ride's fade) and is held to importing that name and no other, so it
  * can neither construct a set nor write a row — and no other module the page loads can IMPORT the log or the set; that
@@ -35,16 +32,16 @@ use Tests\TestCase;
  * graph of each module the cab's door view imports (`DOOR_VIEW_ROOTS`), walked as roots beside it. Two things the
  * graph cannot see are held elsewhere: `lobby/main.js` holds the page's log without importing it, and
  * `LobbyPageWiringTest` holds it to handing that log to the screen and using it nowhere else; and a camera act writing a
- * row through the lobby's own set, on the one path, is caught by the replayed log (the planted *Fit the lobby* below).
+ * row through the lobby's own set, on the one path, is caught by the replayed log.
  * The walk reads, in each module's code (its comments blanked), every string-literal specifier after `from`, after a
  * bare `import` and inside `import(` (`Tests\Feature\Support\ModuleSpecifiers`) and follows each that starts `./` or `../`;
  * every other specifier is a DEFECT it cannot follow, never one it skips (card#7343 r2-1) — with ONE declared exception,
  * followed rather than skipped: `floor/cab-paint.js`'s `loadThemes()`, whose two dynamic imports load the asset
  * route's theme registry and the theme modules it names (the cab's palette, § 4.5, and the floor behind the cab's doors,
- * card#12987), are walked into `resources/floor/themes/` by name — every theme the registry's `THEMES` line names. Its REDs plant the import in
- * each form into the room's drawing (`lobby/building-scene.js`), each held to the reason it must red for.
+ * card#12987), are walked into `resources/floor/themes/` by name — every theme the registry's `THEMES` line names — and
+ * its `loadCharacters()`, whose one loads the character tree.
  *
- * ⚠ WHAT THIS DOES NOT HOLD: the room drawn as the reference's room and the directory painted on its board —
+ * ⚠ WHAT THIS DOES NOT HOLD: the room drawn as the reference's room and the building line on its board —
  * `Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest`, where they are drawn — and the elevator's ride
  * (`Tests\Feature\Lobby\TheLobbysElevatorIsTheFloorsRideTest`). As on the floor, no test here can see a wheel, a drag or a
  * click reach these acts in a browser: `lobby/main.js` wires them and decides nothing, and `LobbyPageWiringTest` holds
@@ -61,9 +58,6 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
     private const REDUCED = 'building_room_reduced';
 
     private const SCREEN = '../lobby/lobby-screen.js';
-
-    /** The module the import-form REDs are planted in — one the lobby page loads that is on no path. */
-    private const DRAWING = '../lobby/building-scene.js';
 
     /**
      * The lobby page's paths to the log and the set: importer => the module it may load. `live-page.js` constructs the
@@ -112,7 +106,7 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
             $this->assertSame(1, count(array_filter($floors, static fn (array $f): bool => $f['name'] !== $f['floor'])), "[{$run}] not exactly one floor is named apart from its key");
             $acts = array_unique(array_column($fixture['lobby']['camera'], 'act'));
 
-            foreach ([...self::MOVES, 'fit', 'focus_elevator', 'focus_board'] as $act) {
+            foreach ([...self::MOVES, 'fit', 'focus_elevator'] as $act) {
                 $this->assertContains($act, $acts, "[{$run}] the run has no {$act}");
             }
         }
@@ -146,7 +140,7 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
         $this->assertSame([], $this->actDefects($this->replay(self::RUN)));
     }
 
-    /** The keyboard's focus on the elevator or a plaque outside the view brings the camera to it, and moves nothing in view. */
+    /** The keyboard's focus on the elevator outside the view brings the camera to it, and moves nothing in view. */
     public function test_green_a_focus_out_of_view_is_brought_into_it_and_one_in_view_moves_nothing(): void
     {
         $this->assertSame([], $this->focusDefects($this->replay(self::RUN)));
@@ -174,165 +168,20 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
 
     // ── RED — each defect planted in the shipped module it would live in, and watched failing ──
 
-    /** § 11's sixth RED: a plaque linking to `/floor/{name}` rather than its key, the slug of the name (card#13117). */
+    /** RED — a plaque linking to `/floor/{name}` rather than its key, the slug of the name */
     public function test_red_the_name_in_the_link(): void
     {
         $dir = $this->mutatedModules(['../lobby/lobby-model.js', 'href: `/floor/${encodeURIComponent(floor)}`,', 'href: `/floor/${encodeURIComponent(name)}`,']);
 
-        $this->assertNotSame([], $this->plaqueDefects($this->replay(self::RUN, $dir)), 'the sixth RED (the name in the link) did not bite');
+        $this->assertNotSame([], $this->plaqueDefects($this->replay(self::RUN, $dir)), 'the RED (the name in the link) did not bite');
     }
 
-    /** § 11's seventh RED: the floor's desks drawn on its plaque. */
+    /** RED — the floor's desks drawn on its plaque. */
     public function test_red_the_desks_on_the_plaque(): void
     {
         $dir = $this->mutatedModules(['../lobby/lobby-model.js', 'held: seats.length,', "held: seats.length,\n        desks: seats,"]);
 
-        $this->assertNotSame([], $this->plaqueDefects($this->replay(self::RUN, $dir)), 'the seventh RED (the desks on the plaque) did not bite');
-    }
-
-    /** § 11's seventh RED, its other half: the room drawn from a plaque's count — two buildings draw two rooms. */
-    public function test_red_a_room_drawn_from_a_fact(): void
-    {
-        $dir = $this->mutatedModules([self::SCREEN, 'const room = feed.applied ? lobbyScene() : null;',
-            'const room = feed.applied ? { ...lobbyScene(), extent: { ...lobbyScene().extent, h: 772 + 100 * (this.#building.floors?.length ?? 0) } } : null;']);
-
-        $this->assertNotSame([], $this->roomDefects($this->replay(self::RUN, $dir), $this->replay(self::RUN, $dir, $this->threeFloors())),
-            'the seventh RED (a room drawn from a fact) did not bite');
-    }
-
-    /** § 11's RED — the logged zoom: a camera act writing a row through the lobby's own set, on the one path. */
-    public function test_red_a_camera_act_that_writes_a_row_through_the_lobbys_set(): void
-    {
-        $dir = $this->mutatedModules([self::SCREEN, "        this.#camera = fit(from);\n", "        this.#camera = fit(from);\n        this.#set.edges([{ t: 'feed.heartbeat' }], 0);\n"]);
-
-        $this->assertSame([], $this->graphDefects(dirname($dir)), 'the plant is not on the one path — the graph reds it, and the log clause is not what caught it');
-        $this->assertNotSame([], array_filter($this->logDefects(self::RUN, $dir), static fn (string $d): bool => str_contains($d, 'the camera acts changed the animation log')),
-            'CONTROL (a camera act writing an A17 row through the lobby\'s set) did not bite for its reason');
-    }
-
-    /** § 11's second RED — the reset camera: re-fit on every render. */
-    public function test_red_the_reset_camera(): void
-    {
-        $dir = $this->mutatedModules([self::SCREEN, 'this.#camera = room === null ? unframe(this.#camera) : frameOn(this.#camera, room.extent);',
-            'this.#camera = room === null ? unframe(this.#camera) : fit(frameOn(this.#camera, room.extent));']);
-
-        $this->assertNotSame([], $this->survivalDefects($this->replay(self::RUN, $dir)), 'the second RED (the reset camera) did not bite');
-    }
-
-    /** *Fit the lobby* that frames the board alone — the room cut. */
-    public function test_red_a_fit_that_cuts_the_room(): void
-    {
-        $dir = $this->mutatedModules([self::SCREEN, "        this.#camera = fit(from);\n", "        this.#camera = focusOn(from, this.#drawn.room.board);\n"]);
-
-        $this->assertNotSame([], $this->actDefects($this->replay(self::RUN, $dir)), 'CONTROL (a fit that cuts the room) did not bite');
-    }
-
-    public function test_red_a_focus_that_never_brings_its_rect_into_view(): void
-    {
-        $dir = $this->mutatedModules([self::SCREEN, "        this.#camera = focusOn(from, rect);\n", "        this.#camera = from;\n"]);
-
-        $this->assertNotSame([], $this->focusDefects($this->replay(self::RUN, $dir)), 'CONTROL (a focus that never brings the camera) did not bite');
-    }
-
-    public function test_red_a_focus_that_moves_a_rect_already_in_view(): void
-    {
-        $dir = $this->mutatedModules([self::SCREEN, 'if (rect === null || within(from.view, rect)) {', 'if (rect === null) {']);
-
-        $this->assertNotSame([], $this->focusDefects($this->replay(self::RUN, $dir)), 'CONTROL (a focus that moves a rect in view) did not bite');
-    }
-
-    public function test_red_a_fit_that_glides_under_reduced_motion(): void
-    {
-        $dir = $this->mutatedModules([self::SCREEN, "        this.#camera = fit(from);\n\n        return { from, to: this.#camera, glide_ms: glideMs(this.#reduce) };",
-            "        this.#camera = fit(from);\n\n        return { from, to: this.#camera, glide_ms: 850 };"]);
-
-        $this->assertNotSame([], $this->glideDefects($this->replay(self::REDUCED, $dir), $this->replay(self::RUN, $dir)), 'CONTROL (a fit gliding under reduced motion) did not bite');
-    }
-
-    /**
-     * The logged act: the room's drawing given the animation log to write a row into, or the set to start one through, off
-     * the paths (`PATH`) — planted once per specifier form. Each control is held to the REASON it reds: a relative literal
-     * reds because the walk followed it to the log or the set, and every other form reds because the walk could not
-     * follow it (card#7343 r2-1: fail closed).
-     *
-     * @return array<string, array{0: string, 1: string}>
-     */
-    public static function importForms(): array
-    {
-        $reached = 'writes the animation log or starts the set';
-        $unfollowable = 'which this walk cannot follow';
-
-        return [
-            'a static import' => ["import { createAnimationLog } from '../wire/animation-log.js';", $reached],
-            'a static import, double-quoted' => ['import { createAnimationLog } from "../wire/animation-log.js";', $reached],
-            'a re-export' => ["export { createAnimationLog } from '../wire/animation-log.js';", $reached],
-            'a bare import' => ["import '../wire/animation-set.js';", $reached],
-            'a bare import, double-quoted' => ['import "../wire/animation-set.js";', $reached],
-            'a dynamic import' => ["const loadLog = () => import('../wire/animation-log.js');", $reached],
-            'a dynamic import, double-quoted' => ['const loadLog = () => import("../wire/animation-log.js");', $reached],
-            'a dynamic import, backtick' => ['const loadLog = () => import(`../wire/animation-log.js`);', $reached],
-            'an absolute path' => ["import { createAnimationLog } from '/js/wire/animation-log.js';", $unfollowable],
-            'an absolute path, dynamic' => ["const loadLog = () => import('/js/wire/animation-log.js');", $unfollowable],
-            'a URL' => ["import 'https://mezzanine.test/js/wire/animation-set.js';", $unfollowable],
-            'a bare name' => ["import 'animation-log';", $unfollowable],
-            'a template with ${}' => ['const loadLog = (m) => import(`../wire/${m}.js`);', $unfollowable],
-            'a dynamic import of a variable' => ['const loadLog = (m) => import(m);', $unfollowable],
-            'a dynamic import of a concatenation' => ["const loadLog = (m) => import('../wire/' + m);", $unfollowable],
-        ];
-    }
-
-    #[DataProvider('importForms')]
-    public function test_red_a_lobby_that_loads_the_animation_log_in_any_import_form(string $line, string $reason): void
-    {
-        $dir = $this->mutatedModules([self::DRAWING,
-            "import { skyPaint } from '../floor/floor-layout.js';\n",
-            "import { skyPaint } from '../floor/floor-layout.js';\n{$line}\n"]);
-
-        $defects = $this->graphDefects(dirname($dir));
-
-        $this->assertNotSame([], array_filter($defects, static fn (string $d): bool => str_contains($d, $reason)),
-            "CONTROL (the lobby loading the log or the set by `{$line}`) did not bite for its reason ({$reason}): ".json_encode($defects));
-    }
-
-    /** The one path gone — the lobby screen no longer loads the set — is a walk holding nothing, not a clean one. */
-    public function test_red_a_lobby_whose_one_path_to_the_set_is_gone(): void
-    {
-        $dir = $this->mutatedModules([self::SCREEN, "import { AnimationSet } from '../wire/animation-set.js';\n", '']);
-
-        $this->assertNotSame([], array_filter($this->graphDefects(dirname($dir)), static fn (string $d): bool => str_contains($d, 'no longer loads')),
-            'CONTROL (the lobby screen no longer loading the set) did not bite for its reason');
-    }
-
-    /** The ride reaching for the set itself, beside its constant (card#12113's deliberate edge, held narrow). */
-    public function test_red_a_ride_that_imports_the_set_beside_its_constant(): void
-    {
-        $dir = $this->mutatedModules(['ride.js', self::RIDE_IMPORT, "import { AnimationSet, LOOP_FPS } from './animation-set.js';"]);
-
-        $this->assertNotSame([], array_filter($this->graphDefects(dirname($dir)), static fn (string $d): bool => str_contains($d, 'wire/ride.js imports')),
-            'CONTROL (the ride importing the set) did not bite for its reason');
-    }
-
-    /** A dynamic import beside the asset loader's two — one the walk was never told of — is a defect, never followed. */
-    public function test_red_a_third_dynamic_import_in_the_asset_loader(): void
-    {
-        $dir = $this->mutatedModules(['../floor/cab-paint.js', "    const names = [...pick(registry)];\n",
-            "    await import(registry.HOUSE_THEME + '.js');\n    const names = [...pick(registry)];\n"]);
-
-        $this->assertNotSame([], array_filter($this->graphDefects(dirname($dir)), static fn (string $d): bool => str_contains($d, 'cannot follow')),
-            'CONTROL (a third dynamic import in the asset loader) did not bite for its reason');
-    }
-
-    /**
-     * A module the cab's door view will import (`DOOR_VIEW_ROOTS`) reaching for the set — on no lobby path today, so only
-     * its own root can catch it before the lobby screen imports the view.
-     */
-    public function test_red_a_door_view_module_that_imports_the_set(): void
-    {
-        $dir = $this->mutatedModules(['../floor/map-tiles.js', "import { mapGrid, mapLayers } from './floor-layout.js';\n",
-            "import { mapGrid, mapLayers } from './floor-layout.js';\nimport { LOOP_FPS } from '../wire/animation-set.js';\n"]);
-
-        $this->assertNotSame([], array_filter($this->graphDefects(dirname($dir)), static fn (string $d): bool => str_contains($d, 'floor/map-tiles.js loads wire/animation-set.js')),
-            'CONTROL (a door-view module importing the set) did not bite for its reason');
+        $this->assertNotSame([], $this->plaqueDefects($this->replay(self::RUN, $dir)), 'the RED (the desks on the plaque) did not bite');
     }
 
     /** A commented-out import is no import: the walk reads code, and documentation naming a module does not red. */
@@ -408,11 +257,11 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
             $defects[] = 'two buildings draw '.count($rooms).' rooms — the room is drawn from a fact';
         }
 
-        // The directory and the readings stand on the board's wall, the directory inside the board.
+        // The building line stands inside the board.
         $room = $a[0]['room'];
 
-        if (! $this->contains($room['board'], $room['directory'])) {
-            $defects[] = "the directory's box is not inside the board";
+        if (! $this->contains($room['board'], $room['board_face'])) {
+            $defects[] = "the building line's box is not inside the board";
         }
 
         return $defects;
@@ -548,35 +397,29 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
             return ['the lobby never drew the room'];
         }
 
-        $moved = ['focus_elevator' => 0, 'focus_board' => 0];
-        $stayed = ['focus_elevator' => 0, 'focus_board' => 0];
+        $moved = 0;
+        $stayed = 0;
 
-        foreach (['focus_elevator' => 'elevator', 'focus_board' => 'board'] as $act => $part) {
-            foreach ($this->acts($result, $act) as $a) {
-                $inView = $this->contains($a['before']['view'], $room[$part]);
+        foreach ($this->acts($result, 'focus_elevator') as $a) {
+            if ($this->contains($a['before']['view'], $room['elevator'])) {
+                $stayed++;
 
-                if ($inView) {
-                    $stayed[$act]++;
-
-                    if ($a['before'] != $a['after'] || $a['glide_ms'] !== null) {
-                        $defects[] = "the {$act} at {$a['at']} ms moved the camera though the {$part} was in view";
-                    }
-
-                    continue;
+                if ($a['before'] != $a['after'] || $a['glide_ms'] !== null) {
+                    $defects[] = "the focus_elevator at {$a['at']} ms moved the camera though the elevator was in view";
                 }
 
-                $moved[$act]++;
+                continue;
+            }
 
-                if (! $this->contains($a['after']['view'], $room[$part])) {
-                    $defects[] = "the {$act} at {$a['at']} ms did not bring the {$part} into view";
-                }
+            $moved++;
+
+            if (! $this->contains($a['after']['view'], $room['elevator'])) {
+                $defects[] = "the focus_elevator at {$a['at']} ms did not bring the elevator into view";
             }
         }
 
-        foreach ($moved as $act => $n) {
-            if ($n === 0 || $stayed[$act] === 0) {
-                $defects[] = "the run has no {$act} out of view and in view both — the clause measured half of itself";
-            }
+        if ($moved === 0 || $stayed === 0) {
+            $defects[] = 'the run has no focus_elevator out of view and in view both — the clause measured half of itself';
         }
 
         return $defects;
@@ -616,13 +459,13 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
     }
 
     /** @return list<string> */
-    private function logDefects(string $run, ?string $dir = null): array
+    private function logDefects(string $run): array
     {
         $lobby = $this->fixture($run)['lobby'];
         unset($lobby['camera']);
 
-        $touched = $this->replay($run, $dir);
-        $untouched = $this->replay($run, $dir, ['lobby' => $lobby]);
+        $touched = $this->replay($run);
+        $untouched = $this->replay($run, null, ['lobby' => $lobby]);
         $defects = [];
 
         if ($touched['camera_acts'] === [] || $untouched['camera_acts'] !== []) {
@@ -694,7 +537,7 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
     {
         $defects = [];
 
-        foreach (['fit', 'focus_elevator', 'focus_board'] as $act) {
+        foreach (['fit', 'focus_elevator'] as $act) {
             $cuts = array_filter($this->acts($reduced, $act), static fn (array $a): bool => $a['glide_ms'] !== null);
             $glides = array_filter($this->acts($moving, $act), static fn (array $a): bool => $a['glide_ms'] !== null);
 

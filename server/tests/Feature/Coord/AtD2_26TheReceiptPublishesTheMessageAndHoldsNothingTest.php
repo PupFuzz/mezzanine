@@ -35,7 +35,7 @@ class AtD2_26TheReceiptPublishesTheMessageAndHoldsNothingTest extends CoordTestC
         $this->assertSame(0, DB::table('feed_outbox')->where('t', 'coord.thread')->count());
         $this->assertSame(2, DB::table('coord_deliveries')->count());
         $this->assertSame($before, $this->store(), 'a receipt wrote a row outside the digest store and the feed');
-        $this->assertSame(2, $this->counter(CoordCounters::RECEIVED.$this->install['hook']));
+        $this->assertSame(2, $this->globalCounter(CoordCounters::RECEIVED.$this->install['hook']));
     }
 
     public function test_green_the_actions_it_does_not_derive_from_publish_nothing_and_commit_no_digest(): void
@@ -49,9 +49,9 @@ class AtD2_26TheReceiptPublishesTheMessageAndHoldsNothingTest extends CoordTestC
         $this->assertSame([], $this->rounds());
         $this->assertSame(0, DB::table('feed_outbox')->count());
         $this->assertSame(0, DB::table('coord_deliveries')->count(), 'D1 § 18.8 step 8: an ignored delivery commits no digest');
-        $this->assertSame(3, $this->counter(CoordCounters::IGNORED.'issues'));
-        $this->assertSame(1, $this->counter(CoordCounters::IGNORED.'ping'));
-        $this->assertSame(0, $this->counter(CoordCounters::RECEIVED.$this->install['hook']),
+        $this->assertSame(3, $this->globalCounter(CoordCounters::IGNORED.'issues'));
+        $this->assertSame(1, $this->globalCounter(CoordCounters::IGNORED.'ping'));
+        $this->assertSame(0, $this->globalCounter(CoordCounters::RECEIVED.$this->install['hook']),
             'an ignored delivery never reaches step 9, which is what `coord_delivery_received` counts');
         $this->assertSame($before, $this->store());
     }
@@ -61,7 +61,7 @@ class AtD2_26TheReceiptPublishesTheMessageAndHoldsNothingTest extends CoordTestC
         $this->deliver('closed', $this->install)->assertStatus(202);
         $this->deliver('closed', $this->install)->assertStatus(202);
 
-        $this->assertSame(2, $this->counter(CoordCounters::IGNORED.'issues'),
+        $this->assertSame(2, $this->globalCounter(CoordCounters::IGNORED.'issues'),
             'D1 § 18.8.1: the ignored counter counts deliveries, not distinct ones');
     }
 

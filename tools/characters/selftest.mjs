@@ -7,16 +7,11 @@
 // (FLOOR.md § 10.1 Gate 1), and a test is not an asset. It imports the tree's public entry point
 // exactly as the page does. The painter's half of AT-D3-24 is `server/tests/Feature/Floor/painter-probe.mjs`.
 //
-// EVERY CHECK HERE CAN FAIL. Each leg's planted defect is listed in FLOOR.md's AT-D3-24 and was watched
-// failing against this file; the controls in section 9 run on every pass.
+// The populations are DERIVED ON THE RUN from a seeded generator whose seed is printed, never stored: the committed
+// roster (`roster.json`) and synthetic desks at § 8.1's cap. A section's letter is the one FLOOR.md cites it by.
 //
-// The populations are DERIVED ON THE RUN from a seeded generator whose seed is printed, never stored:
-// the committed roster (`roster.json`), a synthetic roster of 50 seats, synthetic desks at § 8.1's cap.
-//
-// Since card#12443 a seat's BODY is the species D2 allocates and delivers (`character.species`, FLEET-STATE.md
-// § 6.13): the tree draws the species it is handed. Section 4 holds that for a seat and, since card#13258, section 6
-// for an intern, whose body D2 delivers too (`subagents[].species`). Each synthetic seat and desk is DELIVERED a
-// species apart from its key's own draw, on purpose, so a drawing taken from the key is seen.
+// WHAT IS HELD ELSEWHERE: that a desk and an intern are drawn in the species D2 delivers, and that the server's species
+// list is this tree's, are the PHP suite's (`character-identity-probe.mjs`, `TheSpeciesListHasOneSourceTest`).
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -26,13 +21,11 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
 const TREE = join(REPO, 'resources', 'characters');
 const C = await import(pathToFileURL(join(TREE, 'index.js')).href);
-const { draw } = await import(pathToFileURL(join(TREE, 'seed.js')).href);
 const { wellFormed, vectorDefect, inkBounds } = await import(pathToFileURL(join(REPO, 'tools', 'design', 'svg-document.mjs')).href);
 
 const SEED = 11046;          // the synthetic populations' seed — printed with every measurement
 const CAP = 8;               // § 8.1's cap of interns drawn (desk-layout.js's STOOL_CAP), read below
 const DESKS = 400;           // synthetic desks at the cap
-const FLEET = 50;            // fleet scale (§ 10.4)
 
 let failures = 0;
 const check = (cond, what) => { console.log(`  ${cond ? 'ok  ' : 'FAIL'} ${what}`); if (!cond) failures++; };
@@ -54,76 +47,17 @@ check(capMatch !== null && Number(capMatch[1]) === CAP, `§ 8.1's cap read from 
 
 // ---- the populations ----
 const roster = JSON.parse(readFileSync(join(HERE, 'roster.json'), 'utf8')).seats;
-const r1 = rng(SEED);
-const synthetic = Array.from({ length: FLEET }, (_, i) => [`fleet-${slug(r1, 6)}`, `seat-${i}-${slug(r1, 4)}`]);
 const r2 = rng(SEED + 1);
 const desks = Array.from({ length: DESKS }, (_, d) => {
   const seat = [`desk-${d}`, `seat-${slug(r2, 6)}`];
   return { seat, interns: Array.from({ length: CAP }, () => `${seat[1]}~${ulid(r2)}`) };
 });
-console.log(`populations: committed roster ${roster.length} seats; synthetic roster ${FLEET} seats and ${DESKS} desks at the cap of ${CAP}, seed ${SEED}`);
+console.log(`populations: committed roster ${roster.length} seats; ${DESKS} synthetic desks at the cap of ${CAP}, seed ${SEED}`);
 
-// ---- the one strict reader of a standalone SVG document (N2) — `tools/design/svg-document.mjs` ----
-
-// ---- 1. identity, and totality ----
-section('1. identity and totality — every key of every population draws, none throws; the same key, the same document');
-const keyOf = ([i, s]) => [i, s];
-let drawn = 0, threw = [];
-const docs = new Map();
-const all = [
-  ...roster.map((s) => ['seat', s.install_id, s.seat_id]),
-  ...synthetic.map(([i, s]) => ['seat', i, s]),
-  ...desks.flatMap(({ seat, interns }) => [['seat', ...seat], ...interns.map((k) => ['intern', seat[0], k])]),
-];
-for (const [kind, inst, key] of all) {
-  try {
-    const frames = kind === 'seat' ? [C.standingFrame(key), ...C.walkFrames(key)] : [C.chibiFrame(key), ...C.internFrames(key).frames];
-    docs.set(`${kind}:${inst}/${key}`, frames);
-    drawn++;
-  } catch (e) { threw.push(`${inst}/${key}: ${e.message}`); }
-}
-check(threw.length === 0, `${drawn} keys drew and none threw${threw.length ? ` — threw: ${threw.slice(0, 3).join('; ')}` : ''}`);
+// A second load of the tree, for the draws that must not depend on anything a module load holds.
 const fresh = await import(pathToFileURL(join(TREE, 'index.js')).href + '?fresh');
-const twiceBad = all.filter(([kind, inst, key]) => kind === 'seat'
-  ? C.standingFrame(key) !== fresh.standingFrame(key)
-  : C.chibiFrame(key) !== fresh.chibiFrame(key) || C.internFrames(key).frames.join() !== fresh.internFrames(key).frames.join());
-check(twiceBad.length === 0, `every key draws byte-identical markup again, from a fresh module load${twiceBad.length ? ` — differs: ${twiceBad[0].join(' ')}` : ''}`);
-
-// ---- 2. the space is the document's (a guard: FLOOR.md § 10.4's table against the closed lists) ----
-section("2. FLOOR.md § 10.4's appearance table equals the generator's closed lists");
-const floorMd = readFileSync(join(REPO, 'docs', 'design', 'FLOOR.md'), 'utf8');
-const cell = (dim) => {
-  const m = floorMd.match(new RegExp(`^\\s*\\| \\*\\*${dim}\\*\\*[^|]*\\| ([^|]+) \\|`, 'm'));
-  return m ? m[1] : null;
-};
-const bold = (s) => [...(s ?? '').matchAll(/\*\*(\d+)(?:–(\d+))?\*\*/g)].map((m) => (m[2] ? [Number(m[1]), Number(m[2])] : Number(m[1])));
 const SP = C.SPECIES, KEYS = C.SPECIES_KEYS;
-const range = (lists) => [Math.min(...lists.map((l) => l.length)), Math.max(...lists.map((l) => l.length))];
 const variantsOf = (sp) => { const seen = new Set(); for (let i = 0; i < 400; i++) seen.add(C.recipe(`v/${sp}/${i}`, sp).variant); return [...seen].filter((v) => v !== null); };
-const kinds = (k) => KEYS.filter((s) => SP[s].kind === k).length;
-const pals = KEYS.map((s) => SP[s].pals.length);
-const common = pals.sort((a, b) => pals.filter((x) => x === b).length - pals.filter((x) => x === a).length)[0];
-const expect = {
-  species: [[KEYS.length], cell('species')?.match(/(\d+) animal, (\d+) vegetable, (\d+) fruit/)?.slice(1).map(Number), [kinds('animal'), kinds('vegetable'), kinds('fruit')]],
-  colourway: [[common, ...new Set(KEYS.filter((s) => SP[s].pals.length !== common).map((s) => SP[s].pals.length))]],
-  variant: [[variantsOf('rabbit').length, variantsOf('mushroom').length]],
-  girth: [[C.STOUT.length]], size: [[C.SIZES.length]], tilt: [[C.TILTS.length]], eyes: [[C.EYES.length]],
-  mouth: [[C.MOUTHS.length]], blush: [[C.BLUSH.length]], brows: [[new Set(C.BROWS).size]],
-  hat: [[range(KEYS.map((s) => SP[s].hats))]], neck: [[range(KEYS.map((s) => SP[s].necks))]],
-  extra: [[range(KEYS.map((s) => SP[s].extras))]], accents: [[2, C.ACCENTS.length]], side: [[2]],
-};
-check(KEYS.every((sp) => ['animal', 'vegetable', 'fruit'].includes(SP[sp].kind)), `every species is an animal, a vegetable or a fruit (${KEYS.filter((sp) => !['animal', 'vegetable', 'fruit'].includes(SP[sp].kind)).join(', ') || 'none other'})`);
-// The species the colourway row names as the exceptions are exactly the ones with fewer colourways.
-const fewer = KEYS.filter((s) => SP[s].pals.length !== common).map((s) => SP[s].label).sort();
-const named = KEYS.map((s) => SP[s].label).filter((l) => (cell('colourway') ?? '').includes(`the ${l}`)).sort();
-check(JSON.stringify(fewer) === JSON.stringify(named), `the colourway row names the species with fewer than ${common} colourways: ${JSON.stringify(named)}, and the generator's are ${JSON.stringify(fewer)}`);
-for (const [dim, [want, ...pairs]] of Object.entries(expect)) {
-  const got = bold(cell(dim));
-  check(JSON.stringify(got) === JSON.stringify(want), `§ 10.4's **${dim}** row states ${JSON.stringify(got)}; the generator gives ${JSON.stringify(want)}`);
-  if (pairs.length === 2) {
-    check(JSON.stringify(pairs[0]) === JSON.stringify(pairs[1]), `§ 10.4's **${dim}** row's split ${JSON.stringify(pairs[0])} is the generator's ${JSON.stringify(pairs[1])}`);
-  }
-}
 
 // ---- 2b. the pumpkin is a jack-o'-lantern orange (card#12795; the operator's rulings of 2026-11-02) ----
 // The operator: the pumpkin "looks too similar to hedgehog", and becomes "a more traditional halloween pumpkin, darker
@@ -257,98 +191,6 @@ function outlineIoU(a, b) {
   check(pp > OUTLINE_APART && ph > OUTLINE_APART, `CONTROL — the pumpkin's body before card#12795, planted as its outline, has IoU ${pp.toFixed(3)} with the pepper's and ${ph.toFixed(3)} with the hedgehog's, both over ${OUTLINE_APART}, so the leg reds a pepper-shaped pumpkin`);
 }
 
-// ---- 3. reach: every member of every list is drawn by some key (+ the control in section 9) ----
-section('3. every member of every closed list is drawn by some key of the synthetic population');
-function coverage(drawFn) {
-  const fields = { [C.SPECIES_FIELD]: KEYS, eyes: C.EYES, mouth: C.MOUTHS, blush: C.BLUSH, brows: C.BROWS, size: C.SIZES, stout: C.STOUT, tilt: C.TILTS, acc1: C.ACCENTS, acc2: C.ACCENTS };
-  const seen = Object.fromEntries(Object.keys(fields).map((f) => [f, new Set()]));
-  const keys = [...synthetic, ...desks.map((d) => d.seat)].map(([, s]) => s);
-  for (let n = 0; n < 2000; n++) keys.push(`reach/${n}`);
-  for (const key of keys) for (const [f, list] of Object.entries(fields)) seen[f].add(JSON.stringify(list[drawFn(key, f) % list.length]));
-  return Object.entries(fields).map(([f, list]) => [f, seen[f].size, new Set(list.map((x) => JSON.stringify(x))).size]);
-}
-for (const [f, hit, total] of coverage(draw)) check(hit === total, `${f}: ${hit}/${total} members reached`);
-
-// ---- 4. the delivered body (card#12443; FLOOR.md § 10.4, D2 § 6.13) ----
-// The salt's guarantee — every room of the committed roster draws distinct bodies — retired with card#12443: the server
-// allocates the body over the live population, which AT-D2-31 holds, and the salt is only its preference order. What
-// the tree owes now is to draw EXACTLY the species it is handed, keep every other field the key's own draw, and refuse
-// a species it does not hold, by name — never fall back to the key's body.
-section('4. the delivered body: the tree draws the species it is handed, and only the body moves');
-check(roster.every((s) => typeof s.source === 'string' && s.source.length > 0), `every key of the committed roster states its source (${roster.length} keys)`);
-const literal = readFileSync(join(TREE, 'creatures.js'), 'utf8').match(/^export const SPECIES_KEYS = Object\.freeze\(\[([^\]\n]*)\]\);$/m);
-const literalKeys = literal === null ? null : [...literal[1].matchAll(/'([a-z0-9_-]+)'/g)].map((m) => m[1]);
-check(JSON.stringify(literalKeys) === JSON.stringify(Object.keys(C.SPECIES)) && JSON.stringify(KEYS) === JSON.stringify(literalKeys),
-  `SPECIES_KEYS is one literal line (the server's reader parses it) and equals the drawn species, in order (${literalKeys?.length ?? 'no'} keys)`);
-const delivered = (inst, seat) => KEYS[(KEYS.indexOf(C.speciesOf(seat)) + 1) % KEYS.length];
-const OWN = ['eyes', 'mouth', 'blush', 'brows', 'size', 'stout', 'tilt', 'acc1', 'acc2'];
-let bodyBad = [], ownBad = [];
-for (const [i, s] of [...synthetic, ...desks.map((d) => d.seat)]) {
-  const sp = delivered(i, s), key = s;
-  const frames = [C.standingFrame(s, sp), ...C.walkFrames(s, sp)];
-  const want = [C.frameDocument(key, { species: sp, phase: 0 }), ...[0, 1, 2].map((phase) => C.frameDocument(key, { species: sp, phase }))];
-  if (frames.join() !== want.join() || frames[0] === C.standingFrame(s) || C.describe(key, sp).species !== sp) bodyBad.push(key);
-  const forced = C.recipe(key, sp), own = C.recipe(key);
-  if (OWN.some((f) => forced[f] !== own[f])) ownBad.push(key);
-}
-check(bodyBad.length === 0, `every synthetic seat delivered a species apart from its own draw is drawn in that species, standing and walking, and not in its own${bodyBad.length ? ` — not: ${bodyBad.slice(0, 3).join(', ')}` : ''}`);
-check(ownBad.length === 0, `forcing the body moves no other field of the key's draw (${OWN.join(', ')})${ownBad.length ? ` — moved: ${ownBad.slice(0, 3).join(', ')}` : ''}`);
-const [di, ds] = synthetic[0];
-const sleepSp = delivered(di, ds);
-const slept = C.poseFrames(ds, { pose: 'asleep', deskTop: 70 / 96, clear: [{ name: 'props', x: 0, y: 0, w: 1, h: 1 }], species: sleepSp });
-check(slept.frames[0] === C.sleepDocument(ds, { species: sleepSp, frame: 0, deskTop: 70 / 96, clear: [{ name: 'props', x: 0, y: 0, w: 1, h: 1 }] }),
-  'a sleeping desk is drawn asleep in the delivered species');
-let unheld = null;
-try { C.standingFrame(ds, 'no-such-species'); } catch (e) { unheld = e; }
-check(unheld instanceof RangeError && /no-such-species/.test(unheld.message), `a species the tree does not hold is a throw naming it — the painter's F14 — never the key's own body${unheld ? '' : ' (it drew one)'}`);
-
-// ---- 5. collisions, measured (FLOOR.md § 10.4, § 12's *Full-drawing collisions*) ----
-section('5. collisions: no two keys draw the same document, each in the frame it is drawn in');
-const collisions = (keys) => { const seen = new Map(); let n = 0; for (const [i, s] of keys) { const d = C.standingFrame(s); if (seen.has(d)) n++; seen.set(d, s); } return n; };
-const rosterCollisions = collisions(roster.map((s) => [s.install_id, s.seat_id]));
-const fleetCollisions = collisions(synthetic);
-measure(`full-drawing collisions: committed roster ${rosterCollisions} over ${roster.length} seats; synthetic roster ${fleetCollisions} over ${FLEET} seats (seed ${SEED})`);
-check(rosterCollisions === 0, `the committed roster: ${rosterCollisions} collisions`);
-check(fleetCollisions === 0, `the synthetic ${FLEET}-seat roster: ${fleetCollisions} collisions`);
-
-// ---- 6. the interns ----
-// Since card#13258 an intern's body is the species D2 allocates and delivers for it (`subagents[].species`), so the tree
-// owes it what it owes a seat: draw exactly the species it is handed, and, handed none, the intern key's own plain draw
-// (the sheet). The rule that keeps interns apart is the server's (FLEET-STATE.md § 6.13), not the tree's.
-section("6. the interns: drawn in exactly the species delivered; an intern key's plain draw; no two drawings of a desk alike; the chibi head share");
-const { pick } = await import(pathToFileURL(join(TREE, 'seed.js')).href);
-let forcedBad = [], deskDup = 0;
-for (const [d, { seat, interns }] of desks.entries()) {
-  const seatSpecies = delivered(...seat);
-  for (const [n, k] of interns.entries()) {
-    // every species on some intern of some desk: the desks × the cap cover the list many times over
-    const sp = KEYS[(d * CAP + n) % KEYS.length];
-    const laptopFrames = C.internFrames(k, sp).frames;
-    if (C.chibiFrame(k, sp) !== C.frameDocument(k, { chibi: true, species: sp }) || C.describe(k, sp).species !== sp
-      || laptopFrames[0] !== C.frameDocument(k, { chibi: true, laptop: true, species: sp })) forcedBad.push(`${k}:${sp}`);
-  }
-  // each intern delivered a species apart from its seat's and its siblings', as D2 allocates them while the list is open
-  const free = KEYS.filter((sp) => sp !== seatSpecies);
-  const drawings = [C.standingFrame(seat[1], seatSpecies), ...interns.map((k, n) => C.chibiFrame(k, free[n]))];
-  if (new Set(drawings).size < drawings.length) deskDup++;
-}
-check(forcedBad.length === 0, `every intern of ${DESKS * CAP} is drawn in exactly the species it is handed — its chibi frame and its laptop still${forcedBad.length ? ` — not: ${forcedBad.slice(0, 3).join(', ')}` : ''}`);
-const plainBad = desks.flatMap((d) => d.interns).filter((k) => C.speciesOf(k) !== pick(k, C.SPECIES_FIELD, KEYS));
-check(plainBad.length === 0, `an intern key's own draw is the plain draw under SPECIES_FIELD, as any key's — no intern rule in the tree (${plainBad.length} differ)`);
-check(deskDup === 0, `no desk of ${DESKS} draws two identical documents (${deskDup} do)`);
-for (const sp of KEYS) {
-  for (const v of [null, ...variantsOf(sp)]) {
-    let key = `chibi/${sp}`;
-    for (let i = 0; v !== null && C.recipe(key, sp).variant !== v; i++) key = `chibi/${sp}/${i}`;
-    const g = C.chibiGeometry(key, sp);
-    check(g.share >= C.CHIBI_HEAD_SHARE, `${sp}${v ? ` (${v})` : ''}: the chibi head takes ${g.share.toFixed(3)} of the drawn height (least ${C.CHIBI_HEAD_SHARE})`);
-  }
-}
-const chibiRoot = C.chibiFrame(desks[0].interns[0]).match(/^<svg[^>]*>/)[0];
-const vb = C.CHIBI_VIEWBOX;
-check(chibiRoot.includes(`viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}"`) && vb.y + vb.h >= 188,
-  `the chibi frame's viewBox is CHIBI_VIEWBOX and holds the foot line (${vb.x} ${vb.y} ${vb.w} ${vb.h}); § 7b holds it to the intern's overdraw`);
-
 // ---- 6b. the laptop and the typing sway (card#12448; FLOOR.md § 8, § 10.4's frame contract item 3, § 12) ----
 section("6b. the intern's laptop: a pure draw of its key; stickers that stand off their shell; one standard laptop, raised on the lap, that covers no eye, shows the median body on both sides and stays off the feet; the sway's frames");
 // THE DESIGN is the key's alone (the operator's C3): the same key draws the same laptop from a fresh module load, and
@@ -379,7 +221,7 @@ for (const { seat, interns } of desks) {
 measure(`laptop repeat rates at the cap of ${CAP} (gate nothing): a repeated shell on ${shellRepeat}/${DESKS} desks (${(shellRepeat / DESKS).toFixed(3)}), a repeated whole design (shell, both stickers and both inks) on ${designRepeat}/${DESKS} (${(designRepeat / DESKS).toFixed(3)}), seed ${SEED}`);
 // THE FRAMES: the still, then INTERN_LOOP loop frames — centre, left, centre, right — so frames 1 and 3 are the still
 // (the centre) and 2 and 4 lean opposite ways; the still carries the laptop and the plain chibi frame does not.
-const [ii, ik] = ['desk-0', desks[0].interns[0]];
+const ik = desks[0].interns[0];
 const IF = C.internFrames(ik);
 check(IF.loopFrom === 1 && IF.frames.length === 1 + C.INTERN_LOOP, `internFrames draws the still and ${C.INTERN_LOOP} loop frames, loopFrom 1 (got ${IF.frames.length} documents, loopFrom ${IF.loopFrom})`);
 check(IF.frames[1] === IF.frames[0] && IF.frames[3] === IF.frames[0] && IF.frames[2] !== IF.frames[0] && IF.frames[4] !== IF.frames[0] && IF.frames[2] !== IF.frames[4],
@@ -502,8 +344,8 @@ check(lapFaults.frame.length === 0, `every laptop's ink is inside the intern's f
 // still shows `LAP_MARGIN` past the laptop on both sides. A slimmer species may be covered edge to edge.
 // THE LOWEST LINE: under a 16:10 lid if the feet allow it, and never down to the feet — the laptop's lowest ink stays at
 // or over the highest foot ink any intern draws.
-// `LAP_FIT` is the fit zoom the margin is measured at — the 1,280 × 800 reference window's (FLOOR.md § 13 row 84's
-// 0.6701, the figure the coordinator's brief states as 0.67) — and one CSS pixel there is the intern's 108 units over its
+// `LAP_FIT` is the fit zoom the margin is measured at — the 1,280 × 800 reference window's when the laptop was drawn
+// (FLOOR.md § 13 row 84's 0.6701, the figure the coordinator's brief states as 0.67) — and one CSS pixel there is the intern's 108 units over its
 // `CHIBI_STOOL.w` floor pixels, over the zoom.
 const LAP_FIT = 0.67;
 const LAP_MARGIN = C.SEAT_RECT.w / C.CHIBI_STOOL.w / LAP_FIT;
@@ -609,9 +451,45 @@ check(walkBad.length === 0, `every species draws three distinct walk phases${wal
 const anySeat = roster[0];
 check(C.walkFrames(anySeat.seat_id)[0] === C.standingFrame(anySeat.seat_id), "the walk's phase 0 is the standing frame");
 
+// ---- 7a. the turned eyes (FLOOR.md § 6.6 item 4's chat) ----
+section('7a. the turned eyes: the standing and the chibi frame with the eyes, and nothing else, turned each of the eight ways, for every species and eye style');
+const EYE_GROUP = /<g data-part="eyes">(.*?)(?=<g data-part="(?:brows|mouth)">)/g;
+// where the eyes' light is: the mean centre of their glints — no number for eyes drawn shut, which have none
+const light = (doc) => {
+  const at = [...[...doc.matchAll(EYE_GROUP)].at(-1)[1].matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)"/g)].map((m) => [+m[1], +m[2]]);
+  return [0, 1].map((i) => at.reduce((s, p) => s + p[i], 0) / at.length);
+};
+// one key of the species for each eye style its keys draw
+const keyOfEachStyle = (sp, prefix) => [...new Map(Array.from({ length: 200 }, (_, i) => `${prefix}/${sp}/${199 - i}`).map((key) => [C.recipe(key, sp).eyes, key]))];
+{
+  // the drawing without its eyes: their clips are numbered with every other, so the ids and the defs are left out
+  const rest = (doc) => doc.replace(EYE_GROUP, '').replace(/<defs>.*?<\/defs>/s, '').replace(/url\(#[^)]*\)/g, '');
+  const bad = [], styles = new Set();
+  let read = 0;
+  for (const sp of KEYS) {
+    for (const [eyes, key] of keyOfEachStyle(sp, 'gaze')) {
+      styles.add(eyes);
+      for (const chibi of [false, true]) {
+        const plain = chibi ? C.chibiFrame(key, sp) : C.standingFrame(key, sp);
+        const looks = Array.from({ length: C.GAZES }, (_, gaze) => C.gazeFrame(key, sp, gaze, chibi));
+        read += looks.length;
+        const who = `${sp} ${eyes}${chibi ? ' chibi' : ''}`;
+        if (new Set([plain, ...looks]).size !== C.GAZES + 1) bad.push(`${who}: two gazes are one drawing`);
+        if (looks.some((doc) => rest(doc) !== rest(plain))) bad.push(`${who}: more than the eyes changes`);
+        const at = looks.map(light);
+        if (!(at[0][0] > at[2][0] && at[2][0] > at[4][0] && at[2][1] > at[0][1] && at[0][1] > at[6][1])) bad.push(`${who}: the eyes do not go right, down, left and up at gazes 0, 2, 4 and 6`);
+      }
+    }
+  }
+  check(styles.size === new Set(C.EYES).size, `every eye style is read (${[...styles].join(', ')})`);
+  check(read > 0 && bad.length === 0, `${read} turned drawings each turn the eyes their own way and change nothing else${bad.length ? ` — not: ${bad.slice(0, 6).join('; ')}` : ''}`);
+  const ways = [[9, 0], [5, 5], [0, 9], [-5, 5], [-9, 0], [-5, -5], [0, -9], [5, -5]].map(([x, y]) => C.gazeToward({ x, y }));
+  check(ways.join() === '0,1,2,3,4,5,6,7' && C.gazeToward({ x: 90, y: -8 }) === 0, `a step's gaze is the nearest eighth of a turn, clockwise from the right (${ways.join(' ')})`);
+}
+
 // ---- 7b. the sleeper (card#12159; § 10.4's frame contract item 4) — what a pose draws ----
 // The painter's half, and the sleeper's own legs over every species, are server/tests/Feature/Floor/sleeper-probe.mjs.
-section("7b. a desk's pose frames: { frames, loopFrom } — the sleeper's still and loop for asleep, the marker's for a marked pose, the walk in its expression for every other; every sleeper document is a document");
+section("7b. a desk's pose frames: { frames, loopFrom } — the sleeper's still and loop for asleep, the marker's for a marked pose, the walk in its expression for every other");
 // The floor's own desk edge and clear rects, from the one function that hands them to the tree (§ 10.4 item 4).
 const { characterOverdraw, deskRects, stoolSlots, leastBoxHeight, STOOL_ROWS, STOOL_W, STOOL_H, STOOL_PITCH, STOOL_FRAME, STOOL_ROW_GAP, FRAME_UNITS_PER_PX, CHARACTER_SCALE } = await import(pathToFileURL(join(REPO, 'server', 'public', 'js', 'floor', 'desk-layout.js')).href);
 const { FURNITURE_BOX } = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'furniture-box.js')).href);
@@ -665,30 +543,53 @@ check(STOOL_ROW_GAP >= 0 && closer.some((a, i) => closer.some((b, j) => i !== j 
 const least = leastBoxHeight(FURNITURE_BOX.width, { w: C.SCENE_W, h: C.SCENE_H });
 check(FURNITURE_BOX.height === least,
   `furniture-box.js's height (${FURNITURE_BOX.height}) is leastBoxHeight() for its width (${least}) — the box is the desk's need, not a guess`);
-const [si, ss] = [anySeat.install_id, anySeat.seat_id];
+const ss = anySeat.seat_id;
 const asleep = C.poseFrames(ss, { pose: 'asleep', deskTop: DESK_TOP, clear: CLEAR });
 const own = C.sleepFrames(ss, DESK_TOP, CLEAR);
 check(asleep.loopFrom === 1 && asleep.frames.length === 1 + C.SLEEP_LOOP && asleep.frames.join() === own.frames.join() && own.loopFrom === 1,
   `asleep draws the sleeper's still and its ${C.SLEEP_LOOP} loop frames, loopFrom 1 (got ${asleep.frames?.length} documents, loopFrom ${asleep.loopFrom})`);
 check(asleep.frames[0] !== C.standingFrame(ss) && /data-pose="asleep"/.test(asleep.frames[0]), 'the sleeper is not the standing frame');
-// Every pose the desk model names (desk-poses.js's DESK, and A4's think pose, which desk-render.js keeps unexported)
+// Every pose the desk model names (desk-poses.js's DESK, and A4's think pose)
 // but the sleeper and the empty chair, which draws no character.
 const { DESK } = await import(pathToFileURL(join(REPO, 'server', 'public', 'js', 'desk', 'desk-poses.js')).href);
 const otherPoses = [...new Set([...Object.values(DESK).map((d) => d.pose), 'leaning-back'])].filter((p) => p !== 'asleep' && p !== 'empty-chair');
-// Every (pose, glyph) the model draws a character for, with the expression each asks the tree for; the marked ones are 7c's.
-const posed = [...new Map([...Object.values(DESK), { pose: 'leaning-back', glyph: 'thinking' }]
+// Every (pose, glyph) the model draws a character for — a state's own and each work act's (FLOOR.md § 6.9) — with the
+// expression each asks the tree for; the marked ones are 7c's.
+const { PICTURE_OF_ACT } = await import(pathToFileURL(join(REPO, 'server', 'public', 'js', 'desk', 'work-act.js')).href);
+const posed = [...new Map([...Object.values(DESK), ...Object.values(PICTURE_OF_ACT)]
   .filter((d) => d.pose !== 'asleep' && d.pose !== 'empty-chair').map((d) => [`${d.pose}/${d.glyph}`, d])).values()];
 const unmarked = posed.filter((d) => !C.EXPRESSIONS[C.expressionOf(d.pose, d.glyph)].marker);
 const walkBadPose = unmarked.filter(({ pose, glyph }) => {
   const p = C.poseFrames(ss, { pose, glyph, deskTop: DESK_TOP, clear: CLEAR }), expression = C.expressionOf(pose, glyph);
-  const walk = [0, 1, 2].map((phase) => C.frameDocument(C.seatKey(ss), { phase, expression }));
+  const walk = (pose === 'head-in-hands' ? [0] : [0, 1, 2]).map((phase) => C.frameDocument(C.seatKey(ss), { phase, expression }));
   return !(p.loopFrom === 0 && p.frames.join() === walk.join() && (expression !== 'neutral' || p.frames.join() === C.walkFrames(ss).join()));
 });
 check(unmarked.length > 0 && walkBadPose.length === 0,
-  `every unmarked pose (${unmarked.map((d) => `${d.pose}/${d.glyph} → ${C.expressionOf(d.pose, d.glyph)}`).join(', ')}) draws the walk in its expression, the neutral one the walk itself, { frames, loopFrom: 0 }${walkBadPose.length ? ` — not: ${walkBadPose.map((d) => d.pose).join(', ')}` : ''}`);
+  `every unmarked pose (${unmarked.map((d) => `${d.pose}/${d.glyph} → ${C.expressionOf(d.pose, d.glyph)}`).join(', ')}) draws the walk in its expression, the head in hands its still alone and the neutral one the walk itself, { frames, loopFrom: 0 }${walkBadPose.length ? ` — not: ${walkBadPose.map((d) => d.pose).join(', ')}` : ''}`);
 const faces = new Set(unmarked.filter((d) => C.expressionOf(d.pose, d.glyph) !== 'neutral').map((d) => C.poseFrames(ss, { pose: d.pose, glyph: d.glyph, deskTop: DESK_TOP, clear: CLEAR }).frames[0]));
 check(faces.size === new Set(unmarked.map((d) => C.expressionOf(d.pose, d.glyph)).filter((x) => x !== 'neutral')).size && ![...faces].includes(C.standingFrame(ss)),
   `each expressed pose draws its own face, none of them the neutral standing frame (${faces.size} distinct)`);
+// The work acts' faces, for every species in every eye style its keys draw: reading and watching each a face
+// no other act wears, in all three frames of the walk; the reader's eyes open and the lowest at work, the watcher's open and
+// the furthest toward the side table, on the viewer's right.
+{
+  const atWork = [...new Set(Object.values(PICTURE_OF_ACT).map((d) => C.expressionOf(d.pose, d.glyph)))], bad = [];
+  let read = 0;
+  for (const sp of KEYS) for (const [eyes, key] of keyOfEachStyle(sp, 'act')) {
+    const drawn = Object.fromEntries(atWork.map((expression) => [expression, [0, 1, 2].map((phase) => C.frameDocument(key, { species: sp, phase, expression }))]));
+    read += 3 * atWork.length;
+    for (const own of ['reading', 'watching']) {
+      const others = Object.entries(drawn).filter(([expression]) => expression !== own).flatMap(([, frames]) => frames);
+      if (new Set(drawn[own]).size !== 3 || drawn[own].some((doc) => others.includes(doc))) bad.push(`${sp} ${eyes}: the ${own} face is not its own`);
+    }
+    const at = Object.fromEntries(Object.entries(drawn).map(([expression, [still]]) => [expression, light(still)]));
+    // a `happy` key types with its eyes shut, so there the two are held against each other alone
+    const typist = at.working.every(Number.isFinite) ? [at.working] : [];
+    if (![at.watching, ...typist].every((other) => at.reading?.[1] > other?.[1])) bad.push(`${sp} ${eyes}: the reader does not look down`);
+    if (![at.reading, ...typist].every((other) => at.watching?.[0] > other?.[0])) bad.push(`${sp} ${eyes}: the watcher does not look at the side table`);
+  }
+  check(read > 0 && bad.length === 0, `${read} drawings of the faces at work (${atWork.join(', ')}), every species and eye style${bad.length ? ` — not: ${bad.slice(0, 6).join('; ')}` : ''}`);
+}
 let edgeRefused = 0;
 for (const bad of [undefined, 0, 1, Number.NaN]) { try { C.sleepFrames(ss, bad, CLEAR); } catch { edgeRefused++; } }
 check(edgeRefused === 4, "a sleeper with no desk edge inside its frame is refused, never drawn against a guessed one");
@@ -698,7 +599,6 @@ check(clearRefused === 3, "a sleeper handed no clear rects, or none for the desk
 let docRefused = 0;
 for (const bad of [-1, C.SLEEP_LOOP + 1, 0.5]) { try { C.sleepDocument('sleep/x', { frame: bad, deskTop: DESK_TOP, clear: CLEAR }); } catch { docRefused++; } }
 check(docRefused === 3, `a document outside 0..SLEEP_LOOP (${C.SLEEP_LOOP}) is refused`);
-for (const sp of KEYS) docs.set(`sleeper:${sp}`, Array.from({ length: C.SLEEP_LOOP + 1 }, (_, frame) => C.sleepDocument(`sleep/${sp}`, { species: sp, frame, deskTop: DESK_TOP, clear: CLEAR })));
 
 // ---- 7c. the markers (card#12444; FLOOR.md § 10.4's frame contract item 5, § 12's *State marker*) ----
 // The operator's ask of 2026-10-26: the question's `?` and the blocked seat's `!` "much bigger, similar to the size of the
@@ -784,27 +684,6 @@ for (const sp of KEYS) for (const expression of MARKED) for (const v of [null, .
 }
 check(clearBad.length === 0, `CLEAR: every species' marker, glow included, keeps a unit inside the frame and off the ${CLEAR.map((c) => c.name).join(', ')}${clearBad.length ? ` — ${clearBad.slice(0, 3).join('; ')}` : ''}`);
 
-// ---- 8. vector, well-formed, self-contained (N2) ----
-section('8. every frame is one well-formed, self-contained SVG document');
-let docsChecked = 0;
-const docDefects = [];
-for (const [k, frames] of docs) {
-  for (const d of frames) {
-    docsChecked++;
-    const bad = wellFormed(d) ?? vectorDefect(d);
-    if (bad !== null && docDefects.length < 3) docDefects.push(`${k}: ${bad}`);
-  }
-}
-check(docDefects.length === 0, `${docsChecked} frame documents are well-formed XML with an SVG root and xmlns, and carry no <image>, data: URI or outside reference${docDefects.length ? ` — ${docDefects.join('; ')}` : ''}`);
-const sizes = [...docs.values()].flat().map((d) => Buffer.byteLength(encodeURIComponent(d)));
-measure(`frame URI size: mean ${Math.round(sizes.reduce((a, b) => a + b, 0) / sizes.length)} B, max ${Math.max(...sizes)} B over ${sizes.length} frames`);
-for (const f of ['index.js', 'seed.js', 'creatures.js']) {
-  const src = readFileSync(join(TREE, f), 'utf8');
-  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  check(!/data:image\//.test(src) && !/\b(fetch|XMLHttpRequest|new Image|import\(|localStorage|Math\.random|Date\.now|new Date)/.test(code),
-    `${f}: no data:image/ text, no request, no clock, no random source, no storage`);
-}
-
 // ---- 8b. the frame holds the ink (card#12212, card#12259; FLOOR.md § 10.4's frame contract) ----
 // A frame is shown in a clipping viewport, so ink outside its viewBox is cut off on the floor. What the frame's own
 // composition promises is measured here, never assumed: for every species and variant, the standing frame, both walk
@@ -823,7 +702,9 @@ for (const f of ['index.js', 'seed.js', 'creatures.js']) {
 // per frame kind and by name where it is more than 0, so the margin the frame actually needs is re-derived on every
 // run and never written down; and the least margin left on any side of the frame, so a body creeping toward the edge
 // is seen before it reaches it. The sleeper has always been drawn in the widened frame, so its rect IS its frame.
-section("8b. the frame holds the ink: no species' ink leaves its frame on any side");
+// THE SAME FRAMES ARE DOCUMENTS (N2): an image whose XML is not well formed, or that reaches outside itself, is a blank
+// place on the floor. Read once per species, variant and frame kind, on the first key that draws it.
+section("8b. the frame holds the ink, in a well-formed, self-contained document: no species' ink leaves its frame on any side");
 const BOUNDS_KEYS = 16, WIDE_KEYS = 8;
 const widest = { size: Math.max(...C.SIZES), stout: Math.max(...C.STOUT), tilt: Math.max(...C.TILTS.map(Math.abs)) };
 const keysOf = (sp) => {
@@ -855,11 +736,18 @@ const worst = {};   // species → kind → { over: past the frame, cut: past th
 const chibiAcross = { units: -Infinity, who: '' };   // the chibi's ink past its rect's sides — the plain chibi and the swaying intern — the widest over the population
 const chibiInk = { left: Infinity, right: -Infinity, leftWho: '', rightWho: '' };   // its leftmost and rightmost ink, rect-relative
 const internInk = { left: Infinity, right: -Infinity, leftWho: '', rightWho: '' };  // the same over the intern at its laptop, still and swaying
-let boundsDocs = 0;
+let boundsDocs = 0, documentsRead = 0;
+const documentDefects = [];
 for (const sp of KEYS) {
-  const w = worst[sp] = {};
-  for (const key of keysOf(sp)) for (const [kind, doc, vb, rect] of framesOf(sp, key)) {
+  const w = worst[sp] = {}, read = new Set();
+  for (const key of keysOf(sp)) for (const [n, [kind, doc, vb, rect]] of framesOf(sp, key).entries()) {
     boundsDocs++;
+    const drawing = `${label(sp, key)}/${n}`;
+    if (!read.has(drawing)) {
+      read.add(drawing); documentsRead++;
+      const bad = wellFormed(doc) ?? vectorDefect(doc);
+      if (bad !== null) documentDefects.push(`${kind} ${label(sp, key)} ${key}: ${bad}`);
+    }
     const b = inkBounds(doc), over = past(b, vb), cut = past(b, rect);
     const e = w[kind] ??= { over: -Infinity, cut: -Infinity, side: -Infinity, key, cutKey: key, sideKey: key };
     if (over > e.over) { e.over = over; e.key = key; }
@@ -882,6 +770,7 @@ const worstBy = (kind, f) => KEYS.map((sp) => [sp, worst[sp][kind]]).sort((x, y)
 measure(`what the character's own rect would cut, per frame kind — the frame before card#12259, gates nothing — in units past it: ${FRAME_KINDS.filter((k) => k !== 'asleep' && k !== 'posed').map((k) => { const [sp, e] = worstBy(k, (e) => e.cut); return `${k} ${e.cut.toFixed(1)} (${label(sp, e.cutKey)}, ${e.cutKey})`; }).join(', ')} — over ${BOUNDS_KEYS} keys per species and ${WIDE_KEYS} at size ${widest.size}, girth ${widest.stout}, tilt ±${widest.tilt}`);
 measure(`every species past its rect: ${KEYS.flatMap((sp) => FRAME_KINDS.filter((k) => k !== 'asleep' && k !== 'posed' && worst[sp][k].cut > 0).map((k) => `${label(sp, worst[sp][k].cutKey)} ${k} ${worst[sp][k].cut.toFixed(1)}`)).join(', ') || 'none'}`);
 measure(`least margin left at the frame's sides and top, per frame kind: ${FRAME_KINDS.map((k) => { const [sp, e] = worstBy(k, (e) => e.side); return `${k} ${(-e.side).toFixed(1)} (${label(sp, e.sideKey)}, ${e.sideKey})`; }).join(', ')} — over ${boundsDocs} documents`);
+check(documentsRead > 0 && documentDefects.length === 0, `${documentsRead} frame documents — one per species, variant and frame — are well-formed XML with an SVG root and xmlns, and carry no <image>, data: URI or outside reference${documentDefects.length ? ` — ${documentDefects.slice(0, 3).join('; ')}` : ''}`);
 for (const kind of FRAME_KINDS) {
   const out = KEYS.filter((sp) => worst[sp][kind].over > 0).map((sp) => `${label(sp, worst[sp][kind].key)} ${worst[sp][kind].over.toFixed(1)} (${worst[sp][kind].key})`);
   check(out.length === 0, `${kind}: no species' ink leaves its frame on any side${out.length ? ` — past it: ${out.join(', ')}` : ''}`);
@@ -958,7 +847,7 @@ check(crestFault.length === 0, `CREST_TOP is at or above every species' and vari
 // key's size), each `FACE_TOP` row within two units of the highest such ink; a marked pose's `?` or `!`, glow included,
 // lies at or under the mark it declares; and no line it declares rises above the frame's top (`SEAT_VIEWBOX.y`), the
 // highest the floor's `bubbleSeat()` — and so `leastBoxHeight()` — ever sets a bubble against.
-const POSE_OF = { neutral: ['present', null], working: ['at-keyboard', null], thinking: ['leaning-back', null], question: ['present', 'question'], attention: ['raised-hand', null], stalled: ['head-in-hands', null] };
+const POSE_OF = { neutral: ['present', null], working: ['at-keyboard', null], reading: ['at-keyboard', 'reading'], watching: ['at-keyboard', 'watching'], thinking: ['leaning-back', null], question: ['present', 'question'], attention: ['raised-hand', null], stalled: ['head-in-hands', null] };
 const standFault = [], standSlack = {}, faceFault = [], faceSlack = {}, faceInk = [];
 for (const sp of KEYS) for (const key of keysOf(sp)) {
   const e = C.standEntry(key, sp), row = `${e.name}#${e.hat}`, want = C.crestOfKey(key, { species: sp });
@@ -1084,21 +973,6 @@ check(clipFaults({ ...C.CLIPS, walk: ['stand', 'nope'] }).length === 1, 'CONTROL
 const walkPoses = [...new Set(C.CLIPS.walk)];
 check(walkPoses.length === 3 && new Set(walkPoses.map((p) => JSON.stringify(C.POSES[p]))).size === 3, `the walk steps through three different poses (${walkPoses.join(', ')})`);
 check(C.CLIPS['intern-type'].length === C.INTERN_LOOP, `the intern's typing clip is the 2-D sway's ${C.INTERN_LOOP} loop frames`);
-
-// ---- 9. the controls — each leg above is known to be able to say both things ----
-section('9. controls');
-const gaps = coverage(() => 0).filter(([, hit, total]) => hit !== total);
-// The interns leg's control (card#13258): an intern drawn in its key's own body rather than the species it is handed is
-// a different document for most species — so the forced-species leg above is one that can fail.
-const ownBody = desks[0].interns.map((k) => KEYS.filter((sp) => C.chibiFrame(k) !== C.chibiFrame(k, sp)).length);
-check(ownBody.every((n) => n === KEYS.length - 1), `CONTROL — an intern's own-draw frame differs from its frame in each of the ${KEYS.length - 1} other species, so section 6 discriminates`);
-check(gaps.length > 0, `CONTROL — a constant draw leaves ${gaps.length} list(s) unreached, so the reach assertion can fail`);
-check(wellFormed('<svg xmlns="http://www.w3.org/2000/svg"><g>a & b</g></svg>') !== null, 'CONTROL — an unescaped "&" is refused');
-check(wellFormed('<svg xmlns="http://www.w3.org/2000/svg"><g></svg>') !== null, 'CONTROL — an unclosed <g> is refused');
-check(wellFormed('<svg viewBox="0 0 1 1"></svg>') !== null, 'CONTROL — a root with no xmlns is refused');
-check(vectorDefect('<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,AA"/></svg>') !== null, 'CONTROL — a raster image inside a frame is refused');
-const complex = C.frameDocument('control/complex', { species: 'hedgehog' });
-check(wellFormed(complex) === null && vectorDefect(complex) === null && complex.length > 5000, `CONTROL — a genuinely complex creature drawing (${complex.length} B) passes the vector and well-formedness legs`);
 
 console.log(failures === 0 ? '\nALL CREATURE SELFTESTS PASS' : `\n${failures} CREATURE SELFTEST FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);

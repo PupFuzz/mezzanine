@@ -36,6 +36,7 @@
 
 import { DASH } from './desk-render.js';
 import { linesUnder } from './task-bubble.js';
+import { stateGlyph } from './work-act.js';
 import { MORE, OPEN_CALLS } from '../floor/desk-layout.js';
 
 /**
@@ -83,6 +84,16 @@ export const NOT_LISTED = Object.freeze({
         reason: "the label line's non-raw form, which the DESK draws (the operator's ruling of 2026-10-02, Q0: no raw "
             + 'unrecognised string on the desk); this row prints `label_line` itself, raw string included',
     },
+    chip: {
+        reason: 'the glance word the DESK draws for the state; this row prints the glyph and the label line, raw string included',
+    },
+    'monitor.glance': {
+        reason: "what the desk's screen draws (§ 5.1): this row prints `monitor.text`, the held call, which a desk that "
+            + 'draws nobody gives up for its state line; the glyph and the label line on this row say that nobody is there',
+    },
+    'lag.glance': {
+        reason: 'the lag line in the words the DESK draws; this row prints `lag.line` itself, with its *as of* stamp',
+    },
     desk_currency: {
         reason: "the currency label's non-raw form, which the DESK draws (Q0); this row prints `currency_label` itself, "
             + 'raw member included',
@@ -96,6 +107,18 @@ export const NOT_LISTED = Object.freeze({
     },
     character: {
         reason: 'the same fact as the pose: the model draws no character exactly when the pose is the empty chair',
+    },
+    asking: {
+        reason: 'the pennant the drawing stands on the desk (§ 5.1); this row says the seat waits in its glyph and its label line',
+    },
+    account_stuck: {
+        reason: 'the padlocked strap the drawing buckles across the desk (§ 5.1); this row names the error itself in its label line',
+    },
+    in_tray: {
+        reason: "the in-tray the drawing stands beside the desk (§ 5.1); this row prints the gauge's own percentage",
+    },
+    act: {
+        reason: 'the prop the drawing stands on the desk (§ 6.9); this row prints the step in words and marks a helper\'s call on its monitor line',
     },
     'dark.since': {
         reason: "spliced into the label line by `labelLine()` (§ 2.4's dark-only pair); printing it again "
@@ -225,7 +248,7 @@ export function deskListLines(desk) {
         { role: 'nameplate', text: join(desk.nameplate, desk.install_id) },
         {
             role: 'render',
-            text: join(desk.glyph, desk.pose, desk.lighting, desk.held?.motion === true ? MOVING : STILL,
+            text: join(stateGlyph(desk.glyph), desk.pose, desk.lighting, desk.held?.motion === true ? MOVING : STILL,
                 desk.unconfirmed ? UNCONFIRMED : null),
         },
         { role: 'label_line', text: desk.label_line },

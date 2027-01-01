@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Console\SeatOption;
+use App\Console\UtcTimeOption;
 use App\Fold\Clock;
 use App\Fold\FoldEvent;
 use App\Fold\Projector;
@@ -29,7 +30,7 @@ class RebuildCommand extends Command
 {
     protected $signature = 'mezzanine:rebuild
         {--seat= : the seat id}
-        {--since= : replay only events received at or after this timestamp}';
+        {--since= : replay only events received at or after this UTC time, such as 2026-08-23 or "2026-08-23 14:23:14"}';
 
     protected $description = 'Replay a seat\'s events through the fold (docs/design/FLEET-STATE.md § 6.6)';
 
@@ -90,11 +91,31 @@ class RebuildCommand extends Command
         $seatRef = (int) $seatRef;
         $since = $this->option('since');
 
+        if ($since !== null && ($since = UtcTimeOption::sql($since)) === null) {
+            $this->error(UtcTimeOption::refusal('--since'));
+
+            return self::INVALID;
+        }
+
         $events = DB::table('events')->where('seat_ref', $seatRef)
             ->when($since !== null, fn ($q) => $q->where('received_at', '>=', $since))
             ->orderBy('id');
 
         $oldest = (clone $events)->value('received_at');
+
+        // A `--since` that leaves nothing to replay is refused, not run as an empty rebuild. `reset()`
+        // deletes the projections and sets the cursor to 0, and only a replayed event moves it on, so
+        // the live fold would then apply the seat's whole retained history as new, counted and published.
+        if ($since !== null && $oldest === null) {
+            $newest = DB::table('events')->where('seat_ref', $seatRef)->max('received_at');
+
+            $this->error($newest === null
+                ? 'nothing to rebuild from: the seat has no events.'
+                : sprintf('no event of %s was received at or after %s; its newest was received at %s. '
+                    .'Give that time or an earlier one, or leave --since out to replay every event kept.', $seat, $since, $newest));
+
+            return self::FAILURE;
+        }
 
         DB::transaction(function () use ($seatRef, $events, $oldest, $projector, $recompute, $since) {
             $this->reset($seatRef, $oldest);
@@ -194,6 +215,9 @@ class RebuildCommand extends Command
      * `state_version` is PRESERVED and keeps climbing: § 8.5 makes it the feed's ordering key and a
      * version that went backwards would make every connected client's gap check fire. AT-D2-10
      * excludes it from the comparison by name.
+     *
+     * `helper_returns` IS KEPT, as `seat_state_transitions` is: both record what the floor showed. A replay runs
+     * no sweep, so it meets neither of the closes a helper comes back from and cannot write its absences again.
      *
      * ⛔ THE SEAT'S `seat_state` ROW LOCK IS THE FIRST STATEMENT, BEFORE THE DELETES — card#9466,
      * § 6.5's lock-first rule, which the ingest follows. Taken after them, the replay would already

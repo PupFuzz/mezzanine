@@ -15,12 +15,14 @@ namespace Tests\Feature\Floor;
  *   elapsed instants, are as open by the earlier frame's spans as by the later frame's.
  * - **One walk per seat** (`oneWalkDefects()`).
  *
- * Used by AT-D3-36 (`AMainAgentTurnsBackToItsDeskTest`), over its runs and its seeded fuzz set, and by AT-D3-23
+ * Used by AT-D3-36 (`AMainAgentTurnsBackToItsDeskTest`), over its runs, and by AT-D3-23
  * (`ASeatLeavesByTheElevatorAndReturnsByItTest`), over its queue runs. A walker is placed by `ChecksTheElevatorQueue`'s
  * `queuedAt()`, the queue checks' own reader of a walk's legs, so both sets of checks place a walker one way.
  */
 trait ChecksTheCommittedPast
 {
+    use ReadsTheElevatorLeavesRow;
+
     /** Where a walker is `$t` ms from a frame's instant: `ChecksTheElevatorQueue::queuedAt()`. */
     abstract private function queuedAt(array $walk, float $t): array;
 
@@ -28,29 +30,15 @@ trait ChecksTheCommittedPast
     abstract private function continuityDefects(array $drawn, bool $byIntern = false): array;
 
     /** The seat walks a frame draws: A1 and A2 effects with frames to run. @return list<array<string, mixed>> */
-    private function pastWalks(array $frame, ?string $key = null): array
+    private function walks(array $frame, ?string $key = null): array
     {
         return array_values(array_filter($frame['scene']['effects'] ?? [], fn (array $e): bool => in_array($e['animation_id'], ['A1', 'A2'], true)
-            && ($e['frames'] ?? 0) > 0 && ($key === null || $this->pastKey($e) === $key)));
+            && ($e['frames'] ?? 0) > 0 && ($key === null || $this->keyOf($e) === $key)));
     }
 
-    private function pastKey(array $e): string
+    private function keyOf(array $e): string
     {
         return $e['seat_id'];
-    }
-
-    /** § 12's *Elevator leaves*. @return array{open: int, step: int, close: int} */
-    private function pastDoor(): array
-    {
-        static $door = null;
-
-        if ($door === null) {
-            $this->assertSame(1, preg_match('/^\| \*\*Elevator leaves: opening \/ step \/ closing\*\* \| \*\*(\d+) \/ (\d+) \/ (\d+) frames\*\* \|/m', $this->floorMd(), $m),
-                '§ 12 carries no *Elevator leaves* row in the form this check reads');
-            $door = ['open' => (int) $m[1], 'step' => (int) $m[2], 'close' => (int) $m[3]];
-        }
-
-        return $door;
     }
 
     /**
@@ -67,8 +55,8 @@ trait ChecksTheCommittedPast
             [$a, $b] = [$drawn[$i - 1], $drawn[$i]];
             $dt = $b['at'] - $a['at'];
 
-            foreach ($this->pastWalks($a['frame']) as $w) {
-                $key = $this->pastKey($w);
+            foreach ($this->walks($a['frame']) as $w) {
+                $key = $this->keyOf($w);
 
                 // Its end, read as the holder ends it: at the whole millisecond (`floor/in-flight.js`'s `#endAt()`).
                 if ($dt >= round($w['frames'] * $w['frame_interval_ms']) - $w['elapsed_ms']) {
@@ -80,7 +68,7 @@ trait ChecksTheCommittedPast
                         ? $last['kind'] === 'cab'
                         : $last['kind'] === 'walk' && $anchor !== null && hypot(end($last['points'])['x'] - $anchor['x'], end($last['points'])['y'] - $anchor['y']) <= 1.5;
 
-                    if (! $handed && $this->pastWalks($b['frame'], $key) === []) {
+                    if (! $handed && $this->walks($b['frame'], $key) === []) {
                         $compared++;
                         $defects[] = "at {$b['at']} ms {$key}'s {$w['animation_id']} ended in its {$last['kind']} leg, not ".($w['animation_id'] === 'A2' ? 'in the cab' : 'at its desk');
                     }
@@ -89,7 +77,7 @@ trait ChecksTheCommittedPast
                 }
 
                 $was = $this->queuedAt($w, $dt);
-                $now = $this->pastWalks($b['frame'], $key);
+                $now = $this->walks($b['frame'], $key);
                 $compared++;
 
                 if ($now === []) {
@@ -125,7 +113,7 @@ trait ChecksTheCommittedPast
      */
     private function leafLevel(array $frame, float $t): float
     {
-        $d = $this->pastDoor();
+        $d = $this->door();
         $spans = [];
 
         foreach ($frame['scene']['effects'] ?? [] as $e) {
@@ -191,7 +179,7 @@ trait ChecksTheCommittedPast
         $defects = [];
 
         foreach ($drawn as $r) {
-            $keys = array_map(fn (array $w): string => $this->pastKey($w), $this->pastWalks($r['frame']));
+            $keys = array_map(fn (array $w): string => $this->keyOf($w), $this->walks($r['frame']));
 
             foreach (array_count_values($keys) as $key => $n) {
                 if ($n > 1) {

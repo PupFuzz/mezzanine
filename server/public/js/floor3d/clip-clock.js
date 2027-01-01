@@ -17,12 +17,14 @@
  * length`, the character tree's own per-key offset over the loop's length, so two characters in one state step apart as
  * the 2-D floor's do; `length` is the 3-D loop's, which need not equal the 2-D frame count.
  *
- * ⛔ WHAT A FORM IS, PER ROW (`HELD_FORMS`): the clip of `creatures-3d.js`'s `CLIPS` the body steps (A3, A4, A23), the
- * eyes' blink (A3, A4: shut on the last frame of each `BLINK_LOOP`), the sleeper's z's and a state marker lit by the
+ * ⛔ WHAT A FORM IS, PER ROW (`HELD_FORMS`): the clip of `creatures-3d.js`'s `CLIPS` the body steps (A23's here; A3's and
+ * A4's is their desk's work act's, `formOf()`), the eyes' blink (A3, A4: shut on the last frame of each `BLINK_LOOP`), the sleeper's z's and a state marker lit by the
  * character tree's pulse (`zLevels()`, `markerLevel()`, over `SLEEP_LOOP` — A6; A7, A9), and the monitor's replay
- * marker (A15, over `REPLAY_LOOP`). A row it does not name (A8's head in hands) is its pose, still.
+ * marker (A15, over `REPLAY_LOOP`). A row it does not name (A8's head in hands, whose one moving part is
+ * its desk's strap) is its pose, still.
  */
 
+import { PICTURE_OF_ACT } from '../desk/work-act.js';
 import { pointAt } from '../floor/route.js';
 import { snackActAt } from '../floor/snack-act.js';
 
@@ -32,16 +34,23 @@ export const BLINK_LOOP = 8;
 /** The replay marker's sweep across the monitor (§ 6.2 A15), in loop frames: one position a frame (the seat's choice). */
 export const REPLAY_LOOP = 8;
 
-/** Each held row's 3-D form: what steps while it moves. */
+/** Each held row's 3-D form: what steps while it moves, but for the clip of a row a work act is drawn on (`formOf()`). */
 export const HELD_FORMS = Object.freeze({
-    A3: Object.freeze({ clip: 'work', blink: true }),
-    A4: Object.freeze({ clip: 'think', blink: true }),
+    A3: Object.freeze({ blink: true }),
+    A4: Object.freeze({ blink: true }),
     A6: Object.freeze({ mark: 'zs' }),
     A7: Object.freeze({ mark: '!' }),
     A9: Object.freeze({ mark: '?' }),
     A15: Object.freeze({ screen: 'replay' }),
     A23: Object.freeze({ clip: 'intern-type' }),
 });
+
+/** The form of a held rendering, its clip its work act's where its desk acts one out (`FLOOR.md` § 6.9), or `undefined` for none. */
+export function formOf(held, act) {
+    const form = held === null ? undefined : HELD_FORMS[held.animation_id];
+
+    return act === null ? form : { ...form, clip: PICTURE_OF_ACT[act].clip };
+}
 
 const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
 const lcm = (a, b) => (a * b) / gcd(a, b);
@@ -90,17 +99,29 @@ function partsAt(characters, form, pose, f) {
 }
 
 /**
+ * A held loop of `length` frames, `since` ms after the paint that drew its rendering — one that MOVES (the header's rule):
+ * the frame it is at, from its key's own offset, and the ms until the next step (`null`: one frame never steps).
+ */
+export function loopAt(characters, key, held, length, since) {
+    const ms = held.frame_interval_ms;
+    const frame = (Math.floor(since / ms) + characters.loopOffset(key, length)) % length;
+
+    return { frame, next: length > 1 ? ms - (since % ms) : null };
+}
+
+/**
  * A seated character's form `since` ms after the paint that drew it.
  *
  * @param {object} characters the character tree (`CLIPS`, `POSES`, `SLEEP_LOOP`, `zLevels`, `markerLevel`, `loopOffset`)
- * @param {{key: string, pose: string, held: object|null}} body its seat or intern key, the pose the world gives it, and
- *        its held rendering (`heldRendering()`'s `{ animation_id, motion, form, frame_interval_ms }`, or `null`)
+ * @param {{key: string, pose: string, held: object|null, act: string|null}} body its seat or intern key, the pose the world
+ *        gives it, its held rendering (`heldRendering()`'s `{ animation_id, motion, form, frame_interval_ms }`, or `null`) and
+ *        its work act (`desk/work-act.js`'s, `null` for a body with none)
  * @param {number} since ms since the paint
  * @returns {{pose: string, blink: boolean, marks: object|null, screen: object|null, frame: number|null, next: number|null}}
  *          `frame` the loop frame drawn (`null` the still) and `next` the ms until the next step (`null`: nothing steps)
  */
-export function heldAt(characters, { key, pose, held }, since) {
-    const form = held === null ? undefined : HELD_FORMS[held.animation_id];
+export function heldAt(characters, { key, pose, held, act }, since) {
+    const form = formOf(held, act);
     const base = characters.POSES[pose] !== undefined ? pose : 'stand';
     const moving = form !== undefined && held.motion === true && typeof held.frame_interval_ms === 'number';
 
@@ -108,11 +129,9 @@ export function heldAt(characters, { key, pose, held }, since) {
         return { ...partsAt(characters, form, base, null), frame: null, next: null };
     }
 
-    const length = loopLength(characters, form);
-    const ms = held.frame_interval_ms;
-    const frame = (Math.floor(since / ms) + characters.loopOffset(key, length)) % length;
+    const { frame, next } = loopAt(characters, key, held, loopLength(characters, form), since);
 
-    return { ...partsAt(characters, form, base, frame), frame, next: length > 1 ? ms - (since % ms) : null };
+    return { ...partsAt(characters, form, base, frame), frame, next };
 }
 
 /**

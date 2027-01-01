@@ -53,7 +53,7 @@ class IngestOrderTest extends IngestTestCase
         $this->assertSame($before + 1, $this->globalCounter('unattributed_refusals'));
 
         // And nothing was attributed to any seat, because none was known.
-        $this->assertSame(0, $this->seatCounter('batches_refused.malformed_body'));
+        $this->assertSame(0, $this->counter('batches_refused.malformed_body'));
     }
 
     public function test_step4_auth_beats_step5_rate_limits(): void
@@ -120,7 +120,7 @@ class IngestOrderTest extends IngestTestCase
         // token's bound seat and NEVER against the identity the body claimed.
         $this->postBatch($this->validBatch(overrides: ['schema_version' => 9]))->assertStatus(400);
 
-        $this->assertSame(1, $this->seatCounter('batches_refused.unsupported_schema_version'));
+        $this->assertSame(1, $this->counter('batches_refused.unsupported_schema_version'));
     }
 
     public function test_a_second_token_holder_cannot_degrade_another_seat_by_naming_it(): void
@@ -137,7 +137,7 @@ class IngestOrderTest extends IngestTestCase
             'seat_id' => self::SEAT,
         ]), token: $otherToken)->assertStatus(400);
 
-        $this->assertSame(1, $this->seatCounter('batches_refused.unsupported_schema_version', $otherSeatRef));
-        $this->assertSame(0, $this->seatCounter('batches_refused.unsupported_schema_version', $this->seatRef));
+        $this->assertSame(1, $this->counter('batches_refused.unsupported_schema_version', $otherSeatRef));
+        $this->assertSame(0, $this->counter('batches_refused.unsupported_schema_version', $this->seatRef));
     }
 }

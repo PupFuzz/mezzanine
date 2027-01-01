@@ -1948,7 +1948,11 @@ duplicate-comment defect, minted by a restatement.
 
 **How a row reads.** `Key` is the row's stable name: the client's sentence map and AT-C8's fixtures are
 keyed by it, and a row whose key is `—` renders no sentence. The sentence is the one italic span in
-its cell, written with **marked placeholders** that the client substitutes and nothing else:
+its cell, written with **marked placeholders** that the client substitutes and nothing else. **`Card
+says`** is the sentence the agent card shows in its place, in plain words and with the same
+placeholders; `—` is a row whose panel sentence the card shows as it stands. Where the card says
+something else, the panel sentence stands in the card's *Details*, setting names included, so nothing
+an operator needs to repair the path is lost:
 
 | Placeholder | Substituted with |
 |---|---|
@@ -1979,40 +1983,40 @@ transport proves the write never left; *may be on {card_a} — read the card bef
 said wherever a write may have landed and the board's answer is not in hand, **and for any answer the
 client does not recognise**; *posted* — said only on an integer comment id from the board.
 
-| Key | Condition | Class | Status | Panel sentence | Board requests |
-|---|---|---|---|---|---|
-| `target_card` | **target line** — the seat object's `task.source` is `board_card` with a `card#N` ref | — (client) | — | *a comment on {card_a}, written as you* | — |
-| `button` | **the button** — beside `target_card` only, with the text box; neither is drawn on any other target line, but for a box already holding a message ([§ 15.10](#1510-the-panel)) | — (client) | — | *Post to {card_a}* | — |
-| `target_thread` | **target line** — no joined card, and a `checked` declared name: the refusal the server will give, so no button and no box to type in is drawn | — (client) | — | *this desk declares `{name}` and no coordination channel is configured for this install* | — |
-| `target_none` | **target line** — no joined card and no checked name ([§ 15.6](#156-target-resolution) arm 3); no button and no box to type in is drawn | — (client) | — | *no target: this desk shows no board card (task answered by `{task_source}`) and declares no checked agent name (`{name_check}`)* | — |
-| `target_unconfigured` | **target line** — the page was rendered with compose unconfigured ([§ 15.5](#155-where-the-credential-lives-and-how-a-missing-one-fails-loud)); the block is drawn with no button and no box to type in, never hidden | — (client) | — | *compose is not configured — set `{key}`* | — |
-| `target_shared` | **target line** — the page was rendered with the compose token equal to the poller's; the block is drawn with no button and no box to type in | — (client) | — | *compose is refused — `BOARD_COMPOSE_TOKEN` is the same value as `BOARD_API_TOKEN`* | — |
-| `posted` | **success** — a `2xx` whose body carries `data.id` as an integer (the board answers `201`) | — | `200` | *posted as {comment_m} on {card_a} at {hh_mm_ss} — the floor does not confirm delivery* | the read's pages + 1 write |
-| `in_flight` | **in flight** — the client's own state between press and answer | — (client) | — | *posting…* | — |
-| — | observer | — (`can:operate`) | `403` | no block exists to render one | 0 |
-| `client_419` | **client** — the page's CSRF token expired (`419`) | — (client) | — | *the page has expired — reload the floor and post again; the message was not posted* | 0 |
-| `client_401` | **client** — signed out meanwhile (`401`, or the login redirect, which a post that follows no redirect reads as status `0`) | — (client) | — | *you are signed out — sign in again; the message was not posted* | 0 |
-| `client_429` | **client** — `throttle:compose` (`429`) | — (client) | — | *too many posts — wait a minute; the message was not posted* | 0 |
-| `client_403` | **client** — `403` on a page rendered while the account was still an operator | — (client) | — | *this account can no longer post from the floor; the message was not posted* | 0 |
-| `desk_gone` | seat not found or retired (step 0) | — | `404` | *this desk is gone — it was retired or is no longer served; the message was not posted* | 0 |
-| `unconfigured` | `BOARD_COMPOSE_TOKEN` empty or unusable; `BOARD_API_BASE` empty or not `https`; **or `BOARD_IDS` empty or malformed** (step 0) — `key` names the first of these that fails | `unconfigured` | `503` | *compose is not configured — set `{key}`; the message was not posted* | 0 |
-| `credential_shared` | compose token equals the poller's token ([§ 5.3](#53-the-compose-credential)) (step 0) | `credential_shared` | `503` | *compose is refused — `BOARD_COMPOSE_TOKEN` is the same value as `BOARD_API_TOKEN`; the message was not posted* | 0 |
-| `text_empty` | text absent, not a string, or empty after trim (step A) | `text` | `422` | *write something — the message was not posted* | 0 |
-| `text_bytes` | text over the byte bound, measured encoded (step A, [§ 15.15](#1515-every-number)) | `text` | `422` | *the message is over {max_bytes} bytes — the message was not posted* | 0 |
-| `expected_ref` | `expected_ref` absent or malformed (step A) — ⛔ the submitted value is **never** echoed | `expected_ref` | `422` | *the post did not say which card it was for — reload the floor and post again; the message was not posted* | 0 |
-| `no_target` | no joined card and no checked name (step B) | `no_target` | `422` | *no target: this desk shows no board card (task answered by `{task_source}`) and declares no checked agent name (`{name_check}`); the message was not posted* | 0 |
-| `no_channel_for_agent` | a checked name and no channel for it (`ComposeChannels::for()`, after step C) | `no_channel_for_agent` | `422` | *this desk declares `{name}` and no coordination channel is configured for this install; the message was not posted* | 0 |
-| `target_moved_desk` | the resolution's label is not `expected_ref` (step C) — the **desk** moved; `moved` is `desk` | `target_moved` | `409` | *the desk's card has moved to {card_b} since you were shown {card_a}; the message was not posted* | 0 |
-| `target_moved_board` | the live winner is not `expected_ref` (step D) — the **board** moved and the desk has not yet; `moved` is `board` | `target_moved` | `409` | *the board now shows {card_b} as this desk's card, and the desk follows at its next read; the message was not posted* | the read's pages; 0 writes |
-| `target_moved_board_no_card` | the user has no candidate on the live read (step D); `moved` is `board`, no `ref` | `target_moved` | `409` | *the board now shows no card for this desk, and the desk follows at its next read; the message was not posted* | the read's pages; 0 writes |
-| `target_unread` | the live read degraded (any [§ 6.3](#63-pagination-and-the-false-clean-rule) rule, `401`/`403`, transport, an unusable read token) (step D) | `target_unread` | `502` | *the board could not be read to confirm {card_a}; the message was not posted* | the read's pages; 0 writes |
-| `auth` | board `401` / `403` on the write | `auth` | `502` | *the board refused the floor's credential (`{board_status}`); the message was not posted* | 1 write |
-| `status` | board other non-`2xx` on the write, a redirect included | `status` | `502` | *the board answered `{board_status}`; the message was not posted* | 1 write |
-| `transport` | the write failed **before it was sent** — name resolution, connection refused, connect timeout, TLS handshake (the client's own connect-class failure) | `transport` | `502` | *the board could not be reached; the message was not posted* | 1 attempted write |
-| `unverified_lost` | the write failed **after it was sent, or it cannot be told** — read timeout, connection lost mid-exchange, any transport error that is not connect-class | `unverified` | `502` | *the board's answer did not arrive — the message may be on {card_a}; read the card before posting again* | ≤ 1 write |
-| `unverified_no_id` | `2xx` with no integer `data.id`; `board_status` carries the `2xx` | `unverified` | `502` | *the board answered without a comment id — the message may be on {card_a}; read the card before posting again* | 1 write |
-| `no_response` | no response reaches the browser — the browser cannot tell a request that never left from one whose answer was lost | — (client) | — | *the floor got no answer from the server — the message may be on {card_a}; read the card before posting again* | ≤ 1 write |
-| `unrecognised` | **the catch-all** — any response the client cannot place in a row above: no recognised class, a class whose status is not its row's, a body that is not JSON (a post-write `500`, a proxy's HTML `502`/`504`), a `200` without a `comment#M` | — (client) | — | *the server's answer was not one the floor recognises — the message may be on {card_a}; read the card before posting again* | ≤ 1 write |
+| Key | Condition | Class | Status | Panel sentence | Card says | Board requests |
+|---|---|---|---|---|---|---|
+| `target_card` | **target line** — the seat object's `task.source` is `board_card` with a `card#N` ref | — (client) | — | *a comment on {card_a}, written as you* | — | — |
+| `button` | **the button** — beside `target_card` only, with the text box; neither is drawn on any other target line, but for a box already holding a message ([§ 15.10](#1510-the-panel)) | — (client) | — | *Post to {card_a}* | — | — |
+| `target_thread` | **target line** — no joined card, and a `checked` declared name: the refusal the server will give, so no button and no box to type in is drawn | — (client) | — | *this desk declares `{name}` and no coordination channel is configured for this install* | *Messages are not set up for this agent.* | — |
+| `target_none` | **target line** — no joined card and no checked name ([§ 15.6](#156-target-resolution) arm 3); no button and no box to type in is drawn | — (client) | — | *no target: this desk shows no board card (task answered by `{task_source}`) and declares no checked agent name (`{name_check}`)* | *There is no task card to post a message on.* | — |
+| `target_unconfigured` | **target line** — the page was rendered with compose unconfigured ([§ 15.5](#155-where-the-credential-lives-and-how-a-missing-one-fails-loud)); the block is drawn with no button and no box to type in, never hidden | — (client) | — | *compose is not configured — set `{key}`* | *Messages are not set up on this server.* | — |
+| `target_shared` | **target line** — the page was rendered with the compose token equal to the poller's; the block is drawn with no button and no box to type in | — (client) | — | *compose is refused — `BOARD_COMPOSE_TOKEN` is the same value as `BOARD_API_TOKEN`* | *Messages are set up wrongly on this server.* | — |
+| `posted` | **success** — a `2xx` whose body carries `data.id` as an integer (the board answers `201`) | — | `200` | *posted as {comment_m} on {card_a} at {hh_mm_ss} — the floor does not confirm delivery* | — | the read's pages + 1 write |
+| `in_flight` | **in flight** — the client's own state between press and answer | — (client) | — | *posting…* | — | — |
+| — | observer | — (`can:operate`) | `403` | no block exists to render one | — | 0 |
+| `client_419` | **client** — the page's CSRF token expired (`419`) | — (client) | — | *the page has expired — reload the floor and post again; the message was not posted* | — | 0 |
+| `client_401` | **client** — signed out meanwhile (`401`, or the login redirect, which a post that follows no redirect reads as status `0`) | — (client) | — | *you are signed out — sign in again; the message was not posted* | — | 0 |
+| `client_429` | **client** — `throttle:compose` (`429`) | — (client) | — | *too many posts — wait a minute; the message was not posted* | — | 0 |
+| `client_403` | **client** — `403` on a page rendered while the account was still an operator | — (client) | — | *this account can no longer post from the floor; the message was not posted* | — | 0 |
+| `desk_gone` | seat not found or retired (step 0) | — | `404` | *this desk is gone — it was retired or is no longer served; the message was not posted* | *This agent is gone. The message was not posted.* | 0 |
+| `unconfigured` | `BOARD_COMPOSE_TOKEN` empty or unusable; `BOARD_API_BASE` empty or not `https`; **or `BOARD_IDS` empty or malformed** (step 0) — `key` names the first of these that fails | `unconfigured` | `503` | *compose is not configured — set `{key}`; the message was not posted* | *Messages are not set up on this server. The message was not posted.* | 0 |
+| `credential_shared` | compose token equals the poller's token ([§ 5.3](#53-the-compose-credential)) (step 0) | `credential_shared` | `503` | *compose is refused — `BOARD_COMPOSE_TOKEN` is the same value as `BOARD_API_TOKEN`; the message was not posted* | *Messages are set up wrongly on this server. The message was not posted.* | 0 |
+| `text_empty` | text absent, not a string, or empty after trim (step A) | `text` | `422` | *write something — the message was not posted* | — | 0 |
+| `text_bytes` | text over the byte bound, measured encoded (step A, [§ 15.15](#1515-every-number)) | `text` | `422` | *the message is over {max_bytes} bytes — the message was not posted* | — | 0 |
+| `expected_ref` | `expected_ref` absent or malformed (step A) — ⛔ the submitted value is **never** echoed | `expected_ref` | `422` | *the post did not say which card it was for — reload the floor and post again; the message was not posted* | — | 0 |
+| `no_target` | no joined card and no checked name (step B) | `no_target` | `422` | *no target: this desk shows no board card (task answered by `{task_source}`) and declares no checked agent name (`{name_check}`); the message was not posted* | *There is no task card to post a message on. The message was not posted.* | 0 |
+| `no_channel_for_agent` | a checked name and no channel for it (`ComposeChannels::for()`, after step C) | `no_channel_for_agent` | `422` | *this desk declares `{name}` and no coordination channel is configured for this install; the message was not posted* | *Messages are not set up for this agent. The message was not posted.* | 0 |
+| `target_moved_desk` | the resolution's label is not `expected_ref` (step C) — the **desk** moved; `moved` is `desk` | `target_moved` | `409` | *the desk's card has moved to {card_b} since you were shown {card_a}; the message was not posted* | *This agent has moved on to {card_b}. The message was not posted.* | 0 |
+| `target_moved_board` | the live winner is not `expected_ref` (step D) — the **board** moved and the desk has not yet; `moved` is `board` | `target_moved` | `409` | *the board now shows {card_b} as this desk's card, and the desk follows at its next read; the message was not posted* | *The task board now shows {card_b} for this agent. The message was not posted.* | the read's pages; 0 writes |
+| `target_moved_board_no_card` | the user has no candidate on the live read (step D); `moved` is `board`, no `ref` | `target_moved` | `409` | *the board now shows no card for this desk, and the desk follows at its next read; the message was not posted* | *The task board now shows no card for this agent. The message was not posted.* | the read's pages; 0 writes |
+| `target_unread` | the live read degraded (any [§ 6.3](#63-pagination-and-the-false-clean-rule) rule, `401`/`403`, transport, an unusable read token) (step D) | `target_unread` | `502` | *the board could not be read to confirm {card_a}; the message was not posted* | — | the read's pages; 0 writes |
+| `auth` | board `401` / `403` on the write | `auth` | `502` | *the board refused the floor's credential (`{board_status}`); the message was not posted* | *The task board does not accept this server's messages. The message was not posted.* | 1 write |
+| `status` | board other non-`2xx` on the write, a redirect included | `status` | `502` | *the board answered `{board_status}`; the message was not posted* | *The task board did not accept the message. It was not posted.* | 1 write |
+| `transport` | the write failed **before it was sent** — name resolution, connection refused, connect timeout, TLS handshake (the client's own connect-class failure) | `transport` | `502` | *the board could not be reached; the message was not posted* | — | 1 attempted write |
+| `unverified_lost` | the write failed **after it was sent, or it cannot be told** — read timeout, connection lost mid-exchange, any transport error that is not connect-class | `unverified` | `502` | *the board's answer did not arrive — the message may be on {card_a}; read the card before posting again* | — | ≤ 1 write |
+| `unverified_no_id` | `2xx` with no integer `data.id`; `board_status` carries the `2xx` | `unverified` | `502` | *the board answered without a comment id — the message may be on {card_a}; read the card before posting again* | — | 1 write |
+| `no_response` | no response reaches the browser — the browser cannot tell a request that never left from one whose answer was lost | — (client) | — | *the floor got no answer from the server — the message may be on {card_a}; read the card before posting again* | — | ≤ 1 write |
+| `unrecognised` | **the catch-all** — any response the client cannot place in a row above: no recognised class, a class whose status is not its row's, a body that is not JSON (a post-write `500`, a proxy's HTML `502`/`504`), a `200` without a `comment#M` | — (client) | — | *the server's answer was not one the floor recognises — the message may be on {card_a}; read the card before posting again* | — | ≤ 1 write |
 
 ⛔ **Zero board requests on every row above the step-D rows is a property, not a convenience**: a
 refusal decided from local state must never have cost the board a request, and AT-C3/AT-C4/AT-C9
@@ -2131,13 +2135,12 @@ red before it is trusted (the build brief's rule).*
   marked placeholders filled with the fixture's values, so a sentence changed in the table reds the
   client until it follows. *Parse floor* (design review F1): the rows cover every class of
   `ComposeRefused`'s closed set plus every client row, the client's sentence map holds exactly the
-  table's keys, and a renamed header makes the parse return nothing (*control*, precedent
-  `DurationFormatMatchesTheDocumentTest`). *GREEN:* each slot's text equals its row's sentence with no
+  table's keys, so a renamed header, which parses to nothing, reds. *GREEN:* each slot's text equals its row's sentence with no
   placeholder left; the string `delivered` occurs in none; the text box is cleared on the success row
   only and survives a later render; a second press while in flight sends nothing; a target line that is a
   refusal has no button and no empty text box, and a message already in the box when the desk's card ends stays,
   read-only; over two desks and one box, each desk shows its own message and receipt, a post clears only the message it
-  sent, on its own desk, and text typed on the other desk, or after the press, is kept. *RED (five), planted every run:* a client that writes *delivered to the agent* on success; a client
+  sent, on its own desk, and text typed on the other desk, or after the press, is kept. *RED (five), each seen to fail once:* a client that writes *delivered to the agent* on success; a client
   that writes *the message was not posted* on an `unverified` class; a client that draws an empty text box beside
   a refusal; a client that hides the box with a message in it; a client whose one box keeps its text from desk to desk.
 

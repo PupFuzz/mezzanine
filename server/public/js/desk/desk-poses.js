@@ -39,3 +39,25 @@ export const LIGHTING = Object.freeze({
     dimmed: Object.freeze({ fade: 0.72, saturation: 1 }),
     dark: Object.freeze({ fade: 0.45, saturation: 1 }),
 });
+
+/** § 7.1's *thinking*, A4's condition: a `working` seat's turn is open with no call in it. */
+export function isThinking(seat) {
+    return seat.render_state === 'working' && seat.open_calls === 0 && seat.open_turn === true;
+}
+
+/** § 7.1's desk while its agent is thinking. */
+export const THINKING = Object.freeze({ pose: 'leaning-back', glyph: 'thinking', lighting: 'full', monitor: 'on' });
+
+/** The pose of a desk with nobody at it. */
+export const EMPTY_CHAIR = 'empty-chair';
+
+/**
+ * What an agent's picture shows: its own character in the pose its desk draws, or the empty chair of an agent that is not
+ * there, that the page could not re-read, or whose state it does not know (§ 7.1, § 7.5).
+ */
+export function faceOf(seat, confirmed) {
+    const desk = !confirmed || !Object.hasOwn(DESK, seat.render_state) ? { pose: EMPTY_CHAIR, glyph: null }
+        : isThinking(seat) ? THINKING : DESK[seat.render_state];
+
+    return { seat_id: seat.seat_id, species: seat.character?.species ?? null, pose: desk.pose, glyph: desk.glyph };
+}

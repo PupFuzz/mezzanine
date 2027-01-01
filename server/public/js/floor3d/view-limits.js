@@ -28,7 +28,7 @@
  * or a character is never cut away. The band is never lowered: the eye never stands behind its face.
  */
 
-import { FOV, HOME_POLAR, fitDistance, framingDistance, orbitCamera, stageInset } from './camera-frame.js';
+import { FOV, HOME_POLAR, add, fitDistance, framingDistance, orbitCamera, scale, stageInset, sub } from './camera-frame.js';
 import { ROOM_H_U, UNIT } from '../floor/floor-world.js';
 import { walkerSize } from '../floor/walk-parts.js';
 
@@ -132,9 +132,6 @@ export function configureControls(controls, view) {
     controls.maxDistance = view.distance.max;
 }
 
-const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
-const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
-const scale = (a, k) => ({ x: a.x * k, y: a.y * k, z: a.z * k });
 const clampTo = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /** The eye's bounded axes, each `[axis, min, max]`. */

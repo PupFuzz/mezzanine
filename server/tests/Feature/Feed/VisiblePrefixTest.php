@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * `docs/design/FLEET-STATE.md § 8.3`'s two outbox reads: every committed row, by id, with no clock in
- * either (`App\Feed\VisiblePrefix`).
+ * either (`Outbox::visiblePrefixHead()`, `Outbox::after()`).
  *
  * ONE CONNECTION IS ENOUGH HERE. Every leg is about which COMMITTED rows a read returns. That no row can
  * commit below one already read is the writers' gate, tested on real connections by

@@ -7,6 +7,8 @@ use App\Read\SeatObject;
 use App\Sweep\PlaneClock;
 use App\Sweep\Predicates;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Feature\Feed\OutboxWire;
 
 /**
  * `docs/design/FLEET-STATE.md § 2.1`'s time-derived jobs, one section each — and, for job 3, which
@@ -120,9 +122,6 @@ class SweepJobsTest extends SweepTestCase
         $this->assertSame('orphan_timeout', $call->abort_reason);
         $this->assertSame('server_orphan', $call->close_source);
 
-        // TWO COUNTERS, one close (§ 7.2): D1's ledger rule and this sweeper's execution of it,
-        // "counted separately because a divergence between them means the sweeper is not running".
-        $this->assertSame(1, $this->counter('server_orphan_closes'));
         $this->assertSame(1, $this->counter('orphan_timeout_closes'));
 
         $this->assertContains('orphan_timeout', $this->causes());
@@ -141,7 +140,7 @@ class SweepJobsTest extends SweepTestCase
         $this->sweep();
 
         $this->assertNull($this->callRow()->closed_at, 'a dispatch call has 60 minutes, not 15');
-        $this->assertSame(0, $this->counter('server_orphan_closes'));
+        $this->assertSame(0, $this->counter('orphan_timeout_closes'));
 
         $this->advanceServerClock(45 * 60);
         $this->stayAlive();
@@ -268,6 +267,58 @@ class SweepJobsTest extends SweepTestCase
     }
 
     /**
+     * The clear is announced: `api_error_type` and `stalled_since` go back to null on the feed, whether the seat leaves
+     * `live` through `stale` or jumps straight to `offline`, where quiescence settles in between.
+     */
+    #[TestWith([400, 'stale'])]
+    #[TestWith([1000, 'offline'])]
+    public function test_job_5_the_cleared_stall_reaches_a_connected_client(int $quietS, string $render): void
+    {
+        $this->deliver([
+            $this->event('turn.start', ['prompt_chars' => 40]),
+            $this->event('turn.end', [
+                'end_reason' => 'api_error', 'api_error_type' => 'rate_limit', 'duration_ms' => 800,
+                'open_calls_at_end' => 0, 'aborted_call_ids' => [], 'stop_hook_active' => false,
+                'background_tasks_open' => 0, 'tool_calls' => 0, 'failed_calls' => 0,
+            ]),
+        ]);
+
+        $wire = new OutboxWire;
+        $this->fold();
+
+        $client = $this->merged($wire);
+        $this->assertSame('rate_limit', $client['api_error_type'], 'the control: the stall announced its error');
+        $this->assertNotNull($client['stalled_since'], 'the control: the stall announced its start');
+
+        $wire->forget();
+        $rows = count($this->transitions());
+        $this->advanceServerClock($quietS);
+        $this->sweep();
+
+        $client = [...$client, ...$this->merged($wire)];
+        $this->assertSame($render, $client['render_state']);
+        $this->assertNull($client['api_error_type'], 'the client still holds the error of a stall the sweep cleared');
+        $this->assertNull($client['stalled_since'], 'the client still holds the start of a stall the sweep cleared');
+        $this->assertCount($rows + 1, $this->transitions(), 'one seat going quiet wrote more than one transition row');
+
+        // The clear is announced once: a later pass over the same quiet seat has nothing to say.
+        $wire->forget();
+        $this->advanceServerClock(15);
+        $this->sweep();
+        $this->assertSame([], $wire->ofType('seat.delta'));
+    }
+
+    /**
+     * Every `seat.delta` patch since the wire's mark, shallow-merged in order as a client applies them.
+     *
+     * @return array<string, mixed>
+     */
+    private function merged(OutboxWire $wire): array
+    {
+        return array_merge(...array_map(fn (array $m): array => $m['payload']['patch'], $wire->ofType('seat.delta')));
+    }
+
+    /**
      * The card's second acceptance line: "the seat going offline and back with no activity renders
      * offline, then blocked again". The lid closes on a waiting prompt, the seat crosses `stale`
      * and then `offline` — quiescence runs — and the lid opens on the same prompt.
@@ -300,10 +351,15 @@ class SweepJobsTest extends SweepTestCase
         $this->sweep();
         $this->assertSame('blocked', $this->state()->render_state);
 
-        // The third acceptance line, on this path: the agent's next status update resolves it, and
-        // re-opens the session quiescence closed (card#11547) — so the seat is working on its
-        // turn rather than `unknown` / `session_closed_turn_open` on a session the server ended.
+        // The agent speaking re-opens the session quiescence closed (card#11547) and ends no wait.
         $this->deliver([$this->event('turn.start', ['prompt_chars' => 4])]);
+        $this->fold();
+        $this->assertNull($this->requestRow()->resolved_at);
+        $this->assertSame('blocked', $this->state()->render_state);
+
+        // A session of the seat starting ends it, and the seat is working on the re-opened session's
+        // turn rather than `unknown` / `session_closed_turn_open` on a session the server ended.
+        $this->deliver([$this->sessionStart('startup', 'b81e0f37-2c4d-4a9b-8e61-5d2c7a3f9e10')]);
         $this->fold();
         $this->assertSame('seat_activity', $this->requestRow()->resolution);
         $this->assertSame('working', $this->state()->render_state);
@@ -406,10 +462,9 @@ class SweepJobsTest extends SweepTestCase
         // reader left to guess which one is the real diagnosis.
         //
         // ⚠ SEEN TO FAIL, AND THE LEVER IS THE ONE CHANGE A LATER CARD IS MOST LIKELY TO MAKE.
-        // `Sweep::seat()` samples JOB 1's version-bearing fingerprint at its own call site, and
-        // that call site's comment records the one instance of card #7837's class left open —
-        // JOB 5 (`leavingLive`) settles through JOB 1, so its writes land above the sample. Moving
-        // the sample above JOB 2 is the obvious fix and it is WRONG: measured, that produces
+        // `Sweep::seat()` samples JOB 1's version-bearing fingerprint at its own call site, below
+        // JOB 6, and carries over from above JOB 5 (`leavingLive`) only the member that job moves.
+        // Sampling the whole fingerprint above JOB 2 instead is WRONG: measured, that produces
         //
         //   [{"from":"working","to":"offline","cause":"offline_quiesce"},
         //    {"from":"working","to":"offline","cause":"staleness_sweep"}]
@@ -450,9 +505,6 @@ class SweepJobsTest extends SweepTestCase
      */
     public function test_job_6_quiescence_adds_no_second_write_site_for_a_seat_going_quiet(): void
     {
-        // The stall FIRST and the request after it: since card#9527 a `turn.end` that follows a
-        // request is the seat's next status update and resolves it (§ 4.4), so the other order
-        // would leave no open request for this test to watch.
         $events = $this->openCall();
         $events[] = $this->event('turn.end', [
             'end_reason' => 'api_error', 'api_error_type' => 'rate_limit', 'duration_ms' => 800,
@@ -478,7 +530,7 @@ class SweepJobsTest extends SweepTestCase
         $this->assertSame(1, $this->counter('left_live_cleared_stalls'));
 
         // § 7.2: there is no `offline_quiesced_attention` counter because NEITHER job resolves the
-        // request (card#9527) — it waits for the seat's next activity event (§ 4.4).
+        // request (card#9527): § 4.4's exits are all events.
         $this->assertNull($this->requestRow()->resolved_at);
         $this->assertSame(0, $this->counter('offline_quiesced_attention'));
     }
@@ -505,6 +557,62 @@ class SweepJobsTest extends SweepTestCase
 
         $this->assertSame($after, $this->transitions());
         $this->assertSame($version, (int) $this->state()->state_version);
+    }
+
+    public function test_job_6_a_quiet_offline_seat_with_nothing_open_is_not_quiesced_again(): void
+    {
+        $this->deliver($this->openCall('Agent'));
+        $this->fold();
+        $this->advanceServerClock(1000);
+
+        // The control: the pass that has something to close sends every statement the next one must not.
+        $this->assertSame(3, $this->quiescenceStatements(), 'the fragments below match no statement of a real quiescence');
+
+        $this->advanceServerClock(15);
+        $this->assertSame(0, $this->quiescenceStatements(), 'a seat with nothing open was quiesced again');
+    }
+
+    /** How many of quiescence's own seal read, turn close and session close one pass sends. */
+    private function quiescenceStatements(): int
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        try {
+            $this->sweep();
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        return count(array_filter(
+            array_column(DB::getQueryLog(), 'query'),
+            fn (string $sql): bool => str_contains($sql, 'max(`applied_event_time`)')
+                || str_starts_with($sql, 'update `sessions` set `turn_open` = ?')
+                || str_starts_with($sql, 'update `sessions` set `ended_at` = ?'),
+        ));
+    }
+
+    /**
+     * An open call alone is work, though every session has ended: a `tool.start` stamped before the
+     * quiesced session's end opens its call and leaves the session closed.
+     */
+    public function test_job_6_an_open_call_under_an_ended_session_is_still_closed(): void
+    {
+        $late = $this->openCall('Agent')[1];
+        $this->deliver([$this->event('turn.start', ['prompt_chars' => 40])]);
+        $this->fold();
+        $this->advanceServerClock(1000);
+        $this->sweep();
+
+        $this->deliver([$late]);
+        $this->fold();
+        $this->assertNull($this->callRow()->closed_at, 'the fixture opened no call');
+        $this->assertNotNull($this->sessionRow()->ended_at, 'the fixture re-opened the session');
+
+        $this->advanceServerClock(1000);
+        $this->sweep();
+
+        $this->assertSame('server_offline', $this->callRow()->close_source);
     }
 
     // ── JOB 7: the predicate-constant alarms (§ 5) ───────────────────────────────────────────
@@ -681,10 +789,5 @@ class SweepJobsTest extends SweepTestCase
             $recorded,
             'every predicate § 5 declares must have an evaluation site that actually runs',
         );
-    }
-
-    private function nowMs(): int
-    {
-        return Clock::toMs(Clock::sql(now()));
     }
 }

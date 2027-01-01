@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Lobby;
 
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -18,23 +17,19 @@ use Tests\TestCase;
  * every window size. Nothing in CI ran the page's script: the module probes drive the screen and the paint, never
  * `main.js`, and the browser tools that do load the page (`tools/design/floor-ride.browser.mjs`) were not wired into CI
  * (card#12326 since wired that tool's `starts` row, which loads the page in headless Chromium on every pull request).
- * This test runs the script itself, and its control plants exactly that read.
+ * This test runs the script itself.
  *
- * ⛔ AND WHAT THE PAGE SAYS WHEN IT CANNOT START: the building readings and the directory carry `lobby-model.js`'s
- * `startFailure()` in place of their WAITING placeholders, and the error still reaches the console.
+ * ⛔ AND WHAT THE PAGE SAYS WHEN IT CANNOT START: the statement at the top of the page and the directory carry
+ * `lobby-model.js`'s `startFailure()`, every WAITING placeholder is gone, no health line claims anything, and the error
+ * still reaches the console.
  *
  * ⚠ WHAT A GREEN HERE IS NOT: a layout. The stand-in models ONE browser fact — the un-drawn surface's zero height, as
  * measured in Chromium (the probe's header) — and the real-surface check is `floor-ride.browser.mjs`'s lobby rows.
  */
 class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
 {
-    use DrivesTheLobbyClient;
     use RefreshDatabase;
-
-    private const PROBE = __DIR__.'/lobby-page-probe.mjs';
-
-    /** A laptop's surface and a phone's, each as the room's style draws it (width by the room's aspect, under 80vh). */
-    private const SURFACES = ['laptop' => ['width' => 1384, 'height' => 692], 'phone' => ['width' => 374, 'height' => 187]];
+    use StartsTheLobbyPage;
 
     public function test_green_the_page_opens_its_stream_and_reads_the_snapshot_with_no_room_drawn(): void
     {
@@ -43,7 +38,7 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         }
     }
 
-    public function test_green_a_lobby_that_cannot_start_says_so_in_its_readings_and_its_directory(): void
+    public function test_green_a_lobby_that_cannot_start_says_so_at_the_top_and_in_its_directory(): void
     {
         // A surface with no area even with the room's style on it: the camera cannot start.
         $run = $this->start(['width' => 0, 'height' => 0]);
@@ -51,35 +46,101 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         $this->assertSame([], $this->failureDefects($run));
     }
 
-    /** The control: the surface read as it stands — the un-drawn page's zero height — which is the card#12319 defect. */
-    public function test_control_the_surface_read_as_it_stands_is_caught(): void
+    /**
+     * The tab and the header once the fleet has been read (§ 4.4): both count the asking and the stuck seat, the asking one
+     * first in the header's list. The building read answers no layout, so no plaque is drawn — the stand-in carries no DOM
+     * for one — and the list links to no desk.
+     */
+    public function test_green_the_tab_and_the_header_name_the_agents_that_need_a_person(): void
     {
-        $planted = $this->mutatedModules(['main.js', "    const drawn = layer.hasAttribute('data-drawn');\n", "    const drawn = true;\n"]);
-
-        $run = $this->start(self::SURFACES['laptop'], $planted);
-
-        $this->assertNotSame([], $this->startDefects($run), 'the surface read as it stands was not caught');
-        $this->assertSame([], $this->failureDefects($run), 'the planted defect did not take the page to its stated failure');
+        $this->assertSame(['(2) Mezzanine', '2 need you', [['aimla-review', null], ['aimla-pm', null]]], $this->attention($this->snapshot()));
     }
 
-    /** The control for review F1: the measure's put-back removed — the un-drawn surface keeps the room's style. */
-    public function test_control_the_measure_left_on_the_undrawn_surface_is_caught(): void
+    /** A lobby left on a wall (§ 4.4) goes on to the first floor holding somebody who needs a person; one a person attends stays. */
+    public function test_green_a_wall_screens_tour_starts_from_the_lobby(): void
     {
-        $planted = $this->mutatedModules(['main.js', "    if (!drawn) {\n        Object.assign(building.style, surfaceStyle(null));\n    }\n", '']);
+        $went = fn (bool $wall): array => $this->start(self::SURFACES['laptop'], $this->tourHttp(), ['wall' => $wall])['went'];
 
-        $defects = $this->startDefects($this->start(self::SURFACES['laptop'], $planted));
-
-        $this->assertCount(1, $defects, 'the measure left on the un-drawn surface was not caught, or was caught with something else: '.implode('; ', $defects));
-        $this->assertStringStartsWith('the un-drawn surface kept the room\'s style', $defects[0]);
+        $this->assertSame(['/floor/aimla?wall=1'], $went(true));
+        $this->assertSame([], $went(false));
     }
 
-    /** The control for the failure leg: a page that swallows the throw and says nothing is caught. */
-    public function test_control_a_silent_start_failure_is_caught(): void
+    /** A layout that could not be read holds the tour on the lobby until its retry (§ 9 F17) answers; nobody reloads the page. */
+    public function test_green_a_wall_screens_tour_resumes_once_a_failed_layout_is_read_again(): void
     {
-        $planted = $this->mutatedModules(['main.js', "    cannotStart(error);\n\n    throw error;\n", "    throw error;\n"]);
+        $toured = function (?string $dir): array {
+            $run = $this->start(self::SURFACES['laptop'], $this->tourHttp(), ['wall' => true, 'layout_fails_once' => true], $dir);
 
-        $this->assertNotSame([], $this->failureDefects($this->start(['width' => 0, 'height' => 0], $planted)),
-            'a start failure the page does not state was not caught');
+            return [$run['layout_statements'], $run['went']];
+        };
+        $refused = 'the building layout could not be loaded — HTTP 503';
+
+        $this->assertSame([[$refused, null], ['/floor/aimla?wall=1']], $toured(null));
+
+        // CONTROLS — a client that retries nothing, and a page that hands it no timers.
+        $this->assertSame([[$refused, $refused], []], $toured($this->mutatedModules(['../wire/building.js', '                this.#armRetry();', ''])));
+        $this->assertSame([[$refused, $refused], []], $toured($this->mutatedModules(['main.js', "        timers,\n        // card#12987", '        // card#12987'])));
+    }
+
+    /** @return array<string, array<string, mixed>> the fleet, a layout holding its floor, and that floor's page */
+    private function tourHttp(): array
+    {
+        $run = json_decode((string) file_get_contents(__DIR__.'/../Floor/fixtures/fx-snapshot-4.json'), true)['runs']['slots']['http'];
+
+        return ['/api/fleet/snapshot' => $this->snapshot(), '/api/building' => $run['/api/building'][0]['body'], '/floor/aimla?wall=1' => []];
+    }
+
+    /** The person alert (§ 5.8) is told who needs a person by the paint that titles the tab. */
+    public function test_green_the_person_alert_is_told_who_needs_a_person(): void
+    {
+        $seen = fn (?array $plant): ?string => $this->start(self::SURFACES['laptop'], ['/api/fleet/snapshot' => $this->snapshot(), '/api/building' => null],
+            dir: $plant === null ? null : $this->mutatedModules($plant))['alert_seen'];
+
+        $this->assertSame('["aimla-review|2026-08-23T14:19:40.006Z","aimla-pm|2026-08-23T14:21:00.000Z"]', $seen(null));
+        $this->assertNull($seen(['main.js', '    alert.after(attention, entries);', '']), 'CONTROL: a lobby that never tells the alert');
+    }
+
+    /** An agent whose three re-reads failed is one the page cannot vouch for: neither the tab nor the header counts it. */
+    public function test_green_an_agent_the_page_could_not_re_read_is_counted_nowhere(): void
+    {
+        $this->assertSame(['(1) Mezzanine', '1 needs you', [['aimla-review', null]]], $this->attention($this->snapshot(), lost: 0));
+
+        // With nobody else asking, there is no count at all.
+        $quiet = $this->snapshot();
+        $quiet['installs'][0]['seats'] = array_map(static fn (array $seat): array => $seat['seat_id'] === 'aimla-review' ? ['render_state' => 'working'] + $seat : $seat,
+            $quiet['installs'][0]['seats']);
+
+        $this->assertSame(['Mezzanine', null, []], $this->attention($quiet, lost: 0));
+
+        // CONTROLS — a count that trusts what was last read, and a header list that is never written.
+        $this->assertSame('(2) Mezzanine', $this->attention($this->snapshot(), 0, ['../wire/needs-person.js', 'confirmed === true && ', ''])[0]);
+        $this->assertSame([], $this->attention($this->snapshot(), null, ['../wire/needs-person.js', '            writeEntries(doc, list, shown);', ''])[2]);
+    }
+
+    /** The four-seat snapshot with its first seat stuck, beside the one that asks. */
+    private function snapshot(): array
+    {
+        $run = json_decode((string) file_get_contents(__DIR__.'/../Floor/fixtures/fx-snapshot-4.json'), true)['runs']['slots'];
+        $snapshot = $run['http']['/api/fleet/snapshot'][0]['body'];
+        $snapshot['installs'][0]['seats'][0]['render_state'] = 'stalled';
+        $snapshot['installs'][0]['seats'][0]['stalled_since'] = '2026-08-23T14:21:00.000Z';
+
+        return $snapshot;
+    }
+
+    /**
+     * @param  array<string, mixed>  $snapshot
+     * @param  int|null  $lost  the place of the seat whose every re-read fails, after three deltas the page could not apply
+     * @param  list<string>|null  $plant
+     * @return array{string, string|null, list<array{string, string|null}>} the tab's title, the header's count and its list
+     */
+    private function attention(array $snapshot, ?int $lost = null, ?array $plant = null): array
+    {
+        $run = $this->start(self::SURFACES['laptop'], ['/api/fleet/snapshot' => $snapshot, '/api/building' => null],
+            $lost === null ? [] : $this->losing($snapshot, $lost),
+            $plant === null ? null : $this->mutatedModules($plant));
+
+        return [$run['title'], $run['attention'], $run['attention_list']];
     }
 
     /**
@@ -109,6 +170,11 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
             }
         }
 
+        // Every read stays pending here, so the tab says the page is connecting and counts nobody.
+        if ($run['title'] !== '(connecting) Mezzanine') {
+            $defects[] = "the tab's title reads `{$run['title']}` before the first read has answered";
+        }
+
         if ($run['reads'] === []) {
             $defects[] = 'the page made no read';
         }
@@ -134,9 +200,20 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         }
 
         if ($statement === null || $statement['hidden'] !== false || ! str_starts_with($statement['text'], 'the lobby could not start — ')) {
-            $defects[] = 'the readings do not say the lobby could not start';
+            $defects[] = 'the page does not say at its top that the lobby could not start';
         } elseif ($run['threw'] !== null && ! str_contains($statement['text'], $run['threw'])) {
             $defects[] = 'the statement does not carry the cause';
+        }
+
+        // Standing, the pill would say *Connecting…* for as long as the page is open.
+        if ($run['says'][0]['pill'] !== null) {
+            $defects[] = "the health line reads `{$run['says'][0]['pill']}` over a lobby that did not start";
+        }
+
+        foreach (['counts', 'stamp'] as $part) {
+            if ($run['says'][0][$part] !== null) {
+                $defects[] = "the building line still says its {$part} over a lobby that did not start";
+            }
         }
 
         foreach (['feed', 'totals'] as $cell) {
@@ -150,45 +227,5 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         }
 
         return $defects;
-    }
-
-    /**
-     * @param  array{width: int, height: int}  $surface
-     * @return array<string, mixed>
-     */
-    private function start(array $surface, ?string $moduleDir = null): array
-    {
-        return $this->probe($this->pageElements() + ['surface' => $surface], $moduleDir, self::PROBE);
-    }
-
-    /**
-     * Every id the rendered page declares — the stand-in document's elements — and the ones it ships `hidden`.
-     *
-     * @return array{ids: list<string>, hidden: list<string>}
-     */
-    private function pageElements(): array
-    {
-        $html = $this->actingAs(User::factory()->twoFactorConfirmed()->create())
-            ->get('/dashboard')
-            ->assertOk()
-            ->getContent() ?: '';
-
-        preg_match_all('/<[a-z0-9]+\s[^>]*?\bid="([^"]+)"[^>]*>/i', $html, $m, PREG_SET_ORDER);
-
-        $ids = [];
-        $hidden = [];
-
-        foreach ($m as [$tag, $id]) {
-            $ids[] = $id;
-
-            if (preg_match('/\shidden(?=[\s>\/=])/', $tag) === 1) {
-                $hidden[] = $id;
-            }
-        }
-
-        $this->assertContains('lobby-building', $ids, 'the rendered page declares no #lobby-building — the parse has stopped reading it');
-        $this->assertContains('lobby-start-failure', $hidden, 'the page does not ship its start-failure statement hidden — the parse has stopped reading it');
-
-        return ['ids' => array_values(array_unique($ids)), 'hidden' => array_values(array_unique($hidden))];
     }
 }

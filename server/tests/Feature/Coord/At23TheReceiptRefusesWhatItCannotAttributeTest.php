@@ -46,7 +46,7 @@ class At23TheReceiptRefusesWhatItCannotAttributeTest extends CoordTestCase
 
         $this->assertSame(0, DB::table('coord_deliveries')->count(), 'a refused delivery stored a digest');
         $this->assertSame(0, DB::table('feed_outbox')->count(), 'a refused delivery derived something');
-        $this->assertSame(2, $this->counter(CoordCounters::SIGNATURE_INVALID));
+        $this->assertSame(2, $this->globalCounter(CoordCounters::SIGNATURE_INVALID));
     }
 
     public function test_second_red_a_replay_under_a_fresh_delivery_header_is_absorbed_by_the_digest(): void
@@ -56,7 +56,7 @@ class At23TheReceiptRefusesWhatItCannotAttributeTest extends CoordTestCase
             ->assertStatus(202)->assertJson(['status' => 'duplicate']);
 
         $this->assertCount(1, $this->rounds(), 'a byte-identical body under a fresh header derived twice');
-        $this->assertSame(1, $this->counter(CoordCounters::DUPLICATE));
+        $this->assertSame(1, $this->globalCounter(CoordCounters::DUPLICATE));
     }
 
     public function test_third_red_a_repository_the_secret_was_not_issued_for_is_403(): void
@@ -76,7 +76,7 @@ class At23TheReceiptRefusesWhatItCannotAttributeTest extends CoordTestCase
     {
         $this->deliver('opened', $this->install, values: ['event' => str_repeat('x', 48)])->assertStatus(202);
 
-        $this->assertSame(1, $this->counter(CoordCounters::IGNORED.'other'));
+        $this->assertSame(1, $this->globalCounter(CoordCounters::IGNORED.'other'));
         $this->assertSame([], DB::table('global_counters')->where('name', 'like', CoordCounters::IGNORED.'x%')->pluck('name')->all());
     }
 
@@ -89,7 +89,7 @@ class At23TheReceiptRefusesWhatItCannotAttributeTest extends CoordTestCase
         $this->artisan('mezzanine:coord-hook:revoke', ['hook' => $this->install['hook']])->assertSuccessful();
         $this->deliver('opened', $this->install)->assertStatus(401);
 
-        $this->assertSame(3, $this->counter(CoordCounters::SIGNATURE_INVALID));
+        $this->assertSame(3, $this->globalCounter(CoordCounters::SIGNATURE_INVALID));
         $this->assertSame(0, DB::table('coord_deliveries')->count());
     }
 

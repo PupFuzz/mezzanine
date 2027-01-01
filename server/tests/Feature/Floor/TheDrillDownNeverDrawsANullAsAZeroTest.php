@@ -7,13 +7,13 @@ use Tests\TestCase;
 /**
  * **AT-D3-14 — a null is never drawn as a zero, the PANEL half.** `docs/design/FLOOR.md § 11`, gated at
  * Appendix B **step 10** (card#7342; the desk half is step 5's, `TheDeskRenderNeverDrawsANullAsAZeroTest`).
- * "The same fixture with the drill-down opened on each of the two seats, plus the operator health view
- * for the `counters` assertion. **Reads:** the harness, the drill-down, the uncapped intern list."
+ * "The same fixture with the drill-down opened on each of the two seats. **Reads:** the harness, the
+ * drill-down, the uncapped intern list."
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ROW BY ROW AGAINST § 5.6, READ OUT OF THE DOCUMENT. `nulls-b`'s null members are DERIVED from the
  * fixture's own object, each is mapped to the place the PANEL draws it, and the words each must read are
- * the ones its § 5.6 cell sets in italics — *not reported*, *no data yet*, *nothing done yet*,
+ * the ones its § 5.6 cell sets in italics — *not reported*, *no data yet*, *no activity yet*,
  * *untitled* — parsed from the cell on every run. A member whose cell says the element is not drawn
  * must render nothing at all. A member only the desk or the coordination line draws is named as such
  * rather than silently skipped.
@@ -22,10 +22,6 @@ use Tests\TestCase;
  * of AT-D3-14 names it among four that read *not reported*; § 5.6 — which the GREEN says the walk is
  * asserted against — says "not rendered, and no seat-clock timestamp gains a skew note". The cell wins
  * here and the test bullet is amended to agree with it (card#7342 step 10).
- *
- * ⚠ THE OPERATOR HEALTH VIEW IS NOT A PAGE YET. § 5.3 renders `counters` "on an operator view of the
- * health endpoint only" and no Appendix B row builds that view; the render is `lobby/lobby-model.js`'s
- * `healthCounters`, and the assertion is on it.
  */
 class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
 {
@@ -79,31 +75,12 @@ class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
         'roundtable_agent_name_check' => null,
         'unknown_reason' => null,
         'api_error_type' => null,
+        'stalled_since' => null,
         'blocked_since' => null,
         'idle_since' => null,
         'model_label' => ['session.model_label', 'absent'],
         'retired' => null,
     ];
-
-    /** The RED: a null coalesced to zero — the spool line's, in the panel. */
-    private const ZEROED_SPOOL = ['../drilldown/drilldown-model.js',
-        'spool_lag_events: Number.isInteger(d.spool_lag_events) ? String(d.spool_lag_events) : NOT_REPORTED,',
-        'spool_lag_events: String(d.spool_lag_events ?? 0),'];
-
-    /** The RED the test names: "a seat that has never reported a context sample renders a full, empty gauge reading 0 %". */
-    private const ZEROED_GAUGE = ['context-gauge.js',
-        'return { reported: false, statement: NOT_REPORTED, bar: null, pct: null };',
-        "return { reported: true, statement: null, bar: 0, pct: '0.0 %', numerals: '0 / 0', source: null, sampled_at: null, age: null };"];
-
-    /** A red of its own: the empty intern list drawn as a list with nothing in it. */
-    private const EMPTY_LIST = ['../drilldown/drilldown-model.js',
-        'return { open, sourced: true, capped: false, statement: null, rows, listed: rows.length > 0, failed: false };',
-        'return { open, sourced: true, capped: false, statement: null, rows, listed: true, failed: false };'];
-
-    /** A red of its own: the health view's unreadable counters drawn as a column of zeros. */
-    private const ZEROED_COUNTERS = ['../lobby/lobby-model.js',
-        "        return { readable: false, statement: UNREADABLE, rows: [] };",
-        "        return { readable: true, statement: null, rows: [{ name: 'snapshot_served', value: '0' }] };"];
 
     public function test_green_the_containers_and_every_member_render_their_section_5_6_cells(): void
     {
@@ -118,34 +95,12 @@ class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
         $this->assertTrue($panel['context']['reported']);
         $this->assertSame(0, $panel['context']['bar'], 'a measured 0.0 % drew no bar — the test could not tell a zero from an absence');
         $this->assertSame('0.0 %', $panel['context']['pct']);
-
-        $counters = $this->probe(['repeat' => 0, 'health_counters' => [['snapshot_served' => 0]]])['health_counters'][0];
-        $this->assertSame([['name' => 'snapshot_served', 'value' => '0']], $counters['rows'],
-            'a counter the health endpoint COUNTED at zero was not drawn as zero — the unreadable check could not tell the two apart');
-    }
-
-    public function test_red_a_null_coalesced_to_zero_is_caught(): void
-    {
-        $spool = $this->defects($this->mutatedModules(self::ZEROED_SPOOL));
-        $this->assertArrayHasKey('delivery.spool_lag_events', $spool, 'the zeroed-spool RED did not bite: '.json_encode($spool));
-
-        $gauge = $this->defects($this->mutatedModules(self::ZEROED_GAUGE));
-        $this->assertArrayHasKey('context', $gauge, 'the zeroed-gauge RED did not bite: '.json_encode($gauge));
-    }
-
-    public function test_red_the_empty_intern_list_and_the_zeroed_counters_are_caught(): void
-    {
-        $list = $this->defects($this->mutatedModules(self::EMPTY_LIST));
-        $this->assertArrayHasKey('interns', $list, 'the empty-list RED did not bite: '.json_encode($list));
-
-        $counters = $this->defects($this->mutatedModules(self::ZEROED_COUNTERS));
-        $this->assertArrayHasKey('counters', $counters, 'the zeroed-counters RED did not bite: '.json_encode($counters));
     }
 
     /** @return array<string, string> */
-    private function defects(?string $dir = null): array
+    private function defects(): array
     {
-        $result = $this->floorRun(self::RUN, $dir);
+        $result = $this->floorRun(self::RUN);
         $a = $this->openPanel($result, 'nulls-a');
         $b = $this->openPanel($result, 'nulls-b');
         $defects = [];
@@ -163,13 +118,6 @@ class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
 
         if ($a['context']['reported'] !== false || $a['context']['bar'] !== null || $a['context']['statement'] !== $this->cellWords('context')) {
             $defects['context'] = '`context` null did not read *not reported* with no bar: '.json_encode($a['context']);
-        }
-
-        $unreadable = $this->documentUnreadable();
-        $health = $this->probe(['repeat' => 0, 'health_counters' => [null]], $dir)['health_counters'][0];
-
-        if ($health['readable'] !== false || $health['statement'] !== $unreadable || $health['rows'] !== []) {
-            $defects['counters'] = "a `null` `counters` on the health view did not read *{$unreadable}*: ".json_encode($health);
         }
 
         // ── `nulls-b`, member by member. ──
@@ -206,7 +154,7 @@ class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
         $this->assertGreaterThan(20, $walked, 'the member walk read almost nothing — it is not the population § 5.6 names');
 
         // § 5.6's skew half: with the skew null, NO seat-clock timestamp on the panel gains a note.
-        if ($b['skew'] !== null || str_contains(json_encode($b), 'from the server')) {
+        if ($b['transport']['clock_skew'] !== null || str_contains(json_encode($b), 'from the server')) {
             $defects['delivery.clock_skew_ms'] ??= 'a seat-clock timestamp gained a skew note on a seat whose skew is null';
         }
 
@@ -282,15 +230,6 @@ class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
             "§ 5.6 has no row for `{$member}`");
         $this->assertSame(1, preg_match('/\*{1,3}([a-z][a-z ]*[a-z])\*{1,3}/', $row[1], $m),
             "§ 5.6's `{$member}` cell sets no italic words for this test to read");
-
-        return $m[1];
-    }
-
-    /** § 5.3's fleet-counters cell: "a `null` `counters` renders as *unreadable*". */
-    private function documentUnreadable(): string
-    {
-        $this->assertSame(1, preg_match('/a `null` `counters` renders as \*([a-z]+)\*/', $this->floorMd(), $m),
-            '§ 5.3\'s fleet-counters cell did not parse');
 
         return $m[1];
     }

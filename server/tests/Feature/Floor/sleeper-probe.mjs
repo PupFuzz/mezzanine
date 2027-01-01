@@ -44,7 +44,6 @@
  *   species   — every species and variant of the tree draws a sleeper meeting the sleeper, zs, order, pulse, halo,
  *               still and crest legs over its documents, each a well-formed, self-contained SVG document.
  *
- * argv: `--js <tree>` (default: the shipped client), `--tree <dir>` (default: the shipped `resources/characters`).
  * stdout: `{ counts: {...}, defects: [ … ] }` — `counts` says how much each leg read, so a leg that read nothing
  * reads as such.
  */
@@ -52,26 +51,16 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { Node } from './fake-svg-node.mjs';
+import { openDrawing } from './fake-svg-node.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..', '..', '..');
-const args = process.argv.slice(2);
-const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
-const JS = arg('--js', join(REPO, 'server', 'public', 'js'));
-const TREE = arg('--tree', join(REPO, 'resources', 'characters'));
+const JS = join(REPO, 'server', 'public', 'js');
+const TREE = join(REPO, 'resources', 'characters');
 const mod = async (p) => import(pathToFileURL(join(JS, p)).href);
 
 // ── the fake DOM ──────────────────────────────────────────────────────────────────────────────────
-const host = new Node('div');
-
-globalThis.document = {
-    activeElement: null,
-    getElementById: (id) => (id === 'floor-drawing' ? host : null),
-    createElementNS: (ns, name) => new Node(name),
-    createElement: () => ({ getContext: () => ({ font: '', measureText: (t) => ({ width: String(t).length }) }) }),
-};
-globalThis.CSS = { escape: (s) => s };
+const { host } = openDrawing({ context: { font: '' } });
 const loops = [];
 globalThis.setInterval = (fn) => { loops.push(fn); return loops.length; };
 globalThis.clearInterval = () => {};

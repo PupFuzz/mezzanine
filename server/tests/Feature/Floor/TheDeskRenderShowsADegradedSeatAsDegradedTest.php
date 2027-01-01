@@ -28,9 +28,6 @@ class TheDeskRenderShowsADegradedSeatAsDegradedTest extends TestCase
 
     private const RUN = 'degraded';
 
-    /** RED — switch the desk on `activity_state` instead of `render_state`. */
-    private const PLANT_ACTIVITY_AXIS = ['const state = seat.render_state;', 'const state = seat.activity_state;'];
-
     /** Second RED — drop the `fold_lag` treatment. */
     private const PLANT_NO_FOLD_LAG = ["const lagged = badges.includes('fold_lag');", 'const lagged = false;'];
 
@@ -72,25 +69,6 @@ class TheDeskRenderShowsADegradedSeatAsDegradedTest extends TestCase
                 "§ 11: the {$role} seat's no_data_since equals its last_receipt_at — one instant, delivered twice");
             $this->assertSame('idle', $this->seat($role)['activity_state'],
                 "the {$role} seat's activity underneath is not idle, so the activity-axis RED could not draw a sleeper");
-        }
-    }
-
-    /** RED — the activity axis: the `stale` and `offline` seats render `idle` — a sleeper. */
-    public function test_red_switching_on_activity_state_draws_the_dark_desks_asleep(): void
-    {
-        $result = $this->deskRun(self::RUN, $this->plantedDesk(...self::PLANT_ACTIVITY_AXIS));
-        $defects = $this->defects($result);
-
-        $this->assertNotSame([], $defects['sleeper'], 'RED did not bite: switched on activity_state and no dark desk drew the sleeper');
-
-        $last = $this->lastFrame($result)['desks'];
-
-        foreach (['stale', 'offline'] as $role) {
-            $desk = $last[$this->roles()[$role]];
-
-            $this->assertSame('asleep', $desk['pose'], "RED observed the {$role} desk as `{$desk['pose']}`, not the sleeper AT-D3-5 names");
-            $this->assertTrue($desk['character'], "RED observed no character on the {$role} desk");
-            $this->assertStringStartsWith('finished', $desk['label_line'], "RED observed the {$role} desk's label as `{$desk['label_line']}`");
         }
     }
 

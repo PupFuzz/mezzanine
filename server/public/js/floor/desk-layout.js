@@ -47,8 +47,8 @@
  */
 
 import { BUBBLE_SLOTS, TRUNCATION_MARK } from '../desk/task-bubble.js';
-import { BADGES } from '../wire/member-sets.js';
-import { UNRECOGNISED } from '../desk/desk-render.js';
+import { GLANCE_BADGE } from '../desk/state-words.js';
+import { propOfAct } from '../desk/work-act.js';
 import { ART_W, deskSlab, monitorFrame } from './desk-geometry.js';
 import { keyOf } from '../wire/seat-key.js';
 
@@ -208,13 +208,6 @@ export const SIDE_TABLE_SEATS = 4;
 
 /** A seat's height on the side table, along its foot line (§ 10.6; row 20's flat shape). */
 const SEAT_H = 6;
-
-/**
- * D2 § 8.2.1's bound on `badges` — the union of D1's `degraded` members and D2 § 7.2's server-derived
- * badges, of which `epoch_reset` is in both — which is exactly the published member set, so it is that
- * set's size rather than a second number (§ 12's *`badges` bound* row).
- */
-export const BADGE_BOUND = BADGES.size;
 
 /** The badges drawn on the desk — Q1 (B): "up to two badges (treatment first)" (§ 12, Chosen). */
 export const BADGES_SHOWN = 2;
@@ -432,6 +425,21 @@ function longestRun(points, start, width, measure, role) {
     return lo;
 }
 
+/** The pennant's width (§ 10.6): the strip between the monitor's frame and the side table is 14 px. */
+const PENNANT_W = 12;
+
+/** The side of the square an act prop is drawn in (§ 10.6): the gap between the desk props and the monitor's frame is 28 px. */
+const ACT_PROP = 26;
+
+/** The strap's height, its padlock's: it is as wide as the desk (§ 5.1). */
+const STRAP_H = 47;
+
+/** How far down the desk's top an act prop's foot stands. */
+const ACT_PROP_FOOT = 8;
+
+/** The in-tray (§ 10.6): the strip between the box's edge and the desk's left end is 18 px, and 44 px from the desk props' foot to the desk's. */
+const IN_TRAY = Object.freeze({ w: 16, h: 43 });
+
 /**
  * THE DESK's RECT TABLE — § 2.2's, derived from the box (`resources/floor/furniture-box.js`'s one
  * declaration): every element's rect relative to the box's top-left — the art from the desk's slab, the
@@ -489,6 +497,18 @@ export function deskRects(box, character) {
         'monitor-frame': frame,
         // The desk's left third: the lamp and its light, the mug or the plant (§ 10.6).
         'desk-props': { x: desk.x - 12, y: slab - 34, w: 68, h: 50 },
+        // The free strip between the monitor's frame and the side table, a pixel clear of each: as tall as the monitor and
+        // standing where it stands, at the desk's right end (§ 10.6).
+        pennant: { x: frame.x + frame.w + 1, y: frame.y, w: PENNANT_W, h: frame.h },
+        // The gap between the desk props and the monitor's frame, a pixel clear of each, in front of the sitter: its foot is
+        // `ACT_PROP_FOOT` down the desk's top, where the mug stands, so it hides less of a low face (§ 10.6).
+        'act-prop': { x: frame.x - ACT_PROP - 1, y: slab + ACT_PROP_FOOT - ACT_PROP, w: ACT_PROP, h: ACT_PROP },
+        // Across the desk's front, edge to edge, from the desk's top to the padlock's foot, clear of the nameplate under it
+        // (§ 10.6). The monitor's frame ends on the line it starts at.
+        strap: { x: desk.x, y: slab, w: desk.w, h: STRAP_H },
+        // On the floor at the desk's left foot, a pixel clear of the desk: its foot is the desk's, so it stands over the line
+        // the nameplate and its tag stand on, and under the desk props (§ 10.6).
+        'in-tray': { x: desk.x - IN_TRAY.w - 1, y: foot - IN_TRAY.h, w: IN_TRAY.w, h: IN_TRAY.h },
         monitor: screen,
         'monitor-text': { x: screen.x + SCREEN_INSET, y: screen.y + SCREEN_INSET, w: screen.w - 2 * SCREEN_INSET, h: screen.h - 2 * SCREEN_INSET },
         chip: { x: mid, y: H - 16, w: CHIP_MAX_W, h: 14 },
@@ -509,6 +529,13 @@ export function deskRects(box, character) {
         'stool-more': { x: colB, y: foot + 2, w: widthB, h: LINE },
         plate: { x: mid - 80, y: H - 36, w: 160, h: 18 },
     });
+}
+
+/** The middle of a desk's nameplate and the chip under it, box-relative: where a name tag stands over them (§ 4.2). */
+export function deskNameplate(box) {
+    const { plate, chip } = deskRects(box, { w: 0, h: 0 });
+
+    return { x: chip.x, y: (plate.y + chip.y + chip.h) / 2 };
 }
 
 /**
@@ -561,6 +588,16 @@ export function thoughtTrail(box, character) {
     const foot = trailFoot(box, character);
 
     return trailCircles(foot.x, foot.y, foot.y - TRAIL_REACH);
+}
+
+/**
+ * Where the desk's top edge crosses the character's rect, as a share of its height — what a pose that reaches the desk
+ * meets (the sleeper's arms and head, § 10.4's frame contract item 4).
+ */
+export function deskTopShare(box, character) {
+    const R = deskRects(box, character);
+
+    return (R['desk-sprite'].y - R.character.y) / R.character.h;
 }
 
 /**
@@ -882,7 +919,7 @@ export function flagCount(desk, row) {
  */
 export const DRAWN_MEMBERS = Object.freeze({
     nameplate: ['nameplate'],
-    glyph: ['chip'],
+    chip: ['chip'],
     character: ['character', 'chair'],
     pose: ['character', 'chair'],
     lighting: ['desk-sprite', 'desk-props'],
@@ -905,6 +942,14 @@ export const DRAWN_MEMBERS = Object.freeze({
     interns_held: ['stool'],
     // Drawn on the chip's hollow dashed form; the desk's dimming is the group's lighting class (FLOOR.md decision 63).
     unconfirmed: ['chip'],
+    // § 5.1: the pennant a waiting desk stands.
+    asking: ['prop'],
+    // § 5.1: the strap and padlock across the front of a desk stuck on its account.
+    account_stuck: ['prop'],
+    // § 5.1: the in-tray, as full as the agent's context.
+    in_tray: ['prop'],
+    // § 6.9: the prop of what a working character is seen doing.
+    act: ['prop'],
 });
 
 /**
@@ -917,9 +962,11 @@ export const NOT_DRAWN_MEMBERS = Object.freeze({
     install_id: "the desk's key with `seat_id` (§ 3.1) — it positions the desk; the room is the floor's to name",
     seat_id: 'drawn as the nameplate, which is the same string (§ 5.1)',
     dark: "its two strings are `label_line`'s own — `labelLine()` splices them in, and drawing them again would be one fact twice",
-    label_line: 'drawn in its non-raw form, `desk_label` (Q0: no raw unrecognised string on the desk); the line itself, raw string '
-        + 'included, is the drill-down\'s header and the desk list\'s',
-    currency_label: 'drawn in its non-raw form, `desk_currency` (Q0); the label itself is the drill-down\'s and the desk list\'s',
+    glyph: 'drawn in its glance word, `chip`; the member itself chooses the character\'s face and mark (`character`), and is the '
+        + 'drill-down\'s and the desk list\'s to print',
+    label_line: 'drawn in its glance words, `desk_label`; the line itself, raw string included, is the drill-down\'s header and the '
+        + 'desk list\'s',
+    currency_label: 'drawn in its glance words, `desk_currency`; the label itself is the drill-down\'s and the desk list\'s',
     config_note: "§ 7.3's *sending nothing* — the drill-down's and the desk list's (Q1 B); the desk keeps the `config_invalid` badge "
         + 'and its dimming',
     open_calls: "§ 5.1's *N open calls* — the drill-down's and the desk list's (Q1 B)",
@@ -946,7 +993,7 @@ export const NOT_DRAWN_MEMBERS = Object.freeze({
 /**
  * One desk's elements, relative to its box's top-left, in § 2.2's layer order (bottom first): the
  * painter draws them in this order — the art pass first (the chair, the character, the desk, the
- * monitor's frame, the desk props, the side table), then every fact (FLOOR.md § 10.6's rule 2) — so a
+ * monitor's frame, the desk props, the side table, the pennant, the strap or a work act's prop, the in-tray), then every fact (FLOOR.md § 10.6's rule 2) — so a
  * `fold_lag` desk's faded art (§ 7.4, `FOLD_LAG_OPACITY`) is all under the facts, which keep full opacity.
  *
  * @param {object} desk one desk model (`desk/desk-render.js`'s `deskModel()`)
@@ -969,7 +1016,7 @@ export function deskLayout(desk, ctx) {
     const carried = {
         label: present(desk.desk_label),
         currency: present(desk.desk_currency),
-        lag: present(desk.lag?.line),
+        lag: present(desk.lag?.glance),
         gauge: desk.gauge.reported,
         badge: badgeRow.length > 0,
         flag: flagCount(desk, badgeRow) > 0,
@@ -1024,8 +1071,6 @@ export function deskLayout(desk, ctx) {
     // an intact desk.
     const sitter = () => {
         if (desk.character) {
-            // `desk_top`: where the desk's top edge crosses the character's rect, as a share of its height — what a
-            // pose that reaches the desk meets (the sleeper's arms and head, § 10.4's frame contract item 4).
             rect('character', 'character', R.character, {
                 asset: characterAsset(desk),
                 // card#12443: the delivered body (`character.species`), which the painter hands the tree.
@@ -1034,8 +1079,10 @@ export function deskLayout(desk, ctx) {
                 // § 7.1's glyph reaches the tree with the pose (card#12444): `present` with `question` draws the question's
                 // face and its `?` marker, which one pose cannot say alone.
                 glyph: desk.glyph,
+                // § 6.9: what it is seen doing — the 3-D floor moves its body by it
+                act: desk.act,
                 animation: desk.held,
-                desk_top: (R['desk-sprite'].y - R.character.y) / R.character.h,
+                desk_top: deskTopShare(ctx.box, ctx.character),
                 // § 10.4's frame contract (card#12187, card#12259): every character image is drawn in its overdraw,
                 // past the element's rect — a sleeper's z's and a standing or walking body's tilted parts both
                 // reach past it — and a sleeper's z's keep out of the clear rects the tree is handed.
@@ -1084,6 +1131,39 @@ export function deskLayout(desk, ctx) {
         });
     }
 
+    // What a prop that moves with the character beside it is drawn on: that character's held loop, and with none drawn, still.
+    const beside = elements.some((e) => e.kind === 'character') ? desk.held : null;
+
+    // § 5.1's pennant, over the furniture or its placeholder alike: it stands because the seat waits on a person, so a desk
+    // whose character is away stands it too.
+    if (desk.asking) {
+        rect('prop', 'asking', R.pennant, {
+            prop: 'pennant',
+            asset: propAsset('pennant'),
+            animation: beside,
+        });
+    }
+
+    // § 5.1's strap, on the pennant's terms: the seat's and not the character's, its star twinkling on the loop beside it.
+    if (desk.account_stuck) {
+        rect('prop', 'account_stuck', R.strap, { prop: 'strap', asset: propAsset('strap'), animation: beside });
+    }
+
+    // § 6.9's act: only a working desk has one. The slot is laid for an act with no
+    // prop too, so a prop that comes or goes at a dwell's end leaves every other element at its own index.
+    if (desk.act !== null) {
+        const prop = propOfAct(desk.act);
+
+        rect('prop', 'act', R['act-prop'], { prop, asset: prop === null ? null : propAsset(prop), animation: beside });
+    }
+
+    // § 5.1's in-tray: the gauge's, so it stands wherever the gauge is drawn. Each level is one drawing and never moves.
+    if (desk.in_tray !== null) {
+        const prop = trayProp(desk.in_tray);
+
+        rect('prop', 'in_tray', R['in-tray'], { prop, asset: propAsset(prop), animation: null });
+    }
+
     // card#11468: the facts plate goes HERE — after every art element (§ 10.6's rule 2: it is a fact element, the
     // facts' backdrop) and before every fact it is drawn behind. It is as wide as the widest fact it holds, which is
     // known once the facts are cut, so it is spliced in at this index after them.
@@ -1101,21 +1181,18 @@ export function deskLayout(desk, ctx) {
     rect('monitor', 'monitor', R.monitor, { lit: desk.monitor.lit });
 
     if (desk.monitor.lit !== 'off') {
-        // § 5.1: the current action's descriptor, or with no call open the desk's state text — in
-        // its non-raw form (Q0) — in the screen role, in the ink of its lit state.
-        text('monitor-text', 'monitor', desk.action === null ? desk.desk_label : desk.monitor.text, R['monitor-text'],
+        // § 5.1: the current action's descriptor or the desk's state line, in the screen role, in the ink of its lit state.
+        text('monitor-text', 'monitor', desk.monitor.glance, R['monitor-text'],
             { role: 'screen', lit: desk.monitor.lit });
     }
 
     // ── Layer 4: the chip, then the facts column ────────────────────────────────────────────────
-    // Q4 (a): the chip reads the model's glyph; an unrecognised state's glyph carries its raw string,
-    // so its chip reads the fixed word instead (Q0).
-    const chipCut = fit(desk.render_state.recognised ? desk.glyph : UNRECOGNISED, R.chip.w - 2 * CHIP_PAD, measure);
+    const chipCut = fit(desk.chip, R.chip.w - 2 * CHIP_PAD, measure);
     const chipW = Math.min(R.chip.w, chipCut.w + 2 * CHIP_PAD);
 
     elements.push({
         kind: 'chip',
-        member: 'glyph',
+        member: 'chip',
         x: R.chip.x - chipW / 2,
         y: R.chip.y,
         w: chipW,
@@ -1130,7 +1207,7 @@ export function deskLayout(desk, ctx) {
 
     text('label', 'desk_label', desk.desk_label, R.label);
     text('currency', 'desk_currency', desk.desk_currency, R.currency);
-    text('lag', 'lag', desk.lag?.line ?? null, R.lag);
+    text('lag', 'lag', desk.lag?.glance ?? null, R.lag);
 
     const gauge = desk.gauge;
 
@@ -1146,7 +1223,7 @@ export function deskLayout(desk, ctx) {
 
     row.forEach((badge, i) => {
         const x = R.badge.x + i * BADGE_PITCH;
-        const cut = fit(badge, BADGE_W - 2 * BADGE_PAD, measure);
+        const cut = fit(GLANCE_BADGE[badge], BADGE_W - 2 * BADGE_PAD, measure);
 
         elements.push({
             kind: 'badge',
@@ -1213,8 +1290,9 @@ export function deskLayout(desk, ctx) {
             asset,
             art: !ctx.failed.has(asset),
             // § 6.2 A23 (card#12448): the interns' held rendering, which the desk model derives — whether the
-            // interns type, § 6.4's form, and the interval their sway steps at.
-            animation: desk.interns_held,
+            // interns type, § 6.4's form, and the interval their sway steps at. It is held once for the side table, while
+            // any intern at it works, so an idle intern's stool carries none: it sits still (FLOOR.md § 8).
+            animation: stool.activity === 'idle' ? null : desk.interns_held,
             // card#12451: the intern's own state — `working` draws its laptop, `idle` none (FLOOR.md § 8).
             activity: stool.activity,
         });
@@ -1224,7 +1302,7 @@ export function deskLayout(desk, ctx) {
         text('stool-more', 'side_table', MORE(more), R['stool-more']);
     }
 
-    // Q5 (b): *nothing done for N* stays on the desk.
+    // Q5 (b): *last activity N ago* stays on the desk.
     text('quiet-age', 'quiet_age', desk.quiet_age, R['quiet-age']);
 
     // The plate: behind every row the stack holds, padded `FACTS_PLATE_PAD` across and `FACTS_PLATE_PAD_Y` down,
@@ -1295,6 +1373,16 @@ export function clusterOrder(desk) {
  */
 export function furnitureAsset(theme, desk) {
     return `theme:${theme}/desk:${keyOf(desk)}`;
+}
+
+/** The asset id a desk prop's drawing is reported under when a renderer has none for it (§ 9 F14). */
+export function propAsset(name) {
+    return `prop:${name}`;
+}
+
+/** The drawing a desk's in-tray stands at a level (`wire/context-gauge.js`'s `inTrayLevel()`). */
+export function trayProp(level) {
+    return `tray-${level}`;
 }
 
 /** The asset id a desk's character is reported under when the painter cannot draw it (§ 9 F14). */

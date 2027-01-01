@@ -25,29 +25,6 @@ use Tests\Feature\Feed\FeedTestCase;
  */
 class IdleSinceAndHorizonTest extends FeedTestCase
 {
-    /** @return array<string, mixed> the seat's § 8.2.1 object from the seat REST */
-    private function served(): array
-    {
-        return $this->asMachine($this->readToken(), '/api/fleet/seats/'.self::SEAT)
-            ->assertOk()->json();
-    }
-
-    /** @return array<string, mixed> the same seat's object from the snapshot */
-    private function snapshotted(): array
-    {
-        $snapshot = $this->asMachine($this->readToken('snap'), '/api/fleet/snapshot')->assertOk()->json();
-
-        foreach ($snapshot['installs'] as $install) {
-            foreach ($install['seats'] as $seat) {
-                if ($seat['seat_id'] === self::SEAT) {
-                    return $seat;
-                }
-            }
-        }
-
-        $this->fail('the snapshot carries no '.self::SEAT);
-    }
-
     /** The server-clock receipt of the newest event of `$kind` on this seat, on the wire. */
     private function receivedAtOfLatest(string $kind): string
     {
@@ -71,8 +48,8 @@ class IdleSinceAndHorizonTest extends FeedTestCase
         // forbids for an age) differs from the receipt and reds here.
         $this->assertNotSame(Clock::wire($turnEnd), $expected, 'the fixture cannot tell the two clocks apart');
 
-        $this->assertSame($expected, $this->served()['idle_since'], 'seat REST: idle_since is the receipt instant');
-        $this->assertSame($expected, $this->snapshotted()['idle_since'], 'snapshot: idle_since is the receipt instant');
+        $this->assertSame($expected, $this->servedSeat()['idle_since'], 'seat REST: idle_since is the receipt instant');
+        $this->assertSame($expected, $this->snapshottedSeat()['idle_since'], 'snapshot: idle_since is the receipt instant');
     }
 
     public function test_idle_since_is_null_while_working_and_while_blocked(): void
@@ -81,7 +58,7 @@ class IdleSinceAndHorizonTest extends FeedTestCase
         // never idle would read null whether or not leaving `idle` clears it.
         $this->deliver($this->cleanTurn());
         $this->fold();
-        $this->assertNotNull($this->served()['idle_since'], 'the control: the seat did not go idle first');
+        $this->assertNotNull($this->servedSeat()['idle_since'], 'the control: the seat did not go idle first');
 
         $call = $this->ulid();
         $this->deliver([
@@ -95,7 +72,7 @@ class IdleSinceAndHorizonTest extends FeedTestCase
         $this->fold();
 
         $this->assertSame('working', $this->state()->activity_state);
-        $working = $this->served();
+        $working = $this->servedSeat();
         $this->assertArrayHasKey('idle_since', $working, 'idle_since is a member of every seat object');
         $this->assertNull($working['idle_since'], 'idle_since is null unless activity_state is idle');
 
@@ -106,21 +83,21 @@ class IdleSinceAndHorizonTest extends FeedTestCase
         $this->fold();
 
         $this->assertSame('blocked', $this->state()->activity_state);
-        $this->assertNull($this->served()['idle_since'], 'idle_since is null on a blocked seat');
+        $this->assertNull($this->servedSeat()['idle_since'], 'idle_since is null on a blocked seat');
     }
 
     public function test_idle_since_is_minted_fresh_on_every_entry_and_rides_the_delta(): void
     {
         $this->deliver($this->cleanTurn());
         $this->fold();
-        $first = $this->served()['idle_since'];
+        $first = $this->servedSeat()['idle_since'];
         $this->assertNotNull($first);
 
         // A heartbeat is not an edge: an idle seat that keeps reporting keeps its idle_since.
         $this->advanceServerClock(60);
         $this->deliver($this->heartbeats(1));
         $this->fold();
-        $this->assertSame($first, $this->served()['idle_since'], 'a heartbeat re-minted idle_since');
+        $this->assertSame($first, $this->servedSeat()['idle_since'], 'a heartbeat re-minted idle_since');
 
         // idle → working → idle: the consumer's re-arm key is (seat, idle_since), so the second
         // idle period must carry a different value — the receipt of the turn that ended it.
@@ -129,7 +106,7 @@ class IdleSinceAndHorizonTest extends FeedTestCase
         $this->deliver($this->cleanTurn());
         $this->fold();
 
-        $second = $this->served()['idle_since'];
+        $second = $this->servedSeat()['idle_since'];
         $this->assertSame($this->receivedAtOfLatest('turn.end'), $second);
         $this->assertNotSame($first, $second, 'a new idle period carried the old idle_since');
 
@@ -171,20 +148,20 @@ class IdleSinceAndHorizonTest extends FeedTestCase
         $this->deliver($this->cleanTurn());
         $this->fold();
 
-        $this->assertArrayNotHasKey('idle_nudge_after_s', $this->served(),
+        $this->assertArrayNotHasKey('idle_nudge_after_s', $this->servedSeat(),
             'seat REST: an undeclared horizon must be ABSENT, never a default');
-        $this->assertArrayNotHasKey('idle_nudge_after_s', $this->snapshotted(),
+        $this->assertArrayNotHasKey('idle_nudge_after_s', $this->snapshottedSeat(),
             'snapshot: an undeclared horizon must be ABSENT, never a default');
     }
 
     public function test_the_configured_horizon_rides_every_seat_object_beside_idle_since(): void
     {
-        config(['mezzanine.idle_nudge_after_s' => 900]);
+        config(['mezzanine.idle_nudge_after_s' => '900']);
 
         $this->deliver($this->cleanTurn());
         $this->fold();
 
-        foreach (['seat REST' => $this->served(), 'snapshot' => $this->snapshotted()] as $surface => $seat) {
+        foreach (['seat REST' => $this->servedSeat(), 'snapshot' => $this->snapshottedSeat()] as $surface => $seat) {
             $this->assertArrayHasKey('idle_nudge_after_s', $seat, "{$surface}: a configured horizon is missing");
             $this->assertSame(900, $seat['idle_nudge_after_s'], "{$surface}: the resolved horizon, as an int");
 
@@ -215,9 +192,9 @@ class IdleSinceAndHorizonTest extends FeedTestCase
         $this->deliver($this->cleanTurn());
         $this->fold();
 
-        $this->assertArrayNotHasKey('idle_nudge_after_s', $this->served(),
+        $this->assertArrayNotHasKey('idle_nudge_after_s', $this->servedSeat(),
             "seat REST: a malformed horizon ({$raw}) must be absent, as undeclared");
-        $this->assertArrayNotHasKey('idle_nudge_after_s', $this->snapshotted(),
+        $this->assertArrayNotHasKey('idle_nudge_after_s', $this->snapshottedSeat(),
             "snapshot: a malformed horizon ({$raw}) must be absent, as undeclared");
 
         $health = $this->asMachine($this->readToken('health'), '/api/fleet/health')->assertOk()->json('fleet');
@@ -239,7 +216,7 @@ class IdleSinceAndHorizonTest extends FeedTestCase
         $this->deliver($this->cleanTurn());
         $this->fold();
 
-        $this->assertSame(600, $this->served()['idle_nudge_after_s']);
+        $this->assertSame(600, $this->servedSeat()['idle_nudge_after_s']);
         $health = $this->asMachine($this->readToken('health'), '/api/fleet/health')->assertOk()->json('fleet');
         $this->assertSame(0, $health['counters']['idle_horizon_malformed']);
     }

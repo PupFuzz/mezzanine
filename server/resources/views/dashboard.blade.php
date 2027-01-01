@@ -1,7 +1,15 @@
 @extends('layouts.app')
 @section('title', 'Mezzanine')
+@section('page-class', \App\Support\WallScreen::pageClass())
 {{-- § 4.5's ride from a floor arrives here with the cab's snapshot held until the first drawn room (`layouts/app.blade.php`). --}}
 @section('document-attributes', 'data-ride-reveals')
+
+@section('header')
+    @include('partials.attention')
+    <x-health-line prefix="lobby">
+        <div><dt>Building</dt><dd id="lobby-totals">waiting for the fleet snapshot</dd></div>
+    </x-health-line>
+@endsection
 
 @section('content')
     {{--
@@ -36,10 +44,16 @@
         discrepancy check is the protocol's — this page fetches no snapshot of its own.
     --}}
     <section id="lobby" class="lobby" aria-labelledby="lobby-heading" data-lobby-href="{{ route('dashboard') }}">
-        <h2 id="lobby-heading">Lobby</h2>
+        <h2 id="lobby-heading" class="visually-hidden">Lobby</h2>
 
         {{-- § 9 F8: "a full-width banner", above everything else on the page. --}}
         <p id="lobby-banner" role="alert" hidden></p>
+
+        {{-- The lobby's script could not start (card#12319): written in place of the WAITING placeholders, the reason with it. --}}
+        <p id="lobby-start-failure" role="alert" hidden></p>
+
+        {{-- § 5.5: the health line's problems that no other element here prints, each a whole sentence. --}}
+        <ul id="lobby-problems" class="problems" role="alert" hidden></ul>
 
         {{-- § 9's statement region: F4's store-unavailable sentence and every other refusal. --}}
         <p id="lobby-statement" role="status" hidden></p>
@@ -65,87 +79,79 @@
         <p id="lobby-layout-statement" role="status" hidden></p>
         <p id="lobby-layout-kept" hidden></p>
 
-        {{-- § 4.5's camera controls — the floor drawing's, in its words — shown only while the camera frames the room. --}}
-        <nav aria-label="the camera">
-            <button type="button" id="lobby-zoom-in" hidden>Zoom in</button>
-            <button type="button" id="lobby-zoom-out" hidden>Zoom out</button>
-            <button type="button" id="lobby-fit" hidden>Fit the lobby</button>
-        </nav>
+        {{--
+            § 4.1's ROOM, ITS ELEVATOR, ITS BUILDING LINE AND ITS DIRECTORY — Appendix B row 24. Two columns in a wide window
+            and one in a narrow one, in this order: the building line, the room, the notices, the plaques. The page scrolls and no part
+            of it does.
 
-        {{--
-            § 4.1's ROOM, ITS DIRECTORY AND ITS ELEVATOR — Appendix B row 24 (card#12113). `#lobby-building` is the
-            drawing surface and `#lobby-room` the camera's layer in it (`public/js/wire/camera.js`, held by
-            `lobby-screen.js`): `public/js/lobby/main.js` stands the drawn room in it (`building-paint.js`, the
-            elevator the one control on its wall) and, on a surface where the board's face can be read, the two boxes
-            below at their rects on the room's far wall — the directory at the board's inner rectangle, the building's
-            readings under the board — all moved and scaled by the camera's one transform, the boxes' text
-            counter-scaled to the page's own size (`directory.js`). The wheel or a two-finger scroll pans, Ctrl+wheel
-            or a pinch zooms about the pointer, and one finger or the mouse drags to pan (card#11045), as `#lobby-hint`
-            says; a wheel or a drag begun over the directory on the board scrolls it while it can. ⛔ Nothing here carries a size or a clip of its own: the surface is
-            a clipping drawing only once a full snapshot has applied (`building-scene.js`'s `surfaceStyle()`), and
-            before it everything below flows in the page with its placeholders, each saying it is WAITING.
+            `#lobby-building` is the drawing surface and `#lobby-room` the camera's layer in it
+            (`public/js/wire/camera.js`, held by `lobby-screen.js`): `public/js/lobby/main.js` stands the drawn room in it
+            (`building-paint.js`, the elevator the one control on its wall). ⛔ Nothing here carries a size or a clip of its
+            own: the surface is a clipping drawing only once a full snapshot has applied (`building-scene.js`'s
+            `surfaceStyle()`), and before it everything flows in the page with its placeholders, each saying it is WAITING.
+        --}}
+        <div class="lobby-columns">
+            <div class="lobby-room-column">
+                {{--
+                    The whole building in one line. It ships here, above the room; `directory.js`'s `dockingEntry()` — the
+                    one writer of where it stands and of `data-home` — moves the box onto the room's board while the board
+                    is large enough to be read (§ 4.1, decision 72).
+                --}}
+                <div id="lobby-line" data-home="flow">
+                    <div class="lobby-line-face">
+                        <div class="building-line" role="group" aria-label="the building">
+                            <span id="lobby-counts">building: waiting for the fleet snapshot</span>
+                            <span id="lobby-needing" hidden></span>
+                            <span id="lobby-chips" hidden></span>
+                            <span id="lobby-reporting" hidden></span>
+                            <span id="lobby-stamp">membership: waiting for the fleet snapshot</span>
+                        </div>
+                    </div>
+                </div>
 
-            ⛔ THE ELEMENTS ARE THE CONTRACT WITH `public/js/lobby/main.js`, AND THE IDS ARE CHECKED BOTH WAYS
-            (`Tests\Feature\Lobby\LobbyPageWiringTest`): a `getElementById` answering `null` is a silent no-op.
-        --}}
-        <div id="lobby-building" role="group" aria-label="the lobby drawing">
-            <div id="lobby-room"></div>
-        </div>
-        {{--
-            ⭐ THE TWO BOXES STAND HERE, IN THE PAGE's FLOW, AND SHIP `data-home="flow"` (§ 4.1, decision 72; card#12187).
-            `public/js/lobby/directory.js`'s `dockingEntry()` — the one writer of where they stand — moves them into
-            `#lobby-room`, onto the board, only while the room is drawn and the board's fitted face is not under § 12's
-            *Directory dock width*, writing `data-home="board"`; under it they stay here, docked under the room
-            (`data-home="dock"`). Shipped as `flow`, so the placeholders are styled for the page's ground from the first
-            paint, before and without any script.
-        --}}
-        {{--
-            § 4.1's directory. ⛔ THE TITLE IS REQUIRED, NOT DECORATION (§ 2.1 row 5, AT-D3-15): the per-floor
-            figures count the seats THIS CLIENT HOLDS, stated once over the list. HTML in the directory's own
-            counter-scaled face, never a word painted into the drawn board.
-        --}}
-        <section id="lobby-directory" aria-labelledby="lobby-directory-heading" data-home="flow">
-            <div class="lobby-face lobby-directory-face">
-                <h3 id="lobby-directory-heading"><span class="lobby-directory-title">FLOOR DIRECTORY</span> <span>— counts the seats this client holds</span></h3>
-                <ol id="lobby-floors" class="lobby-plaques" aria-labelledby="lobby-directory-heading" data-camera-scrolls>
+                {{-- The page holds another number of agents than the building lists: an alarm, so it never waits on the board's size. --}}
+                <p id="lobby-discrepancy" role="status" hidden></p>
+
+                {{-- § 4.5's camera controls — the floor drawing's, in its words — shown only while the camera frames the room. --}}
+                <nav aria-label="the camera">
+                    <button type="button" id="lobby-zoom-in" hidden>Zoom in</button>
+                    <button type="button" id="lobby-zoom-out" hidden>Zoom out</button>
+                    <button type="button" id="lobby-fit" hidden>Fit the lobby</button>
+                </nav>
+
+                <div id="lobby-building" role="group" aria-label="the lobby drawing">
+                    <div id="lobby-room"></div>
+                </div>
+
+                @include('partials.camera-hint', ['id' => 'lobby-hint'])
+
+                {{--
+                    § 4.1's notice board. It ships here, under the room, empty and so drawn nowhere; `dockingEntry()` moves it
+                    onto the room's notice board while that is large enough to be read.
+                --}}
+                <div id="lobby-board" data-home="flow">
+                    <div class="lobby-board-face">
+                        <ul id="lobby-notices" aria-label="the notice board"></ul>
+                    </div>
+                </div>
+
+                @include('partials.zone-note')
+
+                {{-- § 2.3 names "the lobby's refresh control" as a path to a fresh membership picture. --}}
+                <button type="button" id="lobby-refresh">Refresh</button>
+            </div>
+
+            {{--
+                § 4.1's directory. ⛔ THE TITLE IS REQUIRED, NOT DECORATION (§ 2.1 row 5, AT-D3-15): the per-floor
+                figures count the agents THIS PAGE HOLDS, stated once over the list.
+            --}}
+            <section class="lobby-directory" aria-labelledby="lobby-directory-heading">
+                <h3 id="lobby-directory-heading"><span class="lobby-directory-title">FLOOR DIRECTORY</span> <span>— counts the agents on this page</span></h3>
+                <ol id="lobby-floors" class="lobby-plaques" aria-labelledby="lobby-directory-heading">
                     <li>waiting for the fleet snapshot</li>
                 </ol>
-                {{-- What the list holds below its edge, in words, and the way on to it (`directory-more.js`). Its text holds a line's height for the first measure. --}}
-                <button type="button" id="lobby-floors-more" class="lobby-directory-more" hidden>More below</button>
-            </div>
-        </section>
-
-        {{--
-            § 4.1's readings under the board: the building's own rows, unchanged in source and wording — the
-            feed with its resync count and the fleet totals (§ 4.1 row 3, read from the wire), the THREE
-            SEPARATE INDICATORS, never one aggregate (D2 § 8.2.4), the ingest line and the membership stamp
-            (§ 2.3), the discrepancy sentence (§ 4.1 row 4), and the client's own event record (§ 5.5).
-            First, hidden until it is needed: the statement that the lobby's script could not start
-            (card#12319), which `public/js/lobby/main.js` writes in place of the WAITING placeholders.
-        --}}
-        <div id="lobby-readings" data-home="flow">
-            <div class="lobby-face lobby-readings-face">
-                <section class="lobby-reading" aria-labelledby="lobby-health-heading" data-camera-scrolls>
-                    <h3 id="lobby-health-heading">Building readings</h3>
-                    <p id="lobby-start-failure" role="alert" hidden></p>
-                    <p><span id="lobby-feed">feed: waiting for the stream</span></p>
-                    <p><span id="lobby-resyncs">resyncs: waiting for the stream</span></p>
-                    <p><span id="lobby-totals">waiting for the fleet snapshot</span></p>
-                    <p><span id="lobby-store">store: waiting for the fleet snapshot</span></p>
-                    <p><span id="lobby-derivation">derivation: waiting for the fleet snapshot</span></p>
-                    <p><span id="lobby-sweep">sweep: waiting for the fleet snapshot</span></p>
-                    <p><span id="lobby-ingest">ingest: waiting for the fleet snapshot</span></p>
-                    <p><span id="lobby-stamp">waiting for the fleet snapshot</span></p>
-                    <p id="lobby-discrepancy" role="status" hidden></p>
-                </section>
-                <section class="lobby-reading" aria-labelledby="lobby-log-heading" data-camera-scrolls>
-                    <h3 id="lobby-log-heading">Event log</h3>
-                    <ol id="lobby-log" aria-labelledby="lobby-log-heading" hidden></ol>
-                </section>
-            </div>
+            </section>
         </div>
-        @include('partials.camera-hint', ['id' => 'lobby-hint'])
-        @include('partials.zone-note')
 
         {{--
             THE BUILDING LAYOUT — `docs/design/FLOOR.md § 4.6`, card#9267. ⛔ THIS PAGE CARRIES NONE: the client
@@ -153,39 +159,19 @@
             row 13, card#9208); `Tests\Feature\Lobby\TheLobbyFetchesTheBuildingTest` reds if a layout comes back here.
         --}}
 
-        {{-- § 2.3 names "the lobby's refresh control" as a path to a fresh membership picture. --}}
-        <button type="button" id="lobby-refresh">Refresh</button>
+        {{-- § 5.5's record: this client's own narration, newest first, 200 lines. The readings link to it. --}}
+        <details class="floor-section">
+            <summary><h2 id="lobby-log-heading">This page's event log</h2></summary>
+            <ol id="lobby-log" aria-labelledby="lobby-log-heading" hidden></ol>
+        </details>
 
         {{-- § 4.5's ride from the room's elevator: the one cab both pages carry, under the lobby's prefix. --}}
         @include('partials.ride-cab', ['prefix' => 'lobby'])
     </section>
 
     {{--
-        Native ES modules, no bundler and no `@vite` (§ 1.2 leaves the choice to the implementer).
-        The reason this slice was written that way — no `package-lock.json`, so `npm ci` could not
-        run and a build step was a dependency it could not honestly gate — ENDED with card#9631,
-        which committed the lockfile. What did not change is this page: moving it onto `@vite`
-        means a built manifest this script tag would then depend on, which is its own card, and a
-        stale reason left standing here would read as one.
+        Native ES modules, no bundler (§ 1.2 leaves the choice to the implementer): the browser loads
+        the committed files as they are, so a page depends on no build output.
     --}}
     <script type="module" src="{{ \App\Support\PublicAsset::url('js/lobby/main.js') }}"></script>
-
-    <p>Signed in as {{ auth()->user()->email }}, with a confirmed second factor.</p>
-
-    {{-- The console is reachable from here rather than by knowing its URL (card#9070), for the
-         accounts that may open it (card#9415): an observer would only be shown a 403. --}}
-    @can('operate')
-        <p><a href="{{ route('admin.index') }}">Admin console</a></p>
-    @endcan
-
-    {{-- And the recovery codes from here, for the same reason (card#9077): a page nobody can find
-         is the same defect as a page that does not exist, which is how the codes came to be stored,
-         accepted at the challenge, and never once displayed. The same page hosts the move to a new
-         authenticator (card#9471) and the remembered browsers (card#12186). --}}
-    <p><a href="{{ route('two-factor.codes') }}">Two-factor recovery codes, authenticator and remembered browsers</a></p>
-
-    <form method="POST" action="{{ route('logout') }}">
-        @csrf
-        <button type="submit">Sign out</button>
-    </form>
 @endsection

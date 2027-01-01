@@ -114,10 +114,12 @@ import ast
 import json
 import math
 import re
-import struct
 import sys
 import pathlib
 import xml.etree.ElementTree as ET
+
+from design_doc import (anchors_of, cells, check_links, check_placeholders, check_severed_tables, heading_index,
+                        section, strip_code, table_rows)
 
 ROOT = pathlib.Path(__file__).parent.parent.parent
 DOC = ROOT / "docs/design/FLOOR.md"
@@ -142,93 +144,14 @@ NUM = {v: k for k, v in WORD.items()}
 
 
 # ---------------------------------------------------------------- helpers ----
-def anchors_of(path):
-    """GitHub-flavoured heading anchors.  Same algorithm as the D1 and D2 verifiers'."""
-    out, seen = set(), {}
-    for line in path.read_text().splitlines():
-        m = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
-        if not m:
-            continue
-        text = re.sub(r"`([^`]*)`", r"\1", m.group(2))
-        text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
-        text = re.sub(r"[*~]", "", text)
-        a = re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
-        if a in seen:
-            seen[a] += 1
-            a = f"{a}-{seen[a]}"
-        else:
-            seen[a] = 0
-        out.add(a)
-    return out
-
-
-def heading_index(text):
-    """[level, title, anchor, start_line, end_line] for every heading, in order."""
-    hs, seen = [], {}
-    src = text.split("\n")
-    for i, line in enumerate(src):
-        m = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
-        if not m:
-            continue
-        title = m.group(2)
-        a = re.sub(r"`([^`]*)`", r"\1", title)
-        a = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", a)
-        a = re.sub(r"[*~]", "", a)
-        a = re.sub(r"[^\w\- ]", "", a.lower()).replace(" ", "-")
-        if a in seen:
-            seen[a] += 1
-            a = f"{a}-{seen[a]}"
-        else:
-            seen[a] = 0
-        hs.append([len(m.group(1)), title, a, i, len(src)])
-    for k in range(len(hs)):
-        for j in range(k + 1, len(hs)):
-            if hs[j][0] <= hs[k][0]:
-                hs[k][4] = hs[j][3]
-                break
-    return hs
-
-
 HEADS = heading_index(raw)
 BY_ANCHOR = {h[2]: h for h in HEADS}
 D2_HEADS = heading_index(d2_raw)
 D1_HEADS = heading_index(d1_raw)
 
 
-def section_text(anchor, src_lines=None, index=None):
-    idx = index if index is not None else BY_ANCHOR
-    h = idx.get(anchor)
-    if h is None:
-        return None
-    src = src_lines if src_lines is not None else lines
-    return "\n".join(src[h[3]:h[4]])
-
-
-def strip_code(s):
-    s = re.sub(r"```.*?```", lambda m: "\n" * m.group(0).count("\n"), s, flags=re.S)
-    return re.sub(r"`[^`\n]*`", lambda m: " " * len(m.group(0)), s)
-
-
-def cells(row):
-    return [c.strip() for c in row.strip().strip("|").split("|")]
-
-
-def table_rows(text, header_re):
-    """Data rows of the first table in `text` whose header line matches.
-
-    INDENT-TOLERANT, and that is not a nicety: a markdown table nested under a list item is indented,
-    and a `^\\|` test reads every one of its rows as prose.  This file's own header patterns are
-    `^\\|`-anchored, so both the header test and the row walk normalise with `lstrip()` and the rows
-    are returned LEFT-STRIPPED -- every caller's `^\\|` regex then reads an indented row unchanged."""
-    src = text.split("\n")
-    for i, line in enumerate(src):
-        if re.search(header_re, line.lstrip()):
-            out, j = [], i + 2
-            while j < len(src) and src[j].lstrip().startswith("|"):
-                out.append(src[j].lstrip())
-                j += 1
-            return out
-    return None
+def section_text(anchor, src_lines=lines, index=BY_ANCHOR):
+    return section(anchor, src_lines, index)
 
 
 def table_rows_all(text, header_re):
@@ -315,39 +238,13 @@ def field_tokens(cell):
 
 # ---------------------------------------------------- 0. structural checks ----
 doc_anchors = anchors_of(DOC)
-n_links = 0
-for m in re.finditer(r"\]\(([^)\s]+)\)", strip_code(raw)):
-    target, line = m.group(1), raw[:m.start()].count("\n") + 1
-    n_links += 1
-    if target.startswith("#"):
-        if target[1:] not in doc_anchors:
-            fail.append(f"L{line}: dead in-doc anchor {target}")
-    elif target.startswith("http"):
-        continue
-    else:
-        path, _, frag = target.partition("#")
-        fp = (DOC.parent / path).resolve()
-        if not fp.exists():
-            fail.append(f"L{line}: missing file {target}")
-        elif frag and frag not in anchors_of(fp):
-            fail.append(f"L{line}: dead anchor in {path}: #{frag}")
+n_links = check_links(DOC, raw, fail)
 if n_links < 150:
     fail.append(f"CONTROL: only {n_links} markdown links found — the link extractor is broken, and "
                 f"a link check that reads no links reports clean over everything")
 
-for i, line in enumerate(lines, 1):
-    if re.search(r"\b(TODO|TBD|FIXME|XXX)\b", line):
-        fail.append(f"L{i}: placeholder marker: {line.strip()[:90]}")
-
-n_table_breaks = 0
-for i in range(1, len(lines) - 1):
-    if lines[i].strip() or not (lines[i - 1].startswith("|") and lines[i + 1].startswith("|")):
-        continue
-    nxt = lines[i + 2] if i + 2 < len(lines) else ""
-    if not re.match(r"^\|[\s\-:|]+\|\s*$", nxt):
-        n_table_breaks += 1
-        fail.append(f"L{i + 1}: blank line severs a table body — the row below it renders as a new "
-                    f"table's header and every row after it loses its column names")
+check_placeholders(lines, fail)
+_, n_table_breaks = check_severed_tables(lines, fail)
 
 # ------------------------------------------- the D2 populations, re-derived ---
 d2_by_anchor = {h[2]: h for h in D2_HEADS}
@@ -356,7 +253,6 @@ sec_821 = section_text("821-the-seat-state-object", d2_lines, d2_by_anchor)
 sec_824 = section_text("824-the-fleet-health-object", d2_lines, d2_by_anchor)
 sec_823 = section_text("823-the-seat-detail-response", d2_lines, d2_by_anchor)
 sec_83 = section_text("83-the-websocket-delta-feed", d2_lines, d2_by_anchor)
-sec_42 = section_text("42-render-precedence", d2_lines, d2_by_anchor)
 sec_43 = section_text("43-the-derivation-function", d2_lines, d2_by_anchor)
 
 d2_fields, d2_fleet, d2_msgs, d2_detail = set(), set(), set(), set()
@@ -1442,6 +1338,11 @@ state_rows = table_rows(raw, r"^\| `render_state` \| Desk \| Label line \|") or 
 state_rendered = rendered_members(r"^\| `render_state` \| Desk \| Label line \|")
 ur_rendered = rendered_members(r"^\| `unknown_reason` \| Sentence \|")
 badge_rendered = rendered_members(r"^\| Badge \| Origin \| Rendered on the desk \|")
+for _r in table_rows(raw, r"^\| Badge \| Origin \| Rendered on the desk \|") or []:
+    _c = cells(_r)
+    if _c[0].startswith("`") and not (len(_c) == 5 and re.fullmatch(r"\*[^*`_]+\*", _c[4])):
+        fail.append(f"G7: section 7.2's {_c[0]} row gives no *Glance word* in its last column, so the desk "
+                    f"has nothing but a wire id to draw the badge by")
 # The three sets section 5.4's unrecognised-member rule tests against and section 7.6 publishes.  An
 # earlier revision of section 12 and of tools/design/README.md claimed link_state and activity_state
 # closure that this file did not implement -- the claim was the whole of the check, and `disabled` was
@@ -2150,7 +2051,7 @@ def gw_tiles(map_path, doc):
 # cell is blocked where its centre lies within half the body plus the margin of a wall or standing rect sideways and
 # within the depth margin of its depth span, or within half the body of a `desks` object sideways and inside its
 # depth span. ⚠ This is the DOCUMENT's check of the shipped map against its stated figures; the scene's own spot,
-# on its own lattice, is AT-D3-32's (`route.js`), and a difference between the two reds there.
+# on its own lattice (`route.js`), is checked by eye.
 GS_SNACK = {"snack-table": "seat", "snack-table-low": "intern"}
 gs_snack_status = "NOT MEASURED"
 
@@ -2219,8 +2120,8 @@ def gs_snack_leg(mrel, snack, blocking, objs, gw, gh, cell):
 # snapped to its cell's centre, or, where that cell is not open at `clear` for the seat's body, the nearest cell on its
 # row that is, its centre within the door's width, ties to the left -- exists, and lies at least *Queue spacing* (the
 # seat's width plus the side margin) from both snack spot 0s, so a visitor at the door and one at either table never
-# touch. The same halo as leg 3, read off section 12's rows. ⚠ The scene's own threshold, on its own lattice, and the
-# spots past it are AT-D3-33's; a difference between the two reds there.
+# touch. The same halo as leg 3, read off section 12's rows. ⚠ The scene's own threshold, on its own lattice, is
+# AT-D3-33's; the spots past it are checked by eye.
 # card#13033 (section 6.7 item 2, item 3 rule 1): a door whose tile has a `wall` cell of the map beside its right edge
 # on every one of its cell rows faces `right` (its left edge, `left`; both, `right`) and is set into that wall -- its
 # own rect leaves the blocking list, as `map-tiles.js`'s `obstaclesOf()` drops it, and its threshold is `Walker
@@ -2228,8 +2129,8 @@ def gs_snack_leg(mrel, snack, blocking, objs, gw, gh, cell):
 # above its foot), snapped, else the next cell on that row into the room that is open, no deeper than the seat's drawn
 # height from the face, the search STOPPING at the first blocked cell whose centre lies farther than half the seat plus
 # the side margin from the face. This is the one copy of the obstacle rule that cannot import the module; the status
-# line prints its facing, threshold and blocking count, and `verify-design-docs.selftest.py`'s drift check holds all
-# three equal to `walk-probe.mjs`'s `restroom` answer over the same map, with a plant seen to red it.
+# line prints its facing, threshold and blocking count, and `restroom-door-drift.py` holds all three equal to
+# `walk-probe.mjs`'s `restroom` answer over the same map.
 GS_DOOR = "restroom-door"
 gs_door_status = "NOT MEASURED"
 gs_snack_spots = {}
@@ -3514,7 +3415,7 @@ if _g12_arith == 0:
 # ⛔ THE PHRASE, NOT THE WORD `confirm`.  Each of these cells goes on to explain what happens once a
 # read has failed "enough to leave it unconfirmed" — so a check greping the cell for `confirm` stays
 # green with the QUALIFICATION deleted and the explanation left behind, which is a gate that cannot
-# fail on the one edit it exists to catch.  The selftest plants exactly that edit.
+# fail on the one edit it exists to catch.
 G13_SCOPED = re.compile(r"client can (?:currently )?confirm the seat", re.I)
 g13_rows = table_rows(raw, r"^\|\s*`render_state`\s*\|\s*Desk\s*\|\s*Label line\s*\|\s*Animation\s*\|\s*Never\s*\|")
 g13_seen = {}
@@ -3794,9 +3695,9 @@ print(f"G-scenery the shipped default's standing pieces (card#11046): {gs_status
       f"piece's whole cell rect, bottom-aligned as drawn, was held inside the grid and outside every `desks` "
       f"object. NOT checked: where an `accent` is painted, which is the author's, and how the pieces look")
 print(f"    G-scenery leg 3 the snack corner's spots (card#12749): {gs_snack_status}. NOT checked here: the route to "
-      f"either spot and the spots past spot 0 -- the scene's, held by AT-D3-32")
+      f"either spot -- TheLoungeFloorRoutesEveryWalkTest's -- and the spots past spot 0, checked by eye")
 print(f"    G-scenery leg 4 the restroom door's threshold (card#12786): {gs_door_status}. NOT checked here: the routes "
-      f"to it and the waiting spots past it -- the scene's, held by AT-D3-33")
+      f"to it -- TheLoungeFloorRoutesEveryWalkTest's -- and the waiting spots past it, checked by eye")
 print(f"G11 the composed `api_error_type` line: {len(AET_PAIRS)} member/phrase pairs re-derived from "
       f"section 7.6, section 7.1's worked instance held against them, section 5.1's verbatim "
       f"illustration held against the MEMBERS; both predicates fed their own defect on this run and "

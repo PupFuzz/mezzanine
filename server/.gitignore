@@ -14,20 +14,17 @@
 /.zed
 /auth.json
 /node_modules
+# Nothing writes public/build, but an install a front-end build once ran on still holds one, and
+# bin/deploy.sh refuses a checkout with an untracked file.
 /public/build
-/public/fonts-manifest.dev.json
-/public/hot
 /public/storage
-/storage/*.key
+/storage/*.key*
 /storage/pail
 /vendor
 _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
-
-# Editor backups (e.g. .env~) can hold a real APP_KEY/DB password; never stage them.
-*~
 
 # A symlinked document root puts Let's Encrypt's HTTP-01 challenge files here; deploy.sh refuses a dirty tree.
 /public/.well-known/

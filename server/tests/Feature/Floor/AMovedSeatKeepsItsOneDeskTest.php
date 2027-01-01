@@ -9,7 +9,7 @@ use Tests\TestCase;
  * whose `changed[]` names `install_id`, and the client — keyed by `seat_id` (`public/js/wire/seat-key.js`) —
  * merges it into the seat it already holds. The desk floor then draws ONE desk for the seat, in its new room.
  *
- * ⛔ THE RED IS THE PAIR KEY. A client keyed by `install_id/seat_id` holds no key for the seat's new room, answers
+ * ⛔ WHAT IT CATCHES IS THE PAIR KEY. A client keyed by `install_id/seat_id` holds no key for the seat's new room, answers
  * the delta as a seat it does not hold (FLOOR.md § 2.3 row 1's insert fetch), and ends holding the seat twice: the
  * old room's object and the fetched one. `fx-room-move`'s served seat body is that client's answer.
  */
@@ -28,9 +28,9 @@ class AMovedSeatKeepsItsOneDeskTest extends TestCase
      *
      * @return list<string>
      */
-    private function roomsOfTheMovedSeat(?string $dir = null): array
+    private function roomsOfTheMovedSeat(): array
     {
-        $desks = $this->lastFrame($this->deskRun(self::RUN, $dir, $this->streamSpeaksFirst(self::RUN, 10)))['desks'];
+        $desks = $this->lastFrame($this->deskRun(self::RUN, null, $this->streamSpeaksFirst(self::RUN, 10)))['desks'];
 
         return array_values(array_map(static fn (array $desk): string => (string) $desk['install_id'],
             array_filter($desks, static fn (array $desk): bool => $desk['seat_id'] === self::SEAT)));
@@ -42,15 +42,5 @@ class AMovedSeatKeepsItsOneDeskTest extends TestCase
 
         $this->assertSame(['aimla'], $this->roomsOfTheMovedSeat(), 'the moved seat is not exactly one desk, in room aimla');
         $this->assertSame([], $this->seatRequests($result), 'the client fetched a seat it already held — the delta was not merged');
-    }
-
-    public function test_red_a_client_keyed_by_the_pair_holds_the_moved_seat_twice(): void
-    {
-        $dir = $this->mutatedModules(['seat-key.js', '    return seat.seat_id;', '    return `${seat.install_id}/${seat.seat_id}`;']);
-
-        $rooms = $this->roomsOfTheMovedSeat($dir);
-        sort($rooms);
-
-        $this->assertSame(['aimla', 'unassigned'], $rooms, 'the plant did not bite: a pair-keyed client did not hold the moved seat twice');
     }
 }

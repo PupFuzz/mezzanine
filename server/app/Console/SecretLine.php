@@ -51,8 +51,7 @@ use Symfony\Component\Console\Output\OutputInterface;
  * secret this way — `mezzanine:user:create`, `mezzanine:ingest-token:issue` and
  * `mezzanine:feed-token:issue`. Only the first was live, and the reason the other two were safe is
  * an accident of their alphabet: their tokens are base64url
- * (`rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=')` in `App\Read\ReadTokens::issue`
- * and in `App\Console\Commands\IssueIngestToken`), which carries no `<`, `>` or `\`. A safety that
+ * (`App\Support\RandomToken`), which carries no `<`, `>` or `\`. A safety that
  * depends on a caller's alphabet is a safety the fourth caller does not inherit, so all three route
  * through here and the property belongs to the print rather than to the secret.
  */

@@ -22,49 +22,6 @@ use Tests\Feature\Feed\FeedTestCase;
  */
 class LongestOpenCallTest extends FeedTestCase
 {
-    /** @return array<string, mixed> the seat's § 8.2.1 object from the seat REST */
-    private function served(): array
-    {
-        return $this->asMachine($this->readToken(), '/api/fleet/seats/'.self::SEAT)
-            ->assertOk()->json();
-    }
-
-    /** @return array<string, mixed> the same seat's object from the snapshot */
-    private function snapshotted(): array
-    {
-        $snapshot = $this->asMachine($this->readToken('snap'), '/api/fleet/snapshot')->assertOk()->json();
-
-        foreach ($snapshot['installs'] as $install) {
-            foreach ($install['seats'] as $seat) {
-                if ($seat['seat_id'] === self::SEAT) {
-                    return $seat;
-                }
-            }
-        }
-
-        $this->fail('the snapshot carries no '.self::SEAT);
-    }
-
-    /** @return array<string, mixed> */
-    private function toolStart(string $call, string $tool, string $scope = 'main', ?string $parent = null, ?int $seatClockMs = null): array
-    {
-        return $this->event('tool.start', [
-            'call_id' => $call, 'tool_name' => $tool, 'descriptor' => null,
-            'descriptor_truncated' => false, 'agent_scope' => $scope,
-            'parent_call_id' => $parent, 'harness_call_ref' => null, 'open_calls_before' => 0,
-        ], seatClockMs: $seatClockMs);
-    }
-
-    /** @return array<string, mixed> */
-    private function toolEnd(string $call, string $tool): array
-    {
-        return $this->event('tool.end', [
-            'call_id' => $call, 'tool_name' => $tool, 'outcome' => 'completed',
-            'abort_reason' => null, 'duration_ms' => 1000, 'duration_source' => 'harness',
-            'close_source' => 'post_tool_use', 'match' => 'harness_ref',
-        ]);
-    }
-
     /** The server-clock receipt of call `$call`'s open, on the wire. */
     private function receivedAt(string $call): string
     {
@@ -89,7 +46,7 @@ class LongestOpenCallTest extends FeedTestCase
         ]);
         $this->fold();
 
-        foreach (['seat REST' => $this->served(), 'snapshot' => $this->snapshotted()] as $surface => $seat) {
+        foreach (['seat REST' => $this->servedSeat(), 'snapshot' => $this->snapshottedSeat()] as $surface => $seat) {
             $this->assertSame(1, $seat['open_calls'], "{$surface}: the control — one call is open");
             $this->assertSame($dispatch, $seat['action']['call_id'], "{$surface}: E1's action is the dispatch");
             $this->assertSame([
@@ -114,13 +71,13 @@ class LongestOpenCallTest extends FeedTestCase
         // E3 — the intern's call, RECEIVED LATER (`deliver()` moves the server clock past the
         // first batch), replaces the dispatch as `action`; the dispatch stays the longest.
         $mark = $this->wire->mark();
-        $this->deliver([$this->toolStart($intern, 'Bash', 'subagent', $dispatch)]);
+        $this->deliver([$this->toolStart($intern, 'Bash', ['agent_scope' => 'subagent', 'parent_call_id' => $dispatch])]);
         $this->fold();
 
         $this->assertNotSame($this->receivedAt($dispatch), $this->receivedAt($intern),
             'the control: the two calls were received at one instant, so the ordering cannot discriminate');
 
-        foreach (['seat REST' => $this->served(), 'snapshot' => $this->snapshotted()] as $surface => $seat) {
+        foreach (['seat REST' => $this->servedSeat(), 'snapshot' => $this->snapshottedSeat()] as $surface => $seat) {
             $this->assertSame(2, $seat['open_calls'], "{$surface}: the control — two calls are open");
             $this->assertSame($intern, $seat['action']['call_id'], "{$surface}: E3's action is the newer intern call");
             $this->assertSame([
@@ -141,7 +98,7 @@ class LongestOpenCallTest extends FeedTestCase
         $this->deliver([$this->toolEnd($intern, 'Bash')]);
         $this->fold();
 
-        $seat = $this->served();
+        $seat = $this->servedSeat();
         $this->assertSame($dispatch, $seat['action']['call_id']);
         $this->assertSame($dispatch, $seat['longest_open_call']['call_id']);
 
@@ -150,7 +107,7 @@ class LongestOpenCallTest extends FeedTestCase
         $this->deliver([$this->toolEnd($dispatch, 'Agent')]);
         $this->fold();
 
-        foreach (['seat REST' => $this->served(), 'snapshot' => $this->snapshotted()] as $surface => $seat) {
+        foreach (['seat REST' => $this->servedSeat(), 'snapshot' => $this->snapshottedSeat()] as $surface => $seat) {
             $this->assertSame(0, $seat['open_calls'], "{$surface}: the control — nothing is open");
             $this->assertArrayHasKey('longest_open_call', $seat, "{$surface}: the member is on every seat object");
             $this->assertNull($seat['action'], "{$surface}: E5's action is null");
@@ -184,7 +141,7 @@ class LongestOpenCallTest extends FeedTestCase
         $this->deliver([$this->toolStart($second, 'Read', seatClockMs: $seatClock + 5_000)]);
         $this->fold();
 
-        $seat = $this->served();
+        $seat = $this->servedSeat();
         $this->assertSame(2, $seat['open_calls'], 'the control: two calls are open');
         $this->assertSame($first, $seat['action']['call_id'],
             'the control: action is the newest on the SEAT clock, which is the first-received call here');
@@ -212,7 +169,7 @@ class LongestOpenCallTest extends FeedTestCase
         $this->assertSame($this->receivedAt($first), $this->receivedAt($second),
             'the control: the two calls were not received at one instant, so no tie is broken');
 
-        $seat = $this->served();
+        $seat = $this->servedSeat();
         $this->assertSame($second, $seat['action']['call_id'], 'the control: action is the later-opened call');
         $this->assertSame($first, $seat['longest_open_call']['call_id'],
             'the tie did not break on the lower id');
@@ -228,15 +185,15 @@ class LongestOpenCallTest extends FeedTestCase
             $this->event('turn.start', ['prompt_chars' => 412]),
             $this->toolStart($dispatch, 'Agent'),
         ]);
-        $this->deliver([$this->toolStart($intern, 'Bash', 'subagent', $dispatch)]);
+        $this->deliver([$this->toolStart($intern, 'Bash', ['agent_scope' => 'subagent', 'parent_call_id' => $dispatch])]);
         $this->fold();
 
-        $folded = $this->served()['longest_open_call'];
+        $folded = $this->servedSeat()['longest_open_call'];
         $this->assertSame($dispatch, $folded['call_id'] ?? null, 'the control: the dispatch is not the longest');
 
         $this->advanceServerClock(300);
         $this->artisan('mezzanine:rebuild', ['--seat' => self::SEAT])->assertSuccessful();
 
-        $this->assertSame($folded, $this->served()['longest_open_call'], 'the rebuild named a different call');
+        $this->assertSame($folded, $this->servedSeat()['longest_open_call'], 'the rebuild named a different call');
     }
 }

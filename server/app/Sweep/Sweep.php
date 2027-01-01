@@ -6,10 +6,15 @@ use App\Feed\Outbox;
 use App\Fold\Badges;
 use App\Fold\Clock;
 use App\Fold\Derivation;
+use App\Fold\Projector;
 use App\Fold\SeatFacts;
+use App\Fold\ServerClose;
+use App\Fold\SignOfLife;
 use App\Fold\StateRecompute;
 use App\Ingest\Counters;
+use App\Support\ExceptionFacts;
 use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -146,10 +151,10 @@ final class Sweep
                 // § 7.2 declares it as `sweep_seat_error`.
                 $failed++;
 
-                Log::error('sweep: seat pass failed; continuing', [
+                rescue(fn () => Log::error('sweep: seat pass failed; continuing', [
                     'seat_ref' => (int) $seatRef,
-                    'exception' => $e,
-                ]);
+                    ...ExceptionFacts::of($e),
+                ]), report: false);
 
                 Counters::seat((int) $seatRef, 'sweep_seat_error');
             }
@@ -185,7 +190,7 @@ final class Sweep
     {
         Counters::seat($seatRef, 'sweep_seat_contended');
 
-        Log::info('sweep: seat contended ('.$why.'); yielding to the next pass', ['seat_ref' => $seatRef]);
+        rescue(fn () => Log::info('sweep: seat contended ('.$why.'); yielding to the next pass', ['seat_ref' => $seatRef]), report: false);
     }
 
     /**
@@ -226,6 +231,11 @@ final class Sweep
         $this->orphanCloses($seatRef, $nowSql);                  // JOB 2
         $this->compactionCeilings($seatRef, $nowMs);             // JOB 4 (JOB 3 is retired)
 
+        // The stall a connected client holds, read before JOB 5 clears it. `$state` still names the client's
+        // activity: a stall outranks an open call (§ 4.3), so JOB 2 cannot have moved the seat into or out
+        // of `stalled`.
+        $stall = SeatFacts::stall($seatRef, (string) $state->activity_state);
+
         if (in_array($link, ['stale', 'offline'], true)) {
             $this->leavingLive($seatRef, $nowSql);               // JOB 5
         }
@@ -239,27 +249,20 @@ final class Sweep
         // version-bearing field moved. `staleness_sweep` is § 4.5's cause value for both the
         // render itself and the leaving-live writes: "one rule, one cause value".
         //
-        // ⚠ SAMPLED HERE, WHICH IS EXACTLY WHERE `forSeat()` USED TO SAMPLE FOR ITSELF, AND THAT
-        // LEAVES ONE INSTANCE OF CARD #7837's CLASS OPEN ON PURPOSE. Jobs 2 and 6 each settle
-        // their own writes and each now samples before them, so the fingerprint here is the one
-        // the last published delta left the client holding — for everything except JOB 5. JOB 5
-        // (`leavingLive`) deliberately has NO settle of its own and defers to this one, so its
-        // `sessions.stalled_since = NULL` write lands ABOVE this sample and the member that reads
-        // it — `api_error_type` — is identical on both sides. A seat that was `stalled` and then
-        // went quiet therefore keeps a stale `api_error_type` on a connected client until it
-        // resyncs.
+        // THE FINGERPRINT IS SAMPLED HERE, WITH JOB 5's TWO MEMBERS CARRIED OVER FROM ABOVE IT. Jobs 2 and
+        // 6 sample before their own writes and settle them, so what is read here is what the client
+        // holds, except for JOB 5's: it settles through this recompute, so its clear is already in the
+        // store and the stall would read the same on both sides and never reach the patch.
         //
-        // NOT FIXED BY MOVING THIS SAMPLE ABOVE JOB 5, WHICH WAS MEASURED AND IS WORSE: JOB 6
-        // settles between here and there and writes `render_state`, so a `$before` from above it
-        // sees a render change JOB 6's row already recorded and mints a SECOND transition row for
-        // one physical event — the duplication § 4.6 refuses in terms ("one physical event, one
-        // set of values, one counter"). The real fix is a decision about which settle OWNS JOB 5's
-        // writes — give `leavingLive()` its own `forSeat($seatRef, $before, 'staleness_sweep')`,
-        // which keeps § 4.5's one cause value but moves the row's writer — and that is a change to
-        // the sweeper's documented job ordering, not to the fold. Reported on card #7837's PR.
+        // Sampling the whole fingerprint above JOB 5 instead would be wrong: JOB 6 settles in between
+        // and moves `render_state`, so this recompute would record that render change a second time.
         $this->recompute->forSeat(
             $seatRef,
-            SeatFacts::versionBearing($seatRef),
+            [
+                ...SeatFacts::versionBearing($seatRef),
+                'api_error_type' => $stall?->api_error_type,
+                'stalled_since' => $stall?->stalled_since,
+            ],
             'staleness_sweep',
             ['job' => 'sweep', 'link_state' => $link],
         );
@@ -272,13 +275,16 @@ final class Sweep
     // ── JOB 2: orphan-timeout closes (§ 4.6, § 4.7) ──────────────────────────────────────────
 
     /**
-     * Close every call past its MATERIALIZED `orphan_due_at`.
+     * Close every call past its MATERIALIZED `orphan_due_at`, but the helpers a waiting seat keeps
+     * (`keptByAWait()`).
      *
-     * The due time is written onto the row when the call opens (§ 4.7) rather than computed here,
-     * and that is not an optimisation: "changing a constant later does not retroactively rewrite
-     * history — a call opened under a 15-minute rule keeps its 15-minute deadline even if the
-     * constant moves, which is what makes the `late_completion` counter interpretable across a
-     * change." So this job is one indexed range scan (`ix_orphan`) and reads no constant at all.
+     * The due time is written onto the row by the fold, at the open, at each renewal of a
+     * dispatch's and at the end of a wait (§ 4.7), rather than computed here, and that is not an
+     * optimisation: "changing a constant later does not retroactively rewrite history — a call
+     * opened under a 15-minute rule keeps its 15-minute deadline even if the constant moves, which
+     * is what makes the `late_completion` counter interpretable across a change." So the close is one
+     * indexed range scan and reads no constant at all. The hold is the one place this process
+     * writes a due time, an hour ahead at a time.
      *
      * The BASIS is `received_at`, already baked into `orphan_due_at` by the projector: "a timeout
      * is a statement about how long WE have waited. Measuring it on the seat's clock makes a
@@ -292,7 +298,15 @@ final class Sweep
             ->whereNull('closed_at')
             ->whereNotNull('orphan_due_at')
             ->where('orphan_due_at', '<=', $nowSql)
-            ->get(['id']);
+            ->get(['id', 'call_id', 'is_dispatch', 'opened_at']);
+
+        if ($due->isEmpty()) {
+            return;
+        }
+
+        $held = $this->keptByAWait($seatRef, $due->where('is_dispatch', true));
+        ServerClose::putOff($held, Clock::fromMs(Clock::toMs($nowSql) + Projector::ORPHAN_DISPATCH_MS));
+        $due = $due->pluck('id')->diff($held);
 
         if ($due->isEmpty()) {
             return;
@@ -308,31 +322,18 @@ final class Sweep
         //
         // ⚠ BELOW THE EARLY RETURN AND NOT AT THE TOP OF THE METHOD, so this job costs a seat with
         // nothing due exactly what it cost before — this method runs on every seat on every one of
-        // § 4.6's 5,760 passes a day, and a fingerprint read is ~5 indexed SELECTs. The `$due`
-        // read above is a READ, so sampling after it still satisfies the rule (`$before` is taken
-        // before the first WRITE of the unit of work).
+        // § 4.6's 5,760 passes a day, and a fingerprint read is ~5 indexed SELECTs. The hold above
+        // writes `orphan_due_at` alone, which is in no fingerprint, so sampling after it still
+        // satisfies the rule (`$before` is taken before the first write that moves a member of it).
         $before = SeatFacts::versionBearing($seatRef);
 
-        foreach ($due as $call) {
-            DB::table('calls')->where('id', $call->id)->update([
-                // The server's own close time on both clocks: it observed nothing on the seat's.
-                'closed_at' => $nowSql,
-                'closed_received_at' => $nowSql,
-                'outcome' => 'aborted',
-                'abort_reason' => 'orphan_timeout',
-                'close_source' => 'server_orphan',
-            ]);
+        // The server's own close time on both clocks: it observed nothing on the seat's.
+        ServerClose::calls($due, $nowSql, $nowSql, 'orphan_timeout', 'server_orphan');
 
-            // § 5's `call_closed_by_wire`, SERVER branch. Recorded at the close, which is the
-            // predicate's own evaluation site ("per call close — ~1,000–3,000/seat/day").
-        }
-
+        // § 5's `call_closed_by_wire`, SERVER branch: one evaluation per call closed above, recorded in
+        // one write.
         Predicates::record($seatRef, 'call_closed_by_wire', false, $nowSql, $due->count());
 
-        // TWO COUNTERS FOR ONE CLOSE, AND § 7.2 SAYS WHY: `orphan_timeout_closes` is D1's LEDGER
-        // rule and `server_orphan_closes` is this sweeper's EXECUTION of it, "counted separately
-        // because a divergence between them means the sweeper is not running".
-        Counters::seat($seatRef, 'server_orphan_closes', $due->count());
         Counters::seat($seatRef, 'orphan_timeout_closes', $due->count());
 
         $this->recompute->forSeat(
@@ -344,10 +345,26 @@ final class Sweep
         );
     }
 
+    /**
+     * Of the helpers whose hour is up, those that stay because the seat waits for a person (§ 4.6).
+     *
+     * @param  Collection<int, object>  $helpers  dispatch calls past their due time
+     * @return Collection<int, int> their `calls.id`
+     */
+    private function keptByAWait(int $seatRef, Collection $helpers): Collection
+    {
+        if ($helpers->isEmpty()
+            || DB::table('attention_requests')->where('seat_ref', $seatRef)->whereNull('resolved_at')->doesntExist()) {
+            return collect();
+        }
+
+        return SignOfLife::since(SignOfLife::lastWait($seatRef), $seatRef, $helpers);
+    }
+
     // ── JOB 3: retired (card#9527) ───────────────────────────────────────────────────────────
     //
     // This was the 60-minute attention ceiling. The operator's ruling of 2026-09-14 removed it: a
-    // seat waiting on a human stays `blocked` until that agent's next status update, so an attention
+    // seat waiting on a human stays `blocked` until an event ends the wait, so an attention
     // request has no time-derived exit and this process has nothing to do for one (§ 4.4). The
     // numbering of the jobs below is kept, so every "JOB n" reference in this file, its tests and
     // their history still names the same job.
@@ -394,7 +411,7 @@ final class Sweep
      * ⛔ AN OPEN ATTENTION REQUEST IS NOT CLEARED HERE ANY MORE (card#9527). Until then this job
      * also resolved it `seat_left_live`, and a laptop lid closed on a waiting prompt cleared a wait
      * that was still waiting when the lid opened. The operator's ruling of 2026-09-14 is that a
-     * wait lasts until the agent's next status update, and going quiet is not one: the request
+     * wait does not end because the seat went quiet: the request
      * stays open underneath, § 4.2 renders the transport state over it, and the seat renders
      * `blocked` again if it comes back still waiting (§ 4.4).
      *
@@ -465,34 +482,38 @@ final class Sweep
      * must not inherit an hour-old open call as CURRENT WORK, and because the facts feed counters
      * and the drill-down." The projections are idempotent upserts precisely so the return path is
      * ordinary: a `tool.end` for a call the server already closed is D1 § 12.5's late close, and an
-     * event stamped after the close re-opens a session this job closed (`Projector::sessionRef`,
-     * card#11547, card#11561). That reopen does NOT count `session_reopened`, whose consequence is
-     * the 90-minute `inferred_silence` rule; this job's close was counted here, by
-     * `offline_quiesced_sessions`.
+     * event stamped after the close re-opens a session this job closed (`Projector::ensureSession`,
+     * card#11547, card#11561). A helper's dispatch call re-opens at the helper's next command
+     * (`Projector::helperStartedACommand`), or at the seat's first heartbeat if it is back still waiting for a person
+     * (`Projector::putBackTheHelpersOfAWait`). The session's reopen does NOT count `session_reopened`,
+     * whose consequence is the 90-minute `inferred_silence` rule; this job's close was counted here,
+     * by `offline_quiesced_sessions`.
      */
     private function quiesce(int $seatRef, string $nowSql): void
     {
         $calls = DB::table('calls')
             ->where('seat_ref', $seatRef)->whereNull('closed_at')
-            ->get(['id']);
+            ->pluck('id');
+
+        // NOTHING BELOW RUNS UNLESS THERE IS SOMETHING TO CLOSE. This job is level-triggered, so an
+        // offline seat is visited on every one of the 5,760 passes a day and has nothing left open after
+        // the first: turns and compactions are closed below only on sessions that have not ended. It is
+        // also what lets the settle at the foot owe its row unconditionally: a seat with nothing open
+        // must not be given a transition row and a delta on every pass.
+        //
+        // Read from the ledger under the seat's lock, which the fold also takes first, so no fold can
+        // open a call or a session between this check and the commit; whatever a fold opens afterwards,
+        // the next pass finds here.
+        if ($calls->isEmpty()
+            && DB::table('sessions')->where('seat_ref', $seatRef)->whereNull('ended_at')->doesntExist()) {
+            return;
+        }
 
         // ⛔ SAMPLED BEFORE THE CLOSES BELOW — card #7837, the same defect `orphanCloses()` above
         // carries and with a wider population, because this job closes EVERY open call and EVERY
         // open session. Sampled afterwards, `subagents` / `subagents_open` (read from `calls`) and
-        // `api_error_type` (read from a `stalled_since IS NOT NULL AND ended_at IS NULL` session)
-        // are already at their post-write values on both sides and never reach the patch.
-        //
-        // ⚠ AND UNLIKE THE TWO JOBS ABOVE THIS ONE HAS NO EARLY RETURN TO SIT UNDER, SO IT COSTS
-        // A LONG-OFFLINE SEAT A HANDFUL OF INDEXED SELECTS PER PASS THAT IT DID NOT COST BEFORE
-        // (card#11559's seal read below is one more). The reason
-        // is structural rather than an oversight: the settle at the foot of this method is guarded
-        // on `$calls + $turns + $sessions > 0`, and `$turns` and `$sessions` are the affected-row
-        // counts of UPDATEs that have not run yet — so "will this job act" is not knowable here
-        // without a query of its own, and the job is level-triggered (§ 4.6: an offline seat is
-        // visited on every one of the 5,760 passes a day). Closing it properly means an emptiness
-        // guard around the whole job, which would also skip three UPDATEs that match zero rows
-        // today and would move `Predicates::record()`'s zero-count observation — card #7712's job
-        // shape and card #7834's budget, not this card's. NAMED rather than absorbed.
+        // `api_error_type` and `stalled_since` (read from a `stalled_since IS NOT NULL AND ended_at IS NULL`
+        // session) are already at their post-write values on both sides and never reach the patch.
         $before = SeatFacts::versionBearing($seatRef);
 
         // ⛔ THE TURN AND SESSION CLOSES ARE STAMPED ON THE SEAT'S CLOCK, NEVER ON `$nowSql`
@@ -510,17 +531,9 @@ final class Sweep
         $newest = DB::table('sessions')->where('seat_ref', $seatRef)->max('applied_event_time');
         $sealSql = $newest === null ? null : Clock::fromMs(Clock::toMs($newest) + 1);
 
-        foreach ($calls as $call) {
-            DB::table('calls')->where('id', $call->id)->update([
-                'closed_at' => $nowSql,
-                'closed_received_at' => $nowSql,
-                'outcome' => 'aborted',
-                'abort_reason' => 'seat_offline',
-                'close_source' => 'server_offline',
-            ]);
-
-        }
-
+        // The server's instant on both clocks, unlike the turn's and the session's below: no rule orders
+        // a seat event against a call's `closed_at` (FLEET-STATE.md § 4.6).
+        ServerClose::calls($calls, $nowSql, $nowSql, 'seat_offline', 'server_offline');
         Predicates::record($seatRef, 'call_closed_by_wire', false, $nowSql, $calls->count());
 
         $turns = DB::table('sessions')
@@ -551,20 +564,14 @@ final class Sweep
         Counters::seat($seatRef, 'offline_quiesced_sessions', $sessions);
         Counters::seat($seatRef, 'compaction_ceiling_closed', $compactions);
 
-        // A ROW ONLY WHEN SOMETHING WAS ACTUALLY CLOSED. This job is level-triggered, so an offline
-        // seat is visited on every one of the 5,760 passes a day; owing a row unconditionally would
-        // write 5,760 transition rows and 5,760 deltas for a desk that is doing nothing. Owing one
-        // when it acted is what gives § 6.4's `offline_quiesce` cause a writer at all — without it
-        // the member would be unreachable, which is the defect § 4.10 names for `operator`.
-        if ($calls->count() + $turns + $sessions > 0) {
-            $this->recompute->forSeat(
-                $seatRef,
-                $before,
-                'offline_quiesce',
-                ['job' => 'offline_quiesce', 'calls' => $calls->count(), 'turns' => $turns, 'sessions' => $sessions],
-                owesRow: true,
-            );
-        }
+        // The row is owed: something was closed, and `offline_quiesce` is its cause (§ 6.4).
+        $this->recompute->forSeat(
+            $seatRef,
+            $before,
+            'offline_quiesce',
+            ['job' => 'offline_quiesce', 'calls' => $calls->count(), 'turns' => $turns, 'sessions' => $sessions],
+            owesRow: true,
+        );
     }
 
     // ── JOB 7: predicates (§ 5) ──────────────────────────────────────────────────────────────

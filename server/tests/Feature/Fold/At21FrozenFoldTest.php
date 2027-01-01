@@ -5,8 +5,6 @@ namespace Tests\Feature\Fold;
 use App\Fold\Badges;
 use App\Fold\Clock;
 use App\Fold\Fold;
-use App\Fold\FoldEvent;
-use App\Fold\Projector;
 use App\Fold\SeatFacts;
 use App\Read\FleetHealth;
 use App\Sweep\Sweep;
@@ -355,17 +353,7 @@ class At21FrozenFoldTest extends FoldTestCase
     /** GREEN — the same, where the event that catches the seat up is one the fold cannot apply. */
     public function test_the_badge_clears_when_the_backlogs_last_event_is_quarantined(): void
     {
-        $projector = new class extends Projector
-        {
-            public function apply(FoldEvent $e): void
-            {
-                if ($e->kind === 'turn.end') {
-                    throw new \RuntimeException('unprojectable');
-                }
-
-                parent::apply($e);
-            }
-        };
+        $projector = new ProjectorRaisingOn('turn.end');
 
         $this->deliver($this->cleanTurn());
         $this->advanceServerClock(120);
@@ -398,10 +386,5 @@ class At21FrozenFoldTest extends FoldTestCase
     private function sweep(): void
     {
         app(Sweep::class)->pass();
-    }
-
-    private function nowMs(): int
-    {
-        return Clock::toMs(Clock::sql(now()));
     }
 }

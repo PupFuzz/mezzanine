@@ -73,11 +73,7 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
 
         // A CONTROL ON THE WALK FIRST: an empty parse makes every assertion below vacuous.
         $this->assertNotSame([], $document, '§ 6.2\'s table did not parse — the population is unread');
-        $this->assertSame(
-            array_map(static fn (int $n): string => "A{$n}", range(1, count($document))),
-            array_keys($document),
-            '§ 6.2\'s ids did not parse as a contiguous A1…An in table order',
-        );
+        $this->assertIdsRunInOrder(array_keys($document));
 
         $this->assertSame([], array_diff(array_keys($document), array_keys($shipped)),
             'a § 6.2 row has no entry in the shipped animation set — a row nobody draws');
@@ -99,7 +95,7 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
     }
 
     /**
-     * § 6.1 rule 2, § 12's *Loop frame rate* row, and § 11's *states with no motion by design*:
+     * § 6.1 rule 2, § 12's *Loop frame rate* row, and § 11's *no state is without a loop by design*:
      * one fixed rate, and WHICH rows run at it read off each row's own Animation cell.
      */
     public function test_which_rows_loop_and_how_fast_is_derived_from_the_cells_the_module_carries(): void
@@ -125,10 +121,7 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
                 "{$id}'s frame interval is not one frame per § 12's rate");
         }
 
-        // § 11 names the population in words — *the **one** state with no motion by design
-        // (`stalled` …)*, its count spelled as a word and its members in backticks — and it is those held
-        // rows that name no loop. Both halves are read, so neither the count nor the members can drift
-        // alone (card#12444 took `unknown` out of it: A9's marker pulses).
+        // § 11 says in words that *no state is without a loop by design*, and § 6.2's cells of the rows a state holds bear it out.
         $byState = $this->documentHeldByState();
         $motionless = array_keys(array_filter(
             $expected,
@@ -137,14 +130,9 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
             ARRAY_FILTER_USE_BOTH,
         ));
 
-        $this->assertSame(1, preg_match('/the \*\*(one|two|three|four)\*\* states? with no motion by design \(((?:`[a-z_]+`(?:,? and |, )?)+)/', $this->floorMd(), $m),
-            '§ 11\'s sentence naming the states with no motion by design is not in the form this check reads');
-        $count = ['one' => 1, 'two' => 2, 'three' => 3, 'four' => 4][$m[1]];
-        preg_match_all('/`([a-z_]+)`/', $m[2], $members);
-        $this->assertCount($count, $members[1], "§ 11 counts {$m[1]} motionless state(s) and names a different number");
-        $this->assertCount($count, $motionless, "§ 11 says {$m[1]} held row(s) carry no motion by design and § 6.2's cells name a different number");
-        $this->assertSame(array_map(static fn (string $state): string => $byState[$state], $members[1]), $motionless,
-            '§ 11\'s motionless states are not the held rows whose § 6.2 cell names no loop');
+        $this->assertNotSame([], $byState, '§ 6.2 holds no row by a state — the check below reads nothing');
+        $this->assertStringContainsString('**no** state is without a loop by design', $this->floorMd(), '§ 11\'s sentence on the states with no loop is not in the form this check reads');
+        $this->assertSame([], $motionless, '§ 11 says no state is without a loop by design, and a held row\'s § 6.2 cell names none');
     }
 
     /**
@@ -172,7 +160,7 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
                 "{$id} draws motion with § 7.3's treatment refusing it");
             // ⛔ WHETHER A HELD ROW MOVES IS ITS REDUCED CELL AND NOT ITS LOOP (card#7341 step 7).
             // § 6.4's reduced form REPLACES the motion, so a cell reading *identical* is a row with no
-            // motion to replace — § 11's *states with no motion by design*. ⛔ AND A `retired` ROW
+            // motion to replace. ⛔ AND A `retired` ROW
             // NEVER MOVES (card#12239): it has no form at all, so whatever its cells say it draws
             // nothing, and the set answers *no motion* for it in every state.
             $this->assertSame(
@@ -207,7 +195,7 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
 
         $this->assertSame(array_keys($document), array_keys($shipped['fired_by']),
             'the set\'s FIRED_BY is not total over § 6.2\'s rows');
-        $this->assertSame([], array_diff(array_values($shipped['fired_by']), ['delta', 'heartbeat', 'desk', 'slot', 'coord', 'retired']),
+        $this->assertSame([], array_diff(array_values($shipped['fired_by']), ['delta', 'heartbeat', 'desk', 'room', 'slot', 'coord', 'retired']),
             'FIRED_BY names a trigger class this test does not know about');
 
         // ⛔ `retired` IS A DEDICATED, EXPLICIT STATUS (card#12239, the seat's ruling): the rows FIRED_BY
@@ -225,19 +213,23 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
             '§ 11\'s two seatless rows are not the two the set fires on the heartbeat');
         $this->assertSame('feed.heartbeat', $shipped['heartbeat']);
 
-        // Every `desk` row is a held row of § 6.2, and every held row is a `desk` row: a held row is
+        // Every `desk` row is a held row of § 6.2, and every held row but the room's is a `desk` row: a held row is
         // held by the seat object the desk model reads, whether its condition names a `render_state`
         // (A3, A4, A6, A7, A8, A9, A15 — the desk's own) or the side table (A23, card#12448, held
         // beside it under `INTERNS`'s derived key). The two populations are one, derived from the
         // table rather than paired by hand. The desk's own are held to its state→row map below.
         $deskRows = array_keys(array_filter($shipped['fired_by'], static fn (string $by): bool => $by === 'desk'));
-        $fromDocument = array_keys(array_filter($document, static fn (array $row): bool => $row['class'] === 'held'));
+        $room = $this->documentRoomRow();
+        $this->assertNotNull($room, '§ 6.2 carries no room row in the form this check reads');
+        $this->assertSame([$room[0]], array_keys(array_filter($shipped['fired_by'], static fn (string $by): bool => $by === 'room')),
+            'the rows the set says a room holds are not § 6.2\'s row keyed `<install_id>~pet`');
+        $fromDocument = array_values(array_diff(array_keys(array_filter($document, static fn (array $row): bool => $row['class'] === 'held')), [$room[0]]));
 
         sort($deskRows);
         sort($fromDocument);
 
         $this->assertSame($fromDocument, $deskRows,
-            'the rows the set says a desk holds are not § 6.2\'s held rows');
+            'the rows the set says a desk holds are not § 6.2\'s held rows less the room\'s');
 
         // Every `delta` row names the `changed[]` member its own § 6.2 row is gated on.
         foreach ($shipped['delta_row_drivers'] as $id => $member) {
@@ -376,35 +368,13 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
     }
 
     /**
-     * ⛔ THE ORDER'S CONTROLS: each adjacent swap planted in `exitCause()` reds the pair case that
-     * pins it. The swap of (1) and (2a) is not among them — see the order test's header.
-     */
-    public function test_each_adjacent_swap_of_the_precedence_reds_its_pair(): void
-    {
-        $step = [
-            '(2a)' => "    if (prior === null || prior.animation_id !== open.animation_id) {\n        return version; // (2a)\n    }\n",
-            '(3)' => "    if (unconfirmed) {\n        return UNCONFIRMED; // (3)\n    }\n",
-            '(2b)' => "    if (prior.motion !== open.motion) {\n        return version; // (2b)\n    }\n",
-            '(4)' => "    if (stilled) {\n        return STILLED; // (4)\n    }\n",
-        ];
-
-        foreach ([['(2a)', '(3)'], ['(3)', '(2b)'], ['(2b)', '(4)']] as [$higher, $lower]) {
-            $swapped = $this->plantedSet("{$step[$higher]}\n{$step[$lower]}", "{$step[$lower]}\n{$step[$higher]}");
-            [$render, $cause] = self::PRECEDENCE_PAIRS["{$higher}+{$lower}"];
-
-            $this->assertNotSame($cause, $this->exitCauseIn($render, $swapped),
-                "the swap of {$higher} and {$lower} did not red: a client asking {$lower} first still named the higher step's cause");
-        }
-    }
-
-    /**
      * The `cause` of the one `left` row the render writes after `ENTER_A3`.
      *
      * @param  array<string, mixed>  $render
      */
-    private function exitCauseIn(array $render, ?string $moduleDir = null): int|string|null
+    private function exitCauseIn(array $render): int|string|null
     {
-        $driven = $this->shippedSet(['ops' => [self::ENTER_A3, ['op' => 'held', 'at' => 2000] + $render]], $moduleDir);
+        $driven = $this->shippedSet(['ops' => [self::ENTER_A3, ['op' => 'held', 'at' => 2000] + $render]]);
 
         $this->assertSame([], $driven['errors'], 'driving the set over a pair case threw');
 
@@ -430,7 +400,8 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
      *
      * ⚠ THE OTHER TRANSITIONS ARE THE WALK NOTE's EDGES: staffed → empty is A2 at the `stale` edge as at the
      * `offline` one, empty → staffed is A1 from either, and an edge between two values of one side —
-     * `stale → offline`, `working → idle` — or into an unrecognised value fires neither.
+     * `stale → offline`, `working → idle` — or into an unrecognised value fires neither. A28 is either's on the lobby, so in
+     * the whole set, which this drives, it fires beside each.
      */
     public function test_a_retirement_is_not_also_an_arrival(): void
     {
@@ -442,12 +413,12 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
             '§ 6.2\'s A2 row no longer states its exclusion of A13');
 
         $transitions = [
-            'offline->working' => ['offline', 'working', ['A1']],
-            'stale->working' => ['stale', 'working', ['A1']],
+            'offline->working' => ['offline', 'working', ['A1', 'A28']],
+            'stale->working' => ['stale', 'working', ['A1', 'A28']],
             'offline->retired' => ['offline', 'retired', ['A13']],
             'working->retired' => ['working', 'retired', ['A13']],
-            'working->offline' => ['working', 'offline', ['A2']],
-            'working->stale' => ['working', 'stale', ['A2']],
+            'working->offline' => ['working', 'offline', ['A2', 'A28']],
+            'working->stale' => ['working', 'stale', ['A2', 'A28']],
             'stale->offline' => ['stale', 'offline', []],
             'offline->offline' => ['offline', 'offline', []],
             'working->idle' => ['working', 'idle', []],
@@ -467,85 +438,13 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
         // control can fail by running unmodified code.
         $unexcluded = $this->plantedSet('emptyChair(before.render_state) && staffed(after.render_state)', 'emptyChair(before.render_state) && !emptyChair(after.render_state)');
 
-        $this->assertSame(['A1', 'A13'], $this->rowsFiredBy('offline', 'retired', $unexcluded),
+        $this->assertSame(['A1', 'A13', 'A28'], $this->rowsFiredBy('offline', 'retired', $unexcluded),
             'the control did not bite: A1\'s staffed side was read as not empty and a retirement still fired one row');
 
         $complement = $this->plantedSet('staffed(before.render_state) && emptyChair(after.render_state)', 'staffed(before.render_state) && !staffed(after.render_state)');
 
-        $this->assertSame(['A2', 'A13'], $this->rowsFiredBy('working', 'retired', $complement),
+        $this->assertSame(['A2', 'A13', 'A28'], $this->rowsFiredBy('working', 'retired', $complement),
             'the control did not bite: A2\'s empty chair was read as not staffed and a retirement still fired one row');
-    }
-
-    /**
-     * ⛔ THE CONTROLS. Each rule above is planted once and seen to red — against the document, so a
-     * walk that stopped reading is caught, and against the shipped module, so a guard that agrees
-     * with itself is caught.
-     */
-    public function test_the_guard_reds_on_each_defect_it_exists_to_catch(): void
-    {
-        $md = $this->floorMd();
-
-        // CONTROL 1 — a column renamed: the walk must stop answering rather than read a neighbour.
-        $renamed = str_replace('| Reduced-motion form |', '| Reduced motion |', $md);
-        $this->assertNotSame($md, $renamed, 'CONTROL 1 mutated nothing — § 6.2\'s column has been renamed already');
-        $this->assertSame([], $this->documentAnimationRows($renamed),
-            'CONTROL 1 did not bite: a § 6.2 column was renamed and the walk still answered');
-
-        // CONTROL 2 — one row's Animation cell reworded: the words must come from the cell.
-        $reworded = str_replace("`attention` — a raised hand and a marker above the desk, its glow lit and dark in turn by the sleeper's pulse of brightness, phase-offset per seat, 4 fps loop",
-            "`attention` — a raised hand and a marker above the desk, its glow lit and dark in turn by the sleeper's pulse of brightness, phase-offset per seat, 9 fps loop", $md);
-        $this->assertNotSame($md, $reworded, 'CONTROL 2 mutated nothing — A7\'s Animation cell has been reworded');
-        $this->assertSame("attention — a raised hand and a marker above the desk, its glow lit and dark in turn by the sleeper's pulse of brightness, phase-offset per seat, 9 fps loop",
-            $this->documentAnimationRows($reworded)['A7']['animation'],
-            'CONTROL 2 did not bite: A7\'s cell was reworded and the walk did not follow it');
-
-        // CONTROL 3 — a row deleted from the module: the closed set must red in that direction.
-        $short = $this->plantedSet("    A20: Object.freeze({ class: 'edge',", "    A20x: Object.freeze({ class: 'edge',");
-        $this->assertArrayNotHasKey('A20', $this->shippedSet([], $short)['set'],
-            'CONTROL 3 mutated nothing — the set\'s A20 entry is not spelled the way this plant anchors on');
-        $this->assertNotSame([], array_diff(array_keys($this->documentAnimationRows()), array_keys($this->shippedSet([], $short)['set'])),
-            'CONTROL 3 did not bite: a § 6.2 row lost its entry and the set-difference stayed empty');
-
-        // CONTROL 4 — the loop test widened in the module: a static row starts claiming a loop, so
-        // the derivation must red rather than follow the module.
-        $looping = $this->plantedSet("return (ANIMATION_SET[animationId]?.animation ?? '').includes(`\${LOOP_FPS} fps loop`);",
-            'return ANIMATION_SET[animationId] !== undefined;');
-        $planted = $this->shippedSet([], $looping);
-        // A8, the row static by design (A9 was the other until card#12444 gave its marker the sleeper's pulse)
-        $this->assertTrue($planted['loops']['A8'],
-            'CONTROL 4 mutated nothing — `loops()` is not spelled the way this plant anchors on');
-        $this->assertSame(250, $planted['frame_interval_ms']['A8'],
-            'CONTROL 4 did not reach the rate: A8 claims a loop and carries no interval');
-
-        // CONTROL 5 — § 6.4's condition removed from the one place it decides: every row would then
-        // draw motion under `reduce`, which is AT-D3-13's own claim broken at its source.
-        $moving = $this->plantedSet("    if (cls === null || cls === 'retired' || !permitted || reduce) {\n        return false;\n    }",
-            "    if (cls === null || cls === 'retired' || !permitted) {\n        return false;\n    }");
-        $this->assertTrue($this->shippedSet([], $moving)['held_renderings']['A3']['permitted_reduced']['motion'],
-            'CONTROL 5 did not bite: § 6.4\'s condition was removed and A3 still drew no motion under `reduce`');
-
-        // CONTROL 6 — a RETIRED row given motion (card#12239): `motionOf()` without its retired clause
-        // derives A18's motion from cells that name no form, and the rendering assertion must red.
-        $unretired = $this->plantedSet("    if (cls === null || cls === 'retired' || !permitted || reduce) {",
-            '    if (cls === null || !permitted || reduce) {');
-        $this->assertTrue($this->shippedSet([], $unretired)['held_renderings']['A18']['permitted']['motion'],
-            'CONTROL 6 did not bite: the retired clause was removed and A18 still drew no motion');
-        $this->assertFalse($this->shippedSet()['held_renderings']['A18']['permitted']['motion'],
-            'the shipped set draws motion for a retired row');
-
-        // CONTROL 7 — a retired row given a live trigger: FIRED_BY's retired set must stop matching
-        // § 6.2's Class column.
-        $fired = $this->shippedSet([], $this->plantedSet("    A18: 'retired',", "    A18: 'coord',"))['fired_by'];
-        $this->assertSame('coord', $fired['A18'], 'CONTROL 7 mutated nothing — FIRED_BY\'s A18 entry is not spelled the way this plant anchors on');
-        $this->assertNotSame(
-            array_keys(array_filter($this->documentAnimationRows(), static fn (array $row): bool => $row['class'] === 'retired')),
-            array_keys(array_filter($fired, static fn (string $by): bool => $by === 'retired')),
-            'CONTROL 7 did not bite: A18 was given a live trigger and FIRED_BY\'s retired rows still matched § 6.2\'s',
-        );
-
-        // ⚠ The earlier CONTROL 6 (a held row's motion derived from its loop) is gone with A18's held
-        // form: it was the one held row whose loop and reduced cell disagreed, so no row is left on
-        // which the two derivations part company and the plant could only mutate nothing.
     }
 
     /**

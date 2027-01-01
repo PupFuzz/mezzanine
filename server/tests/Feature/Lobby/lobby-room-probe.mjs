@@ -2,7 +2,8 @@
  * The lobby room's and the directory's PAINT, over a fake DOM — `lobby/building-paint.js` (the room, its elevator
  * control and the cab behind its leaves), `lobby/building-scene.js` (the room's shapes and its window) and
  * `lobby/directory.js` (the plaques, their counter-scale and their boxes). `node`, no dependencies. Driven by
- * `Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest` and `Tests\Feature\Lobby\TheLobbysElevatorIsTheFloorsRideTest`.
+ * `Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest`, `Tests\Feature\Lobby\TheLobbysElevatorIsTheFloorsRideTest` and
+ * `Tests\Feature\Floor\AnAgentCrossesTheLobbyTest`.
  *
  * argv: `--js <tree>` (default: the shipped tree). stdin: JSON `{ "plaques": [<lobby-model.js plaque>, …], "unclaimed":
  * [<room>, …], "rides": [<scene.ride>|null, …] }` — the plaques painted, the F17 rows painted, and each ride the room's
@@ -16,7 +17,9 @@ import { Node } from '../Floor/fake-svg-node.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
-const JS = args.includes('--js') ? args[args.indexOf('--js') + 1] : join(HERE, '..', '..', '..', 'public', 'js');
+// A rig that hands a probe its module directory (`DrivesAShippedClientModule::probe()`) names one folder of the tree.
+const named = args.includes('--js') ? args[args.indexOf('--js') + 1] : args.length > 0 ? join(args[0], '..') : null;
+const JS = named ?? join(HERE, '..', '..', '..', 'public', 'js');
 const payload = JSON.parse(readFileSync(0, 'utf8') || '{}');
 
 /** The fake node, with what the lobby's modules touch beside what the painter's do. */
@@ -31,6 +34,11 @@ class LobbyNode extends Node {
 
     removeAttribute(k) { delete this.attrs[k]; }
 
+    // As the DOM's: the element and its attributes, with no parent, no children and none of the animations it was running.
+    cloneNode() { return Object.assign(new LobbyNode(this.name), { attrs: { ...this.attrs } }); }
+
+    replaceWith(n) { const p = this.parentNode; p.children.splice(p.children.indexOf(this), 1, n); n.parentNode = p; this.parentNode = null; }
+
     toggleAttribute(k, on) { if (on) { this.attrs[k] = ''; } else { delete this.attrs[k]; } }
 
     set className(v) { this.attrs.class = v; }
@@ -43,8 +51,8 @@ class LobbyNode extends Node {
 
     prepend(...nodes) { for (const n of nodes.reverse()) { n.parentNode = this; this.children.unshift(n); } }
 
-    // An append moves a node: it leaves the parent it had.
-    append(...nodes) { for (const n of nodes) { n.parentNode?.children && n.parentNode !== this && n.parentNode.children.includes(n) && n.parentNode.children.splice(n.parentNode.children.indexOf(n), 1); n.parentNode = this; this.children.push(n); } }
+    // An append moves a node: it leaves the parent it had, this one included.
+    append(...nodes) { for (const n of nodes) { n.parentNode?.children && n.parentNode.children.includes(n) && n.parentNode.children.splice(n.parentNode.children.indexOf(n), 1); n.parentNode = this; this.children.push(n); } }
 
     remove() { const p = this.parentNode; if (p !== null) { p.children.splice(p.children.indexOf(this), 1); this.parentNode = null; } }
 
@@ -62,10 +70,12 @@ globalThis.document = {
 };
 
 const url = (file) => pathToFileURL(join(JS, file)).href;
-const { ELEVATOR_NAME, paintRoom, roomDrawing, themeRoomCab } = await import(url('lobby/building-paint.js'));
+const { ELEVATOR_NAME } = await import(url('floor/cab-paint.js'));
+const { paintRoom, roomDrawing, themeRoomCab } = await import(url('lobby/building-paint.js'));
 const { CEILING_GRID, INK, ROOM, lobbyScene, roomArt, surfaceStyle, windowArt } = await import(url('lobby/building-scene.js'));
-const { BOARD_FACE, TEXT_FLOOR, boardText, boxStyles, dockingEntry, homeFor, plaqueRow, renderDirectory, showDirectory, unclaimedRow } = await import(url('lobby/directory.js'));
+const { BOARD_FACE, LINE_BOARD, NOTICE_BOARD, NOTICE_FACE, TEXT_FLOOR, boardText, boxStyles, dockingEntry, homeFor, plaqueRow, renderDirectory, showDirectory, unclaimedRow } = await import(url('lobby/directory.js'));
 const { createCamera, frameOn, unframe } = await import(url('wire/camera.js'));
+const { Ride } = await import(url('wire/ride.js'));
 
 /** Every node under `n`, depth first. */
 const nodes = (n, out = []) => { out.push(n); n.children.forEach((c) => nodes(c, out)); return out; };
@@ -107,6 +117,54 @@ const painted = (payload.rides ?? [null]).map((ride) => {
     };
 });
 
+/**
+ * An arrival's doors, by the page's order: the first room painted (`PAINT` ms of work), revealed (`shown()`), then the
+ * same room painted again `REPAINT` ms later. Each reading is when each leaf in the drawing starts to move, in ms after
+ * the reveal, by CSS's rule: an animation runs from the first frame that styled its element with it, and a new delay on
+ * that element keeps the start. The fade is the ride's own door delay.
+ */
+function arrivalDoors() {
+    const PAINT = 180;
+    const REPAINT = 100;
+    let now = 1000;
+    const ride = new Ride({
+        clock: { now: () => now },
+        reduce: false,
+        lobby_href: '/dashboard',
+        endsRide: () => false,
+        currentStop: () => ({ current: null, current_name: 'Lobby' }),
+        stops: () => [],
+    });
+    const drawing = roomDrawing(document, () => {});
+    const began = new Map();
+    const read = () => withClass(drawing.control, 'elevator-leaf').map((leaf) => {
+        const [, name, delay] = /^animation:(\S+) \S+ \S+ (-?[\d.]+)ms/.exec(leaf.attrs.style) ?? [null, null, NaN];
+
+        if (began.get(leaf)?.name !== name) {
+            began.set(leaf, { name, at: now });
+        }
+
+        return { name, starts: began.get(leaf).at + Number(delay) - revealed };
+    });
+
+    ride.arriveByRide({ expires_in_ms: 2000 });
+    ride.arrive({}, now);
+    paintRoom(document, drawing, ride.sceneRide(now), 'day', null);
+    now += PAINT;
+    ride.shown();
+
+    const revealed = now;
+    const first = read();
+
+    now += REPAINT;
+
+    const { door_delay_ms: fade } = ride.sceneRide(now);
+
+    paintRoom(document, drawing, ride.sceneRide(now), 'day', 'day');
+
+    return { fade, first, again: read() };
+}
+
 // The window painted at each phase, then the same phase again (nothing repainted).
 const windowPaints = [];
 let last = null;
@@ -135,6 +193,7 @@ const roomOut = {
     attribute_names: [...new Set(all.flatMap((n) => Object.keys(n.attrs)))].sort(),
     data_attributes: all.flatMap((n) => Object.keys(n.attrs).filter((k) => k.startsWith('data-')).map((k) => `${n.name}[${k}=${n.attrs[k]}]`)),
     panels: withClass(room.art, 'lobby-ceiling-panel').map((n) => n.attrs.points.split(' ').map((p) => p.split(',').map(Number))),
+    cork: withClass(room.art, 'lobby-cork')[0].attrs.points.split(' ').map((p) => p.split(',').map(Number)),
     window_glass: windowArt('day').shapes.filter((s) => String(s.attrs.fill ?? '').startsWith('url(#')).length,
     control: { name: control.name, attrs: { ...control.attrs }, children: control.children.map((c) => ({ name: c.name, attrs: { ...c.attrs } })) },
     control_index: room.art.children.indexOf(control),
@@ -152,11 +211,48 @@ const roomOut = {
         unthemed,
     },
     painted,
+    arrival_doors: arrivalDoors(),
     window_paints: windowPaints,
     // `roomArt()` read twice: the same shapes — it takes nothing, so nothing can move it.
     art_stable: JSON.stringify(roomArt()) === JSON.stringify(roomArt()),
     art_shape_count: roomArt().shapes.length,
 };
+
+// ── The walkers ─────────────────────────────────────────────────────────────────────────────
+//
+// `payload.walks` — a list of paints `{ walks, ride, characters }` over one room and one layer: `LobbyWalks#at()`'s
+// answer, the frame's ride, and whether the character tree has loaded. After each: every figure, by the group it stands
+// in, with the frame it shows as the index of its own seat's `walkFrames()` in its own species; the tags; the leaves.
+let walkOut = null;
+
+if (payload.walks !== undefined) {
+    const { walkerPainter } = await import(url('lobby/walker-paint.js'));
+    const { svgUri } = await import(url('floor/cab-paint.js'));
+    const tree = await import(pathToFileURL(join(HERE, '..', '..', '..', '..', 'resources', 'characters', 'index.js')).href);
+    const drawing = roomDrawing(document, () => {});
+    const layer = new LobbyNode('div');
+    const paint = walkerPainter(document, layer, drawing);
+
+    walkOut = payload.walks.map(({ walks, ride, characters }) => {
+        paintRoom(document, drawing, ride, 'day', null);
+        paint(walks, ride, characters ? tree : null);
+
+        const figures = (group) => group.children.filter((n) => classOf(n).includes('lobby-walker')).map((figure) => {
+            const [, x, y, scale] = /^translate\((\S+) (\S+)\) scale\((\S+)\)$/.exec(figure.attrs.transform).map(Number);
+            const shown = figure.children.filter((n) => n.attrs.visibility === 'visible');
+            const walker = walks.walkers.find((w) => w.x === x && w.y === y);
+
+            return { seat_id: walker?.seat_id ?? null, scale, images: figure.children.length, shown: shown.map((n) => (walker === undefined ? null : tree.walkFrames(walker.seat_id, walker.species).map(svgUri).indexOf(n.attrs.href))) };
+        });
+
+        return {
+            front: figures(drawing.walkers),
+            cab: figures(drawing.cab_walkers),
+            tags: layer.children.map((n) => ({ lines: n.children.map((c) => c.textContent), up: n.style.props.display !== 'none' })),
+            leaves: drawing.leaves.map((leaf) => leaf.attrs.style ?? null),
+        };
+    });
+}
 
 // ── The directory ───────────────────────────────────────────────────────────────────────────
 
@@ -197,16 +293,17 @@ const directoryOut = {
     unclaimed,
     empty: tree(emptyList),
     shown: { framed: scaled(framed), zoomed: scaled({ ...framed, zoom: framed.zoom * 2 }), unframed: scaled(unframe(framed)), zoom: framed.zoom },
-    boxes: { drawn: boxStyles(lobbyScene().directory, 1), undrawn: boxStyles(lobbyScene().directory, null) },
+    boxes: { drawn: boxStyles(lobbyScene().board_face, 1), undrawn: boxStyles(lobbyScene().board_face, null) },
 };
 
 // ── The docking entry (§ 4.1, decision 72; card#12187) ───────────────────────────────────────
 //
-// `payload.dock` — a list of steps, each `{ drawn, surface: {width, height}, rem, via }`: the surface measured and the
-// page's `1rem` the probe reads at that step, and how the entry is asked — `place` (a paint), `resize` (the window's
+// `payload.dock` — a list of steps, each `{ drawn, beside, surface: {width, height}, rem, via }`: whether the window is
+// wide enough for two columns, the surface measured and the page's `1rem` the probe reads at that step, and how the entry is asked — `place` (a paint), `resize` (the window's
 // event) or `text` (the `1rem` probe's ResizeObserver, a change of the text size the browser fires no resize for). After
-// each step: each box's home as its parent says it (`layer`, `page` — the section, after the surface — or elsewhere), its `data-home`,
-// its face's counter-scale and size, the surface's `touch-action`, and how many moves the entry made.
+// each step, for the building line and for the notices (`notices`): the box's home as its parent says it (`layer`, `page` —
+// the room's column — or elsewhere), whether it stands at its own place in the markup, its `data-home`, its face's
+// counter-scale and size; the surface's `touch-action`; and how many moves the entry made.
 
 /** A stand-in element: a parent, ordered children, attributes, a style object, a measured size. */
 class Box {
@@ -228,43 +325,48 @@ class Box {
 
     append(...nodes) { for (const n of nodes) { n.detach(); n.parentElement = this; this.children.push(n); moves.count++; } }
 
-    after(...nodes) { const p = this.parentElement; let at = p.children.indexOf(this) + 1; for (const n of nodes) { n.detach(); n.parentElement = p; p.children.splice(at, 0, n); at++; moves.count++; } }
+    insertBefore(n, next) { n.detach(); n.parentElement = this; this.children.splice(this.children.indexOf(next), 0, n); moves.count++; }
+
+    get nextElementSibling() { return this.parentElement.children[this.parentElement.children.indexOf(this) + 1] ?? null; }
 }
 
 const moves = { count: 0 };
 let dockOut = null;
 
 if (payload.dock !== undefined) {
-    const section = new Box('section');
+    const column = new Box('column');
     const building = new Box('building');
     const layer = new Box('layer');
-    const directory = new Box('directory');
-    const readings = new Box('readings');
+    const line = new Box('line');
+    const notices = new Box('notices');
     let probe = null;
     const observed = [];
     const win = {
         listeners: {},
+        media: null,
         addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); },
+        matchMedia(query) { this.media = { query, matches: false }; return this.media; },
         ResizeObserver: class { constructor(fn) { this.fn = fn; } observe(el) { observed.push({ el, fn: this.fn }); } },
     };
     const doc = { createElement: (name) => { probe = new Box(name); return probe; } };
 
-    section.append(building, directory, readings);
+    column.append(line, new Box('nav'), building, notices, new Box('refresh'));
     building.append(layer);
-    directory.append(new Box('face'));
-    readings.append(new Box('face'));
-    directory.setAttribute('data-home', 'flow');
-    readings.setAttribute('data-home', 'flow');
+    line.append(new Box('face'));
+    line.setAttribute('data-home', 'flow');
+    notices.append(new Box('face'));
+    notices.setAttribute('data-home', 'flow');
     moves.count = 0;
 
     const scene = lobbyScene();
-    const entry = dockingEntry(win, doc, { building, layer, boxes: [[directory, scene.directory], [readings, scene.readings]], scene });
-    const homeOf = (box) => (box.parentElement === layer ? 'layer' : box.parentElement === section ? 'page' : 'elsewhere');
+    const entry = dockingEntry(win, doc, { building, layer, line, notices, scene });
+    const homeOf = (box) => (box.parentElement === layer ? 'layer' : box.parentElement === column ? 'page' : 'elsewhere');
     const steps = [];
     let drawn = false;
 
     for (const step of payload.dock) {
         building.size = step.surface;
+        win.media.matches = step.beside;
 
         if (probe !== null) {
             probe.size = { width: step.rem, height: step.rem };
@@ -281,33 +383,40 @@ if (payload.dock !== undefined) {
             entry.place(drawn);
         }
 
+        const boxOf = (box, inPlace) => ({
+            stands: homeOf(box),
+            in_place: inPlace,
+            data_home: box.getAttribute('data-home'),
+            face_transform: box.firstElementChild.style.transform ?? null,
+            face_size: [box.firstElementChild.style.width ?? null, box.firstElementChild.style.height ?? null],
+        });
+
         steps.push({
             step,
-            homes: [directory, readings].map(homeOf),
-            order: section.children.filter((c) => c === directory || c === readings).map((c) => c.name),
-            after_surface: section.children.indexOf(directory) === section.children.indexOf(building) + 1,
-            data_home: [directory, readings].map((b) => b.getAttribute('data-home')),
-            face_transform: [directory, readings].map((b) => b.firstElementChild.style.transform ?? null),
-            face_size: [directory, readings].map((b) => [b.firstElementChild.style.width ?? null, b.firstElementChild.style.height ?? null]),
-            box_position: [directory, readings].map((b) => b.style.position ?? null),
+            line: boxOf(line, column.children[0] === line),
+            notices: boxOf(notices, building.nextElementSibling === notices && notices.nextElementSibling?.name === 'refresh'),
             touch_action: building.style.touchAction ?? null,
             moves: moves.count - before,
-            entry_home: entry.home(),
         });
     }
 
     dockOut = {
-        bound: { face: BOARD_FACE, floor: TEXT_FLOOR },
-        probe: probe === null ? null : { parent: probe.parentElement === section, style: { ...probe.style }, hidden: probe.getAttribute('aria-hidden') },
+        bound: { face: BOARD_FACE, notice_face: NOTICE_FACE, floor: TEXT_FLOOR },
+        media: win.media.query,
+        probe: probe === null ? null : { parent: probe.parentElement === column, style: { ...probe.style }, hidden: probe.getAttribute('aria-hidden') },
         observes_probe: observed.some((o) => o.el === probe),
         listens_resize: (win.listeners.resize ?? []).length > 0,
         steps,
-        // The predicate and the board's text share alone, at the faces the bound is drawn between (`homeFor()`,
+        // The predicate and a board's text share alone, at the faces the bound is drawn between (`homeFor()`,
         // `boardText()`), for the test to hold against § 12.
-        predicate: (payload.dock_faces ?? []).map((f) => ({ ...f, home: homeFor(true, f.surface, f.rem, lobbyScene()), text: boardText(f.surface, f.rem, lobbyScene()) })),
+        predicate: (payload.dock_faces ?? []).map((f) => {
+            const board = f.board === 'notices' ? NOTICE_BOARD : LINE_BOARD;
+
+            return { ...f, home: homeFor(true, f.beside, f.surface, f.rem, lobbyScene(), board), text: boardText(f.surface, f.rem, lobbyScene(), board) };
+        }),
         // The surface's own style writes no `touch-action`: the entry is its one writer (review round 1's F9).
         surface_keys: [...new Set([...Object.keys(surfaceStyle(lobbyScene())), ...Object.keys(surfaceStyle(null))])],
     };
 }
 
-process.stdout.write(JSON.stringify({ room: roomOut, directory: directoryOut, dock: dockOut }, null, 2));
+process.stdout.write(JSON.stringify({ room: roomOut, directory: directoryOut, dock: dockOut, walks: walkOut }, null, 2));

@@ -4,6 +4,7 @@ namespace App\Coord;
 
 use App\Fold\Clock;
 use App\Read\SeatIdentity;
+use App\Support\RandomToken;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -120,7 +121,7 @@ final class HookBinding
             throw new BindingRefused(sprintf('--scope must be `room` or `fleet`, not %s', json_encode($scope)));
         }
 
-        $hookId = 'mzh_'.rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
+        $hookId = 'mzh_'.RandomToken::base64url(16);
         $secret = HookSecret::mint();
         $now = Clock::sql(now());
 

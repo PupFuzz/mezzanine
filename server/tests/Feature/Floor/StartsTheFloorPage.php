@@ -38,20 +38,25 @@ trait StartsTheFloorPage
     /**
      * @param  array<string, array<string, mixed>>  $http  the body each path answers with; a path not named answers 404
      * @param  string|null  $refuse  an `/art/…` path whose requests are refused, `$times` of them or every one
-     * @return array{desks: int|null, asked: list<string>, listed: list<string>, overflow: list<string>, statement: string, notices: list<string>}
+     * @param  array<string, string>  $root  `#floor`'s data attributes set by the page's own script before the wiring starts
+     * @param  bool  $ride  whether the page was entered by a ride
+     * @param  bool  $wall  whether the page is a wall screen (§ 4.4)
+     * @return array{desks: int|null, asked: list<string>, listed: list<string>, overflow: list<string>, statement: string, notices: list<string>, title: string, attention: string, alert_seen: string|null, roster: list<string>, roster_count: string, name: string, nav: string, health: array<string, mixed>, ride: array{at_reveal: string|null, after: string|null}}
      */
-    private function startedPage(string $path, array $http, ?string $refuse = null, ?int $times = null, ?string $dir = null): array
+    private function startedPage(string $path, array $http, ?string $refuse = null, ?int $times = null, ?string $dir = null, array $root = [], bool $ride = false, bool $wall = false): array
     {
         $html = $this->page($path);
         $this->assertGreaterThan(0, preg_match_all('/\sid="([^"]+)"/', $html, $ids));
 
         return $this->probe([
             'ids' => $ids[1],
-            'root' => $this->rootData($html),
+            'root' => $root + $this->rootData($html),
             'route' => str_ends_with($path, '/3d') ? '3d' : '2d',
             'http' => $http,
             'refuse' => $refuse,
             'times' => $times,
+            'ride' => $ride,
+            'wall' => $wall,
         ], $dir);
     }
 

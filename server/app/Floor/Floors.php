@@ -111,7 +111,7 @@ final class Floors
      */
     public static function save(string $installId, FloorMap $map, string $by): int
     {
-        $written = Layouts::serialise(function () use ($installId, $map, $by) {
+        return Layouts::serialise(function () use ($installId, $map, $by) {
             // § 6.11's no-op rule, asked of `App\Building\Revisions` so that this store has ONE
             // byte comparison rather than one per write path (the layout's is the same rule).
             $current = Revisions::noOp(Revisions::ROOM_MAP, $installId, $map->document);
@@ -135,8 +135,6 @@ final class Floors
 
             return self::writeCurrent($installId, $map->document, null, $by, $box);
         });
-
-        return $written['version'];
     }
 
     /**
@@ -154,7 +152,7 @@ final class Floors
      */
     public static function restore(string $installId, int $revision, string $by): ?int
     {
-        $written = Layouts::serialise(function () use ($installId, $revision, $by) {
+        return Layouts::serialise(function () use ($installId, $revision, $by) {
             $row = Revisions::get(Revisions::ROOM_MAP, $installId, $revision);
 
             if ($row === null) {
@@ -185,7 +183,9 @@ final class Floors
             // special case — the room goes back to the shipped default and revision N+1 records
             // that it was revision K that put it there.
             if ($row->document === null) {
-                return ['version' => null, 'at' => self::writeRemoval($installId, $revision, $by)];
+                self::writeRemoval($installId, $revision, $by);
+
+                return null;
             }
 
             $map = FloorMap::parse((string) $row->document);
@@ -200,8 +200,6 @@ final class Floors
 
             return self::writeCurrent($installId, $map->document, $revision, $by, $box);
         });
-
-        return $written['version'];
     }
 
     /**
@@ -213,33 +211,27 @@ final class Floors
      */
     public static function remove(string $installId, string $by): bool
     {
-        $removed = Layouts::serialise(function () use ($installId, $by) {
+        return Layouts::serialise(function () use ($installId, $by) {
             if (self::forInstall($installId) === null) {
-                return null;
+                return false;
             }
 
             // The room's extent becomes the shipped default's (§ 8.7), which is a change of
             // extent like any other and is checked as one.
             Layouts::refuseOverlaps(Layouts::layout(), [$installId => null]);
 
-            return self::writeRemoval($installId, null, $by);
+            self::writeRemoval($installId, null, $by);
+
+            return true;
         });
-
-        if ($removed === null) {
-            return false;
-        }
-
-        return true;
     }
 
     /**
-     * The revision, then the current row pointed at it. Called only inside `serialise()`.
-     *
-     * @return array{version: int, at: string} the revision written, and the instant it records —
-     *                                         the same value the row and the message carry, read
-     *                                         once so the three cannot disagree
+     * The revision, then the current row pointed at it. Called only inside `serialise()`. Answers
+     * the revision written. Its instant is read once, so that the revision, the row and the message
+     * cannot disagree.
      */
-    private static function writeCurrent(string $installId, string $document, ?int $restoredFrom, string $by, FurnitureBox $validatedAgainst): array
+    private static function writeCurrent(string $installId, string $document, ?int $restoredFrom, string $by, FurnitureBox $validatedAgainst): int
     {
         $at = Clock::sql(now());
 
@@ -274,15 +266,13 @@ final class Floors
         // records. Enqueued inside `Layouts::serialise()`, whose last statement inserts it (card#9300).
         Outbox::enqueue(new RoomMapChanged($installId, $revision, (string) Clock::wire($at)));
 
-        return ['version' => $revision, 'at' => $at];
+        return $revision;
     }
 
     /**
      * § 6.11: the row goes and the revision records the removal. Inside `serialise()` only.
-     *
-     * @return string the instant the removal records
      */
-    private static function writeRemoval(string $installId, ?int $restoredFrom, string $by): string
+    private static function writeRemoval(string $installId, ?int $restoredFrom, string $by): void
     {
         $at = Clock::sql(now());
 
@@ -292,7 +282,5 @@ final class Floors
 
         // § 8.7: a removal announces `map_version: null` — the room is back on the shipped default.
         Outbox::enqueue(new RoomMapChanged($installId, null, (string) Clock::wire($at)));
-
-        return $at;
     }
 }

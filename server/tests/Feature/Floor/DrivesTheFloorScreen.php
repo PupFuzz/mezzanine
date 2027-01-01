@@ -48,8 +48,34 @@ trait DrivesTheFloorScreen
      */
     protected function floorRun(string $run, ?string $dir = null, array $overrides = []): array
     {
-        $result = $this->replay($run, $dir, $overrides);
+        return $this->drewAFloor($run, $this->replay($run, $dir, $overrides));
+    }
 
+    /**
+     * `floorRun()` over many runs at once (`replayEach()`), its page conditions the same for every one of them.
+     *
+     * @param  list<string>  $runs
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, array<string, mixed>> each run's result, by run name, in the order asked for
+     */
+    protected function floorRuns(array $runs, ?string $dir = null, array $overrides = []): array
+    {
+        // Keyed first, so the results stand in the order asked for whatever order the runs end in.
+        $results = array_fill_keys($runs, null);
+
+        $this->replayEach(array_fill_keys($runs, $overrides), function (string $run, array $result) use (&$results): void {
+            $results[$run] = $this->drewAFloor($run, $result);
+        }, $dir);
+
+        return $results;
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     * @return array<string, mixed>
+     */
+    private function drewAFloor(string $run, array $result): array
+    {
         $this->assertNotSame([], $result['floor_renders'],
             "[{$run}] the floor screen drew no frame — there is no floor to assert on");
 

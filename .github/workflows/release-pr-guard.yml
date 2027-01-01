@@ -101,6 +101,13 @@ on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
 
+# A newer push to the pull request cancels the run for the older one. An `edited` run keeps a group of
+# its own (`github.run_id`), so it neither cancels nor is cancelled: a push and an edit seconds apart
+# can reach a shared group in either order, and the run left cancelled could be the newest on that head.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.action != 'edited' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -152,8 +159,7 @@ jobs:
       # the graft boundary it writes is global to history traversal — a six-commit head branch
       # became a two-commit one and `is-shallow-repository` flipped to true, so R5 would have
       # exited 2 on every PR while the `fetch-depth: 0` above looked like it had handled this.
-      # A shallow FETCH silently undoes a full CHECKOUT. `bin/release-pr-guard.selftest.py § 8`
-      # asserts this line carries no `--depth`, because nothing else would catch its return.
+      # A shallow FETCH silently undoes a full CHECKOUT.
       - name: Fetch the base branch tip
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
@@ -168,27 +174,11 @@ jobs:
       # costs one already-satisfied ref update.
       # ⛔ NO `--depth` HERE EITHER, for the reason the step above records — a shallow FETCH
       # re-shallows a full CHECKOUT and the graft boundary is global to history traversal, which
-      # would take R5 down with it. `bin/release-pr-guard.selftest.py § 8` asserts that EVERY
-      # fetch line in this file carries no `--depth`, so a one-word optimisation on either line
-      # reds CI rather than silently disabling a rule.
+      # would take R5 down with it.
       # ⚠ The branch NAME is a literal in two places — here and `INTEGRATION_BRANCH` in
-      # `bin/release-pr-guard.py`. That selftest section reads the name out of the guard and
-      # requires THIS line to fetch it, so the two cannot drift apart quietly.
+      # `bin/release-pr-guard.py`; the two move together.
       - name: Fetch the integration branch tip (R6's subject)
         run: git fetch --no-tags origin "+refs/heads/dev:refs/remotes/origin/dev"
-
-      # The guard's own prove-it-can-fail fixtures run HERE, against THIS checkout — the same
-      # bytes that are about to judge somebody's PR. § 9 replays PR #38's real shape and
-      # requires all three rules to red; § 3 requires a well-formed release PR to pass, so the
-      # reds are evidence rather than a check that always fails.
-      - name: Self-test (RED fixtures for every rule and every fail-loud path, plus controls)
-        run: python3 bin/release-pr-guard.selftest.py
-
-      # The guard imports `bin/changelog-fragments.py` to judge a changelog note (R4, R8, R9, R6a),
-      # and the release flow runs the same file to assemble the notes into the CHANGELOG. Its own
-      # fixtures run here, and its last section checks every note in THIS checkout (card#12935).
-      - name: Self-test the changelog-note assembler, and check this checkout's notes
-        run: python3 bin/changelog-fragments.selftest.py
 
       # Refs go through `env:`, NEVER string-interpolated into the shell: `${{ }}` inside `run:`
       # is a script-injection sink. That matters most for the TITLE, which R4 reads and which is

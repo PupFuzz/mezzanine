@@ -1,16 +1,16 @@
 /**
  * THE TILESET READER — `docs/design/FLOOR.md` Appendix B row 14: Tiled's tileset in both spellings
  * § 10.1 clause 1 admits, `.tsx` (XML) and `.tsj` (JSON), decoded into what the scene needs to draw
- * a cell — each tile's image URL and source rectangle — and every `source` resolved to the URL the
- * asset route serves it at (`/art/floor/…`). § 10.3 says the client decodes both; until this module
- * nothing did.
+ * a cell — each tile's size and its properties, its `kind` among them. The floor never draws a tile's
+ * image (§ 10.6 item 6), so an image is read for the size it gives its tile and for where its path leads.
+ * A map's tileset `source` resolves to the URL the asset route serves it at (`/art/floor/…`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ PURE, AND NO DOM. There is no `DOMParser` under `node` and the scene that reads this is a model
  * the harness drives, so the XML spelling is read by the small reader below rather than by the
  * browser's parser — which would be a decision no gate can red. It reads the subset of the TSX
  * grammar a tileset carries: `<tileset>`'s grid attributes, `<tileoffset>`, a whole-tileset
- * `<image>`, each `<tile>` with its own `<image>` or its sub-rectangle, and `<properties>`.
+ * `<image>`, each `<tile>` with its own `<image>` and its own size, and `<properties>`.
  *
  * ⛔ A PATH THAT CLIMBS OUT OF THE ASSET ROOT RESOLVES TO NOTHING. A tileset's image `source` is
  * relative to the tileset, and a map's tileset `source` relative to the floor tree
@@ -26,10 +26,7 @@
 /** The URL prefix the asset route mounts the floor tree at (Appendix B row 14). */
 export const FLOOR_ART = '/art/floor/';
 
-/** Tiled's GID flip flags — the top three bits of a cell (Tiled's own documented layout). */
-const FLIP_H = 0x80000000;
-const FLIP_V = 0x40000000;
-const FLIP_D = 0x20000000;
+/** A cell's GID without Tiled's three flip flags — the top three bits of a cell (Tiled's own documented layout). */
 const GID_MASK = 0x1fffffff;
 
 export class TilesetError extends Error {
@@ -99,23 +96,16 @@ export function namedTilesets(docs) {
         .map((entry) => tilesetUrl(entry.source));
 }
 
-/** A cell's GID split into the tile it names and Tiled's three flip flags. */
-export function splitGid(cell) {
-    const raw = Number(cell) >>> 0;
-
-    return {
-        gid: raw & GID_MASK,
-        flip_h: (raw & FLIP_H) !== 0,
-        flip_v: (raw & FLIP_V) !== 0,
-        flip_d: (raw & FLIP_D) !== 0,
-    };
+/** The tile a cell names: its GID, Tiled's flip flags stripped and never read (FLOOR.md § 10.6 item 6). */
+export function gidOf(cell) {
+    return Number(cell) & GID_MASK;
 }
 
 /**
  * One tileset, decoded — from the file's text and the URL it was fetched from.
  *
  * @returns {{url: string, tilewidth: number, tileheight: number, offset: {x: number, y: number},
- *            tile: function(number): object|null, images: list<string>}}
+ *            tile: function(number): object|null}}
  * @throws {TilesetError} naming what could not be read
  */
 export function readTileset(text, url) {
@@ -155,51 +145,29 @@ function build(t, dir, url) {
         tiles.set(tile.id, tile);
     }
 
-    const sheet = t.image === null ? null : {
-        url: resolvePath(dir, t.image.source),
-        width: t.image.width,
-        height: t.image.height,
-    };
-
-    if (sheet !== null && sheet.url === null) {
+    if (t.image !== null && resolvePath(dir, t.image.source) === null) {
         throw new TilesetError(`${url}: the tileset image \`${t.image.source}\` resolves outside the asset tree`);
     }
 
-    const images = new Set(sheet === null ? [] : [sheet.url]);
-
     for (const tile of tiles.values()) {
-        if (tile.image !== null) {
-            const resolved = resolvePath(dir, tile.image.source);
-
-            if (resolved === null) {
-                throw new TilesetError(`${url}: tile ${tile.id}'s image \`${tile.image.source}\` resolves outside the asset tree`);
-            }
-
-            images.add(resolved);
+        if (tile.image !== null && resolvePath(dir, tile.image.source) === null) {
+            throw new TilesetError(`${url}: tile ${tile.id}'s image \`${tile.image.source}\` resolves outside the asset tree`);
         }
     }
 
-    /** One tile's image and source rectangle, or `null` for an id the tileset does not carry. */
+    /** One tile's size and properties, or `null` for an id the tileset does not carry. */
     const tile = (id) => {
         const own = tiles.get(id) ?? null;
 
         if (own !== null && own.image !== null) {
-            const width = own.width ?? own.image.width;
-            const height = own.height ?? own.image.height;
-
             return Object.freeze({
-                image: resolvePath(dir, own.image.source),
-                iw: own.image.width ?? width,
-                ih: own.image.height ?? height,
-                sx: own.x ?? 0,
-                sy: own.y ?? 0,
-                sw: width,
-                sh: height,
+                sw: own.width ?? own.image.width,
+                sh: own.height ?? own.image.height,
                 properties: own.properties,
             });
         }
 
-        if (sheet === null || !positive(t.columns)) {
+        if (t.image === null || !positive(t.columns)) {
             return null;
         }
 
@@ -208,39 +176,18 @@ function build(t, dir, url) {
         }
 
         return Object.freeze({
-            image: sheet.url,
-            iw: sheet.width,
-            ih: sheet.height,
-            sx: t.margin + (id % t.columns) * (t.tilewidth + t.spacing),
-            sy: t.margin + Math.floor(id / t.columns) * (t.tileheight + t.spacing),
             sw: t.tilewidth,
             sh: t.tileheight,
             properties: own?.properties ?? Object.freeze({}),
         });
     };
 
-    /**
-     * The collection tile whose own image is `imageUrl`, or `null` — how the scene finds the desk
-     * sprite `resources/floor/furniture-box.js` names by its image path.
-     */
-    const imageTile = (imageUrl) => {
-        for (const own of tiles.values()) {
-            if (own.image !== null && resolvePath(dir, own.image.source) === imageUrl) {
-                return tile(own.id);
-            }
-        }
-
-        return null;
-    };
-
     return Object.freeze({
         url,
-        imageTile,
         tilewidth: t.tilewidth,
         tileheight: t.tileheight,
         offset: Object.freeze({ ...t.offset }),
         tile,
-        images: Object.freeze([...images]),
     });
 }
 
@@ -272,10 +219,8 @@ function normaliseJson(j, url) {
         tileheight: j.tileheight,
         tilecount: j.tilecount ?? null,
         columns: j.columns ?? 0,
-        spacing: j.spacing ?? 0,
-        margin: j.margin ?? 0,
         offset: { x: j.tileoffset?.x ?? 0, y: j.tileoffset?.y ?? 0 },
-        image: typeof j.image === 'string' ? { source: j.image, width: j.imagewidth ?? null, height: j.imageheight ?? null } : null,
+        image: typeof j.image === 'string' ? { source: j.image } : null,
         tiles: (Array.isArray(j.tiles) ? j.tiles : []).map((t) => {
             if (t === null || typeof t !== 'object') {
                 throw new TilesetError(`${url}: a tile is not an object`);
@@ -284,8 +229,6 @@ function normaliseJson(j, url) {
             return {
                 id: t.id,
                 image: typeof t.image === 'string' ? { source: t.image, width: t.imagewidth ?? null, height: t.imageheight ?? null } : null,
-                x: t.x ?? null,
-                y: t.y ?? null,
                 width: t.width ?? null,
                 height: t.height ?? null,
                 properties: props(t.properties),
@@ -356,8 +299,6 @@ function fromXml(xml, url) {
         tileheight: int(root.attrs.tileheight),
         tilecount: int(root.attrs.tilecount),
         columns: int(root.attrs.columns) ?? 0,
-        spacing: int(root.attrs.spacing) ?? 0,
-        margin: int(root.attrs.margin) ?? 0,
         offset: { x: 0, y: 0 },
         image: null,
         tiles: [],
@@ -400,8 +341,6 @@ function fromXml(xml, url) {
                 tile = {
                     id: int(t.attrs.id),
                     image: null,
-                    x: int(t.attrs.x),
-                    y: int(t.attrs.y),
                     width: int(t.attrs.width),
                     height: int(t.attrs.height),
                     properties: {},

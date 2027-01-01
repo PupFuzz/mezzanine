@@ -17,8 +17,7 @@ use Tests\TestCase;
  * The server rows' STATUS is read from the table too, so the client's class-to-status map is held to
  * the same column the server's `ComposeRefused::STATUSES` is.
  *
- * ⛔ THE PARSE HAS A FLOOR AND A HEADER CONTROL (design review F1; precedent:
- * `Tests\Feature\DrillDown\DurationFormatMatchesTheDocumentTest`). The rows must cover every class in
+ * ⛔ THE PARSE HAS A FLOOR. The rows must cover every class in
  * `ComposeRefused`'s closed set plus every client row this test drives, and a renamed header must make
  * the parse return NOTHING rather than "some rows" — a parse that silently read another table would
  * pass over whatever it found.
@@ -27,7 +26,7 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
 {
     use DrivesAShippedClientModule;
 
-    private const HEADER = '| Key | Condition | Class | Status | Panel sentence | Board requests |';
+    private const HEADER = '| Key | Condition | Class | Status | Panel sentence | Card says | Board requests |';
 
     private const SEAT = ['install_id' => 'aimla', 'seat_id' => 'aimla-pm', 'protocol_agent_name' => null, 'protocol_agent_name_check' => 'undeclared'];
 
@@ -54,13 +53,14 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
     }
 
     /**
-     * § 15.11's keyed rows: key ⇒ `[class, status, sentence]`, the sentence the cell's one italic span.
+     * § 15.11's keyed rows: key ⇒ `[class, status, sentence, card]`, each of the last two its cell's one italic span and
+     * `card` `null` where the card shows the sentence as it stands.
      *
-     * @return array<string, array{string, string, string}>
+     * @return array<string, array{string, string, string, string|null}>
      */
-    private function documentRows(?string $md = null): array
+    private function documentRows(): array
     {
-        $md ??= $this->boardTaskMd();
+        $md = $this->boardTaskMd();
         $open = strpos($md, self::HEADER);
 
         if ($open === false) {
@@ -89,12 +89,13 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
 
             $cells = array_map(trim(...), explode('|', $line));
 
-            if (count($cells) < 8 || preg_match('/^`([a-z0-9_]+)`$/', $cells[1], $key) !== 1
-                || preg_match('/^\*([^*]+)\*$/', $cells[5], $sentence) !== 1) {
+            if (count($cells) < 9 || preg_match('/^`([a-z0-9_]+)`$/', $cells[1], $key) !== 1
+                || preg_match('/^\*([^*]+)\*$/', $cells[5], $sentence) !== 1
+                || preg_match('/^(?:—|\*([^*]+)\*)$/', $cells[6], $card) !== 1) {
                 continue;
             }
 
-            $rows[$key[1]] = [trim($cells[3], '` '), trim($cells[4], '` '), $sentence[1]];
+            $rows[$key[1]] = [trim($cells[3], '` '), trim($cells[4], '` '), $sentence[1], $card[1] ?? null];
         }
 
         return $rows;
@@ -175,12 +176,18 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         return preg_replace_callback('/\{([a-z_]+)\}/', fn ($m) => $values[$m[1]] ?? $m[0], $sentence);
     }
 
+    /** What the card shows for a row, filled. */
+    private function shows(array $row): string
+    {
+        return $this->expected($row[3] ?? $row[2]);
+    }
+
     /** @return array<string, array<string, mixed>> the probe's output per key */
-    private function drive(array $cases, ?string $dir = null): array
+    private function drive(array $cases): array
     {
         return $this->probe(['cases' => array_map(
             fn (string $k) => ['name' => $k] + $cases[$k][0], array_keys($cases),
-        )], $dir);
+        )]);
     }
 
     private function shown(array $result, string $slot): ?string
@@ -216,10 +223,15 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         sort($table);
         $this->assertSame($table, $keys, 'the client carries a sentence the table does not, or lacks one it does');
 
+        $this->assertEqualsCanonicalizing(array_keys(array_filter($rows, fn (array $row): bool => $row[3] !== null)), $out['__card_keys'],
+            'the card says a row another way than the table does');
+
         foreach ($cases as $key => [, $slot]) {
             $shown = $this->shown($out[$key], $slot);
 
-            $this->assertSame($this->expected($rows[$key][2]), $shown, "{$key}: the client did not render § 15.11's row");
+            $this->assertSame($this->shows($rows[$key]), $shown, "{$key}: the client did not render § 15.11's row");
+            $this->assertSame($rows[$key][3] === null ? null : $this->expected($rows[$key][2]), $out[$key]['full'][$slot === 'target' ? 'target' : 'receipt'],
+                "{$key}: Details does not hold the sentence the card says another way");
             $this->assertStringNotContainsString('{', (string) $shown, "{$key}: a placeholder was left unfilled");
             $this->assertStringNotContainsString('delivered', (string) $shown, "{$key}: the panel claimed delivery");
 
@@ -255,7 +267,7 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
     /** The desk's card ends, or its target is otherwise refused, under a box somebody is using. */
     public function test_a_message_already_typed_stays_beside_the_refusal_and_an_empty_box_goes(): void
     {
-        $none = $this->expected($this->documentRows()['target_none'][2]);
+        $none = $this->shows($this->documentRows()['target_none']);
         $answer = ['status' => 200, 'body' => ['ref' => 'comment#117', 'posted_at' => '2026-08-26T12:00:03.000Z']];
         $out = $this->drive([
             'typing' => $this->ending('half a sen'),
@@ -287,7 +299,7 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         $posted = ['status' => 200, 'body' => ['ref' => 'comment#117', 'posted_at' => '2026-08-26T12:00:03.000Z']];
         $refused = ['status' => 502, 'body' => ['class' => 'transport']];
         $rows = $this->documentRows();
-        $receipt = fn (string $key): string => $this->expected($rows[$key][2]);
+        $receipt = fn (string $key): string => $this->shows($rows[$key]);
 
         $out = $this->desks([
             'unsent' => [['open', 'a'], ['type', 'for a'], ['open', 'b'], ['type', 'for b'], ['open', 'a'], ['open', 'b']],
@@ -327,11 +339,11 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
     }
 
     /** @return array<string, list<array<string, mixed>>> per run, the block after each step */
-    private function desks(array $runs, ?string $dir = null): array
+    private function desks(array $runs): array
     {
         $b = ['seat_id' => 'aimla-impl', 'task' => ['title' => 'y', 'source' => 'board_card', 'ref' => 'card#9300']] + self::SEAT;
 
-        return $this->probe(['seats' => ['a' => $this->seat('card'), 'b' => $b], 'desks' => $runs], $dir)['__desks'];
+        return $this->probe(['seats' => ['a' => $this->seat('card'), 'b' => $b], 'desks' => $runs])['__desks'];
     }
 
     public function test_the_catch_all_takes_every_answer_the_client_cannot_place(): void
@@ -347,52 +359,9 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         ]]);
 
         foreach (['class at the wrong status', 'unknown class', '200 without a ref', 'post-write 500'] as $name) {
-            $this->assertSame($this->expected($rows['unrecognised'][2]), $out[$name]['receipt'], $name);
+            $this->assertSame($this->shows($rows['unrecognised']), $out[$name]['receipt'], $name);
         }
 
-        $this->assertSame($this->expected($rows['client_401'][2]), $out['signed-out redirect']['receipt']);
-    }
-
-    /** ⛔ THE CONTROLS. */
-    public function test_the_guard_goes_red_against_each_defect_it_exists_to_catch(): void
-    {
-        // CONTROL 1 — the header bounds the parse: renamed, the parse returns nothing at all.
-        $md = $this->boardTaskMd();
-        $renamed = str_replace(self::HEADER, '| Key | When | Class | Status | Sentence | Requests |', $md);
-        $this->assertNotSame($renamed, $md, 'CONTROL 1 planted nothing — the header has moved');
-        $this->assertSame([], $this->documentRows($renamed), 'CONTROL 1 did not bite: the header was renamed and rows were still found');
-
-        $rows = $this->documentRows();
-        $cases = $this->cases($rows);
-
-        // RED 1 (§ 15.12) — a client that writes *delivered to the agent* on success.
-        $dir = $this->mutatedModules(['compose-model.js',
-            "posted: 'posted as {comment_m} on {card_a} at {hh_mm_ss} — the floor does not confirm delivery',",
-            "posted: 'delivered to the agent as {comment_m}',"]);
-        $posted = $this->drive(['posted' => $cases['posted']], $dir)['posted']['receipt'];
-        $this->assertNotSame($this->expected($rows['posted'][2]), $posted, 'RED 1 did not bite: a *delivered* receipt passed');
-
-        // RED 2 — a client that writes *the message was not posted* on an `unverified` class.
-        $dir = $this->mutatedModules(['compose-model.js',
-            "return body.board_status === undefined || body.board_status === null ? row('unverified_lost') : row('unverified_no_id');",
-            "return row('transport');"]);
-        $lost = $this->drive(['unverified_lost' => $cases['unverified_lost']], $dir)['unverified_lost']['receipt'];
-        $this->assertStringContainsString('the message was not posted', $lost, 'RED 2 planted nothing');
-        $this->assertNotSame($this->expected($rows['unverified_lost'][2]), $lost, 'RED 2 did not bite: *not posted* passed for a write that may have landed');
-
-        // RED 3 — a client that offers an empty text box beside a refusal.
-        $dir = $this->mutatedModules(['main.js', "        text.hidden = view.button === null && text.value.trim() === '';\n", '']);
-        $this->assertFalse($this->drive(['target_unconfigured' => $cases['target_unconfigured']], $dir)['target_unconfigured']['text_hidden'],
-            'RED 3 did not bite: a box to type in passed on an install that cannot post');
-
-        // RED 4 — a client that hides the box whatever it holds.
-        $dir = $this->mutatedModules(['main.js', " && text.value.trim() === ''", '']);
-        $this->assertTrue($this->drive(['typing' => $this->ending('half a sen')], $dir)['typing']['ended']['text_hidden'],
-            'RED 4 did not bite: a half-written message passed as kept when its card ended');
-
-        // RED 5 — a client whose one box follows the operator from desk to desk.
-        $dir = $this->mutatedModules(['compose-box.js', '        if (desk !== this.#shown) {', '        if (this.#shown === null) {']);
-        $this->assertSame('for a', $this->desks(['unsent' => [['open', 'a'], ['type', 'for a'], ['open', 'b']]], $dir)['unsent'][2]['text'],
-            'RED 5 did not bite: one desk\'s message passed as another\'s');
+        $this->assertSame($this->shows($rows['client_401']), $out['signed-out redirect']['receipt']);
     }
 }

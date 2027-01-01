@@ -6,10 +6,8 @@
 //   node tools/design/floor-preview.browser.mjs --html <path>      # judge another revision
 //   node tools/design/floor-preview.browser.mjs --chrome <path>    # or $CHROME
 //
-// ⛔ WHY THIS FILE EXISTS, AND WHY IT IS NOT A SIXTH LAYER ON TOP OF THE FIFTH.
-// `floor-preview.selftest.mjs` reads the artifact's emitted values in a stub DOM: no layout, no
-// paint, no browser. Its § 8 measures SVG geometry by parsing SVG attributes. That is a real check
-// and it stays. What it cannot see is that THIS ARTIFACT HAS TWO COORDINATE SYSTEMS:
+// ⛔ WHY A BROWSER. Reading the artifact's SVG attributes cannot see that THIS ARTIFACT HAS TWO
+// COORDINATE SYSTEMS:
 //
 //   * the floor, the desks and the band, drawn in SVG USER UNITS inside one `<svg>`; and
 //   * the thought bubbles, nameplates, markers and hit targets, which are HTML `<div>`s positioned
@@ -83,8 +81,7 @@ function check(cond, what) {
 /** @param {string} s */
 function section(s) { console.log(`\n${s}`); }
 let controls = 0;
-/** A planted mutation's anchor, asserted present exactly once — the same discipline, and the same
- *  reason, as `floor-preview.selftest.mjs`: a control that no longer bites is not a control, and
+/** A planted mutation's anchor, asserted present exactly once: a control that no longer bites is not a control, and
  *  how many this file carries is COUNTED at run time rather than written into a header that
  *  drifts. @param {number} hits @param {string} what @returns {boolean} */
 function control(hits, what) {

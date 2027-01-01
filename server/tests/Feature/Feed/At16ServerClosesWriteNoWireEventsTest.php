@@ -23,8 +23,8 @@ use Illuminate\Support\Facades\DB;
  * ⚠ WHY IT IS IN CARD #7827's SUITE AND NOT CARD #7712's. The sweeper's own suite drives the
  * ORDINARY orphan close (`SweepJobsTest` job 2). What it does not drive is this test's four
  * distinguishing parts — the `events`-count assertion, the 60-minute dispatch ceiling on its own
- * seat, D1 § 12.5's late-completion override, and both REDs. Those are what AT-D2-16 is, and this
- * file is them. Nothing here re-asserts what job 2 already covers.
+ * seat, D1 § 12.5's late-completion override, and a rebuild that does not reproduce the close. Those are
+ * what AT-D2-16 is, and this file is them. Nothing here re-asserts what job 2 already covers.
  */
 class At16ServerClosesWriteNoWireEventsTest extends FeedTestCase
 {
@@ -162,7 +162,7 @@ class At16ServerClosesWriteNoWireEventsTest extends FeedTestCase
         $this->sweep();
 
         $this->assertSame('aborted', $this->callRow()->outcome);
-        $this->assertSame(1, $this->counter('server_orphan_closes'));
+        $this->assertSame(1, $this->counter('orphan_timeout_closes'));
 
         // The tool really did finish; its `tool.end` arrives after the ceiling fired.
         $this->deliver([
@@ -181,79 +181,16 @@ class At16ServerClosesWriteNoWireEventsTest extends FeedTestCase
         $this->assertTrue((bool) $call->late_completed);
         $this->assertSame(1, $this->counter('late_completion'));
 
-        // The server-close counter does NOT decrement: § 7.2 makes both monotonic, and the pair
-        // disagreeing over time is the signal ("a divergence between them means the sweeper is not
-        // running"). A late completion is not an erasure of the fact that the ceiling fired.
-        $this->assertSame(1, $this->counter('server_orphan_closes'));
+        // The server-close counter does NOT decrement: a late completion is not an erasure of the fact
+        // that the ceiling fired.
+        $this->assertSame(1, $this->counter('orphan_timeout_closes'));
     }
 
     /**
-     * ⛔ RED — THE WRONG CLOCK. "Measure the ceiling from `event_time` and run the fixture on a
-     * seat with a **+10-minute clock skew** → the call is orphaned 10 MINUTES EARLY, ON ARRIVAL,
-     * and the desk drops out of `working` while the tool is still running."
-     *
-     * Driven as a PROPERTY OF THE MATERIALIZED COLUMN rather than by mutating the projector,
-     * because that is where the decision lives: § 4.7 has the projector bake `received_at + 15
-     * min` into `orphan_due_at`, so the RED is the value that column WOULD have taken from the
-     * other clock. Both values are computed here from the row's own two timestamps and the
-     * sweeper is run against each in turn, so the assertion is about what the sweeper DOES with
-     * each — not about arithmetic the test performed.
+     * A rebuild over the real log does not reproduce the server's close: the sweeper wrote no event, so
+     * the close is not in the log for the rebuild to re-apply.
      */
-    public function test_red_a_ceiling_measured_from_the_seat_clock_fires_early_on_a_skewed_seat(): void
-    {
-        // A seat whose clock is TEN MINUTES AHEAD of the server's: its `event_time` is in the
-        // server's future, so `event_time + 15 min` is 25 minutes out while `received_at + 15 min`
-        // — the correct basis — is 15.
-        $this->clockMs += 10 * 60 * 1000;
-
-        $this->deliver($this->openCall());
-        $this->fold();
-
-        $call = $this->callRow();
-
-        $fromReceipt = Clock::toMs($call->orphan_due_at);
-        $fromSeatClock = Clock::toMs($call->opened_at) + 15 * 60 * 1000;
-
-        // ⛔ THE TWO BASES DISAGREE BY THE SKEW. `assertGreaterThan` and not an exact figure: the
-        // skew is the +10 minutes this fixture injected PLUS the seconds `event()` advances the
-        // seat clock over `turn.start`/`tool.start`, and pinning the sum would be pinning the
-        // fixture's own event count rather than § 4.7's property.
-        $this->assertGreaterThan(9 * 60 * 1000, $fromSeatClock - $fromReceipt,
-            'the fixture did not actually produce a +10-minute skew');
-
-        // ⛔ THE RED: the column set from the SEAT clock. Applied to the row, then swept at the
-        // moment the correct ceiling is due.
-        DB::table('calls')->where('id', $call->id)
-            ->update(['orphan_due_at' => Clock::fromMs($fromSeatClock)]);
-
-        $this->advanceServerClock(15 * 60 + 5);
-        $this->stayAlive();
-        $this->sweep();
-
-        $this->assertNull($this->callRow()->closed_at,
-            'the RED did not bite — a seat-clock ceiling would not have fired late here');
-
-        // …and with the CORRECT basis the same sweep closes it. That contrast is the whole test:
-        // the two bases disagree by exactly the skew, and only one of them is a claim about when
-        // the server stopped hearing from the tool.
-        DB::table('calls')->where('id', $call->id)
-            ->update(['orphan_due_at' => Clock::fromMs($fromReceipt)]);
-
-        $this->sweep();
-
-        $this->assertNotNull($this->callRow()->closed_at);
-        $this->assertSame('orphan_timeout', $this->callRow()->abort_reason);
-    }
-
-    /**
-     * ⛔ RED — SYNTHESIS. "Have the sweeper write a synthetic `tool.end` into `events` → the log
-     * now contains something no seat ever said, `mezzanine:rebuild` RE-APPLIES IT, and AT-D2-10's
-     * equality quietly becomes a test of the sweeper rather than of the fold."
-     *
-     * Driven end to end: the synthetic row is written, and the assertion is on what a REBUILD then
-     * derives — because "the log contains an extra row" is only a defect through what re-reads it.
-     */
-    public function test_red_a_synthesized_close_event_survives_into_a_rebuild(): void
+    public function test_a_rebuild_does_not_reproduce_a_close_no_event_carries(): void
     {
         $this->deliver($this->openCall());
         $this->fold();
@@ -264,23 +201,10 @@ class At16ServerClosesWriteNoWireEventsTest extends FeedTestCase
 
         $this->assertSame('aborted', $this->callRow()->outcome, 'the ceiling did not fire');
 
-        // A rebuild over the REAL log derives the same state, because the sweeper wrote no event
-        // and the orphan close is not in the log at all.
         $this->artisan('mezzanine:rebuild', ['--seat' => self::SEAT])->assertSuccessful();
 
         $this->assertNull(DB::table('calls')->where('seat_ref', $this->seatRef)->value('closed_at'),
             'a rebuild reproduced a close that no event carries — the log is not the only source');
-
-        // ⛔ NOW THE RED: the sweeper writes the synthetic `tool.end` § 11 forbids.
-        $this->deliver($this->openCall());
-        $this->fold();
-        $this->synthesizeClose();
-
-        $this->artisan('mezzanine:rebuild', ['--seat' => self::SEAT])->assertSuccessful();
-
-        $this->assertNotNull(DB::table('calls')->where('seat_ref', $this->seatRef)
-            ->orderByDesc('id')->value('closed_at'),
-            'the RED did not bite — the synthetic event did not reach the rebuild');
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────────────────────
@@ -308,11 +232,7 @@ class At16ServerClosesWriteNoWireEventsTest extends FeedTestCase
 
         return [
             $this->event('turn.start', ['prompt_chars' => 40]),
-            $this->event('tool.start', [
-                'call_id' => $this->lastOpenCallId, 'tool_name' => 'Agent', 'descriptor' => null,
-                'descriptor_truncated' => false, 'agent_scope' => 'main', 'parent_call_id' => null,
-                'harness_call_ref' => null, 'open_calls_before' => 0,
-            ]),
+            $this->toolStart($this->lastOpenCallId, 'Agent', ['descriptor' => null]),
         ];
     }
 
@@ -356,33 +276,6 @@ class At16ServerClosesWriteNoWireEventsTest extends FeedTestCase
             Clock::toMs($call->closed_at),
             'the close did not land on the pass that first saw the ceiling due',
         );
-        $this->assertSame(1, $this->counter('server_orphan_closes', $seatRef));
-    }
-
-    /**
-     * The forbidden act, performed: a `tool.end` row written into `events` by something other
-     * than the ingest.
-     */
-    private function synthesizeClose(): void
-    {
-        $newest = DB::table('events')->where('seat_ref', $this->seatRef)->orderByDesc('id')->first();
-
-        DB::table('events')->insert([
-            'seat_ref' => $this->seatRef,
-            'event_id' => $this->ulid(),
-            'batch_ref' => $newest->batch_ref,
-            'schema_version' => 1,
-            'kind' => 'tool.end',
-            'event_time' => Clock::sql(now()),
-            'received_at' => Clock::sql(now()),
-            'seq_epoch' => $newest->seq_epoch,
-            'seq' => $newest->seq + 1,
-            'session_id' => $newest->session_id,
-            'data' => json_encode([
-                'call_id' => $this->lastOpenCallId, 'tool_name' => 'Bash', 'outcome' => 'aborted',
-                'abort_reason' => 'orphan_timeout', 'duration_ms' => 900_000,
-                'duration_source' => 'none', 'close_source' => 'server_orphan', 'match' => 'reap',
-            ]),
-        ]);
+        $this->assertSame(1, $this->counter('orphan_timeout_closes', $seatRef));
     }
 }

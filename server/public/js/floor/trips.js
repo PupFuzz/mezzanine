@@ -17,7 +17,7 @@ import { BUBBLE_GAP, BUBBLE_MAX_W, BUBBLE_PAD, LINE, STOOL_FRAME, STOOL_H, chara
 import { CLEARANCE, CLEARANCE_TIERS, blockedFor, cellAt, cellCentre, pointAt, polylineLength, spotsNear } from './route.js';
 import { SNACK_LINES } from './snack-lines.js';
 import { RESTROOM_RETURN_LINES, SNACK_RETURN_LINES } from './return-lines.js';
-import { SNACK_ITEMS } from './snack-act.js';
+import { SNACK_ITEMS, snackChats } from './snack-act.js';
 import { ELEVATOR_DOOR, INTERN_SIZE, doorLane, form, inLane, laneFrame, queueSpacing, samePoint, slotFoot, walkLeg, walkerSize, worstTier } from './walk-parts.js';
 
 /**
@@ -452,7 +452,8 @@ function tripBase(w, brk, { animation_id, leg_kind, own, spot, clearance, lattic
  * it is BUSY (`busy`: its held state is `working` — the seat's `render_state`, the intern's `activity_state` — whose
  * walker carries a food thought); `schedule(key, fromS, toS)`, `snackBreaks()` over the scene's seeded draw;
  * `thoughts(effect)`, a trip's two bubbles over its walker (`tripThoughts()`) — its food line from `snack-lines.js` and
- * its return line from `return-lines.js`; and `plan(walker, break, taken, from)`, the trip itself.
+ * its return line from `return-lines.js`; `chats(effects)`, `snackChats()` over the trips in flight of the walkers held
+ * `idle` now, a room's tables being one corner; and `plan(walker, break, taken, from)`, the trip itself.
  *
  * `plan()` answers `null` where the floor holds no table of the walker's height (a plain floor, nothing to narrate),
  * `{ no_route }` where no such table can be reached (narrated once by the screen for a desk inside a room's grid),
@@ -605,7 +606,6 @@ export function snackCorner(tables, desks, models, anchors, walking, input, box)
                         // What the walker takes at the table and acts out on its stand there (`snack-act.js`).
                         item: schedule.item,
                         table: best.t.id,
-                        table_kind: best.t.kind,
                     },
                     spot: Object.freeze({ table: best.t.id, index: k, at: s.at, spacing }),
                     clearance: worstTier(there.tier, home.tier),
@@ -620,11 +620,17 @@ export function snackCorner(tables, desks, models, anchors, walking, input, box)
         }
     };
 
+    // A walker that may trip and is not busy is held `idle` — the other value of `SNACK_HELD`.
+    const idle = new Set(walkers.filter((w) => w.eligible && !w.busy).map((w) => w.key));
+    const roomOf = new Map(ordered.map((t) => [t.id, t.room]));
+
     return Object.freeze({
         tables: Object.freeze(ordered),
         walkers: Object.freeze(walkers),
         schedule: (key, fromS, toS) => (draw === null ? [] : snackBreaks(draw, key, fromS, toS)),
         thoughts: (effect) => tripThoughts(SNACK_LINES[effect.line], SNACK_RETURN_LINES[effect.return_line], input.measure, effect),
+        chats: (effects) => snackChats(effects.filter((fx) => fx.animation_id === 'A25' && idle.has(fx.walker_key))
+            .map((fx) => ({ key: fx.walker_key, corner: roomOf.get(fx.table), effect: fx }))),
         plan,
         spot: (tableId, k) => {
             const t = ordered.find((x) => x.id === tableId);

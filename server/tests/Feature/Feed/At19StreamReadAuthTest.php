@@ -227,7 +227,7 @@ class At19StreamReadAuthTest extends FeedTestCase
         $this->writeLayoutRow();                                   // history a cursor at 0 would replay
         $user = $this->enrolled();
 
-        $this->failOn = 'max(';                                    // the head read (VisiblePrefix's MAX) — and FleetHealth's max()
+        $this->failOn = 'max(';                                    // the head read (`Outbox::visiblePrefixHead()`'s MAX) — and FleetHealth's max()
         $this->armed = true;
 
         try {

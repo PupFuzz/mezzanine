@@ -124,13 +124,49 @@
     <script type="importmap">@json(\App\Support\PublicAsset::moduleMap())</script>
     <main>
         {{--
-            The page's one <h1>, on every page — most views have no heading of their own — styled as the
-            header's title. A view adds to the header's right-hand side with `@section('header')`.
+            THE PAGE HEADER, the same on every page — `docs/design/FLOOR.md` § 4.2. A view adds its own nav item
+            with `@section('nav-here')` and its own words beside the account menu with `@section('header')`; the
+            page's one <h1> is its title, kept for assistive technology.
+
+            The nav and the account menu are drawn for the account the `mfa` middleware lets through, by that
+            middleware's own check: anyone else would be sent away from every page they lead to.
+
+            The brand carries `floor-home` for `public/js/floor/floor-page.js`, which reads the lobby's address
+            off it for the elevator; the class styles nothing.
         --}}
         <header class="app-header">
-            <h1>@yield('title', config('app.name'))</h1>
+            <a class="skip-link" href="#page">Skip to the page</a>
+            <a class="brand floor-home" href="{{ route('dashboard') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="brand-shade" d="M7 3h10l3 9H4z"/><rect class="brand-stand" x="11" y="12" width="2" height="7"/><rect class="brand-stand" x="7" y="19" width="10" height="2.4" rx="1.2"/></svg>Mezzanine</a>
+            @if (auth()->user()?->hasCompletedTwoFactorEnrolment())
+                <nav class="app-nav" aria-label="Mezzanine">
+                    <a href="{{ route('dashboard') }}" @if (request()->routeIs('dashboard')) aria-current="page" @endif>Lobby</a>
+                    <a href="{{ route('stats') }}" @if (request()->routeIs('stats')) aria-current="page" @endif>Stats</a>
+                    @yield('nav-here')
+                    @can('operate')
+                        <a href="{{ route('admin.index') }}" @if (request()->routeIs('admin.*')) aria-current="page" @endif>Admin</a>
+                    @endcan
+                </nav>
+            @endif
+            <h1 class="visually-hidden">@yield('title', config('app.name'))</h1>
             @yield('header')
+            @if (auth()->user()?->hasCompletedTwoFactorEnrolment())
+                <details class="account-menu">
+                    <summary><span>{{ auth()->user()->email }}</span></summary>
+                    <div class="account-menu-card">
+                        <p class="account-menu-address">{{ auth()->user()->email }}</p>
+                        <p>Second factor confirmed</p>
+                        <a href="{{ route('two-factor.codes') }}">Recovery codes and authenticator</a>
+                        <a href="{{ route('two-factor.codes') }}">Remembered browsers</a>
+                        <form method="POST" action="{{ route('logout') }}">
+                            @csrf
+                            <button type="submit">Sign out</button>
+                        </form>
+                    </div>
+                </details>
+            @endif
         </header>
+        {{-- Where the skip link lands: the first thing after the header. --}}
+        <div id="page" tabindex="-1"></div>
 
         @if (session('status'))
             <p role="status">{{ session('status') }}</p>

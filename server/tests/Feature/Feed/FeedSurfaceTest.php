@@ -7,7 +7,6 @@ use App\Feed\FeedHeartbeat;
 use App\Feed\FeedStream;
 use App\Feed\FleetHealthMessage;
 use App\Feed\FleetReload;
-use App\Feed\Outbox;
 use App\Feed\SeatDelta;
 use App\Fold\Clock;
 use App\Ingest\Counters;
@@ -133,11 +132,11 @@ class FeedSurfaceTest extends FeedTestCase
         $this->assertCount(1, $beats, 'a quiet fleet published no heartbeat');
         $this->assertNull($beats[0]['install_id'], 'one row fleet-wide, not one per install');
 
-        // § 8.2.4: the eight health fields ride it, and `counters` NEVER does — "nine monotonic
+        // § 8.2.4: the health fields ride it, and `counters` NEVER does — "nine monotonic
         // integers on that path would be permanent bytes carrying, almost always, no news".
         $this->assertArrayNotHasKey('counters', $beats[0]['payload']['fleet']);
         $this->assertSame(
-            ['db', 'fold', 'sweep', 'sweep_last_run_at', 'ingest_last_receipt_at',
+            ['db', 'fold', 'sweep', 'sweep_last_run_at', 'stats', 'stats_last_run_at', 'ingest_last_receipt_at',
                 'max_fold_lag_ms', 'seats_total', 'seats_live'],
             array_keys($beats[0]['payload']['fleet']),
         );
@@ -254,7 +253,7 @@ class FeedSurfaceTest extends FeedTestCase
 
         $this->assertArrayNotHasKey('counters', $snapshot);
         $this->assertSame(
-            ['db', 'fold', 'sweep', 'sweep_last_run_at', 'ingest_last_receipt_at',
+            ['db', 'fold', 'sweep', 'sweep_last_run_at', 'stats', 'stats_last_run_at', 'ingest_last_receipt_at',
                 'max_fold_lag_ms', 'seats_total', 'seats_live'],
             array_keys($snapshot),
         );
@@ -466,6 +465,83 @@ class FeedSurfaceTest extends FeedTestCase
 
         $this->assertCount(1, $down, 'the resolution emitted no delta carrying `blocked_since`');
         $this->assertNull($down[0]['payload']['patch']['blocked_since']);
+    }
+
+    /**
+     * § 8.2.1's `stalled_since`: the `event_time` of the `turn.end` that stalled the seat, on both REST surfaces and on
+     * the delta of each edge, and null on a seat that is not stalled.
+     */
+    public function test_stalled_since_dates_the_stall_and_rides_the_delta_both_ways(): void
+    {
+        [$start, $end] = $this->rateLimitedTurn();
+        $token = $this->readToken();
+
+        $this->deliver([$start]);
+        $this->fold();
+        $this->assertSame([null, null], $this->publishedStall($token));
+
+        $mark = $this->wire->mark();
+        $this->deliver([$end]);
+        $this->fold();
+
+        $this->assertSame('stalled', $this->state()->activity_state);
+        $this->assertSame([$end['event_time'], $end['event_time']], $this->publishedStall($token));
+        $this->assertSame([$end['event_time']], $this->stallPatches($mark));
+
+        $mark = $this->wire->mark();
+        $this->deliver([$this->event('turn.start', ['prompt_chars' => 9])]);
+        $this->fold();
+
+        $this->assertSame([null, null], $this->publishedStall($token));
+        $this->assertSame([null], $this->stallPatches($mark));
+    }
+
+    /** One stall has one `stalled_since` whatever else the agent does in it, and the next stall has another. */
+    public function test_stalled_since_stands_through_activity_and_moves_with_the_next_stall(): void
+    {
+        [, $first] = $stall = $this->rateLimitedTurn();
+        $token = $this->readToken();
+
+        $this->deliver($stall);
+        $this->fold();
+        $before = $this->state()->last_activity_received_at;
+
+        $mark = $this->wire->mark();
+        $this->deliver([$this->event('compaction.start', ['trigger' => 'auto', 'context_used_pct' => 92.5])]);
+        $this->deliver($this->cleanTurn('c9d4e1b2-7a33-4c55-8e21-9f04b7d3a610'));
+        $this->fold();
+
+        $this->assertNotSame($before, $this->state()->last_activity_received_at, 'the control: activity landed in the stall');
+        $this->assertSame([$first['event_time'], $first['event_time']], $this->publishedStall($token));
+        $this->assertSame([], $this->stallPatches($mark));
+
+        // Recovery and the next stall in ONE fold, as a client that missed the first one's end sees them.
+        [, $second] = $stall = $this->rateLimitedTurn();
+        $this->deliver($stall);
+        $this->fold();
+
+        $this->assertNotSame($first['event_time'], $second['event_time']);
+        $this->assertSame([$second['event_time'], $second['event_time']], $this->publishedStall($token));
+    }
+
+    /** @return array{?string, ?string} `stalled_since` as the seat response and the snapshot publish it */
+    private function publishedStall(string $token): array
+    {
+        return [
+            $this->asMachine($token, '/api/fleet/seats/'.self::SEAT)->assertOk()->json()['stalled_since'],
+            $this->asMachine($token, '/api/fleet/snapshot')->assertOk()->json('installs.0.seats.0')['stalled_since'],
+        ];
+    }
+
+    /** @return list<?string> `stalled_since` in each delta since the mark that carries it */
+    private function stallPatches(int $mark): array
+    {
+        $carrying = array_filter(
+            $this->wire->ofTypeFrom('seat.delta', $mark),
+            fn (array $d): bool => in_array('stalled_since', $d['payload']['changed'], true),
+        );
+
+        return array_values(array_map(fn (array $d): ?string => $d['payload']['patch']['stalled_since'], $carrying));
     }
 
     /**
@@ -716,10 +792,10 @@ class FeedSurfaceTest extends FeedTestCase
         }
     }
 
-    /** § 8.2's four endpoints exist, are named, and carry the gate. */
-    public function test_the_four_rest_endpoints_are_registered_behind_the_read_gate(): void
+    /** § 8.2's endpoints exist, are named, and carry the gate. */
+    public function test_the_rest_endpoints_are_registered_behind_the_read_gate(): void
     {
-        foreach (['fleet.snapshot', 'fleet.health', 'fleet.seat_by_id', 'fleet.seat_timeline'] as $name) {
+        foreach (['fleet.snapshot', 'fleet.health', 'fleet.seat_by_id', 'fleet.seat_timeline', 'fleet.headlines'] as $name) {
             $route = Route::getRoutes()->getByName($name);
 
             $this->assertNotNull($route, 'route '.$name.' is not registered');
@@ -768,6 +844,17 @@ class FeedSurfaceTest extends FeedTestCase
         $this->assertNotEmpty($body['detail']['open_calls']);
         $this->assertNotNull($body['detail']['attention']);
 
+        // No page shows the moment the sweeper would time a call out, so the answer does not carry
+        // it. The store's own row is read first: the open call HAS the moment, so its absence from
+        // the answer is the read surface's choice and not an empty column.
+        $this->assertNotNull(DB::table('calls')->whereNull('closed_at')
+            ->where('call_id', $body['detail']['open_calls'][0]['call_id'])->value('orphan_due_at'));
+
+        foreach ($body['detail']['open_calls'] as $call) {
+            $this->assertArrayNotHasKey('orphan_due_at', $call,
+                'the seat detail sends the time-out moment of an open call, which no page shows');
+        }
+
         // ⚠ `predicates` — `Predicates::alarm()`'s verdict reaches a consumer here, and § 8.2.3
         // does not declare the member. Reported in card #7827's PR body; § 8.2.4 was NOT its home.
         // Since card #7833 there is no third outcome to lose: `alarm_since` below IS the verdict.
@@ -785,11 +872,10 @@ class FeedSurfaceTest extends FeedTestCase
     }
 
     /**
-     * ⛔ EVERY TIMESTAMP `detail` CARRIES IS § 8.2.1's `rfc3339_ms`, AND UNTIL card#7342 SIX WERE
+     * ⛔ EVERY TIMESTAMP `detail` CARRIES IS § 8.2.1's `rfc3339_ms`, AND UNTIL card#7342 SOME WERE
      * THE STORE'S `DATETIME(3)`. `open_calls`, `attention` and `session` were handed out as raw
-     * selected rows, so `opened_at`, `orphan_due_at`, `ceiling_at`, `turn_started_at` and
-     * `last_turn_ended_at` reached the drill-down as `2026-08-23 14:23:31.004` while every other
-     * timestamp on this plane was `2026-08-23T14:23:31.004Z` (§ 6.3 is why the store's spelling
+     * selected rows, so `opened_at`, `turn_started_at` and `last_turn_ended_at` reached the
+     * drill-down as `2026-08-23 14:23:31.004` while every other timestamp on this plane was `2026-08-23T14:23:31.004Z` (§ 6.3 is why the store's spelling
      * is what it is; § 8.2.1 is why the wire's is what it is).
      *
      * ⛔ THE CONSUMER'S FAILURE IS SILENT, WHICH IS WHAT MAKES THIS WORTH A CHECK RATHER THAN A
@@ -799,7 +885,7 @@ class FeedSurfaceTest extends FeedTestCase
      *
      * ⛔ THE POPULATION IS DERIVED FROM THE RESPONSE, NOT LISTED HERE. A written list of member
      * paths is a copy of the response's shape that goes stale the first time a column is added
-     * to one of those three selects — which is exactly how the six got out. The walk below finds
+     * to one of those three selects — which is exactly how those got out. The walk below finds
      * every `…_at` / `…_since` member at any depth and asserts the shape of each.
      */
     public function test_every_timestamp_the_seat_detail_carries_is_the_wire_spelling(): void
@@ -978,10 +1064,12 @@ class FeedSurfaceTest extends FeedTestCase
 
         $path = '/api/fleet/seats/'.self::SEAT.'/timeline';
 
-        $this->actingAs($this->enrolled())
-            ->getJson($path.'?before=yesterday')
-            ->assertStatus(422)
-            ->assertJsonPath('error', 'bad_cursor');
+        foreach (['yesterday', "2026-08-23T14:23:14\0.201Z,1", '2026-02-31T00:00:00.000Z,1', ['x']] as $malformed) {
+            $this->actingAs($this->enrolled())
+                ->getJson($path.'?'.http_build_query(['before' => $malformed]))
+                ->assertStatus(422)
+                ->assertJsonPath('error', 'bad_cursor');
+        }
 
         // …and a WELL-FORMED cursor pages, which is what makes the line above a finding about the
         // cursor rather than about the parameter existing at all. The well-formed cursor is the

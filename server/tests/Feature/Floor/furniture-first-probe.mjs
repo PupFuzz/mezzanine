@@ -20,7 +20,7 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { furnitureKit, furnitureOptions, standFurniture, wireThree } from './stood-furniture.mjs';
+import { InertPath2D, furnitureKit, furnitureOptions, inertPage, standFurniture, wireThree } from './stood-furniture.mjs';
 
 const wire = process.argv[2];
 const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
@@ -68,17 +68,9 @@ const bytesOf = (url) => {
 /** `got` against `want` as sets of ids, `got` naming none twice. */
 const idDefects = (what, got, want) => (JSON.stringify([...got].sort()) === JSON.stringify([...new Set(want)].sort()) ? [] : [`${what}: reported [${[...got].sort().join(', ')}], not [${[...new Set(want)].sort().join(', ')}]`]);
 
-/** An object any member of which is itself, called or read: the drawing surface a picture is painted on and thrown away. */
-const inert = new Proxy(function () {}, { get: (_, name) => (name === Symbol.toPrimitive ? () => 0 : inert), set: () => true, apply: () => inert });
-const pixel = new Proxy({}, { get: (_, name) => (name === 'getImageData' ? () => ({ data: [0, 0, 0, 255] }) : inert), set: () => true });
-const canvas = () => ({ width: 1, height: 1, getContext: () => pixel });
-const page = {
-    createElement: (name) => (name === 'canvas' ? canvas() : inert),
-    body: inert,
-    defaultView: { getComputedStyle: () => ({}) },
-};
 let decodes = true;
 
+globalThis.Path2D = InertPath2D;
 globalThis.Image = class {
     decode() {
         return decodes ? Promise.resolve() : Promise.reject(new Error('undecodable'));
@@ -89,7 +81,7 @@ globalThis.Image = class {
 const roomReports = async (scene, module) => {
     const reported = [];
     const room = floorRoom({
-        document: page,
+        document: inertPage,
         renderer: { capabilities: { maxTextureSize: 4096 } },
         cssColour: () => '#808080',
         reduce: true,

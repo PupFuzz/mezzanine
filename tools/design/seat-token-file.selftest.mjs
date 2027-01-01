@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// THE SEAT TOKENS PAGE'S SAVED FILE, READ BY THE INSTALLER — card#12571, D6 § 4.2's R-srv-1 (the half that needs
+// THE AGENT TOKENS PAGE'S SAVED FILE, READ BY THE INSTALLER — card#12571, D6 § 4.2's R-srv-1 (the half that needs
 // the installer's parser). The producer (`server/public/js/console/seat-token.js`, on the markup the view renders)
 // and the consumer (`fleet-reporter/install.js`'s exported `parseTokenFile`) are in this repository, so this file
 // holds the hop between them: the bytes the page's button builds must be a v3 file the installer takes (card#13117),

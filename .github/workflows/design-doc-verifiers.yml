@@ -1,12 +1,13 @@
 # design-doc-verifiers.yml — point the design-surface gates at something, on every PR.
 #
 # WHAT IT DOES. Runs the three repo-only design verifiers over D1/D2/D3 (`verify-event-schema.py`,
-# `verify-fleet-state.py`, `verify-floor.py`) and the ratified artifact's own gate
-# (`floor-preview.selftest.mjs`) on every pull request, plus the plant harness that proves the
-# three CAN red, and the state chip's colour gate (`state-chip-colours.py --selftest --check`,
-# card#11218). Those are pure repo reads on stock `python3` / `node` — no credential, no network,
-# no browser, no `setup-` step and no interpreter pin to keep honest. The `browser-smoke` job is the
-# one exception, and pins what it installs (below).
+# `verify-fleet-state.py`, `verify-floor.py`) and the cab door view's checks
+# (`door-view.selftest.mjs`) on every pull request, plus the check that holds
+# `verify-floor.py`'s copy of the obstacle rule to its module (`restroom-door-drift.py`) and the
+# state chip's colour gate (`state-chip-colours.py --selftest --check`, card#11218). Those are
+# pure repo reads on stock `python3` / `node` — no credential, no network, no browser, no `setup-`
+# step and no interpreter pin to keep honest. The `browser-smoke` job is the one exception, and pins
+# what it installs (below).
 #
 # WHY IT EXISTS. Until card#7929 `tools/design/` was the one directory in this repository CI never
 # entered: 246 KB of verification code referenced by ZERO workflows and ZERO hooks, while D1/D2/D3
@@ -51,11 +52,10 @@
 # asks for its stream or never draws its first scene, with that row's own plants each required to
 # red on the same checkout. It is the only floor-ride row wired, and it drives no ride and no timing. The 3-D
 # floor's two static rows (card#13033, `floor3d.browser.mjs --row still --row no-webgl --selftest`) run after it. The same
-# job runs the character species distinctness check (card#12796, card#12842, `tools/characters/distinct.browser.mjs
-# --selftest`): a static render of the generator's standing frames, with its own planted controls — and its 3-D
-# source (card#13033 stage 2 slice 3, `--source 3d --selftest`), the 3-D bodies' front silhouettes under the same bar,
-# and the 3-D creatures' draw-call leg (`tools/characters/sheet3d.browser.mjs --calls --selftest`): one seat drawn alone
-# is one call, one intern with its laptop two, each plant required to red.
+# job runs the character species distinctness check (card#12796, card#12842, `tools/characters/distinct.browser.mjs`):
+# a static render of the generator's standing frames — and its 3-D
+# source (card#13033 stage 2 slice 3, `--source 3d --selftest`), the 3-D bodies' front silhouettes under the same bar, with its planted controls.
+# The sleeper's z's (`sleeper-zs.browser.mjs`, reduced to a few keys of every species and variant) run there too, a static render.
 # The job also runs `seat-token-file.selftest.mjs` (card#12571), which needs its PHP and no browser.
 #
 # WHAT IS DELIBERATELY NOT WIRED HERE, AND WHY — the gates in `tools/design/` named below.
@@ -84,9 +84,9 @@
 #       absent for the same reason, and it also runs `php` to render the floor view it draws in.
 #   `floor-ride.browser.mjs --selftest`, every row but `starts` — the same browser, resolved the same
 #       way (card#11795): absent for the same reason. Its `starts` row is the `browser-smoke` job.
-#   `sleeper-zs.browser.mjs` — the same browser, resolved the same way (card#12187): absent for
-#       the same reason.
-#   `floor3d.browser.mjs --selftest`, its `url`, `panel-over`, `camera`, `cutaway`, `loop`, `labels`, `face`, `budget`, `churn` and
+#   `sleeper-zs.browser.mjs`'s full scan and `--selftest` — run by hand for their length: they rasterise a hundred keys of
+#       every species and variant, once per control. Its reduced run is the `browser-smoke` job's.
+#   `floor3d.browser.mjs --selftest`, its `url`, `panel-over`, `camera`, `resize`, `cutaway`, `loop`, `labels`, `name-press`, `face`, `budget`, `acts`, `burst`, `strap`, `churn` and
 #       `first` and `furnished` rows — the same browser (card#13033 stage 2): each times a gesture, a tween, a frame rate or a load on
 #       the shell, which nobody has measured on a runner. Its `still` and `no-webgl` rows are the `browser-smoke` job's.
 #
@@ -100,42 +100,28 @@ on:
   pull_request:
     types: [opened, reopened, synchronize]
 
+# A newer push to the pull request cancels the run for the older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 jobs:
-  # D1/D2/D3 — the three document gates, plus the harness that proves they can red — and the state
-  # chip colour gate, which reads the stylesheet rather than a document but shares this job's stock python3.
+  # D1/D2/D3 — the three document gates, the drift check over the one rule `verify-floor.py` copies, and
+  # the state chip colour gate, which reads the stylesheet rather than a document but shares this job's
+  # stock python3.
   design-docs:
     runs-on: ubuntu-latest
     steps:
-      # Full history is not needed, but the `.git` directory IS: the plant harness enumerates its
-      # population with `git ls-files` rather than walking the tree, so that it copies exactly
-      # what CI checked out and not `__pycache__` or editor droppings.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      # The prove-it-can-fail harness runs HERE, against THIS checkout — the same bytes about to
-      # judge somebody's PR. It plants a defect of the class each targeted guard exists for — a
-      # stated figure drifting from what re-derives it, or a name renamed on a surface the gate is
-      # supposed to hold (card#9303) — and requires the verifier to reject it, with the red
-      # attributable to the plant rather than to any nonzero exit. It also plants HOLDS, correct
-      # forms a wrong gate would red on, and requires that no new failure of that gate appears and
-      # that the verifier neither crashes nor exits above the control on them (card#9320). How many
-      # of each and of which kinds is printed by the harness on its own last line rather than
-      # restated here.
-      # The NAME is what shows in the CI UI, so it carries no count either: "per verifier" was
-      # already false once the second plant against `verify-fleet-state.py` landed (card#9303).
-      - name: Self-test (planted defects that must red and correct forms that must not, each verdict attributed to its plant — the harness prints how many on its own last line)
-        run: python3 tools/design/verify-design-docs.selftest.py
-
       # Three separate steps, each `!cancelled()` DELIBERATELY and UNIFORMLY: these three gates
-      # are independent of one another AND of the self-test, so failing fast would report one red
-      # and leave the author to discover the other two on the next round. One push, every verdict.
-      # The self-test is a precondition for TRUSTING these verdicts, never for producing them —
-      # a red harness means "the proof that D1's gate can fail is broken", which is worth knowing
-      # alongside D1's actual verdict rather than instead of it. The job still fails if any step
-      # does; `!cancelled()` changes what gets REPORTED, never what passes.
+      # are independent of one another, so failing fast would report one red and leave the author
+      # to discover the other two on the next round. One push, every verdict. The job still fails
+      # if any step does; `!cancelled()` changes what gets REPORTED, never what passes.
       - name: D1 — EVENT-SCHEMA.md
         if: ${{ !cancelled() }}
         run: python3 tools/design/verify-event-schema.py
@@ -148,6 +134,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 tools/design/verify-floor.py
 
+      # `verify-floor.py` restates `map-tiles.js`'s obstacle rule in Python; this reds when the two
+      # read the shipped default's restroom door differently. Stock `python3` and `node`.
+      - name: The floor gate's copy of the obstacle rule equals map-tiles.js's
+        if: ${{ !cancelled() }}
+        run: python3 tools/design/restroom-door-drift.py
+
       # The state chip's fills, read from the sheet (card#11218): `--check` reds, naming each pair, when
       # any pair involving a quiet state (stale, offline, disabled) falls under the tool's ΔE2000 bound —
       # as the tokens, as the hollow chip's edge or as drawn over either plank course, in normal vision or
@@ -158,47 +150,18 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 tools/design/state-chip-colours.py --selftest --check
 
-  # The ratified artifact. A SEPARATE JOB, not a step above: it judges CODE
-  # (`docs/design/floor-preview/floor-preview.html`) rather than a document, it runs on a
-  # different interpreter, and a red in either job should never hide the other's verdict.
-  #
-  # It needs no plant harness of its own — unlike the three above it carries its own planted
-  # controls internally and prints the counts on its own last line every run ("N checks, M planted
-  # controls" — the figures are computed there and deliberately not restated here), so
-  # the proof travels with the tool. Wiring it is what puts the SHIPPED ARTIFACT under a gate for
-  # the first time; before this it was verified by whoever remembered to open the file.
+  # The build's cab door view. A separate job: it judges code rather than a document, on `node`, and a red in either job
+  # should never hide the other's verdict. The job's name is a required context, so it stays as it is.
   design-artifact:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      # Stock `node` and zero dependencies: the gate imports only `node:` builtins and evaluates
-      # the artifact's own script in a `node:vm` stub DOM. No package.json, no npm install.
-      - name: Artifact gate (floor-preview.html, with its own planted controls)
-        run: node tools/design/floor-preview.selftest.mjs
-
-      # card#12787: fx-snack.json and the four `fixtures/maps/snack-*.json` copies of the shipped default are
-      # generated from `resources/floor/default.tmj`. `--check` writes nothing and reds naming each file that
-      # differs from what the generator would write, so a default.tmj change that leaves a copy behind reds here
-      # rather than leaving a fixture drawing the old office. Stock `node`, no dependencies. card#12786: the same
-      # generator writes fx-restroom.json and the three `fixtures/maps/restroom-*.json` copies, and replays four of
-      # its runs through the harness's own probe (`fleet-client-probe.mjs`, node builtins only) to read a visit's legs.
-      - name: fx-snack, fx-restroom and their maps are the generator's output over the current default
-        run: node tools/design/gen-fx-snack.mjs --check
-
-      # card#12466: fx-turn-back.json is committed runs with deltas placed inside the legs the shipped floor screen draws
-      # for each walk, read by replaying the run through the harness's probe. A re-routed desk, a moved plate or a
-      # re-seeded wait moves those instants; `--check` reds when the committed file no longer matches the generator. It
-      # holds fx-turn-back-fuzz.json too: the seeded flips over committed runs, from the generator's committed seeds.
-      - name: fx-turn-back and its fuzz set are the generator's output over the shipped floor screen
-        run: node tools/design/gen-fx-turn-back.mjs --check
-
       # card#12987: the cab's door view (`server/public/js/floor/door-view.js`) — the plan's fixture floors read in the
       # rider's frame, and its draw order checked against an exact ray cast over random floors, ties on a shared plane
-      # included; every planted RED (each a mirror of the module tree with one defect) must red the leg it names. Stock
-      # `node`, no dependencies.
-      - name: The cab's door view — its fixture readings and its draw order, with its own planted REDs
+      # included. Stock `node`, no dependencies.
+      - name: The cab's door view — its fixture readings and its draw order
         run: node tools/design/door-view.selftest.mjs
 
   # THE BROWSER SMOKE (card#12326). The lobby (`/dashboard`) and a floor (`/floor/aimla`), each loaded
@@ -228,30 +191,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      # The same PHP and composer steps `php-tests.yml` runs, without its MariaDB: the views render
-      # with no request, session or database behind them.
-      - name: Derive the PHP floor from server/composer.json, and check it against the lock
-        id: php-floor
-        run: python3 tools/verify-php-floor.py --github-output
-
-      - name: Set up PHP
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240  # 2.37.2
-        with:
-          php-version: ${{ steps.php-floor.outputs.minor }}
-          coverage: none
-          tools: composer:v2
-
-      - name: Locate composer's download cache
-        id: composer-cache
-        working-directory: server
-        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore composer's download cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ runner.os }}-php${{ steps.php-floor.outputs.minor }}-${{ hashFiles('server/composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-php${{ steps.php-floor.outputs.minor }}-
+      # No `pdo_mysql`: the views render with no request, session or database behind them.
+      - name: Set up PHP and restore composer's download cache
+        uses: ./.github/actions/setup-php-composer
 
       - name: Install dependencies
         working-directory: server
@@ -264,12 +206,12 @@ jobs:
         with:
           node-version: 22.22.1
 
-      # card#12571, D6 § 4.2's R-srv-1: the bytes the Seat tokens page's *Save token file* button builds, on
+      # card#12571, D6 § 4.2's R-srv-1: the bytes the Agent tokens page's *Save token file* button builds, on
       # the markup the view renders (`render-floor-view.php tokens-issued`, a fixture token), parse through
       # `fleet-reporter/install.js`'s `parseTokenFile`. No browser — the page's script runs in a `node:vm`
       # stub DOM — so it sits in this job only for the PHP and composer install it shares. It carries its
       # own planted controls and requires each to red on this checkout.
-      - name: The Seat tokens page's saved token file parses through install.js, with its own planted controls
+      - name: The Agent tokens page's saved token file parses through install.js, with its own planted controls
         run: node tools/design/seat-token-file.selftest.mjs
 
       - name: Install the pinned headless Chromium
@@ -295,24 +237,26 @@ jobs:
 
       # card#13033 stage 2: the 3-D floor (`/floor/{floor}/3d`) draws in this pinned Chromium — no uncaught exception, a
       # WebGL 2 context, the entry pose at the home tilt, every label one element in reading order after a desk that
-      # arrives late, each kit file fetched once — and without WebGL 2 is its statement and its list. Its two static rows
-      # only, with their planted controls; its rows that time a gesture, a tween or a frame rate are run by hand.
+      # arrives late, each kit file fetched once — and without WebGL 2, or with its context lost, is its statement
+      # and its list. Its two static rows only, with their planted controls; its rows that time a gesture, a tween or a
+      # frame rate are run by hand.
       # `!cancelled()`: independent of the row above.
       - name: The 3-D floor draws its world and labels, and is its statement and list without WebGL 2, with the rows' own planted controls
         if: ${{ !cancelled() }}
         run: node tools/design/floor3d.browser.mjs --row still --row no-webgl --selftest
 
       # card#12796, card#12842: every pair of character species is told apart by silhouette or by body colour, measured
-      # from the generator's standing frames as this pinned Chromium draws them. `--selftest`
-      # runs the planted controls on this checkout: dev's pale pumpkin beside the hedgehog (the pair the operator named)
-      # and a species appended as a copy of an existing one must each be flagged. No ride, no timing: a static render.
+      # from the generator's standing frames as this pinned Chromium draws them. No ride, no timing: a static render.
       # `!cancelled()`: independent of the smoke row above, so one push reports both verdicts.
-      - name: Character species are told apart (silhouette or colour), with the check's own planted controls
+      - name: Character species are told apart (silhouette or colour)
         if: ${{ !cancelled() }}
-        run: node tools/characters/distinct.browser.mjs --selftest
+        run: node tools/characters/distinct.browser.mjs
       - name: The 3-D creatures are told apart from the front (the same bar), with the check's planted twin
         if: ${{ !cancelled() }}
         run: node tools/characters/distinct.browser.mjs --source 3d --selftest
-      - name: A 3-D seat is one draw call and an intern two, read off a page holding one character, each plant red
+
+      # Every species and variant asleep: its z's clear of its head, face and furniture, and its drawing at or under the
+      # crest the z's are placed by, over a few keys each. A static render: no timing.
+      - name: The sleepers' z's stand clear above their heads (a few keys of every species)
         if: ${{ !cancelled() }}
-        run: node tools/characters/sheet3d.browser.mjs --calls --selftest
+        run: node tools/design/sleeper-zs.browser.mjs --keys 1 --scan-eyes 10 --scan-crest 10

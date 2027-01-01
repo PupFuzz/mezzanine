@@ -29,10 +29,10 @@
         @csrf
         @method('PATCH')
         {{-- The revision this form was rendered from: a save is refused if the layout moved since (card#13117). --}}
-        <input type="hidden" name="base_layout_version" value="{{ old('base_layout_version', $version) }}">
+        <input type="hidden" name="base_layout_version" value="{{ \App\Support\SubmittedText::old('base_layout_version', (string) $version) }}">
 
         <label for="layout">The layout document (JSON)</label>
-        <textarea id="layout" name="layout" rows="24" cols="100" required>{{ old('layout', $document) }}</textarea>
+        <textarea id="layout" name="layout" rows="24" cols="100" required>{{ \App\Support\SubmittedText::old('layout', $document) }}</textarea>
 
         <button type="submit">Save</button>
     </form>

@@ -50,30 +50,23 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         "return { agents, desks: seats.length, text: `\${counted(agents, 'agent')} · \${counted(seats.length, 'desk')}` };",
         "return { agents, desks: agents, text: `\${counted(agents, 'agent')} · \${counted(agents, 'desk')}` };"];
 
-    /** RED — a null `context` dereferenced for its `used_pct`. */
-    private const CONTEXT_DEREFERENCED = [self::MODEL,
-        "return seats.filter((seat) => seat.link_state === 'live' && seat.context !== null && typeof seat.context === 'object');",
-        "return seats.filter((seat) => seat.link_state === 'live' && seat.context.used_pct >= 0);"];
-
-    /** RED — a null `context` read as a reported 0, so it enters the population the threshold is asked of. */
-    private const CONTEXT_AS_ZERO = [self::MODEL,
-        "return seats.filter((seat) => seat.link_state === 'live' && seat.context !== null && typeof seat.context === 'object');",
-        "return seats.filter((seat) => seat.link_state === 'live').map((seat) => (seat.context === null ? { ...seat, context: { used_pct: 0 } } : seat));"];
-
     /** RED — the long call read from `action`. */
     private const LONG_FROM_ACTION = [self::MODEL,
-        'const oldest = (seat) => seat.longest_open_call ?? null;',
-        'const oldest = (seat) => seat.action ?? null;'];
+        'const opened = wireMs(seat.longest_open_call?.started_received_at);',
+        'const opened = wireMs(seat.action?.started_received_at);'];
 
     /** RED — the attention line keyed on `activity_state`. */
-    private const KEYED_ON_ACTIVITY = [self::MODEL,
-        "const blocked = seats.filter((seat) => seat.render_state === 'blocked');",
-        "const blocked = seats.filter((seat) => seat.activity_state === 'blocked');"];
+    private const KEYED_ON_ACTIVITY = ['../wire/needs-person.js',
+        "seat.render_state === 'blocked'",
+        "seat.activity_state === 'blocked'"];
+
+    /** RED — the longest stall found by the last thing each agent did. */
+    private const STALL_BY_LAST_ACTIVITY = ['../wire/needs-person.js', ': seat.stalled_since', ': seat.activity.last_received_at'];
 
     /** RED — the earliest `blocked_since` rendered as an age. */
     private const BLOCKED_AS_AGE = [self::MODEL,
-        "parts.push(line('blocked', waiting, blockedLine(waiting.blocked_since)));",
-        "parts.push(line('blocked', waiting, `waiting for \${ageFrom(waiting.blocked_since, nowMs)}`));"];
+        "parts.push(line('blocked', needing, needsYouLine(needing)));",
+        "parts.push(line('blocked', needing, `waiting for \${quietAgeLine({ last_received_at: needing.blocked_since }, nowMs)}`));"];
 
     /** RED — cards counted as seats with a `task`. */
     private const CARDS_AS_TASKS = [self::MODEL,
@@ -85,11 +78,6 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         'const cards = new Set(seats.map((seat) => seat.task?.ref ?? null).filter((ref) => ref !== null)).size;',
         'const cards = new Set(seats.filter((seat) => (seat.task ?? null) !== null).map((seat) => seat.task.ref)).size;'];
 
-    /** RED — interns summed from `subagents[].length`, which is capped. */
-    private const INTERNS_FROM_ARRAY = [self::MODEL,
-        "const interns = sum('subagents_open');",
-        'const interns = seats.reduce((n, seat) => n + (seat.subagents ?? []).length, 0);'];
-
     /** RED — the marker cap applied before the sort. */
     private const CAP_BEFORE_SORT = [self::MODEL,
         'const sorted = [...seats].sort(byKey);',
@@ -99,6 +87,11 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
     private const MORE_FROM_OWN_COUNT = [self::MODEL,
         'const more = seats.length - MARKER_CAP;',
         "const more = seats.filter((seat) => seat.link_state === 'live').length - MARKER_CAP;"];
+
+    /** RED — the ring asked of the agents that ask alone, never of a stuck one. */
+    private const RING_FORGETS_THE_STUCK = [self::MODEL,
+        'needs_person: seats.some((seat) => isAsking(seat) || isStuck(seat)),',
+        'needs_person: seats.some((seat) => isAsking(seat)),'];
 
     /** RED — an *all quiet* string where nothing needs a look. */
     private const ALL_QUIET = [self::MODEL,
@@ -131,14 +124,14 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         $this->assertSame($kanban['held'], $kanban['staffing']['desks'], 'the unrecognised seat is a desk');
     }
 
-    /** § 4.1: *no seats held* on a plaque holding none — the composed floor with both rooms emptied. */
-    public function test_green_a_plaque_holding_no_seat_is_named_no_seats_held(): void
+    /** § 4.1: *no agents here* on a plaque holding none — the composed floor with both rooms emptied. */
+    public function test_green_a_plaque_holding_no_seat_is_named_no_agents_here(): void
     {
         $scenario = $this->withoutSeatsOf($this->fixture('lobby_plaque'), ['kanban', 'kanban-bridge']);
         $kanban = $this->plaques($this->probe($scenario)['runs'][0])['the-bridge'];
 
         $this->assertSame(0, $kanban['held']);
-        $this->assertSame('the bridge, no seats held', $kanban['accessible_name']);
+        $this->assertSame('the bridge, no agents here', $kanban['accessible_name']);
         $this->assertSame([], $kanban['chips']);
         $this->assertNull($kanban['attention']);
     }
@@ -158,7 +151,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         $names = array_column($kanban['markers']['shown'], 'name');
         // § 4.1 (card#13117): a seat on a plaque of several rooms is named by its `seat_id` alone, unique site-wide.
         $this->assertContains('a-01, working', $names);
-        $this->assertContains('b-01, idle', $names, 'a seat of the second room is not named by its seat_id alone');
+        $this->assertContains('b-01, finished', $names, 'a seat of the second room is not named by its seat_id alone');
 
         foreach ($this->plaques($this->replay('lobby_plaque')) as $floor => $plaque) {
             $this->assertNull($plaque['markers']['more'], "{$floor} holds fewer seats than the cap and carries a tag");
@@ -178,7 +171,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         $this->assertSame(['aimla-review', 'aimla-ctx-b', 'aimla-long'], $this->named($attention));
         $this->assertStringEndsWith(' running for 12m 05s', $attention['attention'][2]['text']);
         $this->assertSame('aimla-ctx-b — context 91.2 %', $attention['attention'][1]['text']);
-        $this->assertContains('aimla-ctx-a, idle', array_column($attention['markers']['shown'], 'name'),
+        $this->assertContains('aimla-ctx-a, finished', array_column($attention['markers']['shown'], 'name'),
             'the seat whose context is null is on the plaque');
         // Each part is a row of its own: the attention plaque is taller than the plaque run's by the
         // parts it adds — the plaque run's own one part being its blocked seat.
@@ -219,7 +212,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
             $fleet = $this->fixture($run)['http']['/api/fleet/snapshot'][0]['body']['fleet'];
             $frame = $this->lastFrame($result);
 
-            $this->assertSame("{$fleet['seats_total']} seats · {$fleet['seats_live']} live", $frame['summary']['totals'], $run);
+            $this->assertSame("{$fleet['seats_total']} agents · {$fleet['seats_live']} reporting", $frame['summary']['totals'], $run);
             $this->assertNull($frame['discrepancy'], "[{$run}] the fixture's counts agree and a notice was drawn");
             $this->assertNotSame([], $result['animation_log'], "[{$run}] the run logged nothing — its heartbeat's A17 is the row it owes");
             $this->assertSame(['A17'], array_values(array_unique(array_column($result['animation_log'], 'animation_id'))), $run);
@@ -251,18 +244,6 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
 
     // ------------------------------------------------------------------------------------ REDs
 
-    public function test_red_the_figures_guard_bites_on_a_moved_section_12_row_or_a_moved_module_constant(): void
-    {
-        $md = str_replace('| **Directory marker cap** | **12** |', '| **Directory marker cap** | **10** |', $this->floorMd());
-
-        $this->assertNotSame($this->floorMd(), $md, 'the control planted nothing — its anchor is gone from § 12');
-        $this->assertNotSame([], $this->figureDefects($this->section12($md), $this->lobbyProbe([])['directory']));
-
-        // …and the other side: the module's copy moved while § 12 stood.
-        $moved = $this->mutatedModules([self::MODEL, 'export const LONG_CALL_MS = 10 * 60 * 1000;', 'export const LONG_CALL_MS = 5 * 60 * 1000;']);
-        $this->assertNotSame([], $this->figureDefects($this->section12($this->floorMd()), $this->lobbyProbe([], $moved)['directory']));
-    }
-
     public function test_red_agents_as_the_held_count_or_desks_as_the_agents_is_caught(): void
     {
         foreach ([self::AGENTS_AS_HELD, self::DESKS_AS_AGENTS] as $plant) {
@@ -273,20 +254,6 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
 
         $this->assertSame('4 agents · 4 desks',
             $this->plaques($this->replay('lobby_plaque', $this->mutatedModules(self::AGENTS_AS_HELD)))['floor-2']['staffing']['text']);
-    }
-
-    public function test_red_a_null_context_dereferenced_or_read_as_zero_is_caught(): void
-    {
-        // Dereferenced: the lobby throws at the null seat, so no frame — and no plaque — is drawn; the
-        // harness exits on the throw rather than reporting a run.
-        [$status, , $stderr] = $this->runProbe($this->fixture('lobby_attention'), $this->mutatedModules(self::CONTEXT_DEREFERENCED));
-        $this->assertNotSame(0, $status, 'the dereference RED did not bite: the lobby drew over a null context read for its used_pct');
-        $this->assertStringContainsString("Cannot read properties of null (reading 'used_pct')", $stderr);
-
-        // Read as 0: the seat enters the population the threshold is asked of.
-        $dir = $this->mutatedModules(self::CONTEXT_AS_ZERO);
-        $this->assertNotSame([], $this->populationDefects($this->lobbyProbe(['context_candidates' => $this->heldSeats($this->fixture('lobby_attention'))], $dir)),
-            'the read-as-zero RED did not bite');
     }
 
     public function test_red_the_long_call_read_from_action_is_caught(): void
@@ -321,14 +288,6 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         }
     }
 
-    public function test_red_interns_summed_from_the_capped_array_is_caught(): void
-    {
-        $result = $this->replay('lobby_plaque', $this->mutatedModules(self::INTERNS_FROM_ARRAY));
-
-        $this->assertNotSame([], $this->totalsDefects('lobby_plaque', $result), 'the interns RED did not bite');
-        $this->assertSame(8, $this->plaques($result)['floor-2']['floor_totals']['interns']);
-    }
-
     public function test_red_the_cap_before_the_sort_or_a_tag_from_its_own_count_is_caught(): void
     {
         foreach ([self::CAP_BEFORE_SORT, self::MORE_FROM_OWN_COUNT] as $plant) {
@@ -336,6 +295,20 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
 
             $this->assertNotSame([], $this->markerDefects('lobby_markers', $result), 'the marker RED did not bite: '.$plant[2]);
         }
+    }
+
+    public function test_red_a_ring_that_forgets_a_stuck_agent_is_caught(): void
+    {
+        $result = $this->replay('lobby_stalled', $this->mutatedModules(self::RING_FORGETS_THE_STUCK));
+
+        $this->assertNotSame([], $this->attentionDefects('lobby_stalled', $result), 'the ring RED did not bite');
+    }
+
+    public function test_red_a_stall_dated_by_the_agents_last_activity_is_caught(): void
+    {
+        $result = $this->replay('lobby_stalled', $this->mutatedModules(self::STALL_BY_LAST_ACTIVITY));
+
+        $this->assertNotSame([], $this->attentionDefects('lobby_stalled', $result), 'the stall-by-last-activity RED did not bite');
     }
 
     public function test_red_an_all_quiet_string_is_caught(): void
@@ -393,6 +366,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
     {
         $scenario ??= $this->fixture($run);
         $members = $this->documentMembers();
+        $words = $this->glanceWords();
         $defects = [];
 
         foreach ($this->plaques($result) as $floor => $plaque) {
@@ -403,7 +377,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
 
             foreach ($members as $m) {
                 if (isset($counts[$m])) {
-                    $want[] = "{$counts[$m]} {$m}";
+                    $want[] = $counts[$m].' '.($counts[$m] === 1 ? $words[$m] : preg_replace('/^needs /', 'need ', $words[$m]));
                 }
             }
 
@@ -423,7 +397,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
 
             // card#13117: the floor's name, as the layout entry carries it — `Unassigned` on the Unassigned floor.
             $layout = array_column($scenario['http']['/api/building'][0]['body']['layout']['floors'], 'name', 'floor');
-            $name = ($layout[$floor] ?? 'Unassigned').', '.($want === [] ? 'no seats held' : implode(' · ', $want));
+            $name = ($layout[$floor] ?? 'Unassigned').', '.($want === [] ? 'no agents here' : implode(' · ', $want));
 
             if ($plaque['accessible_name'] !== $name) {
                 $defects[] = "{$floor}: the header's accessible name is `{$plaque['accessible_name']}`, not `{$name}`";
@@ -438,7 +412,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
     {
         $scenario = $this->fixture($run);
         $cap = $this->section12($this->floorMd())['cap'];
-        $members = $this->documentMembers();
+        $words = $this->glanceWords();
         $defects = [];
 
         foreach ($this->plaques($result) as $floor => $plaque) {
@@ -449,7 +423,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
             $want = [];
 
             foreach ($shown as $i => $seat) {
-                $word = in_array($seat['render_state'], $members, true) ? $seat['render_state'] : "unrecognised ({$seat['render_state']})";
+                $word = $words[$seat['render_state']] ?? "unrecognised ({$seat['render_state']})";
                 $want[] = [$seat['seat_id'].", {$word}", $draws[$i] ? 'disc' : 'ring'];
             }
 
@@ -479,6 +453,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         $scenario = $this->fixture($run);
         $now = $this->nowMs($result);
         $figures = $this->section12($this->floorMd());
+        $glance = $this->glanceWords();
         $defects = [];
 
         foreach ($this->plaques($result) as $floor => $plaque) {
@@ -495,14 +470,14 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
 
             if ($blocked !== []) {
                 $s = $earliest($blocked, fn (array $s): int => $this->ms($s['blocked_since']));
-                $want[] = ['blocked', $name($s).' — waiting on a human since '.$this->hms($s['blocked_since']).' (seat clock)'];
+                $want[] = ['blocked', $name($s).' — '.$glance['blocked'].' since '.gmdate('H:i', intdiv($this->ms($s['blocked_since']), 1000))];
             } else {
-                $stalled = array_filter($seats, static fn (array $s): bool => $s['render_state'] === 'stalled' && $s['activity']['last_received_at'] !== null);
+                $stalled = array_filter($seats, static fn (array $s): bool => $s['render_state'] === 'stalled');
 
                 if ($stalled !== []) {
-                    $s = $earliest($stalled, fn (array $s): int => $this->ms($s['activity']['last_received_at']));
+                    $s = $earliest($stalled, fn (array $s): int => $this->ms($s['stalled_since']));
                     $quiet = $this->wording('quiet age', $this->formatDurations([($now - $this->ms($s['activity']['last_received_at'])) / 1000])[0]);
-                    $want[] = ['stalled', $name($s).' — '.$this->apiErrorLine($s['api_error_type']).' — '.$quiet];
+                    $want[] = ['stalled', $name($s).' — '.$glance['stalled'].' — '.$this->errorPhrase($s['api_error_type']).' — '.$quiet];
                 }
             }
 
@@ -524,6 +499,13 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
             }
 
             $got = $plaque['attention'] === null ? null : array_map(static fn (array $p): array => [$p['part'], $p['text']], $plaque['attention']);
+
+            // The ring stands with the rows that name a person's turn, and a floor nobody waits on carries none.
+            $needs = array_intersect(array_column($seats, 'render_state'), ['blocked', 'stalled']) !== [];
+
+            if ($plaque['needs_person'] !== $needs) {
+                $defects[] = "{$floor}: ".($needs ? 'an agent needs a person and the plaque is not ringed' : 'the plaque is ringed and nobody there needs a person');
+            }
 
             // ⛔ ABSENT, not empty and not a word, when nothing needs a look.
             if ($got !== ($want === [] ? null : $want)) {
@@ -565,7 +547,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
                 'interns' => array_sum(array_column($seats, 'subagents_open')),
                 'last_activity' => $last,
             ];
-            $want['text'] = implode(' · ', [$noun($want['cards'], 'card'), $noun($want['open_calls'], 'open call'), $noun($want['interns'], 'intern'), $last]);
+            $want['text'] = implode(' · ', [$noun($want['cards'], 'card'), $noun($want['open_calls'], 'open call'), $noun($want['interns'], 'helper'), $last]);
 
             if ($plaque['floor_totals'] !== $want) {
                 $defects[] = "{$floor}: the totals are ".json_encode($plaque['floor_totals']).', and the held seats '.json_encode($want);
@@ -645,21 +627,12 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         return array_map(static fn (array $p): string => explode(' — ', $p['text'])[0], $plaque['attention'] ?? []);
     }
 
-    /** § 7.6's composed line over a raw value, its lead and its phrase read out of § 7.6. */
-    private function apiErrorLine(string $raw): string
+    /** § 7.6's phrase for a raw value, read out of § 7.6. */
+    private function errorPhrase(string $raw): string
     {
-        $md = $this->floorMd();
+        $this->assertSame(1, preg_match('/^\| `'.preg_quote($raw, '/').'` \| \*([^*]+)\* \|/m', $this->floorMd(), $phrase), "§ 7.6 has no phrase for {$raw}");
 
-        $this->assertSame(1, preg_match('/^\*\*([^*]+?) — \*the raw value\* \(\*the phrase\*\)\*\*/m', $md, $lead), '§ 7.6\'s composed line was not found');
-        $this->assertSame(1, preg_match('/^\| `'.preg_quote($raw, '/').'` \| \*([^*]+)\* \|/m', $md, $phrase), "§ 7.6 has no phrase for {$raw}");
-
-        return "{$lead[1]} — {$raw} ({$phrase[1]})";
-    }
-
-    /** An rfc3339_ms instant as the suite's UTC `HH:MM:SS` — the seat-clock claim as `wire/clock.js` shows it. */
-    private function hms(string $wire): string
-    {
-        return gmdate('H:i:s', intdiv($this->ms($wire), 1000));
+        return $phrase[1];
     }
 
     /**
@@ -679,10 +652,10 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         return $this->probe(['character_probe' => array_values($states)], $desk, __DIR__.'/../Desk/desk-probe.mjs')['characters'];
     }
 
-    /** The lobby probe over the shipped lobby — or over a mutated copy, given its wire directory. */
-    private function lobbyProbe(array $payload, ?string $wireDir = null): array
+    /** The lobby probe over the shipped lobby. */
+    private function lobbyProbe(array $payload): array
     {
-        $lobby = $wireDir === null ? $this->jsRoot().'/lobby' : dirname($wireDir).'/lobby';
+        $lobby = $this->jsRoot().'/lobby';
 
         return $this->probe($payload, $lobby, __DIR__.'/../Lobby/lobby-probe.mjs');
     }

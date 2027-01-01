@@ -77,7 +77,17 @@ trait DrivesTheFleetClientModule
      */
     protected function fixtureFileNames(): array
     {
-        // Derived once per process: the files are checked-in bytes, and every run lookup reads this.
+        return $this->fixtureIndex()['files'];
+    }
+
+    /**
+     * The fixture files' names, and the file each run is in — derived once per process, since the files are checked-in
+     * bytes and every run lookup reads this.
+     *
+     * @return array{files: list<string>, runs: array<string, string>}
+     */
+    private function fixtureIndex(): array
+    {
         static $derived = null;
 
         if ($derived !== null) {
@@ -105,7 +115,7 @@ trait DrivesTheFleetClientModule
             }
         }
 
-        return $derived = $names;
+        return $derived = ['files' => $names, 'runs' => $runs];
     }
 
     /**
@@ -116,15 +126,10 @@ trait DrivesTheFleetClientModule
      */
     protected function fixture(string $run): array
     {
-        foreach ($this->fixtureFileNames() as $file) {
-            $body = $this->fixtureFile($file);
+        $file = $this->fixtureIndex()['runs'][$run]
+            ?? $this->fail("no checked-in fixture file holds a run named {$run}");
 
-            if (isset($body['runs'][$run])) {
-                return $body['runs'][$run];
-            }
-        }
-
-        $this->fail("no checked-in fixture file holds a run named {$run}");
+        return $this->fixtureFile($file)['runs'][$run];
     }
 
     /**
@@ -135,8 +140,54 @@ trait DrivesTheFleetClientModule
      */
     protected function replay(string $run, ?string $moduleDir = null, array $overrides = [], bool $allowUnscripted = false, bool $allowRejections = false): array
     {
-        $out = $this->probe(array_merge($this->fixture($run), $overrides), $moduleDir);
+        return $this->settledRun($run, $this->probe(array_merge($this->fixture($run), $overrides), $moduleDir), $allowUnscripted, $allowRejections);
+    }
 
+    /**
+     * Many runs, each replayed as `replay()` replays one and held to the same assertions, `cores()` probes alive together.
+     * `$each($run, $result)` is called run by run as each probe ends, in no fixed order, so a caller that keeps only what it
+     * reads never holds every run's frames at once.
+     *
+     * Each run has a probe of its own unless `$shared`, which deals the runs out over a few probes — starting one and
+     * warming up the scene code costs about what a short run does. ⛔ `$shared` IS FOR A CHECK THAT READS EACH RUN BY ITSELF.
+     * The runs of one probe share whatever the shipped modules remember (`floor/trips.js` keeps the break chains it has
+     * derived), as two viewers' pages never do, so a check comparing one run with another could miss a page-dependent answer.
+     *
+     * @param  array<string, array<string, mixed>>  $runs  the overrides of each run, by run name
+     * @param  callable(string, array<string, mixed>): void  $each
+     */
+    protected function replayEach(array $runs, callable $each, ?string $moduleDir = null, bool $shared = false): void
+    {
+        // Shared, four hands to a core, so one hand of long runs does not leave the other cores idle at the end.
+        $hands = $shared ? 4 * $this->cores() : max(1, count($runs));
+        $names = [];
+        $payloads = [];
+
+        foreach (array_keys($runs) as $i => $run) {
+            $names['hand '.$i % $hands][] = $run;
+            $payloads['hand '.$i % $hands]['scenarios'][] = array_merge($this->fixture($run), $runs[$run]);
+        }
+
+        $this->runProbes($payloads, $this->cores(), null, function (string $hand, ?int $status, string $stdout, string $stderr) use ($each, $names): void {
+            // One line per run, in order: the first run with no line is the one the probe died on.
+            $lines = $stdout === '' ? [] : explode("\n", rtrim($stdout, "\n"));
+
+            foreach ($names[$hand] as $i => $run) {
+                $each($run, $this->settledRun($run, $this->probeAnswer(isset($lines[$i]) ? 0 : $status, $lines[$i] ?? '', "[{$run}] ".$stderr)));
+            }
+
+            $this->assertSame(0, $status, "the client probe failed after its last run:\n".$stderr);
+        }, $moduleDir);
+    }
+
+    /**
+     * The one run of a probe's answer, held to what every replayed run must be.
+     *
+     * @param  array<string, mixed>  $out
+     * @return array<string, mixed>
+     */
+    private function settledRun(string $run, array $out, bool $allowUnscripted = false, bool $allowRejections = false): array
+    {
         $this->assertArrayHasKey('runs', $out, 'the fleet-client probe printed no runs');
 
         $result = $out['runs'][0];
@@ -179,6 +230,31 @@ trait DrivesTheFleetClientModule
             ]],
             ...$fixture['messages'],
         ]];
+    }
+
+    /**
+     * `$run` with every snapshot `503` answered by a web server's own HTML page in place of the JSON refusal, for
+     * `replay()`'s overrides. The page is the one `discovery_non_object` carries.
+     *
+     * @return array{http: array<string, list<array<string, mixed>>>}
+     */
+    protected function refusedWithAPage(string $run): array
+    {
+        $page = array_column($this->fixture('discovery_non_object')['http']['/api/fleet/snapshot'], 'text')[0];
+        $http = $this->fixture($run)['http'];
+        $pages = 0;
+
+        foreach ($http['/api/fleet/snapshot'] as $i => $answer) {
+            if ($answer['status'] === 503) {
+                unset($answer['body']);
+                $http['/api/fleet/snapshot'][$i] = ['text' => $page] + $answer;
+                $pages++;
+            }
+        }
+
+        $this->assertGreaterThan(0, $pages, "[{$run}] scripts no snapshot 503 to answer with a page");
+
+        return ['http' => $http];
     }
 
     /**
@@ -231,6 +307,28 @@ trait DrivesTheFleetClientModule
             $result['final']['requests'],
             static fn (string $p): bool => $p === '/api/fleet/snapshot',
         ));
+    }
+
+    /**
+     * The scenario instants at which each request for `$path` was issued, read off the records the probe took after every event.
+     *
+     * @param  array<string, mixed>  $result
+     * @return list<int>
+     */
+    protected function requestTimes(array $result, string $path): array
+    {
+        $seen = 0;
+        $at = [];
+
+        foreach ($result['records'] as $record) {
+            $count = count(array_filter($record['requests'], static fn (string $p): bool => $p === $path));
+
+            for (; $seen < $count; $seen++) {
+                $at[] = $record['at'];
+            }
+        }
+
+        return $at;
     }
 
     /**
@@ -360,26 +458,12 @@ trait DrivesTheFleetClientModule
     }
 
     /**
-     * The same, for the three plants that need more than one anchored edit. Each anchor is still
-     * asserted present exactly once, by applying them one at a time to the same copy.
+     * The same, for the plants that need more than one anchored edit, applied in order to one copy.
      *
      * @param  list<array{0: string, 1: string}>  $edits
      */
     protected function plantedClientWith(array $edits): string
     {
-        $dir = $this->plantedClient($edits[0]);
-        $target = $dir.DIRECTORY_SEPARATOR.self::MODULE;
-
-        foreach (array_slice($edits, 1) as [$anchor, $replacement]) {
-            $source = (string) file_get_contents($target);
-
-            $this->assertSame(1, substr_count($source, $anchor),
-                'a multi-edit plant’s anchor is not in '.self::MODULE.' exactly once — it has been '
-                .'renamed, so this control would mutate less than it claims');
-
-            file_put_contents($target, str_replace($anchor, $replacement, $source));
-        }
-
-        return $dir;
+        return $this->mutatedModules(...array_map(static fn (array $e): array => [self::MODULE, ...$e], $edits));
     }
 }

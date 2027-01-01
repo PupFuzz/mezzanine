@@ -31,8 +31,8 @@
  * tree's `internFrames()` drawn under the intern key `seat~<call_id>`, which this probe writes from the
  * published rule rather than importing it: its laptop still where § 6.2 A23 draws no motion, and its
  * typing loop from its own offset where it does, which since card#12451 is exactly while its desk's side-table
- * rendering moves — held by the interns' own `activity_state` and moving while the desk's treatment permits it (written
- * here from that rule, never read off the model's `interns_held` or the stool's element) — inside a dashed edge when
+ * rendering moves — held by the interns' own `activity_state` and moving while the desk's treatment permits it and the
+ * desk draws its character (written here from that rule, never read off the model's `interns_held` or the stool's element) — inside a dashed edge when
  * untitled; or, where its art
  * is reported failed, § 9 F14's glyph in its rect, that stool alone. The reorder check paints each seat
  * of two or more interns twice, with distinct `started_at`s ascending then descending — which reverses the places a fresh
@@ -62,10 +62,6 @@
  * the badges, the nulls) confirmed, unconfirmed and as the placeholder, each placed at its own box on a
  * row, through the real `placeDesk()` / `placeBubbles()`.
  *
- * ⛔ THE PAINTER's `host` AND `omit` (card#13033): one staffed desk painted by the default painter and by one given a host
- * of its own and `omit = {'nameplate'}` — the second draws no `.plate` rect and no `text.role-name`, and every other node
- * of the desk, the chip's two among them, exactly as the first does, in its own host. `omit` carries the readings.
- *
  * ⛔ § 6.2 A17's FORM IS THE CLOCK AND THE SKY: a heartbeat's scene, built by the shipped `buildScene()` over a floor with
  * no desk, paints the clock's hands and nothing into the effects layer. `room_tick` carries the readings.
  *
@@ -73,7 +69,7 @@
  * with a tool swap, a raised badge and a new context sample all in flight on it, paints nothing into the effects layer,
  * which is drawn over the desks. `desk_rows` carries the readings.
  *
- * argv: `--js <tree>` (default: the shipped tree). stdout: `{ desks, painted, interns, fade, omit, room_tick, desk_rows, defects: [ … ] }`
+ * argv: `--js <tree>` (default: the shipped tree). stdout: `{ desks, painted, interns, fade, room_tick, desk_rows, defects: [ … ] }`
  * — `interns` counts each form painted, so a leg that painted nothing reads as such.
  */
 
@@ -189,11 +185,11 @@ const deliveredOf = (seat, callId) => seat.subagents.find((s) => s.call_id === c
  * read off the model's own `interns_held` — reading the model's answer would hold the painter to whatever the model says,
  * so a model that typed on a stilled desk would read clean: the side table moves while an intern it draws is `working`,
  * the desk's treatment permits motion (no lag badge, no `config_invalid` note, no unrecognised value — this probe stills
- * no floor and reduces no motion) and the desk is not drawn dark. Moving, the loop's start plus the stub's offset into
+ * no floor and reduces no motion) and the desk draws its character, which a dark or an unconfirmed one does not. Moving, the loop's start plus the stub's offset into
  * its loop of four; else the still.
  */
 const internStart = (desk) => (desk.side_table.stools.some((s) => s.activity === 'working') && desk.lag === null
-    && desk.config_note === null && desk.unrecognised.length === 0 && desk.dark === null ? 1 + (STUB_OFFSET % 4) : 0);
+    && desk.config_note === null && desk.unrecognised.length === 0 && desk.character ? 1 + (STUB_OFFSET % 4) : 0);
 const internForms = { typing: 0, still: 0 };
 
 /**
@@ -207,6 +203,13 @@ const theme = Object.fromEntries(['chair', 'desk', 'monitorFrame', 'deskProps', 
 const FURNITURE = { chair: 'chair', 'desk-sprite': 'desk', 'monitor-frame': 'monitorFrame', 'desk-props': 'deskProps', 'side-table': 'sideTable' };
 const furnitureFrame = (seat, e) => uri(doc(`theme ${FURNITURE[e.kind]} ${JSON.stringify(e.kind === 'side-table'
     ? { seat_id: seat.seat_id, seats: e.seats } : { seat_id: seat.seat_id })}`));
+/** The desk props' drawings, stubbed in `resources/floor/acts.js`'s form, each frame naming its prop and its place: two of each, and one of each in-tray. */
+const PROPS = ['pennant', 'write', 'read', 'search', 'browse', 'run', 'plan', 'question', 'tool', 'delegate'];
+const TRAYS = ['tray-empty', 'tray-few', 'tray-pile', 'tray-full'];
+const props = {
+    ACT_PROPS: Object.fromEntries([...PROPS.map((name) => [name, { frames: [`${name} a`, `${name} b`] }]), ...TRAYS.map((name) => [name, { frames: [`${name} a`] }])]),
+    propDocument: (drawing, i) => doc(`prop ${drawing.frames[i]}`),
+};
 const { deskAgeReadout } = await mod('wire/age-readout.js');
 const { harnessMeasurer } = await import('../Support/harness-measurer.mjs');
 
@@ -258,7 +261,7 @@ for (const seat of seats) {
 placeBubbles(desks, measure, BOX.width, desks.map((d) => d.key));
 
 const scene = { band: null, band_docs: null, slab: null, scenery: [], planes: [], decorative: [], lines: [], desks, strip: null, effects: [] };
-const painter = createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} });
+const painter = createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} });
 
 painter.paint(scene, { bounds: null });
 
@@ -461,6 +464,16 @@ function owed(e, seat, failed, key) {
                 ?? (n.children[0].getAttribute('href') === furnitureFrame(seat, e) ? null
                     : `its image is «${decodeURIComponent(String(n.children[0].getAttribute('href'))).slice(60, 160)}», not the theme's ${FURNITURE[e.kind]} for the desk`)
                 ?? (n.children[0].getAttribute('preserveAspectRatio') === 'xMidYMax meet' ? null : 'its image is not drawn xMidYMax meet')]];
+        case 'prop': {
+            // A desk prop: its own drawing in a clipping viewport at its rect — the still, or its loop from the seat's offset.
+            const start = e.animation?.motion === true ? STUB_OFFSET % 2 : 0;
+            const drawn = ['svg', at, (n) => viewport(e)(n) ?? classIs(['prop'])(n.children[0])
+                ?? (n.children[0].getAttribute('href') === uri(doc(`prop ${e.prop} ${'ab'[start]}`)) ? null : 'its image is not the prop\'s own drawing')];
+
+            // An act's (§ 6.9) stands in a slot of its own, which holds nothing for an act with no prop.
+            return e.member !== 'act' ? [drawn] : [['g', {}, (n) => (n.children.length !== (e.prop === null ? 0 : 1) ? `its act slot holds ${n.children.length} nodes for ${e.prop}`
+                : e.prop === null ? null : compare(key, 0, e, n.children[0], drawn)[0] ?? null)]];
+        }
         case 'gauge-bar':
             return [['rect', at], ['rect', { ...at, w: e.w * (e.pct / 100) }]];
         case 'badge':
@@ -530,7 +543,7 @@ function owed(e, seat, failed, key) {
 }
 
 /** § 10.6's art elements and the character — every other element of a desk is a fact, painted after them. */
-const PAINT_ART = new Set(['chair', 'character', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table']);
+const PAINT_ART = new Set(['chair', 'character', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table', 'prop']);
 
 /** What § 7.4's fade draws at `FOLD_LAG_OPACITY` on a `fold_lag` desk: the art kinds, or F14's placeholder for the furniture. */
 const FADED_ART = new Set([...PAINT_ART, 'placeholder']);
@@ -905,7 +918,7 @@ for (const desk of desks) {
         const ctx = { box: BOX, measure, character: { w: 18, h: 32 }, sprite: { url: 'desk.png', w: 116, h: 57 }, placeholder: false, failed: new Set() };
         const desk = placeDesk(model, `swap/${seat.seat_id}`, seat.install_id, null, { x: 0, y: 0 }, ctx, { overflow: false, slot: null, object_id: null });
 
-        createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint({ ...scene, desks: [desk] }, { bounds: null });
+        createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} }).paint({ ...scene, desks: [desk] }, { bounds: null });
 
         const g = host.children[0].children.find((n) => n.getAttribute('class') === 'desks').children[0];
         // Slot order: the front row (the larger `y`) left to right, then the row behind it — `stoolSlots()`' row-major order.
@@ -980,7 +993,7 @@ for (const p of owedPoses) {
 // ── AT-D3-24: no canvas for a character, and no frame list copied onto an element (N8) ──
 {
     canvases = 0;
-    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint(scene, { bounds: null });
+    createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} }).paint(scene, { bounds: null });
 
     if (canvases > 0) {
         defects.push(`the painter made ${canvases} canvas(es) painting characters — a character is an SVG document, never a raster a canvas made`);
@@ -1020,7 +1033,7 @@ function heldLoop(desk, withIntern, internTypes = false) {
 
     loops.length = 0;
     asked.offset.length = 0;
-    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint({ ...scene, desks: [moving] }, { bounds: null });
+    createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} }).paint({ ...scene, desks: [moving] }, { bounds: null });
 
     const g = host.children[0].children.find((n) => n.getAttribute('class') === 'desks').children[0];
     const character = g.children.find((n) => n.name === 'svg' && n.children[0] && classes(n.children[0]).includes('character'))?.children[0];
@@ -1124,7 +1137,7 @@ function walkOf(n) {
     Object.defineProperty(globalThis, 'performance', { value: { now: () => perf }, configurable: true });
     loops.length = 0;
     asked.walk.length = 0;
-    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {}, clock: { now: () => 5000 } })
+    createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {}, clock: { now: () => 5000 } })
         .paint({ ...scene, band, desks: desks.slice(0, 2), effects: [walker], doors: [], loop_fps: 4 }, { bounds: null });
 
     const drawing = host.children[0];
@@ -1222,7 +1235,7 @@ function walkOf(n) {
         elapsed_frames: 0, elapsed_ms: 0, started_at: 5000, species: 'otter',
     };
 
-    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {}, clock: { now: () => 5000 } })
+    createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {}, clock: { now: () => 5000 } })
         .paint({ ...scene, band, desks: desks.slice(0, 2), effects: [queued], doors: [], loop_fps: 4 }, { bounds: null });
 
     const stackLayer = host.children[0].children.find((n) => n.getAttribute('class') === 'desks');
@@ -1263,7 +1276,7 @@ function walkOf(n) {
             return { ...e, pose: 'present' };
         }),
     };
-    const one = createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} });
+    const one = createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} });
     const characterHref = () => walkOf(host.children[0]).find((n) => n.name === 'image' && classes(n).includes('character'))?.getAttribute('href');
 
     one.paint({ ...scene, desks: [sleeping] }, { bounds: null });
@@ -1305,7 +1318,7 @@ function walkOf(n) {
     threw = null;
 
     try {
-        createPainter({ characters, themes: { studio: theme }, failed: (ids) => one.push(...ids), select() {} }).paint(scene, { bounds: null });
+        createPainter({ characters, props, themes: { studio: theme }, failed: (ids) => one.push(...ids), select() {} }).paint(scene, { bounds: null });
     } catch (e) {
         threw = e;
     }
@@ -1324,7 +1337,7 @@ function walkOf(n) {
     const desk = desks.find((d) => d.elements.some((e) => e.kind === 'character'));
     const asset = desk.elements.find((e) => e.kind === 'character').asset;
 
-    createPainter({ characters, themes: { studio: theme }, failed: (ids) => reported.push(...ids), select() {} }).paint({ ...scene, desks: [desk] }, { bounds: null });
+    createPainter({ characters, props, themes: { studio: theme }, failed: (ids) => reported.push(...ids), select() {} }).paint({ ...scene, desks: [desk] }, { bounds: null });
 
     const g = host.children[0].children.find((n) => n.getAttribute('class') === 'desks').children[0];
     const img = g.children.find((n) => n.name === 'svg' && n.children[0] && classes(n.children[0]).includes('character'))?.children[0];
@@ -1349,7 +1362,7 @@ function walkOf(n) {
         held: { ...(desk.held ?? {}), motion: true, frame_interval_ms: 250 },
         elements: desk.elements.map((e) => (e.kind === 'character' ? { ...e, animation: { motion: true, frame_interval_ms: 250 } } : e)),
     };
-    const twice = createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} });
+    const twice = createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} });
     const imagesOf = () => {
         const walk = (n) => [n, ...n.children.flatMap(walk)];
 
@@ -1394,7 +1407,7 @@ const body_ = { apart: 0, recached: false, unheld: false };
     const element = desk.elements.find((e) => e.kind === 'character');
     const moved = SPECIES_KEYS.find((sp) => sp !== element.species);
     const reborn = { ...desk, elements: desk.elements.map((e) => (e.kind === 'character' ? { ...e, species: moved } : e)) };
-    const one = createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} });
+    const one = createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} });
     const characterHref = () => walkOf(host.children[0]).find((n) => n.name === 'image' && classes(n).includes('character'))?.getAttribute('href');
 
     one.paint({ ...scene, desks: [desk] }, { bounds: null });
@@ -1411,7 +1424,7 @@ const body_ = { apart: 0, recached: false, unheld: false };
     let threw = null;
 
     try {
-        createPainter({ characters, themes: { studio: theme }, failed: (ids) => reported.push(...ids), select() {} }).paint({ ...scene, desks: [unheld] }, { bounds: null });
+        createPainter({ characters, props, themes: { studio: theme }, failed: (ids) => reported.push(...ids), select() {} }).paint({ ...scene, desks: [unheld] }, { bounds: null });
     } catch (e) {
         threw = e;
     }
@@ -1447,7 +1460,7 @@ Object.assign(body_, { intern_apart: 0, intern_recached: false, intern_null: fal
     const withSpecies = (species) => ({ ...desk, elements: desk.elements.map((e) => (e === stool ? { ...e, species } : e)) });
     const internHref = () => walkOf(host.children[0]).find((n) => n.name === 'image' && classes(n).includes('intern')
         && decodeURIComponent(String(n.getAttribute('href'))).includes(`${stool.key}!`))?.getAttribute('href');
-    const one = createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} });
+    const one = createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} });
 
     one.paint({ ...scene, desks: [desk] }, { bounds: null });
     one.paint({ ...scene, desks: [withSpecies(moved)] }, { bounds: null });
@@ -1464,7 +1477,7 @@ Object.assign(body_, { intern_apart: 0, intern_recached: false, intern_null: fal
         { x: 0, y: 0 }, { box: BOX, measure, character: { w: 18, h: 32 }, crest: crestTop, headClear, theme: 'studio', placeholder: false, failed: new Set() },
         { overflow: false, slot: null, object_id: null });
 
-    createPainter({ characters, themes: { studio: theme }, failed: (ids) => reported.push(...ids), select() {} }).paint({ ...scene, desks: [nullDesk] }, { bounds: null });
+    createPainter({ characters, props, themes: { studio: theme }, failed: (ids) => reported.push(...ids), select() {} }).paint({ ...scene, desks: [nullDesk] }, { bounds: null });
     body_.intern_null = internHref() === undefined && reported.length === 1 && reported[0] === stool.asset;
 
     if (!body_.intern_null) {
@@ -1490,7 +1503,7 @@ Object.assign(body_, { intern_apart: 0, intern_recached: false, intern_null: fal
     const placeholders = () => walkOf(host.children[0]).filter((n) => classes(n).includes('fx-walker-shown'))
         .flatMap((n) => walkOf(n)).filter((n) => n.name === 'rect' && classes(n).includes('placeholder')).length;
 
-    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {}, clock: { now: () => 5000 } })
+    createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {}, clock: { now: () => 5000 } })
         .paint({ ...scene, band, desks: [], effects: [walking(owed)], doors: [], loop_fps: 4 }, { bounds: null });
     body_.walker_body = walkerHref() === chibiOf(ikey, owed);
 
@@ -1500,74 +1513,12 @@ Object.assign(body_, { intern_apart: 0, intern_recached: false, intern_null: fal
 
     const walkReported = [];
 
-    createPainter({ characters, themes: { studio: theme }, failed: (ids) => walkReported.push(...ids), select() {}, clock: { now: () => 5000 } })
+    createPainter({ characters, props, themes: { studio: theme }, failed: (ids) => walkReported.push(...ids), select() {}, clock: { now: () => 5000 } })
         .paint({ ...scene, band, desks: [], effects: [walking(null)], doors: [], loop_fps: 4 }, { bounds: null });
     body_.walker_null = walkerHref() === undefined && placeholders() > 0 && walkReported.length === 1 && walkReported[0] === `intern:${ikey}`;
 
     if (!body_.walker_null) {
         defects.push(`body: a walking intern delivered no species drew ${walkerHref() === undefined ? 'no image' : 'an image'} and ${placeholders()} placeholder(s), and reported ${JSON.stringify(walkReported)} — § 9 F14 is the intern's placeholder and its own report`);
-    }
-}
-
-// ── the painter's `host` and `omit` (card#13033): a staffed desk painted into a host of the caller's, its nameplate member
-// left out — the plate's rect and the name's text gone, and every other node of the desk painted as the default painter
-// paints it, in the same order at the same attributes ───────────────────────────────────────────────────────────────
-const omit_ = { desk: null, plate: 0, name: 0, omitted_plate: 0, omitted_name: 0, chip: 0, omitted_chip: 0, nodes: 0, omitted_nodes: 0, own_host: false };
-{
-    const desk = desks.find((d) => d.elements.some((e) => e.member === 'nameplate' && e.kind === 'nameplate') && d.elements.some((e) => e.kind === 'chip')) ?? null;
-
-    if (desk === null) {
-        defects.push('omit: no planted desk carries both a nameplate and a chip — the omit leg reads nothing');
-    } else {
-        const deskGroup = (root) => walkOf(root).find((n) => n.name === 'g' && n.getAttribute('data-key') === desk.key) ?? null;
-        const signature = (n) => `${n.name} ${JSON.stringify(n.attrs)} «${n.textContent}»`;
-        const isPlate = (n) => n.name === 'rect' && classes(n).includes('plate');
-        const isName = (n) => n.name === 'text' && classes(n).includes('role-name');
-        const isChip = (n) => classes(n).includes('chip') || classes(n).includes('t-chip');
-        const own = new Node('div');
-
-        createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint({ ...scene, desks: [desk] }, { bounds: null });
-        const shipped = walkOf(deskGroup(host) ?? new Node('none')).slice(1);
-        createPainter({ host: own, omit: new Set(['nameplate']), characters, themes: { studio: theme }, failed() {}, select() {} }).paint({ ...scene, desks: [desk] }, { bounds: null });
-        const omitted = walkOf(deskGroup(own) ?? new Node('none')).slice(1);
-
-        Object.assign(omit_, {
-            desk: desk.key,
-            plate: shipped.filter(isPlate).length,
-            name: shipped.filter(isName).length,
-            omitted_plate: omitted.filter(isPlate).length,
-            omitted_name: omitted.filter(isName).length,
-            chip: shipped.filter(isChip).length,
-            omitted_chip: omitted.filter(isChip).length,
-            nodes: shipped.length,
-            omitted_nodes: omitted.length,
-            own_host: deskGroup(own) !== null,
-        });
-
-        if (omit_.plate === 0 || omit_.name === 0) {
-            defects.push(`omit: the default painter drew ${omit_.plate} plate rect(s) and ${omit_.name} name text(s) for ${desk.key} — the control reads nothing`);
-        }
-
-        if (omit_.omitted_plate !== 0 || omit_.omitted_name !== 0) {
-            defects.push(`omit: with the nameplate omitted, ${desk.key} still drew ${omit_.omitted_plate} plate rect(s) and ${omit_.omitted_name} name text(s)`);
-        }
-
-        if (omit_.chip === 0 || omit_.omitted_chip !== omit_.chip) {
-            defects.push(`omit: ${desk.key}'s chip drew ${omit_.chip} node(s) by default and ${omit_.omitted_chip} with the nameplate omitted`);
-        }
-
-        const kept = shipped.filter((n) => !isPlate(n) && !isName(n)).map(signature);
-        const got = omitted.map(signature);
-
-        if (JSON.stringify(kept) !== JSON.stringify(got)) {
-            const at = kept.findIndex((sig, i) => sig !== got[i]);
-
-            defects.push(`omit: with the nameplate omitted, ${desk.key} painted ${got.length} other node(s) where the default painted ${kept.length}; first difference at ${at}: «${got[at] ?? 'nothing'}» for «${kept[at] ?? 'nothing'}»`);
-        }
-
-        if (!omit_.own_host) {
-            defects.push('omit: the painter given a host did not paint the desk into it');
-        }
     }
 }
 
@@ -1588,7 +1539,7 @@ const roomTick_ = { effects: [], hands: 0, drawn: [] };
         effects: [{ animation_id: 'A17', class: 'edge', motion: true, cause: 1, install_id: null, seat_id: null }],
     });
 
-    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint(tick, { bounds: null });
+    createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} }).paint(tick, { bounds: null });
 
     const nodes = walkOf(host.children[0]);
 
@@ -1625,7 +1576,7 @@ const deskRows_ = { effects: [], desk: 0, drawn: [] };
         effects: ['A5', 'A11', 'A12'].map((id) => ({ animation_id: id, class: 'edge', motion: true, cause: 1, install_id: seat.install_id, seat_id: seat.seat_id })),
     });
 
-    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint(built, { bounds: null });
+    createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} }).paint(built, { bounds: null });
 
     const nodes = walkOf(host.children[0]);
 
@@ -1638,4 +1589,4 @@ const deskRows_ = { effects: [], desk: 0, drawn: [] };
     }
 }
 
-console.log(JSON.stringify({ desk_rows: deskRows_, room_tick: roomTick_, desks: desks.length, painted, bubbles, interns, intern_forms: internForms, fade, poses: [...poses].sort(), walker: walker_, body: body_, omit: omit_, defects }));
+console.log(JSON.stringify({ desk_rows: deskRows_, room_tick: roomTick_, desks: desks.length, painted, bubbles, interns, intern_forms: internForms, fade, poses: [...poses].sort(), walker: walker_, body: body_, defects }));

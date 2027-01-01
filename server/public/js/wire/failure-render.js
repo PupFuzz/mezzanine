@@ -102,7 +102,6 @@ export function failureRender(feed) {
         kept: statement === null ? null : keptLabel(feed.applied),
         sign_in: feed.signed_out === null ? null : Object.freeze({
             prompt: SIGN_IN_PROMPT,
-            dimmed: true,
             label: notLiveSince(feed.signed_out.since),
         }),
         banner: feed.reload_required ? RELOAD_BANNER : null,

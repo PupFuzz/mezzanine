@@ -62,28 +62,4 @@ trait DrivesTheDrillDown
 
         return $found;
     }
-
-    /**
-     * A copy of the shipped tree with several anchored edits, each asserted present exactly once — the
-     * multi-file twin of `mutatedModules`, for a plant that must land on the desk AND the panel.
-     *
-     * @param  list<array{0: string, 1: string, 2: string}>  $edits  [file relative to `wire/`, anchor, replacement]
-     */
-    protected function plantedTree(array $edits): string
-    {
-        $dir = $this->mutatedModules($edits[0]);
-
-        foreach (array_slice($edits, 1) as [$file, $anchor, $replacement]) {
-            $target = $dir.DIRECTORY_SEPARATOR.$file;
-            $source = (string) file_get_contents($target);
-
-            $this->assertSame(1, substr_count($source, $anchor),
-                "a multi-edit plant's anchor is not in {$file} exactly once — it has been renamed, so this "
-                .'control would mutate less than it claims');
-
-            file_put_contents($target, str_replace($anchor, $replacement, $source));
-        }
-
-        return $dir;
-    }
 }

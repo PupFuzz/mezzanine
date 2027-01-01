@@ -24,7 +24,7 @@ use Tests\TestCase;
  *
  * ⛔ THE TILES WALK THE SAME TREE. `floor/map-tiles.js`'s `mapTiles()` and `mapDesks()` both read the
  * layer tree through `floor/floor-layout.js`'s `mapLayers()`, so the last test holds the tile half
- * of that walk — a group's offset summed, its opacity multiplied, a hidden group's tiles left out —
+ * of that walk — a group's offset summed, a hidden group's tiles left out —
  * over a map the server's reader also accepts.
  */
 class ADeskLayerInsideAGroupIsSeatedTest extends TestCase
@@ -105,9 +105,9 @@ class ADeskLayerInsideAGroupIsSeatedTest extends TestCase
     }
 
     /**
-     * GREEN — a tile layer two groups deep is drawn at the groups' summed offset with their
-     * multiplied opacity, and a tile layer inside a HIDDEN group draws nothing, over a map the
-     * server accepts. The flat map is the control: the same tile count, at no offset, opaque.
+     * GREEN — a tile layer two groups deep is read at the groups' summed offset, and a tile layer
+     * inside a HIDDEN group gives no tile, over a map the server accepts. The flat map is the
+     * control: the same tile count, at no offset.
      */
     public function test_green_a_tile_layer_inside_groups_is_drawn_through_the_same_walk(): void
     {
@@ -140,8 +140,6 @@ class ADeskLayerInsideAGroupIsSeatedTest extends TestCase
         foreach ($flatTiles as $i => $tile) {
             $this->assertSame($tile['x'] + 32, $groupedTiles[$i]['x'], "tile {$i} is not at the groups' summed x offset");
             $this->assertSame($tile['y'] + 16, $groupedTiles[$i]['y'], "tile {$i} is not at the groups' summed y offset");
-            $this->assertEqualsWithDelta(0.25, $groupedTiles[$i]['opacity'], 1e-9, "tile {$i} does not carry the groups' multiplied opacity");
-            $this->assertEqualsWithDelta(1.0, $tile['opacity'], 1e-9, "the flat control's tile {$i} is not opaque");
         }
     }
 

@@ -2,8 +2,9 @@
  * The probe `Tests\Feature\Floor\TheThreeDFloorsLabelsCullInReadingOrderTest` reads `floor3d/label-cull.js` and
  * `floor3d/svg-texture.js`'s `textureSize()` through. argv[2] is the client's `floor3d/` directory (the shipped one or a
  * MUTATED COPY of the tree); stdout is `{ "legs": { "<leg>": [defect, …] } }`, each leg empty when it holds. Legs:
- * - `cull` — no two kept boxes intersect; of an overlapping pair the earlier in reading order is kept; a named leader is
- *   kept with the label it overlaps culled; the kept set does not depend on the order the labels are handed in.
+ * - `cull` — no two kept boxes intersect unless both are held; of an overlapping pair the earlier in reading order is
+ *   kept, but a `held` one is kept whatever its order and culls what meets it; the kept set does not depend on the order
+ *   the labels are handed in.
  * - `texture` — a texture under the cap is 1:1, one over it is scaled proportionally to the cap, and a device whose own
  *   limit is under the cap is held to that limit.
  */
@@ -21,7 +22,7 @@ const legs = { cull: [], texture: [] };
     // Reading order is the scene's (`at`), not the screen's: `b` reads first but stands to the right on the screen.
     const labels = [{ key: 'a', at: { x: 10, y: 50 } }, { key: 'b', at: { x: 400, y: 10 } }, { key: 'c', at: { x: 10, y: 90 } }];
     const boxes = new Map([['a', box(0, 0)], ['b', box(60, 5)], ['c', box(300, 0)]]);
-    const plain = cullOverlaps(labels, boxes, null);
+    const plain = cullOverlaps(labels, boxes);
     const kept = [...plain.kept];
     const meets = (p, q) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
 
@@ -33,14 +34,16 @@ const legs = { cull: [], texture: [] };
         legs.cull.push(`of the overlapping pair the earlier in reading order is not the one kept: kept ${JSON.stringify(kept)}`);
     }
 
-    const led = cullOverlaps(labels, boxes, 'a');
-
-    if (!led.kept.has('a') || !led.culled.has('b')) {
-        legs.cull.push('the leader is not kept with the label it overlaps culled');
+    if (JSON.stringify([...cullOverlaps([...labels].reverse(), boxes).kept].sort()) !== JSON.stringify([...plain.kept].sort())) {
+        legs.cull.push('the same labels in another order give another set');
     }
 
-    if (JSON.stringify([...cullOverlaps([...labels].reverse(), boxes, null).kept].sort()) !== JSON.stringify([...plain.kept].sort())) {
-        legs.cull.push('the same labels in another order give another set');
+    // `c`, last in reading order, meets `b`, the first and a kept word; then `d`, held too, meets `c`.
+    const held = [...labels.filter((l) => l.key !== 'c'), { key: 'c', at: { x: 10, y: 90 }, held: true }, { key: 'd', at: { x: 10, y: 95 }, held: true }];
+    const over = cullOverlaps(held, new Map([['a', box(0, 0)], ['b', box(160, 5)], ['c', box(250, 0)], ['d', box(300, 0)]]));
+
+    if (JSON.stringify([...over.kept].sort()) !== '["a","c","d"]' || JSON.stringify([...over.culled]) !== '["b"]') {
+        legs.cull.push(`a held label does not cull the word it meets, or is culled: kept ${JSON.stringify([...over.kept])}, culled ${JSON.stringify([...over.culled])}`);
     }
 }
 

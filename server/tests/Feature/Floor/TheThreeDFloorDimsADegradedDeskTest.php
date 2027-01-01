@@ -6,44 +6,24 @@ use Tests\TestCase;
 
 /**
  * **The 3-D floor dims a degraded desk as the 2-D floor does** — `docs/design/FLOOR.md` § 7.3's treatment column,
- * `docs/design/plan-13033-stage2-3d-floor.md` § 7 (card#13527). `desk-light-probe.mjs` reads `desk/desk-poses.js`'s
+ * `docs/design/plan-13033-stage2-3d-floor.md` § 7 (card#13527) — **and fades a lagging desk's art under it** (`FLOOR.md` § 7.4,
+ * the plan's § 17). `desk-light-probe.mjs` reads `desk/desk-poses.js`'s
  * `LIGHTING`, the 2-D painter's `lighting-*` classes, `floor3d/desk-light.js`'s shader patches and the furniture
  * `floor3d/furniture.js` stands over the floor screen's own scenes of the shipped default, each desk given every
- * lighting in turn.
+ * lighting in turn and every second one the layout's fold-lag fade, and counts each desk's lit instances against the kit files of the pieces placed at it.
  *
  * ⚠ WHAT A GREEN HERE IS NOT: a drawing. That the page draws a degraded desk's furniture, screen and bodies under its
- * lighting, and follows the feed when the lighting changes, is `tools/design/floor3d.browser.mjs`'s `lighting` row; how
- * it looks is an eye's.
+ * lighting, and follows the feed when the lighting changes, is `tools/design/floor3d.browser.mjs`'s `lighting` row, and a
+ * lagging desk's its `lag` row; how it looks is an eye's.
  */
 class TheThreeDFloorDimsADegradedDeskTest extends TestCase
 {
-    use HoldsASceneProbeToItsPlants;
+    use DrivesTheScene;
 
-    protected const PROBE = 'desk-light-probe.mjs';
+    private const PROBE = __DIR__.'/desk-light-probe.mjs';
 
     public function test_green_both_floors_draw_each_lighting_from_one_table_and_every_desk_piece_carries_its_desks(): void
     {
-        $this->assertProbeGreen();
-    }
-
-    public static function plants(): array
-    {
-        return [
-            'the 2-D painter writing its own opacity, not the table\'s' => ['../floor/painter.js',
-                'const rules = [fade === 1 ? null : `opacity:${fade}`,', 'const rules = [fade === 1 ? null : `opacity:0.7`,', 'table'],
-            'the furniture at a desk placed in full light whatever its desk\'s lighting' => ['../floor3d/furniture-placements.js',
-                'desk: desk.key, lighting: desk.lighting', "desk: desk.key, lighting: 'full'", 'furniture'],
-            'the treatment applied before the colour-space conversion' => ['../floor3d/desk-light.js',
-                "replace('#include <colorspace_fragment>', `#include <colorspace_fragment>\\n",
-                "replace('#include <opaque_fragment>', `#include <opaque_fragment>\\n", 'shader'],
-            'a faded desk drawn darker, toward black, not toward the floor' => ['../floor3d/desk-light.js',
-                'export const treatment = (light) => ',
-                'export const treatment = (light) => `gl_FragColor.rgb = mix( vec3( 0.0 ), mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ), ${light}.x );`;'
-                .' export const unplanted = (light) => ', 'shader'],
-            'the floor\'s colour never written to the shared uniform' => ['../floor3d/desk-light.js',
-                'floor.value.set(...rgb);', 'void rgb;', 'shader'],
-            'the uniform never written when a desk\'s lighting is set' => ['../floor3d/desk-light.js',
-                'uniform.value.set(...lightOf(lighting));', 'lightOf(lighting);', 'shader'],
-        ];
+        $this->assertSceneProbeGreen(self::PROBE, ['scene_default']);
     }
 }

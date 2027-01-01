@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mezzanine UX preview — Roster beside the floor (card 15935, static mockup)</title>
+<style>
+:root{--ground:#171a28;--ground-deep:#10121c;--panel:#1f2333;--panel-2:#262b3f;--line:#323850;--ink:#eef0f6;--dim:#aab1c6;--lamp:#ffcf7d;--lamp-dim:#a8834e;--warn:#f0b455;--alarm:#d97b6c;--ok:#57c785;--working:#57c785;--idle:#9aa7c0;--blocked:#f0b455;--stalled:#d97b6c;--unknown:#c9a7e8;--dark:#cbd6d8;--state-ink:#1b1f2b;--cream:#fffaf2;--cream-edge:#e7b98f;--cream-ink:#3b2f2a;--cream-dim:#6b5f58;--floor:#e8dcc4;--wall:#f4ead6;--sage:#9aa982;--radius:10px;--display:Quicksand,ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif;--body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground-deep);color:var(--ink);font-family:var(--body);line-height:1.45}
+h1,h2,h3,h4{font-family:var(--display);margin:0}
+a{color:var(--lamp)}
+.note{max-width:1100px;margin:28px auto 10px;padding:0 20px;color:var(--dim);font-size:14px}
+.note h1{font-size:22px;color:var(--lamp);margin-bottom:6px}
+.note code{font-family:var(--mono);font-size:12.5px;color:var(--ink);background:var(--panel);padding:1px 5px;border-radius:5px}
+.cap{max-width:1400px;margin:26px auto 8px;padding:0 20px;font-family:var(--display);font-weight:700;color:var(--lamp);font-size:15px;letter-spacing:.02em}
+.cap small{font-family:var(--body);font-weight:400;color:var(--dim);font-size:13px;margin-left:8px}
+.frame{max-width:1400px;margin:0 auto 26px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--ground);box-shadow:0 18px 50px rgb(0 0 0/.45)}
+.frame.phone{max-width:390px}
+.shell{display:flex;align-items:center;gap:6px 14px;min-height:56px;padding:0 20px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-family:var(--display);font-weight:700;font-size:21px;color:var(--lamp);text-decoration:none;margin-right:10px}
+.brand svg{width:24px;height:24px}
+.nav{display:flex;gap:4px;margin-right:auto}
+.nav a{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 13px;border-radius:999px;color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;border:1px solid transparent}
+.nav a:hover{border-color:var(--line)}
+.nav a[aria-current]{background:var(--panel-2);border-color:var(--lamp-dim);color:var(--lamp)}
+.pill{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:0 13px;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);color:var(--ink);font-size:14px;text-decoration:none;white-space:nowrap}
+.pill.ok .dot{background:var(--ok)}
+.pill.warn{border-color:var(--warn);color:#ffe3b0}
+.pill.warn .dot{background:var(--warn)}
+.pill.bad{background:#4a2420;border-color:var(--alarm);color:#ffe1db;font-weight:600}
+.pill.bad .dot{background:var(--alarm)}
+.pill.need{background:var(--blocked);border-color:var(--blocked);color:var(--state-ink);font-weight:700}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--dim);flex:none}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--panel-2);border:1px solid var(--line);display:grid;place-items:center;font-family:var(--display);font-weight:700;color:var(--lamp)}
+.sub{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+.sub h2{font-size:18px;margin-right:auto}
+.sub .pill{min-height:30px;font-size:13.5px}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:999px;font-size:12.5px;font-weight:700;color:var(--state-ink);border:1px solid rgb(27 31 43/.35);white-space:nowrap}
+.chip.working{background:var(--working)}.chip.idle{background:var(--idle)}.chip.blocked{background:var(--blocked)}.chip.stalled{background:var(--stalled)}.chip.unknown{background:var(--unknown)}.chip.dark{background:var(--dark)}
+.stage{position:relative;background:radial-gradient(ellipse at center,var(--ground) 0%,var(--ground-deep) 75%);overflow:hidden}
+.room{position:absolute;background:var(--floor);border-radius:4px;box-shadow:0 0 0 3px var(--sage) inset}
+.wallband{position:absolute;left:0;right:0;top:0;background:linear-gradient(var(--wall) 0 62%,#cfdcbb 62% 100%);border-bottom:3px solid var(--sage)}
+.win{position:absolute;top:14%;height:40%;background:#1b2450;border:3px solid #f7efe0;border-radius:3px}
+.desk{position:absolute;width:150px;height:96px}
+.desk .rug{position:absolute;inset:34px 4px 6px 4px;background:#edc9b6;border:2px dashed #fbe9dc;border-radius:10px}
+.desk .top{position:absolute;left:14px;top:52px;width:72px;height:26px;background:#b9774d;border-radius:4px;box-shadow:0 3px 0 #8d5636}
+.desk .mon{position:absolute;left:44px;top:34px;width:38px;height:20px;background:#2d3342;border-radius:3px;border:2px solid #20242f}
+.desk .mon.on{background:#7fd3c4}
+.desk .who{position:absolute;left:12px;top:18px;width:34px;height:40px}
+.desk .plate{position:absolute;left:10px;top:82px;width:80px;height:9px;background:#fff;border:1px solid #8a6f5a;border-radius:2px;font-size:5px;color:#3b2f2a;text-align:center;line-height:8px;font-weight:700}
+.desk .tiny{position:absolute;left:96px;top:26px;font-size:4.5px;line-height:6px;color:#3b2f2a;background:#fffaf2;border:1px solid #8a6f5a;border-radius:4px;padding:2px 3px;white-space:nowrap}
+.tag{position:absolute;display:flex;align-items:center;gap:6px;padding:3px 9px 3px 5px;background:var(--cream);border:1.5px solid var(--cream-edge);border-radius:999px;color:var(--cream-ink);font-size:13px;font-weight:700;box-shadow:0 2px 6px rgb(0 0 0/.25);white-space:nowrap}
+.tag .dot{width:11px;height:11px;border:1px solid rgb(27 31 43/.4)}
+.tag.need{background:#fff0cc;border-color:#d9905a;box-shadow:0 0 0 3px rgb(240 180 85/.45),0 2px 6px rgb(0 0 0/.25)}
+.tag small{font-weight:600;color:var(--cream-dim);font-size:12px}
+.roster{background:var(--panel);border-top:1px solid var(--line);padding:10px 14px 12px}
+.roster header{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+.roster header h3{font-size:15px}
+.roster header span{color:var(--dim);font-size:13px}
+.cards{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.card{flex:0 0 232px;display:grid;grid-template-columns:44px 1fr;gap:2px 10px;padding:9px 11px;background:var(--panel-2);border:1px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none}
+.card:hover,.card:focus-visible{border-color:var(--lamp-dim);outline:none}
+.card.sel{border-color:var(--lamp);box-shadow:0 0 0 2px rgb(255 207 125/.35)}
+.card.need{border-color:var(--blocked);background:#3a3122}
+.card.stuck{border-color:var(--alarm);background:#3a2623}
+.card .face{grid-row:span 3;width:44px;height:48px;align-self:center}
+.card .who{display:flex;align-items:center;gap:7px;font-family:var(--display);font-weight:700;font-size:15px;min-width:0}
+.card .who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .task{font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .age{font-size:12.5px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card.need .age{color:#ffe3b0;font-weight:600}.card.stuck .age{color:#ffd0c7;font-weight:600}
+.side{width:300px;flex:none;background:var(--panel);border-left:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.side .card{flex:none}
+.side h4{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:6px 2px 0}
+.hint{height:24px;display:flex;align-items:center;padding:0 20px;background:var(--panel);border-top:1px solid var(--line);font-family:var(--mono);font-size:12px;color:var(--dim)}
+.legend{max-width:1100px;margin:0 auto 40px;padding:0 20px;color:var(--dim);font-size:13.5px}
+.legend li{margin:3px 0}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="lamp" viewBox="0 0 24 24"><path d="M7 3h10l3 9H4z" fill="#ffcf7d"/><rect x="11" y="12" width="2" height="7" fill="#a8834e"/><rect x="7" y="19" width="10" height="2.4" rx="1.2" fill="#a8834e"/></symbol>
+<symbol id="fox" viewBox="0 0 44 48"><path d="M8 6l8 9h12l8-9 1 16c2 14-5 22-15 22S5 36 7 22z" fill="#e58a4e"/><path d="M12 30c2 8 18 8 20 0-2 9-5 12-10 12s-8-3-10-12z" fill="#fff3e2"/><circle cx="16" cy="24" r="2.6" fill="#2b1d16"/><circle cx="28" cy="24" r="2.6" fill="#2b1d16"/><circle cx="16.8" cy="23.2" r=".9" fill="#fff"/><circle cx="28.8" cy="23.2" r=".9" fill="#fff"/><ellipse cx="22" cy="30" rx="2" ry="1.4" fill="#2b1d16"/><circle cx="11" cy="30" r="2.4" fill="#f6b3a0" opacity=".7"/><circle cx="33" cy="30" r="2.4" fill="#f6b3a0" opacity=".7"/></symbol>
+<symbol id="bun" viewBox="0 0 44 48"><ellipse cx="15" cy="10" rx="4.5" ry="10" fill="#d9d4cf"/><ellipse cx="29" cy="10" rx="4.5" ry="10" fill="#d9d4cf"/><ellipse cx="15" cy="11" rx="2" ry="7" fill="#f3b9c0"/><ellipse cx="29" cy="11" rx="2" ry="7" fill="#f3b9c0"/><ellipse cx="22" cy="30" rx="16" ry="15" fill="#e9e5e0"/><circle cx="16" cy="27" r="2.6" fill="#2b1d16"/><circle cx="28" cy="27" r="2.6" fill="#2b1d16"/><circle cx="16.8" cy="26.2" r=".9" fill="#fff"/><circle cx="28.8" cy="26.2" r=".9" fill="#fff"/><path d="M20 32q2 2 4 0" stroke="#2b1d16" stroke-width="1.4" fill="none" stroke-linecap="round"/><circle cx="11" cy="32" r="2.4" fill="#f6b3a0" opacity=".7"/><circle cx="33" cy="32" r="2.4" fill="#f6b3a0" opacity=".7"/></symbol>
+<symbol id="bear" viewBox="0 0 44 48"><circle cx="10" cy="12" r="6" fill="#8d5a3b"/><circle cx="34" cy="12" r="6" fill="#8d5a3b"/><ellipse cx="22" cy="28" rx="17" ry="16" fill="#a66d48"/><ellipse cx="22" cy="33" rx="8" ry="6" fill="#f1d9bd"/><circle cx="15" cy="25" r="2.6" fill="#2b1d16"/><circle cx="29" cy="25" r="2.6" fill="#2b1d16"/><circle cx="15.8" cy="24.2" r=".9" fill="#fff"/><circle cx="29.8" cy="24.2" r=".9" fill="#fff"/><ellipse cx="22" cy="31" rx="2.2" ry="1.5" fill="#2b1d16"/></symbol>
+<symbol id="frog" viewBox="0 0 44 48"><circle cx="13" cy="14" r="7" fill="#7fb069"/><circle cx="31" cy="14" r="7" fill="#7fb069"/><ellipse cx="22" cy="30" rx="18" ry="14" fill="#8fc27a"/><circle cx="13" cy="14" r="3" fill="#2b1d16"/><circle cx="31" cy="14" r="3" fill="#2b1d16"/><circle cx="14" cy="13" r="1" fill="#fff"/><circle cx="32" cy="13" r="1" fill="#fff"/><path d="M13 32q9 6 18 0" stroke="#2b1d16" stroke-width="1.5" fill="none" stroke-linecap="round"/><circle cx="9" cy="31" r="2.4" fill="#f6b3a0" opacity=".7"/><circle cx="35" cy="31" r="2.4" fill="#f6b3a0" opacity=".7"/></symbol>
+<symbol id="snooze" viewBox="0 0 44 48"><ellipse cx="22" cy="32" rx="18" ry="13" fill="#cfe3d2"/><path d="M11 31q3 2 6 0M27 31q3 2 6 0" stroke="#2b1d16" stroke-width="1.5" fill="none" stroke-linecap="round"/><text x="28" y="14" font-size="11" font-weight="700" fill="#9a8fe0" font-family="sans-serif">z</text><text x="35" y="8" font-size="8" font-weight="700" fill="#9a8fe0" font-family="sans-serif">z</text></symbol>
+<symbol id="chair" viewBox="0 0 44 48"><rect x="12" y="10" width="20" height="22" rx="5" fill="#c9766a"/><rect x="9" y="30" width="26" height="8" rx="3" fill="#b3625a"/><rect x="20" y="38" width="4" height="6" fill="#6b5f58"/></symbol>
+</svg>
+<div class="note"><h1>Slice 1 — the roster beside the floor</h1>
+<p>Static mockup for <code>plan-15935-practical-ux.md</code> § 4. Invented agents and tasks. Every agent on the floor is one card: who, state, task in plain words, how long. Agents that need a person come first and are counted in the browser tab title. The roster takes the space the floor's shape leaves: under a wide floor, beside a tall one.</p></div>
+
+<div class="cap">Wide floor: roster docked under the drawing <small>tab title reads “(2) The Greenhouse · Mezzanine”</small></div>
+<div class="frame">
+<div class="shell"><a class="brand" href="#"><svg><use href="#lamp"/></svg>Mezzanine</a><nav class="nav" aria-label="Mezzanine"><a href="#">Lobby</a><a href="#" aria-current="page">The Greenhouse</a><a href="#">Admin</a></nav><span class="pill need">2 need you</span><span class="pill ok"><span class="dot"></span>Live · all systems normal</span><span class="avatar" title="Account">R</span></div>
+<div class="sub"><h2>The Greenhouse</h2><span class="pill">＋</span><span class="pill">－</span><span class="pill">⤢ Fit</span><span class="pill">3D</span></div>
+<div class="stage" style="height:430px">
+  <div class="wallband" style="height:84px"><div class="win" style="left:24%;width:15%"></div><div class="win" style="left:46%;width:15%"></div><div class="win" style="left:68%;width:15%"></div></div>
+  <div class="room" style="left:6%;top:112px;width:28%;height:132px"></div><div class="room" style="left:36%;top:112px;width:28%;height:132px"></div><div class="room" style="left:66%;top:112px;width:28%;height:132px"></div>
+  <div class="room" style="left:6%;top:262px;width:28%;height:132px"></div><div class="room" style="left:36%;top:262px;width:28%;height:132px"></div><div class="room" style="left:66%;top:262px;width:28%;height:132px"></div>
+  <div class="desk" style="left:9%;top:128px"><div class="rug"></div><svg class="who"><use href="#fox"/></svg><div class="mon on"></div><div class="top"></div></div>
+  <div class="desk" style="left:39%;top:128px"><div class="rug"></div><svg class="who"><use href="#bun"/></svg><div class="mon on"></div><div class="top"></div></div>
+  <div class="desk" style="left:69%;top:128px"><div class="rug"></div><svg class="who"><use href="#bear"/></svg><div class="mon on"></div><div class="top"></div></div>
+  <div class="desk" style="left:9%;top:278px"><div class="rug"></div><svg class="who"><use href="#frog"/></svg><div class="mon on"></div><div class="top"></div></div>
+  <div class="desk" style="left:39%;top:278px"><div class="rug"></div><svg class="who"><use href="#snooze"/></svg><div class="mon"></div><div class="top"></div></div>
+  <div class="desk" style="left:69%;top:278px"><div class="rug"></div><svg class="who"><use href="#chair"/></svg><div class="mon"></div><div class="top"></div></div>
+  <div class="tag need" style="left:9.5%;top:214px"><span class="dot" style="background:var(--blocked)"></span>juniper <small>needs you</small></div>
+  <div class="tag need" style="left:39.5%;top:214px"><span class="dot" style="background:var(--stalled)"></span>pebble <small>stuck</small></div>
+  <div class="tag" style="left:69.5%;top:214px"><span class="dot" style="background:var(--working)"></span>marlow</div>
+  <div class="tag" style="left:9.5%;top:364px"><span class="dot" style="background:var(--working)"></span>tansy</div>
+  <div class="tag" style="left:39.5%;top:364px"><span class="dot" style="background:var(--idle)"></span>fennel</div>
+  <div class="tag" style="left:69.5%;top:364px"><span class="dot" style="background:var(--dark);"></span>quill</div>
+</div>
+<div class="hint">drag to pan · pinch or ctrl+scroll to zoom · arrows · + −</div>
+<section class="roster" aria-label="Agents on this floor">
+  <header><h3>Agents</h3><span><b style="color:var(--blocked)">2 need a person</b> · 6 on this floor</span></header>
+  <div class="cards">
+    <a class="card need sel" href="#"><svg class="face"><use href="#fox"/></svg><div class="who"><b>juniper</b><span class="chip blocked">needs you</span></div><div class="task">Add CSV download to reports</div><div class="age">Needs you since 14:31 · last activity 12m ago</div></a>
+    <a class="card stuck" href="#"><svg class="face"><use href="#bun"/></svg><div class="who"><b>pebble</b><span class="chip stalled">stuck</span></div><div class="task">Tidy the export screen</div><div class="age">Rate limit · last activity 11m ago</div></a>
+    <a class="card" href="#"><svg class="face"><use href="#bear"/></svg><div class="who"><b>marlow</b><span class="chip working">working</span></div><div class="task">Speed up the nightly import</div><div class="age">Running a command · 2m 05s · ⚑ running behind</div></a>
+    <a class="card" href="#"><svg class="face"><use href="#frog"/></svg><div class="who"><b>tansy</b><span class="chip working">working</span></div><div class="task">Write tests for the sign-up form</div><div class="age">Editing signup.test.js · 14s · ⚑ context 91 % full</div></a>
+    <a class="card" href="#"><svg class="face"><use href="#snooze"/></svg><div class="who"><b>fennel</b><span class="chip idle">finished</span></div><div class="task">Fix the broken footer link</div><div class="age">Last activity 42m ago</div></a>
+    <a class="card" href="#"><svg class="face"><use href="#chair"/></svg><div class="who"><b>quill</b><span class="chip dark">gone quiet</span></div><div class="task">Fix the search index</div><div class="age">Not heard from for 2h 06m</div></a>
+  </div>
+</section>
+</div>
+
+<div class="cap">Tall or narrow floor: the same roster docked beside the drawing <small>chosen by which dock draws the floor larger</small></div>
+<div class="frame" style="max-width:1100px">
+<div class="shell"><a class="brand" href="#"><svg><use href="#lamp"/></svg>Mezzanine</a><nav class="nav" aria-label="Mezzanine"><a href="#">Lobby</a><a href="#" aria-current="page">The Greenhouse</a><a href="#">Admin</a></nav><span class="pill need">2 need you</span><span class="pill ok"><span class="dot"></span>Live · all systems normal</span><span class="avatar" title="Account">R</span></div>
+<div style="display:flex">
+<div style="flex:1;min-width:0"><div class="sub"><h2>The Attic</h2><span class="pill">⤢ Fit</span><span class="pill">3D</span></div>
+<div class="stage" style="height:470px">
+  <div class="wallband" style="height:70px;left:18%;right:18%"><div class="win" style="left:40%;width:28%"></div></div>
+  <div class="room" style="left:18%;right:18%;top:86px;height:110px"></div><div class="room" style="left:18%;right:18%;top:206px;height:110px"></div><div class="room" style="left:18%;right:18%;top:326px;height:110px"></div>
+  <div class="desk" style="left:26%;top:92px"><div class="rug"></div><svg class="who"><use href="#fox"/></svg><div class="mon on"></div><div class="top"></div></div>
+  <div class="desk" style="left:26%;top:212px"><div class="rug"></div><svg class="who"><use href="#frog"/></svg><div class="mon on"></div><div class="top"></div></div>
+  <div class="desk" style="left:26%;top:332px"><div class="rug"></div><svg class="who"><use href="#snooze"/></svg><div class="mon"></div><div class="top"></div></div>
+  <div class="tag need" style="left:27%;top:176px"><span class="dot" style="background:var(--blocked)"></span>sorrel <small>needs you</small></div>
+  <div class="tag" style="left:27%;top:296px"><span class="dot" style="background:var(--working)"></span>bramble</div>
+  <div class="tag" style="left:27%;top:416px"><span class="dot" style="background:var(--idle)"></span>thistle</div>
+</div><div class="hint">drag to pan · pinch to zoom</div></div>
+<aside class="side" aria-label="Agents on this floor">
+  <header style="display:flex;gap:8px;align-items:baseline"><h3 style="font-size:15px">Agents</h3><span style="color:var(--blocked);font-size:13px;font-weight:700">1 needs a person</span></header>
+  <h4>Needs a person</h4>
+  <a class="card need" href="#"><svg class="face"><use href="#fox"/></svg><div class="who"><b>sorrel</b><span class="chip blocked">needs you</span></div><div class="task">Rename the billing tables</div><div class="age">Needs you since 09:12 · last activity 5h 19m ago</div></a>
+  <h4>Working</h4>
+  <a class="card" href="#"><svg class="face"><use href="#frog"/></svg><div class="who"><b>bramble</b><span class="chip working">working</span></div><div class="task">Draft the release notes</div><div class="age">Reading notes.md · 8s</div></a>
+  <h4>Resting</h4>
+  <a class="card" href="#"><svg class="face"><use href="#snooze"/></svg><div class="who"><b>thistle</b><span class="chip idle">finished</span></div><div class="task">Update the icons</div><div class="age">Last activity 1h 12m ago</div></a>
+</aside></div></div>
+
+<div class="cap">Phone (slice 7): the floor on top, the roster as a sheet that scrolls with the page</div>
+<div class="frame phone">
+<div class="shell" style="padding:0 12px;min-height:50px"><a class="brand" href="#" style="font-size:18px"><svg><use href="#lamp"/></svg>Mezzanine</a><span style="margin-right:auto"></span><span class="pill need" style="min-height:28px">2</span><span class="pill ok" style="min-height:28px;padding:0 9px"><span class="dot"></span>Live</span><span class="avatar" style="width:28px;height:28px">☰</span></div>
+<div class="stage" style="height:250px">
+  <div class="wallband" style="height:44px"></div>
+  <div class="room" style="left:4%;top:56px;width:29%;height:84px"></div><div class="room" style="left:35.5%;top:56px;width:29%;height:84px"></div><div class="room" style="left:67%;top:56px;width:29%;height:84px"></div>
+  <div class="room" style="left:4%;top:150px;width:29%;height:84px"></div><div class="room" style="left:35.5%;top:150px;width:29%;height:84px"></div><div class="room" style="left:67%;top:150px;width:29%;height:84px"></div>
+  <div class="tag need" style="left:5%;top:110px;font-size:12px;padding:2px 7px 2px 4px"><span class="dot" style="background:var(--blocked)"></span>juniper</div>
+  <div class="tag need" style="left:36.5%;top:110px;font-size:12px;padding:2px 7px 2px 4px"><span class="dot" style="background:var(--stalled)"></span>pebble</div>
+  <div class="tag" style="left:68%;top:110px;font-size:12px;padding:2px 7px 2px 4px"><span class="dot" style="background:var(--working)"></span>marlow</div>
+  <div class="tag" style="left:5%;top:204px;font-size:12px;padding:2px 7px 2px 4px"><span class="dot" style="background:var(--working)"></span>tansy</div>
+  <div class="tag" style="left:36.5%;top:204px;font-size:12px;padding:2px 7px 2px 4px"><span class="dot" style="background:var(--idle)"></span>fennel</div>
+  <div class="tag" style="left:68%;top:204px;font-size:12px;padding:2px 7px 2px 4px"><span class="dot" style="background:var(--dark)"></span>quill</div>
+</div>
+<section class="roster"><header><h3>Agents</h3><span><b style="color:var(--blocked)">2 need a person</b></span></header>
+<div style="display:flex;flex-direction:column;gap:8px">
+  <a class="card need" href="#" style="flex:none"><svg class="face"><use href="#fox"/></svg><div class="who"><b>juniper</b><span class="chip blocked">needs you</span></div><div class="task">Add CSV download to reports</div><div class="age">Needs you since 14:31 · last activity 12m ago</div></a>
+  <a class="card stuck" href="#" style="flex:none"><svg class="face"><use href="#bun"/></svg><div class="who"><b>pebble</b><span class="chip stalled">stuck</span></div><div class="task">Tidy the export screen</div><div class="age">Rate limit · last activity 11m ago</div></a>
+  <a class="card" href="#" style="flex:none"><svg class="face"><use href="#bear"/></svg><div class="who"><b>marlow</b><span class="chip working">working</span></div><div class="task">Speed up the nightly import</div><div class="age">Running a command · 2m 05s</div></a>
+</div></section></div>
+
+<ul class="legend"><li>A card is a link to the desk's own address: a click pans the floor to the desk and opens its card (slice 3).</li><li>An agent that has gone quiet keeps the task it was on. A fault on the agent itself (“⚑ running behind”, “⚑ set-up problem”) is on its card, not only in Details.</li><li>On a phone the health pill keeps a word (“Live”); a problem is a full line under the header, as in the health-line mockup.</li><li>Colour never carries the state alone: every chip has its word, and the two attention tiers also differ by border and wording.</li><li>“⚑ context 91 % full” is the existing context threshold (80 %); a long-running call (10 minutes) flags the same way.</li></ul>
+</body>
+</html>

@@ -4,8 +4,6 @@ namespace Tests\Feature\Fold;
 
 use App\Fold\Badges;
 use App\Fold\Clock;
-use App\Sweep\Sweep;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -102,31 +100,5 @@ class CounterBadgesAreWindowedTest extends FoldTestCase
         $this->fold();
 
         $this->assertSame(1, $this->counter('seq_epoch_change'));
-    }
-
-    /** @return array<string, mixed> */
-    private function seqEvent(int $seq): array
-    {
-        $e = $this->heartbeats(1)[0];
-        $e['seq'] = $seq;
-
-        return $e;
-    }
-
-    private function sweepAt(int $ms): void
-    {
-        Carbon::setTestNow(Carbon::createFromTimestampMs($ms, 'UTC'));
-        app(Sweep::class)->pass();
-    }
-
-    private function nowMs(): int
-    {
-        return Clock::toMs(Clock::sql(now()));
-    }
-
-    /** @return list<string> */
-    private function serverBadges(): array
-    {
-        return json_decode((string) $this->state()->server_badges, true) ?: [];
     }
 }

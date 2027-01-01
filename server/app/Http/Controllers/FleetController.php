@@ -7,6 +7,7 @@ use App\Fold\StateRecompute;
 use App\Http\Controllers\Concerns\ServesAClosedRead;
 use App\Ingest\Counters;
 use App\Read\FleetHealth;
+use App\Read\Headlines;
 use App\Read\IdleHorizon;
 use App\Read\ReadRefusal;
 use App\Read\SeatIdentity;
@@ -14,6 +15,7 @@ use App\Read\SeatObject;
 use App\Read\SeatRow;
 use App\Read\Snapshot;
 use App\Read\TimelineCursor;
+use App\Support\ExceptionFacts;
 use App\Sweep\Predicates;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -22,7 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * `docs/design/FLEET-STATE.md § 8.2`'s four REST endpoints.
+ * `docs/design/FLEET-STATE.md § 8.2`'s fleet REST endpoints.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ EVERY STORE FAILURE ON THIS SURFACE IS A `503`, AND NEVER A `200` WITH LESS FLEET.
@@ -132,7 +134,7 @@ class FleetController extends Controller
             $before = null;
 
             if ($raw !== null) {
-                $before = TimelineCursor::parse((string) $raw);
+                $before = TimelineCursor::parse($raw);
 
                 if ($before === null) {
                     return ReadRefusal::badCursor();
@@ -180,6 +182,15 @@ class FleetController extends Controller
         });
     }
 
+    /** § 8.2.5: the trailing 24 hours in aggregate, for the lobby's notice board. */
+    public function headlines(): JsonResponse
+    {
+        return $this->serve(fn () => [
+            'api_version' => Snapshot::API_VERSION,
+            'server_time' => $this->serverTime(),
+        ] + Headlines::build($this->nowMs()));
+    }
+
     /** § 8.2: "fleet-level health only, NO SEAT DATA … plus the fleet-scoped counters". */
     public function health(): JsonResponse
     {
@@ -190,9 +201,7 @@ class FleetController extends Controller
                 'fleet' => FleetHealth::build($this->nowMs(), withCounters: true),
             ];
         } catch (QueryException $e) {
-            Log::error('mezzanine.read: the fleet store could not be read on /api/fleet/health', [
-                'error' => $e->getMessage(),
-            ]);
+            Log::error('mezzanine.read: the fleet store could not be read on /api/fleet/health', ExceptionFacts::of($e));
 
             // § 8.2.4 declares `db: "down"` with `counters: null` reachable ON THIS OBJECT, and
             // declares five of its other members non-null while every one of them is read from
@@ -207,7 +216,7 @@ class FleetController extends Controller
     /**
      * § 8.5's `feed_gap_detected`, counted from `?resync_from=` and from nothing else.
      *
-     * "The read plane is four `GET`s and a server→client feed; there is no client→server channel
+     * "The read plane is `GET`s and a server→client feed; there is no client→server channel
      * on this surface and this document does not add one … A resync `GET` is otherwise
      * byte-identical to an ordinary drill-down fetch, so WITHOUT THE PARAMETER THE SERVER CANNOT
      * TELL A GAP FROM A PANEL BEING OPENED — and a counter nothing can increment is a counter
@@ -223,7 +232,8 @@ class FleetController extends Controller
     {
         $from = $request->query('resync_from');
 
-        if ($from === null || ! ctype_digit((string) $from)) {
+        // `?resync_from[]=1` arrives as an array, and an absent parameter as null.
+        if (! is_string($from) || ! ctype_digit($from)) {
             return;
         }
 
@@ -259,12 +269,10 @@ class FleetController extends Controller
      * `sweep_seat_error` (card #7832) needs no new home and gets none: it is a `seat_counters`
      * row, and "this plane's `seat_counters` rows" is already what this member returns.
      *
-     * ⛔ EVERY TIMESTAMP THIS MEMBER CARRIES IS THE WIRE'S SPELLING, AND UNTIL card#7342 SIX OF
+     * ⛔ EVERY TIMESTAMP THIS MEMBER CARRIES IS THE WIRE'S SPELLING, AND UNTIL card#7342 SOME OF
      * THEM WERE THE STORE'S. `open_calls`, `attention` and `session` were selected and handed
-     * out as raw rows, so `opened_at`, `orphan_due_at`, `ceiling_at` (a column card#9527 later
-     * dropped), `turn_started_at` and
-     * `last_turn_ended_at` reached a consumer as `2026-08-23 14:23:31.004` — `DATETIME(3)`,
-     * § 6.3's stored form — while every other timestamp on this read plane is § 8.2.1's
+     * out as raw rows, so `opened_at`, `turn_started_at` and `last_turn_ended_at` reached
+     * a consumer as `2026-08-23 14:23:31.004` — `DATETIME(3)`, § 6.3's stored form — while every other timestamp on this read plane is § 8.2.1's
      * `rfc3339_ms`. One response carried BOTH spellings of one fact: `blocked_since` is the
      * promotion of `attention.opened_at` (§ 8.2.1) and goes through `Clock::wire()`, so the
      * drill-down could read the same instant twice and get two different strings.
@@ -318,8 +326,8 @@ class FleetController extends Controller
             'open_calls' => DB::table('calls')->where('seat_ref', $seatRef)->whereNull('closed_at')
                 ->orderByDesc('opened_at')->get([
                     'call_id', 'tool_name', 'descriptor', 'agent_scope', 'parent_call_id',
-                    'is_dispatch', 'title', 'subagent_type', 'activity_state', 'opened_at', 'orphan_due_at',
-                ])->map(fn ($c) => self::onTheWire(self::dispatchActivity($c), ['opened_at', 'orphan_due_at']))->all(),
+                    'is_dispatch', 'title', 'subagent_type', 'activity_state', 'opened_at',
+                ])->map(fn ($c) => self::onTheWire(self::dispatchActivity($c), ['opened_at']))->all(),
             'attention' => self::onTheWire(
                 DB::table('attention_requests')->where('seat_ref', $seatRef)
                     ->whereNull('resolved_at')->orderBy('opened_at')

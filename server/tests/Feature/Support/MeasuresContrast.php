@@ -2,12 +2,7 @@
 
 namespace Tests\Feature\Support;
 
-/**
- * WCAG 2's contrast ratio, in sRGB, for a test that holds a pairing of the sheet's colours to a floor.
- *
- * ⚠ `TheFloorDrawsItsFrameTest::contrast()` and `TheDeskIsReLaidTest::contrast()` are two earlier copies of this
- * formula; they are this trait's to absorb (card#12047 names the consolidation), not a second home for it.
- */
+/** WCAG 2's contrast ratio, in sRGB, for a test that holds a pairing of the sheet's colours to a floor. */
 trait MeasuresContrast
 {
     /** @return array{float, float, float} a `#rrggbb` colour's channels, each 0 to 1 */

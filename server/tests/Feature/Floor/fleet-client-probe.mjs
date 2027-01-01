@@ -14,9 +14,9 @@
  *      "repeat":     N                          // run the same scenario N times IN ONE PROCESS
  *      "browser_clock_ms": N                    // the BROWSER's clock at scenario t=0 (default 0)
  *      "age_ticker": true                       // start `age-readout.js`'s 1 s ticker after start()
- *      "desk_floor": true                       // start `desk/desk-floor.js` after start(): its own
- *                                               //  1 s tick, and `render()` after every settled
- *                                               //  event that is not a tick
+ *      "desk_floor": true                       // run `desk/desk-floor.js` after start(): the 1 s
+ *                                               //  tick over it, and `renderWith()` after every
+ *                                               //  settled event that is not a tick
  *      "floor":      { "key": "<floor>",        // start `floor/floor-screen.js` after start():
  *                      "local_hours": N,        //  `enter()` once, then `render()` after every
  *                      "local_minutes": N,      //  settled event. `local_*` is the VIEWER's civil
@@ -30,10 +30,9 @@
  *                        "box": {width, height} //  SCENE_W/SCENE_H, and — only in a planted control —
  *                      },                       //  a box other than resources/floor/furniture-box.js's
  *                      "asset_failures": [ { "at_ms": N,  //  § 9 F14 as the painter reports it:
- *                        "tileset_images": "<url>" | "assets": [ "<id>", … ] } ],  // every image of
- *                                               //  a held tileset, or the ids named
+ *                        "assets": [ "<id>", … ] } ],  // the ids named
  *                      "panel": [ { "at_ms": N, //  the drill-down's USER actions, on the scenario
- *                        "action": "open" | "close" | "retry" | "more",   // clock: `open` names
+ *                        "action": "open" | "close" | "more",   // clock: `open` names
  *                        "install_id": "…", "seat_id": "…" } ],           // the desk (§ 4.3)
  *                      "viewport": {width, height},  //  the viewer's window in CSS px, which is the
  *                                               //  drawing surface the screen is handed (Appendix B
@@ -70,7 +69,7 @@
  *                                               //  (`age-readout.js`'s ticker, the page's `tickView()`
  *                                               //  painted with the trigger `tick`), `"camera": [ { "at_ms":
  *                                               //  N, "act": "fit" } | { "act": "focus_elevator" } | {
- *                                               //  "act": "focus_board" } | { "act": "scroll", … } | {
+ *                                               //  "act": "scroll", … } | {
  *                                               //  "act": "ctrl_wheel", … } | { "act": "pinch", … } (the
  *                                               //  floor's three) | { "act": "zoom", "notches" } | {
  *                                               //  "act": "drag", "dx", "dy" } | { "act": "resize",
@@ -78,12 +77,14 @@
  *                                               //  `"ride": [ … ]` — the floor's `floor.ride` acts, each
  *                                               //  the lobby screen's method (`lobby.ride`, card#12113),
  *                                               //  recorded in `ride_acts[]` and painted into
- *                                               //  `lobby_renders[]` with the trigger `ride`;
+ *                                               //  `lobby_renders[]` with the trigger `ride`; and
+ *                                               //  `"walks_every_ms": N` the page's walk repaint, read
+ *                                               //  every N ms into `lobby_walks[]`;
  *                                               //  `"local_hours": N, "local_minutes": N` the viewer's
  *                                               //  civil time for the sky, as the floor's
  *      "floor.route": "2d" | "3d"               // the page's route kind, as `floor-page.js` hands it — the
  *                                               //  kind of the cab's floor stops' routes (§ 4.5); absent, `2d`
- *      "floor.lobby_href": "<url>"              // the floor page's own *Back to the lobby* link's href,
+ *      "floor.lobby_href": "<url>"              // the page header's *Mezzanine* link's href,
  *                                               //  handed to the screen as the page hands it (§ 4.5's
  *                                               //  ride, card#11795) — the cab's lobby stop
  *      "floor.ride": [ { "at_ms": N, "act": "ride" | "entered" | "shut" | "choose", "key": "<floor>"|null
@@ -111,12 +112,16 @@
  *                                               //  layout request is still in flight — its
  *                                               //  ResizeObserver, the stream's events and the art's
  *                                               //  answer each ask for a render (`floor/main.js`)
+ *      "floor_tick": true                       // with a `floor`: the page's 1 s tick over it — `advance()`, then
+ *                                               //  `sceneView()` — whose own reads are not recorded; what
+ *                                               //  `advance()` paints is, under `walk end`
+ *      "walk_end_late_ms": N                    // with a `floor`: every end timer fires N ms after the
+ *                                               //  instant it was set for, as a busy tab's does
  *      "reduce":     true                       // § 6.4's `prefers-reduced-motion: reduce`, as a
  *                                               //  page reads it — every § 6.2 row draws its
  *                                               //  reduced-motion form and logs `motion: false`
  *      "durations":  [ <seconds>, … ]           // `formatDuration` sampled on these, for a test's
  *                                               //  expected string — the shipped format, not a copy
- *      "health_counters": [ {…}|null, … ]       // § 5.3's fleet-counters render sampled on these
  *      "recovery":   true                       // FLOOR § 2.2 steps 7–9: construct the client WITH
  *                                               //  its scheduler, on the scenario's queue, so it
  *                                               //  detects a dead feed and re-opens; and the fake
@@ -134,8 +139,11 @@
  *                                               //  keepalive on. Absent, the client sends none
  *    }`
  *   A message entry `{ "at_ms": N, "end": true }` ends the current stream at N — the server closing
- *   it, which a browser reports as `error` — rather than delivering an envelope.
- * stdout — JSON: `{ "runs": [ <one run per repeat> ], "durations": [ … ], "health_counters": [ … ] }`, each run
+ *   it, which a browser reports as `error` — rather than delivering an envelope. A message with `"with_next": true`
+ *   arrives in one tick with the message after it: the page renders once, after both (`wire/live-page.js`).
+ *   or `{ "scenarios": [ <a fixture run>, … ] }`, each replayed in turn in this one process and answered
+ *   with a line of its own, in that order, each line what a payload of that one run prints.
+ * stdout — JSON: `{ "runs": [ <one run per repeat> ], "durations": [ … ] }`, each run
  *   `{ "records": [ … ], "final": <the last record>, "unscripted": [], "listeners": [ {type: n} ],
  *      "pending_timers": N, "rejections": [], "age_renders": [ {at, readouts} ],
  *      "streams": [ {opened_at, open_fired, refused, ended_at, closed_at} ],
@@ -144,6 +152,8 @@
  *      after a ride act (`rideView()`), "ride_acts": [ {at, act, answer, ride, scene_view_ride} ] — each ride act's
  *      answer, the `ride` of the frame painted after it (`null` when it answered `null` and nothing was painted)
  *      and the `ride` of the 1 s tick's scene over that frame's desks (`sceneView()`),
+ *      "lobby_walks": [ {at, walkers, leaves, crossing} ] — the lobby screen's `walks()` at each reading —
+ *      "prop_swaps": [ {at, changes} ] — the act props each dwell's end put into the drawing (§ 6.9), with no paint —
  *      "lobby_renders": [ {at, trigger, frame} ] — `trigger` `render`, `ride` for the frame a page paints
  *      after a ride act (`rideView()`) and `tick` for the 1 s tick's (`tickView()`) — "camera_acts": [ {at,
  *      act, before, after, glide_ms} ] on either page —
@@ -255,12 +265,12 @@ const { keyOf } = await import(pathToFileURL(join(dir, 'seat-key.js')).href);
 const { startAgeTicker } = await import(pathToFileURL(join(dir, 'age-readout.js')).href);
 const { formatDuration } = await import(pathToFileURL(join(dir, 'duration.js')).href);
 const { createAnimationLog } = await import(pathToFileURL(join(dir, 'animation-log.js')).href);
-const { startDeskFloor } = await import(pathToFileURL(join(dir, '..', 'desk', 'desk-floor.js')).href);
+const { DeskFloor } = await import(pathToFileURL(join(dir, '..', 'desk', 'desk-floor.js')).href);
 const { startFloorScreen } = await import(pathToFileURL(join(dir, '..', 'floor', 'floor-screen.js')).href);
 const { statusStrip } = await import(pathToFileURL(join(dir, '..', 'floor', 'status-strip.js')).href);
 const { failureRender } = await import(pathToFileURL(join(dir, 'failure-render.js')).href);
 const { startLobbyScreen } = await import(pathToFileURL(join(dir, '..', 'lobby', 'lobby-screen.js')).href);
-const { healthCounters } = await import(pathToFileURL(join(dir, '..', 'lobby', 'lobby-model.js')).href);
+const { LAST_DAY_PATH } = await import(pathToFileURL(join(dir, '..', 'lobby', 'last-day.js')).href);
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const furniture = await import(pathToFileURL(join(repoRoot, 'resources', 'floor', 'furniture-box.js')).href);
@@ -307,7 +317,7 @@ function substitute(node) {
     return node;
 }
 
-const fx = substitute(JSON.parse(readFileSync(0, 'utf8') || '{}'));
+const input = JSON.parse(readFileSync(0, 'utf8') || '{}');
 
 let rejections = [];
 process.on('unhandledRejection', (error) => {
@@ -319,19 +329,22 @@ const turn = () => new Promise((resolve) => setImmediate(resolve));
 /** More walk-end refreshes at one instant than this is the end timer spinning, never a run's walks ending together. */
 const WALK_END_SPIN = 20;
 
-const runs = [];
-
-for (let i = 0; i < (fx.repeat ?? 1); i++) {
-    runs.push(await replay(fx));
+for (const scenario of input.scenarios ?? [input]) {
+    console.log(JSON.stringify(await answer(substitute(scenario))));
 }
 
-console.log(JSON.stringify({
-    runs,
-    durations: (fx.durations ?? []).map((seconds) => formatDuration(seconds)),
-    // § 5.3's fleet-counters render, sampled on the `counters` objects the caller names — the shipped
-    // function, for AT-D3-14's panel half (`health_counters: [<counters>|null, …]`).
-    health_counters: (fx.health_counters ?? []).map((counters) => healthCounters(counters)),
-}, null, 2));
+async function answer(fx) {
+    const runs = [];
+
+    for (let i = 0; i < (fx.repeat ?? 1); i++) {
+        runs.push(await replay(fx));
+    }
+
+    return {
+        runs,
+        durations: (fx.durations ?? []).map((seconds) => formatDuration(seconds)),
+    };
+}
 
 /**
  * A screen's frame as the run records it: a copy, with the floor model behind the cab's doors (`scene.ride.view`,
@@ -385,7 +398,7 @@ async function replay(scenario) {
     // screen did with the answer.
     // The asset route's requests (Appendix B row 14's tilesets) are awaited inside the render too,
     // so they take the building's transport for the building's reason.
-    const microtask = (path) => path.startsWith('/api/building') || path.startsWith('/art/');
+    const microtask = (path) => path.startsWith('/api/building') || path.startsWith('/art/') || path === LAST_DAY_PATH;
     const buildingPaths = Object.fromEntries(Object.entries(scenario.http ?? {})
         .filter(([path]) => microtask(path)));
     const fleetPaths = Object.fromEntries(Object.entries(scenario.http ?? {})
@@ -420,7 +433,8 @@ async function replay(scenario) {
         clock: () => now,
         again,
     });
-    const buildingHttp = scriptedFetch(buildingPaths, { again });
+    // A lobby asks for the last 24 hours on its own five minutes; a scenario that scripts no answer means none to report.
+    const buildingHttp = scriptedFetch({ [LAST_DAY_PATH]: [{ status: 503, body: {}, times: Infinity }], ...buildingPaths }, { again });
 
     const streams = [];
 
@@ -513,7 +527,7 @@ async function replay(scenario) {
                 callback({ data: JSON.stringify(message.envelope) });
             }
 
-            return 'delivered';
+            return message.with_next === true ? 'delivered with the next' : 'delivered';
         });
     }
 
@@ -542,7 +556,9 @@ async function replay(scenario) {
     const ageRenders = [];
     const deskRenders = [];
     const floorRenders = [];
+    const propSwaps = [];
     const lobbyRenders = [];
+    const lobbyWalks = [];
     const cameraActs = [];
     const log = createAnimationLog();
     let floor = null;
@@ -617,14 +633,13 @@ async function replay(scenario) {
     }
 
     if (scenario.desk_floor === true) {
-        // What each apply render drained, observed at the one drain rather than re-derived: the
-        // desk floor calls `takeWire()` once per `render()`, and never on a tick.
+        const desks = new DeskFloor(client, clock, log, { reduce: scenario.reduce === true });
+        // What each apply render drained: the journal is taken once per apply and handed to
+        // `renderWith()`, as the floor screen does, and never on a tick.
         let drained = [];
-        const takeWire = client.takeWire.bind(client);
-        client.takeWire = () => (drained = takeWire());
         let logged = 0;
 
-        floor = startDeskFloor(client, clock, timersImpl, log, (frame, trigger) => {
+        const draw = (frame, trigger) => {
             const render = { at: now, trigger, frame: JSON.parse(JSON.stringify(frame)) };
 
             // AT-D3-1's per-render record (Appendix B row 15 (c)): what § 11's precedence compares
@@ -646,8 +661,37 @@ async function replay(scenario) {
             }
 
             deskRenders.push(render);
-        }, { reduce: scenario.reduce === true });
+        };
+
+        startAgeTicker(desks, clock, timersImpl, (readouts) => draw(desks.view(readouts), 'tick'));
+        floor = {
+            render: () => {
+                drained = client.takeWire();
+                draw(desks.renderWith(drained), 'apply');
+            },
+        };
     }
+
+    // The page's timers as a screen holds them, on the scenario queue. FLOOR § 6.2's walk note item 4: a walk's last
+    // frame is a paint-only refresh, drawn by the screen under `walk end`, which the loop below never follows with a
+    // render. A layout retry (§ 9 F17) reads the building, and the page renders after every read (`wire/live-page.js`'s
+    // `pageFetch`), so the loop follows that one.
+    const pageTimers = {
+        after: (ms, fire) => schedule(now + ms + (scenario.walk_end_late_ms ?? 0), 'walk end', () => {
+            const asked = buildingHttp.requests.length;
+
+            fire();
+
+            return buildingHttp.requests.length > asked ? 'read' : 'refreshed';
+        }),
+        cancel: (timer) => {
+            const i = timers.indexOf(timer);
+
+            if (i >= 0) {
+                timers.splice(i, 1);
+            }
+        },
+    };
 
     if ((scenario.floor ?? null) !== null) {
         screen = startFloorScreen(client, buildingHttp.fetch, clock, log, (frame, trigger = 'render') => {
@@ -661,23 +705,20 @@ async function replay(scenario) {
             local_time: viewerTime(scenario.floor),
             surface: scenario.floor.viewport ?? HARNESS_SURFACE,
             lobby_href: scenario.floor.lobby_href ?? null,
-            // FLOOR § 6.2's walk note item 4: a walk's last frame, on the scenario queue under its own
-            // label — a paint-only refresh the screen draws through the same callback as `walk end`,
-            // which the loop below never follows with a render.
-            timers: {
-                after: (ms, fire) => schedule(now + ms, 'walk end', () => {
-                    fire();
-
-                    return 'refreshed';
-                }),
-                cancel: (timer) => {
-                    const i = timers.indexOf(timer);
-
-                    if (i >= 0) {
-                        timers.splice(i, 1);
-                    }
-                },
+            swapProps: (changes) => {
+                propSwaps.push({ at: now, changes });
             },
+            timers: pageTimers,
+        });
+    }
+
+    // The floor's 1 s tick (`floor/floor-page.js`'s ticker), in the page's order.
+    if (screen !== null && scenario.floor_tick === true) {
+        startAgeTicker(screen.desks, clock, timersImpl, (readouts) => {
+            const desks = screen.desks.view(readouts);
+
+            screen.advance();
+            screen.sceneView(desks);
         });
     }
 
@@ -737,6 +778,7 @@ async function replay(scenario) {
             reduce: scenario.reduce === true,
             local_time: viewerTime(lobbyRun),
             lobby_href: lobbyRun.lobby_href ?? null,
+            timers: pageTimers,
         });
     }
 
@@ -773,7 +815,7 @@ async function replay(scenario) {
             act,
             answer: answer === null ? null : JSON.parse(JSON.stringify(answer)),
             ride: frame === null ? null : JSON.parse(JSON.stringify(frame.ride)),
-            // The 1 s tick's scene over the same frame, as the page's ticker would draw it now — the floor's `sceneView()`
+            // The 1 s tick's scene over the same frame, as the page's ticker would ask for it now — the floor's `sceneView()`
             // over its desks, the lobby's `tickView()` (whose scene the tick re-reads).
             scene_view_ride: frame === null ? null : JSON.parse(JSON.stringify(
                 screen !== null ? screen.sceneView(frame.desks)?.ride ?? null : lobby.tickView()?.scene?.ride ?? null)),
@@ -801,21 +843,23 @@ async function replay(scenario) {
         });
     }
 
+    if (lobby !== null && lobbyRun.walks_every_ms !== undefined) {
+        for (let at = 0; at <= scenario.until_ms; at += lobbyRun.walks_every_ms) {
+            schedule(at, 'walk read', () => {
+                lobbyWalks.push({ at: now, ...lobby.walks() });
+            });
+        }
+    }
+
     // § 9 F14, as the painter reports it — each an event on the scenario queue, followed by a render
-    // like any other event. `tileset_images` names a HELD tileset and fails every image it declares.
+    // like any other event.
     for (const failure of scenario.floor?.asset_failures ?? []) {
         schedule(failure.at_ms, 'asset failure', () => {
             if (screen === null) {
                 return 'no floor';
             }
 
-            const held = failure.tileset_images === undefined ? null : screen.tilesets().get(failure.tileset_images);
-
-            if (failure.tileset_images !== undefined && held?.tileset === undefined) {
-                throw new Error(`asset_failures names the tileset ${failure.tileset_images}, which the page does not hold`);
-            }
-
-            screen.assetsFailed(held === null ? failure.assets : held.tileset.images);
+            screen.assetsFailed(failure.assets);
 
             return 'reported';
         });
@@ -836,9 +880,6 @@ async function replay(scenario) {
                     break;
                 case 'close':
                     screen.closePanel();
-                    break;
-                case 'retry':
-                    screen.retryPanel();
                     break;
                 case 'more':
                     screen.morePanel();
@@ -912,9 +953,6 @@ async function replay(scenario) {
                     break;
                 case 'focus_elevator':
                     glide = lobby.focusElevator()?.glide_ms ?? null;
-                    break;
-                case 'focus_board':
-                    glide = lobby.focusBoard()?.glide_ms ?? null;
                     break;
                 case 'scroll':
                     ({ consumed } = lobby.pan(scrollDelta(act)));
@@ -1007,8 +1045,8 @@ async function replay(scenario) {
 
         // A tick re-reads ages, a camera act moves the viewer's head, a ride act is the viewer's own ride
         // (§ 4.5), and a walk's end is a paint-only refresh (FLOOR § 6.2's walk note item 4): none is an
-        // apply, and a page renders after none.
-        if (timer.label !== 'age tick' && timer.label !== 'walk end' && !timer.label.startsWith('camera ') && !timer.label.startsWith('ride ')) {
+        // apply, and a page renders after none. Nor does it render between two messages of one tick.
+        if (outcome !== 'delivered with the next' && timer.label !== 'age tick' && timer.label !== 'scene ask' && (timer.label !== 'walk end' || outcome === 'read') && timer.label !== 'walk read' && !timer.label.startsWith('camera ') && !timer.label.startsWith('ride ')) {
             floor?.render();
 
             if (screen !== null) {
@@ -1046,7 +1084,9 @@ async function replay(scenario) {
         age_renders: ageRenders,
         desk_renders: deskRenders,
         floor_renders: floorRenders,
+        prop_swaps: propSwaps,
         lobby_renders: lobbyRenders,
+        lobby_walks: lobbyWalks,
         camera_acts: cameraActs,
         ride_acts: rideActs,
         animation_log: log.rows,

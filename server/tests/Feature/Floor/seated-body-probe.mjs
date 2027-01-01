@@ -8,16 +8,17 @@
  * species of `SPECIES_KEYS` — and each desk's own sitter — is built by the shipped `floor3d/creature-paint.js` at the
  * sitter's height, fitted by the shipped `floor3d/seat-fit.js` and posed as `floor3d/body-paint.js` poses a sitter (the
  * fit's seated form of each pose), and its chair is stood by the shipped `floor3d/furniture-placements.js`. Its points are
- * read through Three's own skinning (`getVertexPosition()`), never through the fit's arithmetic, and held against
- * furniture measured HERE: the desk's box from the world's slab, its chair's boxes from `chairDesk.glb` — the world's
- * `CHAIR` record, held to the file first — and its monitor and lamp from their own files' boxes, each fitted as
- * `floor3d/furniture.js` fits it (`fitted()`).
+ * read through Three's own skinning (`getVertexPosition()`), never through the fit's arithmetic, and held clear of its
+ * furniture: the desk's box from the world's slab; its chair's from `floor/floor-world.js`'s `chairSolids()` at the
+ * chair's placement, which the `chair` leg holds to the kit's file as stood there; and its monitor and lamp from their own
+ * files' boxes, each fitted as `floor3d/furniture.js` fits it (`fitted()`).
  *
  * The legs:
- *   chair   — the world's `CHAIR` record is the kit chair's: its box the file's, and every vertex of the file inside one
- *             of the four boxes the record stands the chair as (the seat, each arm, the back pad).
+ *   chair   — the world's `CHAIR` record is the kit chair's: its box the file's, and every vertex of the file, stood by
+ *             `fitted()` at a chair's placement and at one wider and raised, inside one of the four boxes `chairSolids()`
+ *             gives for that placement (the seat, each arm, the back pad); and `ON_DESK_DEPTH` is the files'.
  *   seated  — no point of a seated body is inside its desk, its chair or its desk's monitor or lamp, in any pose it shows
- *             awake (`AWAKE`) or asleep.
+ *             awake (`awakePoses()`) or asleep.
  *   rest    — a sleeper chosen to slump forward rests its head on the desk: the lowest point of its head over the desk
  *             within the fit's `REST` above the desk's top.
  *   empty   — a chair nobody sits on (a stale or offline desk's) stands behind its own desk, facing it, its front between
@@ -63,7 +64,7 @@ const W = await mod('floor/floor-world.js');
 const { ON_DESK_DEPTH, placementsOf } = await mod('floor3d/furniture-placements.js');
 const { fitted } = await mod('floor3d/furniture.js');
 const { createCreature } = await mod('floor3d/creature-paint.js');
-const { AWAKE, REST, seatFit } = await mod('floor3d/seat-fit.js');
+const { REST, awakePoses, seatFit } = await mod('floor3d/seat-fit.js');
 const { floorBodies } = await mod('floor3d/body-paint.js');
 const { limits } = await mod('floor3d/view-limits.js');
 const { HOME_POLAR, orbitCamera } = await mod('floor3d/camera-frame.js');
@@ -142,35 +143,33 @@ const R = W.CHAIR;
         }
     }
 
-    // the record's boxes in the file's frame: its box's min corner, its front face at the box's max z
-    const { min, max } = CHAIR_FILE.box;
-    const box = (x0, y0, z0, x1, y1, z1) => ({ min: { x: min.x + x0, y: min.y + y0, z: z0 }, max: { x: min.x + x1, y: min.y + y1, z: z1 } });
-    const solids = [
-        box(0, 0, min.z, R.w, R.seat.y, max.z),
-        box(0, R.seat.y, min.z, R.arm.w, R.arm.y, max.z - R.arm.front),
-        box(R.w - R.arm.w, R.seat.y, min.z, R.w, R.arm.y, max.z - R.arm.front),
-        box(0, R.back.y, min.z, R.w, R.h, max.z - R.back.front),
-    ];
-    const grow = (b) => ({ min: { x: b.min.x - 2e-3, y: b.min.y - 2e-3, z: b.min.z - 2e-3 }, max: { x: b.max.x + 2e-3, y: b.max.y + 2e-3, z: b.max.z + 2e-3 } });
-    const v = new Vector3();
-    let outside = 0, all = 0;
+    // the file stood at its own proportions, and 1.8 times as wide with its seat a tenth higher: inside its boxes at both
+    const own = (R.w / 2 - R.arm.w) * W.CHAIR_SCALE;
 
-    CHAIR_FILE.scene.traverse((o) => {
-        if (o.isMesh) {
-            const p = o.geometry.getAttribute('position');
+    for (const [name, half, seat] of [['at its own proportions', own, W.SEAT_Y_U], ['wider and raised', 1.8 * own, 1.1 * W.SEAT_Y_U]]) {
+        const p = W.chairAt(0, 0, half, seat);
+        const stands = fitted(CHAIR_FILE.box, p);
+        const solids = Object.values(W.chairSolids(p)).map(({ min, max }) => new Box3(new Vector3().copy(min), new Vector3().copy(max)).expandByScalar(2e-3));
+        const v = new Vector3();
+        let outside = 0, all = 0;
 
-            for (let i = 0; i < p.count; i++) {
-                v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
-                all++;
-                outside += solids.some((b) => { const g = grow(b); return v.x >= g.min.x && v.x <= g.max.x && v.y >= g.min.y && v.y <= g.max.y && v.z >= g.min.z && v.z <= g.max.z; }) ? 0 : 1;
+        CHAIR_FILE.scene.traverse((o) => {
+            if (o.isMesh) {
+                const position = o.geometry.getAttribute('position');
+
+                for (let i = 0; i < position.count; i++) {
+                    v.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld).applyMatrix4(stands);
+                    all++;
+                    outside += solids.some((b) => b.containsPoint(v)) ? 0 : 1;
+                }
             }
+        });
+
+        printed.chairVertices = all;
+
+        if (all === 0 || outside > 0) {
+            legs.chair.push(`${outside} of ${all} vertices of ${FILES.chair}, stood ${name}, lie outside the seat, arms and back pad chairSolids() gives`);
         }
-    });
-
-    printed.chairVertices = all;
-
-    if (all === 0 || outside > 0) {
-        legs.chair.push(`${outside} of ${all} vertices of ${FILES.chair} lie outside the CHAIR record's seat, arms and back pad`);
     }
 }
 
@@ -268,7 +267,7 @@ for (const { run, i, scene } of scenes) {
     // ── empty: a chair nobody sits on stands at its desk, facing it, pushed back no farther than the sitter's line ──
     for (const desk of world.desks.filter((d) => d.chair !== null && !seated.includes(d))) {
         const p = (placedEmpty.get('chair') ?? []).find((q) => q.desk === desk.key);
-        const b = placedBox(CHAIR_FILE.box, p);
+        const b = Object.values(W.chairSolids(p)).reduce((all, { min, max }) => all.expandByPoint(min).expandByPoint(max), new Box3());
         const line = desk.slab.back - (desk.slab.front - desk.slab.back) / 2;
         const where = `[${run} #${i}] ${desk.key}`;
 
@@ -300,15 +299,13 @@ for (const { run, i, scene } of scenes) {
             const fit = seatFit(c, C, desk);
             const placed = placementsOf(world, [], null, new Map([[desk.key, fit.chair]]));
             const at = (kind) => (placed.get(kind) ?? []).find((p) => p.desk === desk.key) ?? null;
-            const chairM = fitted(CHAIR_FILE.box, at('chair'));
-            const { min, max } = CHAIR_FILE.box;
-            const chairBox = (x0, y0, z0, x1, y1, z1) => new Box3().setFromPoints([min.x + x0, min.x + x1].flatMap((x) => [min.y + y0, min.y + y1].flatMap((y) => [z0, z1].map((z) => new Vector3(x, y, z).applyMatrix4(chairM)))));
+            const chair = W.chairSolids(at('chair'));
             const solids = [
                 ['its desk', deskBox],
-                ['its chair\'s seat', chairBox(0, 0, min.z, R.w, R.seat.y, max.z)],
-                ['its chair\'s left arm', chairBox(0, R.seat.y, min.z, R.arm.w, R.arm.y, max.z - R.arm.front)],
-                ['its chair\'s right arm', chairBox(R.w - R.arm.w, R.seat.y, min.z, R.w, R.arm.y, max.z - R.arm.front)],
-                ['its chair\'s back', chairBox(0, R.back.y, min.z, R.w, R.h, max.z - R.back.front)],
+                ['its chair\'s seat', chair.seat],
+                ['its chair\'s left arm', chair.armL],
+                ['its chair\'s right arm', chair.armR],
+                ['its chair\'s back', chair.back],
                 ...DESK_ITEMS.flatMap(([name, kind, file]) => (at(kind) === null ? [] : [[`its ${name}`, placedBox(file.box, at(kind))]])),
             ];
             // what may hide a face: the desk's box, and the monitor's and the lamp's own triangles where they stand
@@ -330,7 +327,7 @@ for (const { run, i, scene } of scenes) {
             mesh.position.set(desk.sitter.at.x, desk.sitter.at.y, desk.sitter.at.z);
             mesh.rotation.set(0, 0, 0);
 
-            for (const pose of [...AWAKE, 'asleep']) {
+            for (const pose of [...awakePoses(C), 'asleep']) {
                 c.pose(fit.pose(pose));
                 mesh.updateMatrixWorld(true);
                 mesh.skeleton.update();

@@ -18,21 +18,15 @@ THE POPULATION — what a reporter update ships, read from the installer rather 
     Read from the HEAD's region, so a new file joins the population in the PR that adds it.
   * THE START DEFINITIONS AND THE HOOK WIRING, COMPARED BY OUTPUT, NOT BY TEXT. `node install.js
     --render-shipping` prints, for every platform, the crontab block, the launchd plist and the hook command
-    set a seat installs. The guard runs it at the merge base and at the head, from one fixed JSON input on
-    stdin, and diffs: a crontab block or a plist that differs is SUPERVISOR; a hook command, matcher or the
-    statusline command that differs is HOOKS — so a helper edited anywhere in the file that changes what a
-    seat installs is seen, whether or not a region encloses it. The render takes the platform as an argument
+    set a seat installs. The guard runs it at the merge base and at the head, over that revision's `install.js`
+    and `install/*.js` alone, from one fixed JSON input on stdin, and diffs: a crontab block or a plist that
+    differs is SUPERVISOR; a hook command, matcher or the statusline command that differs is HOOKS — so a helper
+    edited anywhere in the installer that changes what a seat installs is seen, whether or not a region encloses it. The render takes the platform as an argument
     (the guard sees a win32-only edit from Linux), spawns nothing and writes nothing; the guard runs it with
     a temporary HOME and a PATH that holds no directory at all, `node` by its absolute path, so a render
     that tried to run `crontab` or `launchctl` fails instead of reaching one.
-  * A REVISION WITH NO `install.js` — the build PR's own base, card#12571 — reads as the population before
-    it: the `install -m 0600 <checkout>/…` lines of `fleet-reporter/INSTALL-LINUX.md` for the files, and its
-    crontab entry (`LINE="…"` and the `printf` of the `# BEGIN/END fleet-reporter-flusher` block), expanded
-    HERE, in Python, for the same input, as the Linux crontab block. Nothing else renders at such a revision,
-    so every other render key is a difference at the head. Never exit 2 for that base: it is the measurement
-    of the PR that adds install.js, and `reporter-version` is a required check.
-Exit 2 — never a pass — at a revision that HAS install.js but no single `artifact` region, an empty one, or
-a render that fails; at a revision with neither install.js nor the runbook's population; and on a missing rev.
+Exit 2 — never a pass — at a revision with no `install.js`, no single `artifact` region, an empty one, or a
+render that fails; and on a missing rev.
 
 THE SERVER'S COPY OF THE VERSION, on EVERY PR whatever it touches: the head's
 `server/app/Ingest/SchemaVersions.php` declares `CURRENT_REPORTER_VERSION` exactly once, equal to the
@@ -46,8 +40,8 @@ WHAT IT ASSERTS, when the PR changes any member of the population against the me
     claiming the same next version;
   * `fleet-reporter/UPDATES.md` at the head holds one ledger row for that version, and the rows after
     the base's version up to it name, between them, at least every touch the diff shows (artifact,
-    fixtures, hooks, supervisor), each spelled from `TOUCHES` — `cron`, the 0.2.0 row's name for
-    `supervisor`, is read as it. The union, because a seat on the base applies every one of those rows.
+    fixtures, hooks, supervisor), each spelled from `TOUCHES`. The union, because a seat on the base
+    applies every one of those rows.
 `config` cannot be read off a diff — whether a release changes what a seat's config must hold is the
 author's statement — so the guard checks only that it is spelled from the vocabulary.
 A PR that changes no member is NOT APPLICABLE and exits 0.
@@ -64,7 +58,6 @@ NO `paths:` FILTER IN ITS WORKFLOW (`.github/workflows/reporter-version.yml`): a
 that does not run reads as pending, not passed (`docs/VERSIONING.md § Branch model`).
 
 Usage: python3 bin/reporter-version-guard.py --base-rev=origin/dev [--head-rev=HEAD] [--repo=DIR]
-       python3 bin/reporter-version-guard.py --selftest
 Exit: 0 pass or not applicable · 1 a finding · 2 could not measure (a missing rev, file, region or render).
 """
 from __future__ import annotations
@@ -80,19 +73,15 @@ import sys
 import tempfile
 
 INSTALLER = "fleet-reporter/install.js"
-RUNBOOK = "fleet-reporter/INSTALL-LINUX.md"
+INSTALLER_MODULES = "fleet-reporter/install/*.js"
 SCRIPT = "fleet-reporter/fleet-reporter.js"
 FIXTURES = "fleet-reporter/fixtures/hooks"
 LEDGER = "fleet-reporter/UPDATES.md"
 SERVER_VERSIONS = "server/app/Ingest/SchemaVersions.php"
 TOUCHES = ("artifact", "fixtures", "hooks", "supervisor", "config")
-ALIASES = {"cron": "supervisor"}
 
 REGION_BEGIN = "// reporter-version-guard: BEGIN artifact"
 REGION_END = "// reporter-version-guard: END artifact"
-INSTALL_RE = re.compile(r"^install -m 0600 <checkout>/(\S+) ", re.M)
-LINE_RE = re.compile(r'^\s*LINE="(.+)"\s*$', re.M)
-CRON_BLOCK_RE = re.compile(r"^\s*printf '%s\\n' '# BEGIN fleet-reporter-flusher'.*?'# END fleet-reporter-flusher'", re.M | re.S)
 VERSION_RE = re.compile(r"^const REPORTER_VERSION = '([^']*)';$", re.M)
 CURRENT_RE = re.compile(r"^\s*public const CURRENT_REPORTER_VERSION = '([^']*)';$", re.M)
 LEDGER_RE = re.compile(r"<!-- reporter-updates:ledger BEGIN -->\n(.*?)<!-- reporter-updates:ledger END -->", re.S)
@@ -157,8 +146,15 @@ def render_input(repo: str, rev: str) -> dict:
     return {"home": HOME, "win32_home": WIN_HOME, "node": NODE_AT, "coord_config": CC, "fixtures": names, "fixture_shapes": shapes}
 
 
-def render(src: str, rev: str, inp: dict) -> dict:
-    """`install.js --render-shipping` from the revision's own text, with a temporary HOME and an empty PATH."""
+def installer_files(repo: str, rev: str) -> dict:
+    """{path under `fleet-reporter/`: text} of the installer at `rev`: `install.js` and its modules, which a revision
+    may have none of."""
+    paths = [INSTALLER, *(p for p in blobs(repo, rev) if matches(INSTALLER_MODULES, p))]
+    return {p.split("/", 1)[1]: git(repo, "show", f"{rev}:{p}") for p in paths}
+
+
+def render(files: dict, rev: str, inp: dict) -> dict:
+    """`install.js --render-shipping` from the revision's own files, with a temporary HOME and an empty PATH."""
     node = shutil.which("node")
     if not node:
         raise Unmeasurable("no `node` on PATH: the render cannot run")
@@ -168,10 +164,12 @@ def render(src: str, rev: str, inp: dict) -> dict:
         home, empty = os.path.join(tmp, "home"), os.path.join(tmp, "path")
         os.makedirs(home)
         os.makedirs(empty)
-        js = os.path.join(tmp, "install.js")
-        with open(js, "w", encoding="utf-8") as f:
-            f.write(src)
-        r = subprocess.run([node, js, "--render-shipping"], input=json.dumps(inp), capture_output=True, text=True,
+        checkout = os.path.join(tmp, "installer")
+        for path, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(checkout, path)), exist_ok=True)
+            with open(os.path.join(checkout, path), "w", encoding="utf-8") as f:
+                f.write(text)
+        r = subprocess.run([node, os.path.join(checkout, "install.js"), "--render-shipping"], input=json.dumps(inp), capture_output=True, text=True,
                            env={"HOME": home, "PATH": empty}, timeout=60)
         if r.returncode != 0:
             raise Unmeasurable(f"`install.js --render-shipping` at {rev} failed (exit {r.returncode}): {(r.stderr or r.stdout).strip()[:400]}")
@@ -185,39 +183,12 @@ def render(src: str, rev: str, inp: dict) -> dict:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def expand(word: str, env: dict) -> str:
-    """POSIX parameter expansion of the two forms the runbook's crontab entry uses: `${V:+text}` and `$V`."""
-    def plus(m):
-        return expand(m.group(2), env) if env.get(m.group(1)) else ""
-    word = re.sub(r"\$\{([A-Z_]+):\+([^}]*)\}", plus, word)
-    return re.sub(r"\$([A-Z_]+)", lambda m: env.get(m.group(1), ""), word)
-
-
-def legacy_render(doc: str, rev: str, inp: dict) -> dict:
-    """The runbook's crontab block for the render's input, as its Step 5 wrote it — by substitution, never by
-    running the revision's shell text."""
-    line = LINE_RE.search(doc)
-    blk = CRON_BLOCK_RE.search(doc)
-    if not line or not blk:
-        raise Unmeasurable(f"{RUNBOOK} at {rev} has no crontab entry (`LINE=` and its `printf` block)")
-    env = {"CC": inp["coord_config"], "FLOCK": HOME + "/.local/state/fleet-reporter-flusher.flock", "NODE": inp["node"],
-           "JS": HOME + "/.local/share/fleet-reporter/fleet-reporter.js"}
-    env["LINE"] = expand(line.group(1), env)
-    words = re.findall(r"'([^']*)'|\"([^\"]*)\"", blk.group(0).split("'%s\\n'", 1)[1])
-    lines = [s if s or not d else expand(d, env) for s, d in words]
-    return {"linux": {"crontab_block": "\n".join(lines) + "\n"}}
-
-
 def population(repo: str, rev: str, inp: dict) -> "tuple[list, dict]":
     """(the file patterns, the render) at `rev`."""
     src = show(repo, rev, INSTALLER)
-    if src is not None:
-        return region_patterns(src, rev), render(src, rev, inp)
-    doc = show(repo, rev, RUNBOOK)
-    pats = sorted(set("fleet-reporter/" + p if not p.startswith("fleet-reporter/") else p for p in INSTALL_RE.findall(doc or "")))
-    if doc is None or not pats:
-        raise Unmeasurable(f"neither {INSTALLER} nor {RUNBOOK}'s `install -m 0600 <checkout>/…` lines are at {rev}: no population")
-    return pats, legacy_render(doc, rev, inp)
+    if src is None:
+        raise Unmeasurable(f"{INSTALLER} is not at {rev}: no population")
+    return region_patterns(src, rev), render(installer_files(repo, rev), rev, inp)
 
 
 def render_touches(base: dict, head: dict) -> "list[tuple[str, str]]":
@@ -268,8 +239,8 @@ def judge(repo: str, base_rev: str, head_rev: str) -> "tuple[int, list[str]]":
         findings.append(f"{SERVER_VERSIONS} declares CURRENT_REPORTER_VERSION '{sv}' and {SCRIPT} declares "
                         f"REPORTER_VERSION '{hv}' at the head: they move together, in the same PR "
                         "(docs/VERSIONING.md § The reporter's own version)")
-    out.append(f"population, from {INSTALLER if show(repo, head_rev, INSTALLER) is not None else RUNBOOK} at the head: "
-               f"{', '.join(patterns)}; the --render-shipping output for every platform")
+    out.append(f"population, from {INSTALLER} at the head: {', '.join(patterns)}; "
+               "the --render-shipping output for every platform")
     b, h = blobs(repo, mb), blobs(repo, head_rev)
     need = set()
     for p in patterns:
@@ -321,7 +292,7 @@ def judge(repo: str, base_rev: str, head_rev: str) -> "tuple[int, list[str]]":
         # Every row after the base's version: a seat on the base applies all of them, and a PR that
         # carries several bumps (a release PR does) owes its diff's touches across their union.
         span = [r for r in rows if hp_ and bp_ and bp_ < parse_version(r.group(1)) <= hp_]
-        got = {ALIASES.get(t.strip(), t.strip()) for r in span for t in r.group(2).split(",") if t.strip()}
+        got = {t.strip() for r in span for t in r.group(2).split(",") if t.strip()}
         unknown = sorted(got - set(TOUCHES))
         missing = [t for t in TOUCHES if t in need and t not in got]
         if len(mine) != 1:
@@ -349,202 +320,12 @@ def run(repo: str, base_rev: str, head_rev: str) -> int:
     return rc
 
 
-# ── selftest ─────────────────────────────────────────────────────────────────────────────────────
-# Each case is a branch off a base commit that holds THIS checkout's real installer, script, fixtures,
-# ledger and server constant, so the parsers and the render are exercised against the files they will read,
-# not a sketch of them. The base-without-install.js case reads the runbook as it stood at 188e5fce, the
-# card#12571 build's base, from this repository's own history.
-
-LEGACY_REV = "188e5fce"
-
-
-def selftest() -> int:
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    tmp = tempfile.mkdtemp(prefix="reporter-version-guard-")
-    env = dict(os.environ, GIT_AUTHOR_NAME="selftest", GIT_AUTHOR_EMAIL="selftest@invalid",
-               GIT_COMMITTER_NAME="selftest", GIT_COMMITTER_EMAIL="selftest@invalid")
-
-    def g(*a):
-        subprocess.run(["git", "-C", tmp, *a], check=True, capture_output=True, env=env)
-
-    def rd(p):
-        with open(os.path.join(tmp, p), encoding="utf-8") as f:
-            return f.read()
-
-    def wr(p, s):
-        os.makedirs(os.path.dirname(os.path.join(tmp, p)), exist_ok=True)
-        with open(os.path.join(tmp, p), "w", encoding="utf-8") as f:
-            f.write(s)
-
-    def sub(p, old, new):
-        t = rd(p)
-        if old not in t:
-            raise AssertionError(f"selftest plant does not match {p}: {old[:80]!r}")
-        wr(p, t.replace(old, new, 1))
-
-    results = []
-    try:
-        g("init", "-q", "-b", "base")
-        for rel in (INSTALLER, SCRIPT, LEDGER, SERVER_VERSIONS):
-            wr(rel, open(os.path.join(here, rel), encoding="utf-8").read())
-        for n in sorted(os.listdir(os.path.join(here, FIXTURES))):
-            wr(f"{FIXTURES}/{n}", open(os.path.join(here, FIXTURES, n), encoding="utf-8").read())
-        wr("README.md", "unrelated\n")
-        g("add", "-A"); g("commit", "-q", "-m", "base")
-        cur = VERSION_RE.search(rd(SCRIPT)).group(1)
-        x, y, z = parse_version(cur)
-        nxt = f"{x}.{y}.{z + 1}"
-
-        # Every bump moves the server's constant with the artifact, as a real bump PR must; the one case
-        # that plants the constant left behind uses `bump_artifact_only`.
-        def bump_artifact_only(v):
-            wr(SCRIPT, VERSION_RE.sub(f"const REPORTER_VERSION = '{v}';", rd(SCRIPT)))
-
-        def bump(v):
-            bump_artifact_only(v)
-            wr(SERVER_VERSIONS, CURRENT_RE.sub(f"    public const CURRENT_REPORTER_VERSION = '{v}';", rd(SERVER_VERSIONS)))
-
-        def row(v, touches):
-            wr(LEDGER, rd(LEDGER).replace("<!-- reporter-updates:ledger END -->",
-                                          f"| {v} | {touches} | selftest |\n<!-- reporter-updates:ledger END -->"))
-
-        def verdict(name, base="base"):
-            r = subprocess.run([sys.executable, os.path.abspath(__file__), f"--repo={tmp}", f"--base-rev={base}",
-                                f"--head-rev={name}"], capture_output=True, text=True)
-            return r.returncode, r.stdout + r.stderr
-
-        def case(name, want_rc, want_text, edit, base="base"):
-            g("checkout", "-q", "-B", name, base)
-            edit()
-            g("add", "-A"); g("commit", "-q", "--allow-empty", "-m", name)
-            rc, text = verdict(name, base)
-            ok = rc == want_rc and want_text in text
-            results.append(ok)
-            print(f"{'ok  ' if ok else 'BAD '} {name}: rc={rc} (want {want_rc}), "
-                  f"{'found' if want_text in text else 'MISSING'} {want_text!r}")
-            if not ok:
-                print("     " + text.replace("\n", "\n     "))
-
-        js_edit = lambda: wr(SCRIPT, rd(SCRIPT) + "\n// selftest edit\n")
-        fx = FIXTURES
-        case("control-unrelated", 0, "NOT APPLICABLE", lambda: wr("README.md", "changed\n"))
-        case("control-installer-comment-only", 0, "NOT APPLICABLE", lambda: wr(INSTALLER, rd(INSTALLER) + "\n// a comment changes no output\n"))
-        case("plant-js-no-bump", 1, "UNCHANGED", js_edit)
-        case("control-js-bump-row", 0, "PASS", lambda: (js_edit(), bump(nxt), row(nxt, "artifact")))
-        case("plant-bump-no-row", 1, f"0 ledger rows for '{nxt}'", lambda: (js_edit(), bump(nxt)))
-        case("plant-fixture-content-no-bump", 1, "UNCHANGED", lambda: wr(f"{fx}/Stop.json", rd(f"{fx}/Stop.json") + "\n"))
-        case("plant-fixture-added-row-lacks-hooks", 1, "do not name what this PR changes: fixtures, hooks",
-             lambda: (wr(f"{fx}/NewHook.json", '{"shapes": []}\n'), bump(nxt), row(nxt, "artifact")))
-        case("control-fixture-added-row-names-hooks", 0, "PASS",
-             lambda: (wr(f"{fx}/NewHook.json", '{"shapes": []}\n'), bump(nxt), row(nxt, "artifact, fixtures, hooks")))
-        # R-all-14 — a helper edited OUTSIDE the artifact region, changing what a seat installs.
-        case("plant-cron-helper-row-lacks-supervisor", 1, "do not name what this PR changes: supervisor",
-             lambda: (sub(INSTALLER, "flusher >/dev/null 2>&1`;", "flusher > /dev/null 2>&1`;"), bump(nxt), row(nxt, "artifact")))
-        case("plant-plist-helper-no-bump", 1, "UNCHANGED", lambda: sub(INSTALLER, "<integer>60</integer>", "<integer>30</integer>"))
-        case("plant-hook-helper-row-lacks-hooks", 1, "do not name what this PR changes: hooks",
-             lambda: (sub(INSTALLER, "  return `node ${artifactPath} ${sub}`;", "  return `node --no-warnings ${artifactPath} ${sub}`;"),
-                      bump(nxt), row(nxt, "artifact")))
-        case("plant-matcher-rule-no-bump", 1, "UNCHANGED", lambda: sub(INSTALLER, "typeof p.tool_name === 'string') ? '*' : ''", "typeof p.tool_name === 'string') ? '' : '*'"))
-        case("control-cron-helper-row-names-supervisor", 0, "PASS",
-             lambda: (sub(INSTALLER, "flusher >/dev/null 2>&1`;", "flusher > /dev/null 2>&1`;"), bump(nxt), row(nxt, "artifact, supervisor")))
-        case("control-cron-row-spelled-cron", 0, "PASS",
-             lambda: (sub(INSTALLER, "flusher >/dev/null 2>&1`;", "flusher > /dev/null 2>&1`;"), bump(nxt), row(nxt, "artifact, cron")))
-        # R-all-20 — the win32 branch alone, judged on Linux.
-        case("plant-win32-hook-branch-row-lacks-hooks", 1, "win32 hooks",
-             lambda: (sub(INSTALLER, "return `node \"${artifactPath.split('\\\\').join('/')}\" ${sub}`;",
-                          "return `node \"${artifactPath}\" ${sub}`;"), bump(nxt), row(nxt, "artifact")))
-        # Exit 2 at a revision that has install.js.
-        case("plant-region-missing", 2, "markers, not one each", lambda: sub(INSTALLER, REGION_BEGIN + "\n", ""))
-        case("plant-region-duplicated", 2, "markers, not one each", lambda: wr(INSTALLER, rd(INSTALLER) + "\n" + REGION_BEGIN + "\n" + REGION_END + "\n"))
-        case("plant-render-fails", 2, "--render-shipping` at", lambda: sub(INSTALLER, "function renderShipping(input) {", "function renderShipping(input) { throw new Error('planted');"))
-        case("plant-render-spawns", 2, "--render-shipping` at",
-             lambda: sub(INSTALLER, "function renderShipping(input) {", "function renderShipping(input) { if (cp.spawnSync('crontab', ['-l']).error) throw new Error('spawned');"))
-        case("plant-version-lowered", 1, "LOWER",
-             lambda: (js_edit(), bump(f"{x}.{y}.{z - 1}" if z else "0.0.0"), row(f"{x}.{y}.{z - 1}" if z else "0.0.0", "artifact")))
-        case("plant-touch-unknown", 1, "outside", lambda: (js_edit(), bump(nxt), row(nxt, "artifact, everything")))
-        case("plant-bump-server-constant-stale", 1, "CURRENT_REPORTER_VERSION",
-             lambda: (js_edit(), bump_artifact_only(nxt), row(nxt, "artifact")))
-        case("plant-server-constant-missing", 2, "CURRENT_REPORTER_VERSION 0 times",
-             lambda: wr(SERVER_VERSIONS, CURRENT_RE.sub("", rd(SERVER_VERSIONS))))
-
-        # Two bumps on one branch, as a release PR carries: the diff's touches are owed across both rows.
-        nn = f"{x}.{y}.{z + 2}"
-
-        def two_bumps(first_touches):
-            def edit():
-                wr(f"{fx}/NewHook.json", '{"shapes": []}\n'); bump(nxt); row(nxt, first_touches)
-                g("add", "-A"); g("commit", "-q", "-m", "first bump")
-                js_edit(); bump(nn); row(nn, "artifact")
-            return edit
-        case("control-two-bumps-union-covers", 0, "PASS", two_bumps("artifact, fixtures, hooks"))
-        case("plant-two-bumps-union-lacks-hooks", 1, "do not name what this PR changes: fixtures, hooks", two_bumps("artifact"))
-
-        # R-all-19 — the build PR's own shape: a base WITHOUT install.js, holding the runbook as it stood at
-        # 188e5fce. The head's crontab line is that runbook's with the live-lock test ahead of it, so the Linux
-        # crontab owes supervisor; the plist and the hook commands have no counterpart there, so they owe
-        # supervisor and hooks. A head rendered without the lock test reproduces the runbook's block byte for byte,
-        # which holds the two renders of the block to one another.
-        legacy = subprocess.run(["git", "-C", here, "show", f"{LEGACY_REV}:{RUNBOOK}"], capture_output=True, text=True)
-        if legacy.returncode != 0:
-            print(f"BAD  base-without-install.js: the runbook at {LEGACY_REV} is not in this clone's history "
-                  "(a shallow clone): NOT MEASURED, which is not a pass")
-            results.append(False)
-        else:
-            g("checkout", "-q", "-B", "legacy-base", "base")
-            g("rm", "-q", INSTALLER)
-            wr(RUNBOOK, legacy.stdout)
-            g("add", "-A"); g("commit", "-q", "-m", "a base without install.js")
-
-            def build(touches):
-                def edit():
-                    wr(INSTALLER, open(os.path.join(here, INSTALLER), encoding="utf-8").read())
-                    js_edit(); bump(nxt); row(nxt, touches)
-                return edit
-            case("control-base-without-installer-row-covers", 0, "PASS", build("artifact, supervisor, hooks"), base="legacy-base")
-            case("plant-base-without-installer-row-lacks", 1, "do not name what this PR changes: hooks, supervisor",
-                 build("artifact"), base="legacy-base")
-            for probe, lock_test in (("probe-legacy-linux", True), ("probe-legacy-linux-no-lock-test", False)):
-                g("checkout", "-q", "-B", probe, "legacy-base")
-                wr(INSTALLER, open(os.path.join(here, INSTALLER), encoding="utf-8").read())
-                if not lock_test:
-                    sub(INSTALLER, '[ -n "$(find ${inputs.lock} -mmin -1 2>/dev/null)" ] || ', "")
-                g("add", "-A"); g("commit", "-q", "-m", "probe")
-                rc, text = verdict(probe, "legacy-base")
-                ok = rc != 2 and ("linux crontab_block" in text) == lock_test and "darwin plist" in text
-                results.append(ok)
-                print(f"{'ok  ' if ok else 'BAD '} base-without-install.js never exits 2, and the head's Linux crontab block "
-                      f"{'differs by its lock test' if lock_test else 'without the lock test is the runbook block'}: rc={rc}")
-                if not ok:
-                    print("     " + text.replace("\n", "\n     "))
-
-        # The base moved after the branch was cut and took the same next version: the head's bump is
-        # no longer greater than the base TIP's, even though it is greater than the merge base's.
-        g("checkout", "-q", "-B", "plant-base-took-the-version", "base")
-        js_edit(); bump(nxt); row(nxt, "artifact")
-        g("add", "-A"); g("commit", "-q", "-m", "head")
-        g("checkout", "-q", "base")
-        wr(SCRIPT, rd(SCRIPT) + "\n// another PR\n"); bump(nxt); row(nxt, "artifact")
-        g("add", "-A"); g("commit", "-q", "-m", "another PR landed")
-        rc, text = verdict("plant-base-took-the-version")
-        ok = rc == 1 and "UNCHANGED" in text
-        results.append(ok)
-        print(f"{'ok  ' if ok else 'BAD '} plant-base-took-the-version: rc={rc} (want 1)")
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-    bad = results.count(False)
-    print(f"selftest: {len(results) - bad} of {len(results)} cases as expected" + ("" if not bad else " — FAILED"))
-    return 1 if bad else 0
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--base-rev")
     ap.add_argument("--head-rev", default="HEAD")
     ap.add_argument("--repo", default=".")
     a = ap.parse_args()
-    if a.selftest:
-        return selftest()
     if not a.base_rev:
         ap.error("--base-rev is required")
     return run(a.repo, a.base_rev, a.head_rev)

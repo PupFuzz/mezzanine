@@ -90,7 +90,7 @@ class TheSessionIsKeptAliveWhileTheStreamIsConnectedTest extends TestCase
     {
         $result = $this->replay('keepalive_connected', null, ['session_lifetime_ms' => null]);
 
-        $this->assertSame([], $this->sentAt($result), 'a client handed no lifetime sent a keepalive');
+        $this->assertSame([], $this->requestTimes($result, self::PATH), 'a client handed no lifetime sent a keepalive');
     }
 
     /** @return array<string, string> */
@@ -105,8 +105,8 @@ class TheSessionIsKeptAliveWhileTheStreamIsConnectedTest extends TestCase
         ));
         $defects = [];
 
-        if ($this->sentAt($result) !== $want) {
-            $defects['sent'] = 'keepalives at ['.implode(', ', $this->sentAt($result)).'], not ['.implode(', ', $want).']';
+        if ($this->requestTimes($result, self::PATH) !== $want) {
+            $defects['sent'] = 'keepalives at ['.implode(', ', $this->requestTimes($result, self::PATH)).'], not ['.implode(', ', $want).']';
         }
 
         return $defects;
@@ -120,8 +120,8 @@ class TheSessionIsKeptAliveWhileTheStreamIsConnectedTest extends TestCase
         $defects = [];
 
         // The first is answered 204 and the second 401; nothing may follow the second.
-        if ($this->sentAt($result) !== [$every, 2 * $every]) {
-            $defects['sent'] = 'keepalives at ['.implode(', ', $this->sentAt($result)).'], not ['.$every.', '.(2 * $every).']';
+        if ($this->requestTimes($result, self::PATH) !== [$every, 2 * $every]) {
+            $defects['sent'] = 'keepalives at ['.implode(', ', $this->requestTimes($result, self::PATH)).'], not ['.$every.', '.(2 * $every).']';
         }
 
         if (($result['final']['failure']['sign_in'] ?? null) === null) {
@@ -149,8 +149,8 @@ class TheSessionIsKeptAliveWhileTheStreamIsConnectedTest extends TestCase
         // `feed.close{reason:"session"}` at 25 s: the keepalives at 10 and 20 s, and none after.
         $want = array_values(array_filter([$every, 2 * $every, 3 * $every], static fn (int $at): bool => $at < 25000));
 
-        if ($this->sentAt($result) !== $want) {
-            $defects['sent'] = 'keepalives at ['.implode(', ', $this->sentAt($result)).'], not ['.implode(', ', $want).']';
+        if ($this->requestTimes($result, self::PATH) !== $want) {
+            $defects['sent'] = 'keepalives at ['.implode(', ', $this->requestTimes($result, self::PATH)).'], not ['.implode(', ', $want).']';
         }
 
         if (($result['final']['failure']['sign_in'] ?? null) === null) {
@@ -162,28 +162,6 @@ class TheSessionIsKeptAliveWhileTheStreamIsConnectedTest extends TestCase
         }
 
         return $defects;
-    }
-
-    /**
-     * The scenario instants at which a keepalive was issued.
-     *
-     * @param  array<string, mixed>  $result
-     * @return list<int>
-     */
-    private function sentAt(array $result): array
-    {
-        $seen = 0;
-        $at = [];
-
-        foreach ($result['records'] as $record) {
-            $count = count(array_filter($record['requests'], static fn (string $p): bool => $p === self::PATH));
-
-            for (; $seen < $count; $seen++) {
-                $at[] = $record['at'];
-            }
-        }
-
-        return $at;
     }
 
     private function intervalMs(string $run): int

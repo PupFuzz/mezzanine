@@ -54,6 +54,7 @@
  * `discrepancyState()` and issues no fetch of its own, so one disagreement costs one request.
  */
 
+import { Backoff, CADENCE_MS } from './backoff.js';
 import { request } from './building.js';
 import { clockOffsetMs } from './duration.js';
 import { DiscrepancyBudget } from './discrepancy-budget.js';
@@ -114,12 +115,6 @@ export const FEED_VERSION = 4;
 /** § 9 F1: "no message of any kind for 45 s" — D2 § 8.3's three heartbeat intervals. */
 export const SILENCE_MS = 45000;
 
-/** § 2.2 / § 9 F1: the one cadence the client polls and re-opens at. */
-export const CADENCE_MS = 10000;
-
-/** § 2.2: `unavailable`'s backed-off cadence doubles from `CADENCE_MS` to this ceiling. */
-export const BACKOFF_CEILING_MS = 80000;
-
 /** § 2.2's reload grace, derived at § 12's row of that name. */
 export const RELOAD_GRACE_MS = 60000;
 
@@ -153,12 +148,6 @@ export const KEEPALIVE_SHARE = 4;
  * keepalive into a request loop, so the interval is capped here.
  */
 const MAX_TIMER_MS = 2147483647;
-
-/** Every `t` D2 § 8.3 publishes. Anything else is D2's forward-compatibility case: ignore and count. */
-const KNOWN_TYPES = new Set([
-    'seat.delta', 'seat.retired', 'fleet.health', 'feed.heartbeat', 'fleet.reload', 'feed.close',
-    'room.map', 'building.layout', 'coord.round',
-]);
 
 /**
  * § 3.5's removal line: "naming the seat, the **reason** and the **time** — the two its payload
@@ -213,7 +202,10 @@ export class FleetClient {
     /** keys with a seat fetch (resync or insert) in flight. */
     #pendingSeats = new Set();
 
-    /** `connecting` until the first snapshot answers; then `live`, or `snapshot-failed` for good. */
+    /**
+     * Until a snapshot is applied: `connecting` while a read is out, `snapshot-failed` once the newest one has
+     * failed and until the next is issued. Then `live`, which nothing leaves.
+     */
     #phase = 'idle';
 
     /** The held `fleet{}`'s envelope `server_time` — Appendix A T40's filter reads it. */
@@ -302,8 +294,8 @@ export class FleetClient {
 
     #keepaliveTimer = null;
 
-    /** The next backed-off interval. */
-    #backoff = CADENCE_MS;
+    /** `unavailable`'s backed-off cadence (§ 2.2). */
+    #backoff = new Backoff();
 
     /** The last message of any kind: `{ at: browser ms, server_time }`, or `null`. */
     #lastMessage = null;
@@ -410,9 +402,6 @@ export class FleetClient {
             down_cause: this.#mode === 'down' ? this.#downCause : null,
             silent: now - since >= SILENCE_MS,
             connected: stream !== null && stream.opened && !stream.ended,
-            stream_opened: stream?.opened ?? false,
-            stream_spoke: stream?.spoke ?? false,
-            stream_refused: stream?.refused ?? false,
             last_message: this.#lastMessage === null ? null : Object.freeze({ ...this.#lastMessage }),
             store: this.#store === null ? null : Object.freeze({ ...this.#store }),
             refusal: this.#refusal === null ? null : Object.freeze({ ...this.#refusal }),
@@ -628,15 +617,14 @@ export class FleetClient {
      * ⛔ `refreshing` ANSWERS "CAN A CHECK FOR THIS PAIR STILL RUN", NOT "HAS ONE RUN YET". Once
      * the budget has spent the pair and no discovery is in flight for it, the one check this pair
      * gets has already run and has not resolved the disagreement — saying *refreshing* past that
-     * point claims a refresh that is not happening. And once `phase` has left `'live'` for good no
-     * check can EVER run again, because the discrepancy check is only reached from a live
-     * dispatch: a client in `snapshot-failed` has no population to compare until the recovery's
-     * next cold read succeeds, so claiming a pending refresh there is claiming one nothing can start.
+     * point claims a refresh that is not happening. And while `phase` is not `'live'` no check
+     * runs (`#check()`): a client in `snapshot-failed` has no population to compare until a later cold
+     * read succeeds, so claiming a pending refresh there is claiming one nothing can start.
      *
      * ⚠ ONE REACHABLE STATE IS NOT CLOSED BY THAT, AND IS NAMED RATHER THAN DESIGNED AROUND: a
      * `live` page whose feed has quietly died has an unspent pair and no heartbeat coming, and
      * this still reports `refreshing: true` until § 9 F1's 45 s pass. From then the status strip
-     * says *feed down — polling* (`feed.silent`, `wire/status-strip.js`), and every poll is itself
+     * says *feed down — polling* (`feed.silent`, `floor/status-strip.js`), and every poll is itself
      * a full snapshot, so the disagreement is re-read on the 10 s cadence either way.
      */
     discrepancyState() {
@@ -871,7 +859,7 @@ export class FleetClient {
 
     /**
      * 45 s of silence. Inside the reload grace, clause (2) applies instead and the mode is left alone
-     * — the *reconnecting* the strip then reads is `wire/status-strip.js`'s, from `feed.silent`.
+     * — the *reconnecting* the strip then reads is `floor/status-strip.js`'s, from `feed.silent`.
      */
     #silenceElapsed() {
         this.#silenceTimer = null;
@@ -920,7 +908,7 @@ export class FleetClient {
             this.#poll();
         }
 
-        this.#schedule(this.#mode === 'backoff' ? this.#nextBackoff() : CADENCE_MS);
+        this.#schedule(this.#mode === 'backoff' ? this.#backoff.next() : CADENCE_MS);
     }
 
     /**
@@ -967,7 +955,7 @@ export class FleetClient {
         this.#cancel(this.#graceTimer);
         this.#retryTimer = null;
         this.#graceTimer = null;
-        this.#backoff = CADENCE_MS;
+        this.#backoff.reset();
         this.#mode = 'normal';
         this.#line('stream re-opened — feed live');
         this.#note('feed.established', 'applied', { server_time: envelope.server_time ?? null });
@@ -993,7 +981,7 @@ export class FleetClient {
                 // F5: the store cannot be read. F4's statement, immediately, and the BACKED-OFF cadence.
                 this.#store = { server_time: this.#store?.server_time ?? serverTime ?? null };
                 this.#mode = 'backoff';
-                this.#schedule(this.#nextBackoff());
+                this.#schedule(this.#backoff.next());
 
                 return;
             case 'reload':
@@ -1105,15 +1093,6 @@ export class FleetClient {
         this.#retryTimer = this.#after(ms, () => this.#rerun());
     }
 
-    /** § 2.2's backed-off cadence: 10, 20, 40, 80, and 80 thereafter. */
-    #nextBackoff() {
-        const delay = this.#backoff;
-
-        this.#backoff = Math.min(this.#backoff * 2, BACKOFF_CEILING_MS);
-
-        return delay;
-    }
-
     /** The injected scheduler, or nothing at all without one. */
     #after(ms, fn) {
         return this.#timers === null ? null : this.#timers.after(Math.max(0, ms), fn);
@@ -1152,9 +1131,10 @@ export class FleetClient {
             return;
         }
 
-        // D2 § 2.2: a snapshot `503` is `fleet_unavailable` — the store could not be read.
+        // D2 § 2.2: a snapshot `503` is `fleet_unavailable` — the store could not be read. A web server in
+        // front of the application answers one with a page of its own, which carries no instant.
         if (res.status === 503) {
-            this.#store = { server_time: res.body.server_time ?? null };
+            this.#store = { server_time: res.body?.server_time ?? null };
         } else {
             this.#refusal = { status: res.status, error: typeof res.body?.error === 'string' ? res.body.error : null };
         }
@@ -1163,7 +1143,7 @@ export class FleetClient {
         // attempt failing, and the loop's next attempt is already scheduled.
         if (!discovery && this.#mode === 'normal') {
             this.#mode = 'backoff';
-            this.#schedule(this.#nextBackoff());
+            this.#schedule(this.#backoff.next());
         }
     }
 
@@ -1459,19 +1439,14 @@ export class FleetClient {
                 this.#note(envelope.t, 'applied', {
                     server_time: envelope.server_time,
                     install_id: round?.install_id ?? null,
-                    // § 11's `cause` for A19/A20/A22 — the post's identity.
-                    coord_ref: round?.post_ref ?? null,
                     round,
                 });
                 break;
             }
             default:
-                // D2 § 8.3: an unrecognised `t` is ignored AND COUNTED. Every known `t` has its own
-                // case above, so what reaches here is unrecognised.
-                if (!KNOWN_TYPES.has(envelope.t)) {
-                    this.#unknownTypes++;
-                }
-
+                // D2 § 8.3: an unrecognised `t` is ignored AND COUNTED. Every `t` it publishes has its
+                // own case above, so what reaches here is unrecognised.
+                this.#unknownTypes++;
                 this.#note(envelope.t, 'ignored', { server_time: envelope.server_time });
                 break;
         }

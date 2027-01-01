@@ -22,8 +22,8 @@ three look questions are now seat rulings the operator can reverse.
 the draw order is one total order over them (rows far to near, a row boundary's bodies between the rows it
 parts, outer to inner within a row), so `tileRegions()`, the stacking question r2's A1 named, the pre-split,
 the pairwise graph and its topological sort, the cycle split and the long-side wall rule are gone from the
-3D path (§ 3.2, § 3.3), and the tool re-prints every count from the cells and checks the order against an
-exact ray cast; **cut 2** — the press-time `fetchLayout()` (r2's A2) is deleted and the rule it broke is
+3D path (§ 3.2, § 3.3), and the design round's planning tool printed every count from the cells and checked the order
+against an exact ray cast; **cut 2** — the press-time `fetchLayout()` (r2's A2) is deleted and the rule it broke is
 stated: the door view's data fetching writes nothing a screen reads as a fact, and its only failure signal is
 `bare` (§ 4, § 6's S8). The minors that survive the cuts are folded (m-b's complete retarget list, m-c's
 `deskSlab(foot)`, m-f, m-g, m-h, m-i, m-j); m-d and m-e are dissolved by cut 1 and say so where they stood.
@@ -184,7 +184,7 @@ The floor is composed exactly as the floor page composes it — the same calls, 
 | each room's map and the hallway's | `Building#room(id).held.map` where the room is not mapless (§ 5); `placeRooms(rooms, extents, hallway)` → origins, `extent`, `draw_order` | the **floor plane**: one slab the size of the extent, Z from 0 to `extent.height · SCALE`, X from `(threshold.x − extent.x − extent.width) · SCALE` on the rider's left to `(threshold.x − extent.x) · SCALE` = 74 px · SCALE ≈ 103 cm on the right; a gap between side-by-side rooms (`ROOM_GAP_PX`) is plain floor. **The hallway** (a planned floor only) is read as the floor page reads it — a grid at the floor's origin, seeded with the floor's key (scene.js:1357 `grids.push({ install_id: null, map: input.hallway, origin: { x: 0, y: 0 }, seed: frame.floor.key })`), its own extent standing in for a footprint (scene.js:1385's fallback) — so its cells enter the rows below; it contributes no walls of its own, as a corridor is open to the rooms along it. No live floor is planned, so § 7's planned fixture is where this is first exercised |
 | each room's **footprint** (`placeRooms()`'s `footprint`, never the union extent) | arithmetic | the room's **walls**, full height (222 cm), as planes on the footprint's edges: the **far wall** along its bottom edge, a body of zero depth on that row boundary; the **side walls** along its left and right edges, planes of zero width **cut into row strips** so each strip takes its place in § 3.3's order (an interior side wall — a room's edge with another room beyond it — stands between the eye and that room's contents and must be painted after them and before its own). Each room its own, so two rooms of different heights or an L-shaped plan get walls where their rooms end and nowhere else; two rooms whose footprints share an edge contribute one coincident strip per row, drawn once (identical strips deduped). **A footprint's TOP edge is the band the rider stands in**, behind the eye, and is never drawn |
 | `wall` cells, one by one | `mapTiles()` cells whose `kind` is `wall`, placed on the grid by their tile index (§ 3.3's *On the grid*) | a **box per cell**, the cell's own 8 px square (11 cm): a **wall** (222 cm) where the cell lies on its room's footprint edge — its left, right or bottom edge — else a **partition** (§ 12's *Partition height*, 120 cm). **A cell in the footprint's TOP ROW is the near wall** — the author outlining the room along the band — and is not drawn, as the footprint's top edge is not: drawn, it would stand at `Z = 0` across the doorway and fill it. **A cell under a desk's slab is not drawn**: the desk stands on it, as the floor page draws the slab over the run (reachable: an author pastes a map with a wall tile under a slot through the console, F21's own route). The rule's one artefact, accepted: where an interior partition meets the perimeter, its end cell lies on the edge and is a 222-cm post 11 cm wide — against the perimeter wall, which the plan's § 3.5 already accepts as a wainscot |
-| `accent` cells | `mapTiles()` cells whose `kind` is `accent`, **merged along each row** by `door-view.js`'s own `rowRuns()` — adjacent cells of one row, one rect; a dozen lines, and NOT `tileRegions()`, which is the floor page's lattice-and-draw-order region pass with `misordered()` behind it and stays in `scene.js` | flat **accent runs** on the floor plane, in the theme's accent colour, drawn before every body and in no order among themselves (coplanar and disjoint). Without the merge the solo-agents floor is `node tools/design/door-view-plan.mjs <solo-agents.tmj>`'s *accent cells* figure of polygons; with it, its *runs* figure |
+| `accent` cells | `mapTiles()` cells whose `kind` is `accent`, **merged along each row** by `door-view.js`'s own `rowRuns()` — adjacent cells of one row, one rect; a dozen lines, and NOT `tileRegions()`, which is the floor page's lattice-and-draw-order region pass with `misordered()` behind it and stays in `scene.js` | flat **accent runs** on the floor plane, in the theme's accent colour, drawn before every body and in no order among themselves (coplanar and disjoint). Without the merge the solo-agents floor was 16,206 polygons, one per accent cell, and with it 222, one per run, as the design round's planning tool printed on 2026-11-08 (§ 3.3's *Evidence*) |
 | each room's `desks` objects | `mapDesks(map)`; **`deskSlab(foot)`** (m-c) — the desk's rect from the furniture box's BOTTOM-LEFT point `foot`: `{ x: foot.x + ART_W / 2 − 90, y: foot.y − 100, w: 180, h: 60 }`. `deskRects()` computes that rect inline today as `{ x: mid − 90, y: H − 100, w: 180, h: 60 }` (desk-layout.js:442, 451) and calls `deskSlab({ x: 0, y: H })` after slice 1; the door view calls `deskSlab({ x: slot.x, y: slot.y + slot.h })` — the slot's bottom-left, where `slotOrigin()` anchors the box — so the box's height cancels and the view needs neither the box (`FURNITURE_BOX`, loaded by the floor painter alone) nor `slotOrigin()`. `deskRects()`'s `character` argument is the creature tree's `SCENE_W × SCENE_H`, which only the character rects read and the lobby does not load; the door view never calls `deskRects()` | an **empty desk** per slot, two bodies: its **top**, the slab's rect 0–76 cm high, legs drawn as marks on its near face; its **monitor's back**, `monitorFrame(slab)`'s width (96 px — the one rect `deskRects()`'s `frame` is, hoisted beside `deskSlab()` in slice 2) at the slab's page-right end — **the rider's LEFT third** (the page's right is the rider's left, § 3.1) — one cell deep on the slab's near edge (the page's `y: slab − 46` is up the page, toward the rider), 76–147 cm. Each body is cut into row strips (§ 3.3). Prisms in the theme's `PALETTE.view` colours; no chair, character or seat key: § 6.3's scenery rule, and a chair's back over an empty desk adds a body for no reading the operator named |
 | standing kinds — `theme.kinds` less **`PLANE_KINDS`** (m-a: hoisted with `mapTiles()`), as `buildScene()` derives `standing` (scene.js:1379 `const standing = theme.kinds.filter(...)`) | `mapTiles()` cells with `kind`; **`sceneryInput(cell, seed)`** — the document input `buildScene()` builds inline today (scene.js:1454–1461 — `{ kind, w, h, seed, index }`, plus `RESTROOM_PLATES` for the restroom door at :1460), hoisted so both callers hand the theme one shape; the theme's `scenery()` document from it | a **billboard**: the theme's own drawing of the piece, a body of zero depth standing on the cell's floor line at `(X, Z)` of the cell's bottom edge — a row boundary — `w · SCALE` wide and `h · SCALE` tall, shown as an `<image href="data:…">` exactly as the floor shows it (§ 10.6 item 2's asset shape) |
 | the theme | `floorTheme(floor, registry)` (house theme for `null`; house theme under F23's notice for an unshipped name); the module's `PALETTE` | the view's colour carriers (§ 3.4); no module held ⇒ § 5's bare room in the sheet's tokens |
@@ -321,12 +321,13 @@ in `map-tiles.js` reds in slice 1.
   deleted, and with them r2's A1 (the tool's stacked rects were never the build's bodies — now the cells
   are, on both sides), m-d (every body has a place; nothing is reported as a defect or falls back to the bare
   room) and m-e (there is nothing to detect).
-- **Evidence (re-printed by the tool).** ⚠ The tool's ray cast below SKIPS a pair one ray meets at one depth — a
-  tie — and that is how M1 passed it: a coplanar piece and far wall were never measured. The build's check
-  (`tools/design/door-view.selftest.mjs`, § 10) counts every tie against the order its shared plane owes. `node tools/design/door-view-plan.mjs <map.tmj>` builds the bodies
-  above from a map and checks the order against an EXACT RAY CAST — 4,000 rays from the eye through the
-  doorway; for every pair of bodies one ray meets at different depths the nearer must be painted later — and
-  prints the violations per order, for this order and two others: the nearest-point sort over the same
+- **Evidence (the design round's).** The figures here are what a planning tool printed on 2026-11-08; the repository
+  does not hold it, and the check that runs is the build's, `tools/design/door-view.selftest.mjs` (§ 10). ⚠ The planning
+  tool's ray cast SKIPPED a pair one ray meets at one depth — a tie — and that is how M1 passed it: a coplanar piece and
+  far wall were never measured. The build's check counts every tie against the order its shared plane owes. The
+  planning tool built the bodies above from a map and checked the order against an EXACT RAY CAST — 4,000 rays from the
+  eye through the doorway; for every pair of bodies one ray meets at different depths the nearer must be painted later — and
+  printed the violations per order, for this order and two others: the nearest-point sort over the same
   bodies, and *pieces last* (every billboard after every other body, the floor page's plane-then-scenery
   habit). On 2026-11-08 over the three live maps its `ray cast` lines read `row violations 0` on each;
   `piecesLast violations 73 — bookcase@8,416 painted over partition ×50; bookcase@8,552 painted over
@@ -346,7 +347,7 @@ in `map-tiles.js` reds in slice 1.
 - **Inside the doorway always:** the whole view is drawn into `clippedTo()`'s group, as the office and the
   lobby are; the existing checks (`officeDefects`' clip leg, `seamDefects`) hold it.
 - **Cost, derived rather than asserted.** The model is one pass over `mapTiles()`'s cells and one sort; the
-  paint is one pass over the sorted bodies. The counts are the tool's `bodies` and `faces inside the
+  paint is one pass over the sorted bodies. The counts are the planning tool's `bodies` and `faces inside the
   frustum` lines — on 2026-11-08: default `bodies 534 … inside the doorway's frustum 181`, `per cell 160
   over 80 cells … desk-strip faces 57; billboards 3`, accent runs `0 of 39` in the frustum; aimla `510 … 208`,
   `per cell 267 over 116 cells; merged along row runs 162 over 81 runs; desk-strip faces 27; billboards 4`,
@@ -354,7 +355,7 @@ in `map-tiles.js` reds in slice 1.
   77 runs; desk-strip faces 60; billboards 0`, accent `74 of 222`. So the heaviest live floor paints about
   five hundred SVG nodes per model, once per model and memoised (§ 4); no per-frame work. **Merging faces
   along a row run** (adjacent same-class cells of one row as one body — the run inherits the row and takes
-  `min |X|` over its span, so the order is unchanged) is the optimisation the tool prices beside the per-cell
+  `min |X|` over its span, so the order is unchanged) is the optimisation the planning tool priced beside the per-cell
   figure; it is NOT in the build: it halves the face count on aimla and solo-agents and buys nothing on the
   default (every wall in its frustum runs along Z), and five hundred nodes is under what the floor page
   paints for one room. Accent needs its row merge regardless (16,206 cells on solo-agents); that merge is
@@ -393,16 +394,14 @@ in `map-tiles.js` reds in slice 1.
 
 ### 3.5 The three examples, verified against the live maps
 
-The plans below are printed by `tools/design/door-view-plan.mjs` over the live store's maps and the shipped
-default (`node tools/design/door-view-plan.mjs <map.tmj>` after dumping a room's map with the `tinker` line
-in its header): it reads `resources/floor/tiles/floor-plane.tsx` for each gid's `kind`, classifies each
-`wall` CELL as WALL or PARTITION by § 3.2's per-cell rule, and converts to the rider's frame with
+The plans below were printed on 2026-11-08 by the design round's planning tool (§ 3.3's *Evidence*) over the live
+store's maps and the shipped default: it read `resources/floor/tiles/floor-plane.tsx` for each gid's `kind`, classified
+each `wall` CELL as WALL or PARTITION by § 3.2's per-cell rule, and converted to the rider's frame with
 `SCALE = 200/144` and the seam at `x = 74`; the tables below quote its lines, which group a column or row of
-same-class cells on one line FOR PRINTING ONLY (the model never merges them). It is a design-time reader kept
-independent of the build's `door-view.js` so the two can be compared; it assumes a single-room floor, which
-every floor on the sandbox is. One character is 32 px; `#` wall, `.` accent, `D` a desk slot's
+same-class cells on one line FOR PRINTING ONLY (the model never merges them). It assumed a single-room floor, which
+every floor on the sandbox was. One character is 32 px; `#` wall, `.` accent, `D` a desk slot's
 outline, `P` the reserved desk, letters standing kinds, `E` the threshold; the plans are ABRIDGED to the rows
-that carry a wall, a desk edge or the threshold (the tool prints every row). The cm columns are what the
+that carry a wall, a desk edge or the threshold (the tool printed every row). The cm columns are what the
 rider's frame makes of them: `X` positive to the RIGHT. Sight lines are from the eye at `(0, 155, −120)`.
 
 **sola — the shipped default (`resources/floor/default.tmj`, 1784 × 696 px, studio).**
@@ -449,7 +448,7 @@ wainscot and not a defect.)
 | the row of wall cells `x8..512 y376..384` — 63 cells, none on a footprint edge → PARTITION, 120 cm (the cell at `x0` in that row is the perimeter column's, a WALL) | `X −608..+92 cm` at `Z 522..533 cm` | **the PM's cubicle wall in the distance**: 5.2 m ahead, crossing the whole view (half-width 294 cm there), a 120-cm panel with the room's far wall 4.5 m behind it; 63 bodies in one row, painted outer to inner |
 | desk #3, reserved `pm` (slab `X −306..−56`, `Z 815..899 cm`) | behind the partition | the sight line over the panel's top from the eye at `(155 cm, Z −120)` reaches the desk at `155 − 35 · (815 + 120) / (522 + 120) ≈ 104 cm`: its top (76 cm) is hidden and the monitor's back (to ~147 cm) shows over the panel. A 150-cm panel would hide the desk entirely — § 12's *Partition height* row is where that is decided |
 | the column of wall cells `x608..616 y376..688` (39 cells, interior → PARTITION) and its last cell `y688..696` on the footprint's bottom edge (→ a 222-cm WALL post, § 3.2's accepted artefact, standing against the far wall) | `X −753..−742 cm`, `Z 522..967 cm` | the cubicle's far side, left, past the partition |
-| the bookcase at `x8..80`, foot `y528` (`Z 733 cm`, `X −8..+92 cm`) against the right wall, BEHIND the partition | | **the pair the order's RED is pinned on**: a billboard on the boundary `y = 528`, painted before the partition's row (`y376..384`) by the row key; *pieces last* would paint it over the panel — the tool's `piecesLast violations 73` on this map |
+| the bookcase at `x8..80`, foot `y528` (`Z 733 cm`, `X −8..+92 cm`) against the right wall, BEHIND the partition | | **the pair the order's RED is pinned on**: a billboard on the boundary `y = 528`, painted before the partition's row (`y376..384`) by the row key; *pieces last* would paint it over the panel — the planning tool's `piecesLast violations 73` on this map |
 | the lounge nook (`bookcase@208,0`, `plant@288,0`, `aquarium@376,0`, armchairs at `y 192`) | `X −186..−531 cm` at `Z 0..~200 cm` | beside the doorway, inside the frame's cut (half-width 55–147 cm at those depths): a corner of the armchair at most |
 | the floor and walls | cottage boards `#cbd3b3`, walls `#d7e6ee`/`#c4d8e4`, skirting `#5f7f9f`, accent `#e0cfa8` | **the cottage theme** |
 
@@ -685,7 +684,7 @@ let through:
 | `floor/door-view.js`: the palette from `themes[registry.HOUSE_THEME]` (the house theme for every stop) | S2 | aimla in studio colours |
 | `floor/door-view.js`: a cell under a desk's slab drawn (the slab predicate dropped) | S1 | a partition post poking through a desk top wherever an author laid a wall tile under a slot |
 | `floor/door-view.js`: `bare` from `held.map === null` alone (the failure and the tileset ignored) | S3b, S6 | a stale map drawn with confidence under F16's failure (R2 over a held map — S3 alone would not catch it, since there `held` is `null` too); a floor with no walls where a tileset is missing |
-| `floor/door-view.js`: the billboards appended after every other body (`[...bodies, ...billboards]` in place of their place in the one order) | S2 | a piece behind a partition painted over it — aimla's bookcase over the PM's cubicle wall, the tool's `piecesLast violations 73` |
+| `floor/door-view.js`: the billboards appended after every other body (`[...bodies, ...billboards]` in place of their place in the one order) | S2 | a piece behind a partition painted over it — aimla's bookcase over the PM's cubicle wall, the planning tool's `piecesLast violations 73` |
 | `floor/door-view.js`: the top-row cells drawn (their `y === footprint.y` exclusion dropped) | S2 | a 222-cm slab across the doorway |
 | `floor/door-view.js`: walls from the union extent in place of each footprint | S6 | walls where no room ends on a two-height floor |
 | `floor/cab-paint.js`: `BEYOND.office` drawing `drawOfficeView` (the model ignored) | S1 | today's one office |
@@ -748,7 +747,7 @@ locally (§ 4's hop).
   it halves the face count on the two authored maps and keeps the order — not a return to the region pass.
 - **A huge map**: the model is one pass over `mapTiles()`'s cells (the floor page already runs it per
   paint) and one sort, once per model, memoised; the paint is linear in the bodies inside the frustum,
-  which the tool prints. Not defended further; the probe records the counts.
+  which the planning tool printed. Not defended further; the probe records the counts.
 - **Reduced motion**: every phase is a cut and the view is painted at entry as today. Nothing new.
 - **A browser without `color-mix()`**: every new mixed rule is in `MIXED`, so `unmixed()` derives its
   fallback and the existing check holds it.
@@ -777,8 +776,8 @@ as each lands).
    fixture floors of § 6 asserting the cm readings in § 3.5's shape, the under-slab cell's absence, and the
    order on fixture B's partition-and-bookcase pair; `Building#mapless()` hoisted from the floor page's
    expression;
-   `PALETTE.view` in both themes and the selftest's drift leg; `wire/ride.js` `sceneRide()` adds `stop` (its
-   RED in `TheFloorsRideIsNavigationTest`); `cab-paint.js` `loadThemes()` beside `loadHousePalette()` and
+   `PALETTE.view` in both themes and the selftest's drift leg; `wire/ride.js` `sceneRide()` adds `stop` (held
+   by `TheFloorsRideIsNavigationTest`); `cab-paint.js` `loadThemes()` beside `loadHousePalette()` and
    the lobby walk's needles updated to follow every `THEMES` entry; `door-view.js` added to `DOOR_VIEW_ROOTS`.
    **As built:** the selftest is `tools/design/door-view.selftest.mjs`, wired into `design-doc-verifiers.yml`'s
    `design-artifact` job — its *fixtures* leg (§ 6's floors A, B — on the grid and dragged off it by each offset the

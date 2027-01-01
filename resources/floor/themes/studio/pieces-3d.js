@@ -13,7 +13,8 @@
 // tile draws — and its size the tile's: `w` its width and `h` its height in units, the 2-D picture's own (its rect over
 // the stage-1 unit), so a piece stands as tall in 3-D as it is drawn on the 2-D floor. Its depth is chosen per kind.
 //
-// ⛔ A THEME TAKES NO FACT: the inputs are the tile's size and nothing about a seat. The restroom door's leaf and its
+// ⛔ A THEME TAKES NO FACT: the inputs are the tile's size, and for the pet's bed the name of a picture (`pose`), and
+// nothing about a seat. The restroom door's leaf and its
 // slider's field are not the theme's (FLOOR.md § 6.7 item 2): the renderer draws them at the scene's rects, the leaf's
 // motion and the field's state the scene's (`floor3d/room-doors.js`).
 
@@ -41,7 +42,56 @@ function fish(w, [x, y, z], colour) {
     ];
 }
 
+/** A rounded body, `rx`, `ry` and `rz` from its middle at `at`: a lathed ball, which carries the facets a sphere this small does not. */
+function round([rx, ry, rz], at, colour, rotate) {
+    const points = Array.from({ length: 9 }, (_, i) => [Math.sin((i * Math.PI) / 8), Math.cos((i * Math.PI) / 8)]);
+
+    return part('lathe', { points }, at, colour, rotate, [rx, ry, rz]);
+}
+
+/** THE PET's POSES (FLOOR.md § 6.8), in a frame of the tile's px, the dog facing `+z`: curled in its bed, or sitting up with its mark. */
+const PET = Object.freeze({
+    rest: (P) => [
+        round([15, 9, 12], [-1, 16, -4], P.coat),
+        round([8, 6.5, 8], [9, 16, 8], P.coat),
+        round([4.2, 3.2, 3.6], [10, 14, 15], P.muzzle),
+        round([1.5, 1.2, 1.2], [10, 15.4, 18.4], P.nose),
+        round([2.4, 6, 4.4], [2.6, 16, 9], P.ear, [0, 0, -18]),
+        round([2.4, 6, 4.4], [16, 16, 7], P.ear, [0, 0, 18]),
+        part('tube', { points: [[-15, 15, 2], [-13, 14, 10], [-6, 14, 14], [2, 14, 15.5]], radius: 2.6 }, [0, 0, 0], P.coat),
+        round([2.8, 2.8, 2.8], [2, 14, 15.5], P.muzzle),
+    ],
+    watch: (P) => [
+        round([10, 9, 10], [0, 16, -4], P.coat),
+        round([7.6, 14, 7.6], [0, 24, 0], P.coat),
+        round([5, 8, 3], [0, 25, 5.6], P.muzzle),
+        part('cylinder', { radius: 2.4, height: 13 }, [-4, 16, 7], P.coat),
+        part('cylinder', { radius: 2.4, height: 13 }, [4, 16, 7], P.coat),
+        part('torus', { radius: 6, tube: 1.3 }, [0, 34.4, 1], P.collar, [90, 0, 0]),
+        round([10.5, 9.5, 9.5], [0, 42, 2], P.coat),
+        round([5.2, 4, 4.6], [0, 39.4, 10], P.muzzle),
+        round([2, 1.5, 1.4], [0, 41.2, 14.2], P.nose),
+        round([1.5, 1.9, 1.2], [-4.4, 44.4, 10.2], P.nose),
+        round([1.5, 1.9, 1.2], [4.4, 44.4, 10.2], P.nose),
+        part('cone', { radius: 4, height: 12, dir: [-0.25, 1, 0] }, [-5.6, 47, 0], P.ear, [0, 0, 0], [1, 1, 0.7]),
+        part('cone', { radius: 4, height: 12, dir: [0.25, 1, 0] }, [5.6, 47, 0], P.ear, [0, 0, 0], [1, 1, 0.7]),
+        part('tube', { points: [[-6, 14, -11], [-12, 17, -13], [-14, 24, -12]], radius: 2 }, [0, 0, 0], P.coat),
+        part('cone', { radius: 2.4, height: 9, dir: [0, -1, 0] }, [18, 61, 4], P.mark),
+        round([1.9, 1.9, 1.9], [18, 49, 4], P.mark),
+    ],
+});
+
+/** A part list drawn in a frame of `k`-unit px, in world units. */
+const inUnits = (parts, k) => parts.map((p) => part(p.shape, p.params, p.at.map((v) => v * k), p.colour, p.rotate, p.scale.map((v) => v * k)));
+
 const PIECES = Object.freeze({
+    // The pet's bed: a round basket, a plaited rim, a cushion, and the small dog in the pose it is asked for.
+    'pet-bed': (P, { w, h, pose = 'rest' }) => inUnits([
+        part('lathe', { points: [[26, 12], [25, 7], [21, 0], [0, 0]] }, [0, 0, 0], P.basket),
+        part('torus', { radius: 25, tube: 2 }, [0, 12, 0], P.basket, [90, 0, 0]),
+        round([24, 4, 24], [0, 8, 0], P.cushion),
+        ...PET[pose](P),
+    ], Math.min(w / 56, h / 64)),
     // A bottled cooler: a cabinet with a dark recess and a tap, a blue bottle upside down on top.
     'water-cooler': (P, { w, h }) => {
         const d = w * 0.8, body = h * 0.62, r = w * 0.36;
@@ -203,9 +253,6 @@ function sideDoor(P, { w, h, facing, wall, flag }, { line: ink }) {
         part('cone', { radius: ph * 0.24, height: ph * 0.4, dir: [0, 1, 0] }, [end, top - ph * 0.86, across(0.64)], ink, [0, 0, 0], [thick / (ph * 0.48), 1, 1]),
     ];
 }
-
-/** The kinds this module draws. */
-export const KINDS_3D = Object.freeze(Object.keys(PIECES));
 
 /** One donut at `c`, lying in its box tipped toward the front: a dough ring, its topping over its top half, sprinkles on one. */
 function donut(P, c, k, topping) {

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Board;
 
 use App\Board\BoardPoll;
+use App\Board\CandidateRead;
 use App\Board\LinkPass;
 use App\Fold\Clock;
 use App\Read\SeatObject;
@@ -218,11 +219,6 @@ abstract class BoardTaskTestCase extends SweepTestCase
         $this->fold();
     }
 
-    protected function seatCounter(string $name, ?int $seatRef = null): int
-    {
-        return (int) (DB::table('seat_counters')->where('seat_ref', $seatRef ?? $this->seatRef)->where('name', $name)->value('value') ?? 0);
-    }
-
     /** @return array{?int, ?string} the seat's `board_user_id` and `board_user_source` */
     protected function mapping(?int $seatRef = null): array
     {
@@ -272,16 +268,17 @@ abstract class BoardTaskTestCase extends SweepTestCase
         ])->assertSuccessful();
     }
 
+    /** Run the seat→board-user command on the suite's seat, and return its exit code. @param  array<string, mixed>  $args */
+    protected function seatBoardUser(array $args): int
+    {
+        return $this->artisan('mezzanine:seat-board-user', ['--seat' => self::SEAT] + $args)->run();
+    }
+
     protected function boardRow(?int $seatRef = null): ?array
     {
         $row = DB::table('seat_board_task')->where('seat_ref', $seatRef ?? $this->seatRef)->first();
 
         return $row === null ? null : (array) $row;
-    }
-
-    protected function globalCounter(string $name): int
-    {
-        return (int) (DB::table('global_counters')->where('name', $name)->value('value') ?? 0);
     }
 
     /** @return array{int, int} board_poll_ok, board_poll_failed */
@@ -359,10 +356,10 @@ abstract class BoardTaskTestCase extends SweepTestCase
                 'meta' => ['current_page' => 1]]],
             'string id (§ 6.5)' => [1 => $this->page([['id' => '7582'] + $good])],
             'data is an object' => [1 => ['data' => ['0' => $good, 'x' => $good], 'meta' => ['last_page' => 1]]],
-            'more rows than the page size' => [1 => $this->page(array_fill(0, BoardPoll::PAGE_SIZE + 1, $good))],
+            'more rows than the page size' => [1 => $this->page(array_fill(0, CandidateRead::PAGE_SIZE + 1, $good))],
             'page cap' => array_combine(
-                range(1, BoardPoll::PAGE_CAP + 1),
-                array_map(fn (int $p) => $this->page([], BoardPoll::PAGE_CAP + 1, $p), range(1, BoardPoll::PAGE_CAP + 1)),
+                range(1, CandidateRead::PAGE_CAP + 1),
+                array_map(fn (int $p) => $this->page([], CandidateRead::PAGE_CAP + 1, $p), range(1, CandidateRead::PAGE_CAP + 1)),
             ),
             'redirect' => [1 => [302, $echo]],
             'assignee is a string' => [1 => $this->page([['assigned_user_id' => '14'] + $good])],

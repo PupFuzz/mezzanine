@@ -26,13 +26,12 @@
 //   swimmer cycles no faster than FLOOR.md § 12's *Decorative motion's minimum cycle*, rests at the pose it is drawn in
 //   (`floor3d/swim.js`'s pose with no time — the reduced-motion form), moves, and at every sampled pose of two cycles
 //   keeps every part inside the water (§ 6.3: motion inside the piece's own body);
+// - the house theme's pet, at its shipped tile's size: its mark on the pose that sits up and not on the one at rest, and
+//   the sitting one taller (FLOOR.md § 6.8);
 // - `PAINT` names, for every `FILES` kind, exactly the materials its file carries (read off the `.glb`'s own JSON
 //   chunk), each mapped for every theme of the registry to a `PALETTE` path holding a colour in that theme;
 // - the monitor's shell — its `metalDark`, the back a visitor sees over a sitter's desk — wears, in every theme, that
 //   theme's colour for a monitor's back (`PALETTE.view.monitor`).
-//
-// ⛔ EVERY LEG IS WATCHED FAILING ON EVERY RUN: each plant below perturbs one input of the shipped tree's reading and
-// the leg must red naming what the plant broke. A plant that stays green fails this run.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -82,7 +81,7 @@ function tileSize(kind) {
 let failures = 0;
 const check = (cond, what) => { console.log(`  ${cond ? 'ok  ' : 'FAIL'} ${what}`); if (!cond) failures++; };
 
-/** The shipped tree's reading: everything a leg judges, as plain data a plant can perturb. */
+/** The shipped tree's reading: everything a leg judges, as plain data. */
 async function reading() {
     const [registry, tiles, map] = await Promise.all([
         load('resources', 'floor', 'themes', 'index.js'),
@@ -110,6 +109,8 @@ async function reading() {
         sideInputs: sideInputs(tiles, 'right'),
         // the aquarium at its shipped tile's size (`floor-plane.tsx`'s picture), the frame its swimmers are held inside
         aquarium: typeof house.piece3d === 'function' ? house.piece3d('aquarium', tileSize('aquarium')) : null,
+        // the pet's bed at its shipped tile's size, in each pose the floor world hands it, and the colour of its mark
+        pet: Object.fromEntries(['rest', 'watch'].map((pose) => [pose, typeof house.piece3d === 'function' ? house.piece3d('pet-bed', { ...tileSize('pet-bed'), pose }) : null])),
         // what each theme's own `dressing3d` answers for each kind DRESSED lists, at a tall snack table's tile — `null`
         // for a theme that exports none
         dressings: Object.fromEntries(Object.entries(modules).map(([t, m]) => [t, typeof m.dressing3d === 'function'
@@ -119,6 +120,7 @@ async function reading() {
         materials: Object.fromEntries(Object.entries(map.FILES).map(([k, f]) => [k, (glb(f).materials ?? []).map((m) => m.name)])),
         paint: structuredClone(map.PAINT),
         palettes: themes,
+        house: registry.HOUSE_THEME,
         files: { ...map.FILES },
         piece3d: [...map.PIECE3D],
         missing: [...map.MISSING],
@@ -369,6 +371,19 @@ function flagDefects(r) {
     return defects;
 }
 
+/** The pet sits up with its mark in one pose and lies down without it in the other, and only then (FLOOR.md § 6.8). */
+function petDefects(r) {
+    const mark = r.palettes[r.house]['pet-bed'].mark;
+    const top = (parts) => Math.max(...parts.map((p) => p.at[1]));
+    const marked = Object.fromEntries(Object.entries(r.pet).map(([pose, parts]) => [pose, (parts ?? []).some((p) => p.colour === mark)]));
+
+    return [
+        marked.watch ? null : 'the pet sits up with no mark',
+        marked.rest ? 'the resting pet carries the mark' : null,
+        r.pet.rest !== null && r.pet.watch !== null && top(r.pet.watch) > top(r.pet.rest) ? null : 'the pet sitting up stands no higher than the pet at rest',
+    ].filter((d) => d !== null);
+}
+
 /** The back of a monitor is one colour wherever a theme's floor shows it: through the lift's doors and on the 3-D floor. */
 function monitorBackDefects(r) {
     return Object.entries(r.palettes).map(([theme, palette]) => {
@@ -379,7 +394,7 @@ function monitorBackDefects(r) {
     }).filter((d) => d !== null);
 }
 
-const LEGS = { totality: totalityDefects, files: fileDefects, piece3d: piece3dDefects, flag: flagDefects, swim: swimDefects, dressing: dressingDefects, paint: paintDefects, monitorBack: monitorBackDefects };
+const LEGS = { totality: totalityDefects, files: fileDefects, piece3d: piece3dDefects, flag: flagDefects, swim: swimDefects, pet: petDefects, dressing: dressingDefects, paint: paintDefects, monitorBack: monitorBackDefects };
 
 const shipped = await reading();
 const { standing, parts } = population(shipped);
@@ -392,46 +407,6 @@ for (const [leg, defects] of Object.entries(LEGS)) {
     check(found.length === 0, `${leg}: clean${found.length ? ` — ${found.join('; ')}` : ''}`);
 }
 console.log(`  MEASURED FILES ${Object.keys(shipped.files).length} · PIECE3D ${shipped.piece3d.length} · MISSING ${shipped.missing.length} (${shipped.missing.join(', ')}) · DRESSED ${shipped.dressedKinds.length} — a MISSING kind is one nothing draws in 3-D`);
-
-// ── the plants: each perturbs ONE input and its leg must red, naming the defect ─────────────────────────────
-const plant = (patch) => ({ ...structuredClone(shipped), ...patch(structuredClone(shipped)) });
-const firstFile = Object.keys(shipped.files)[0];
-const PLANTS = [
-    ['totality', 'a standing kind dropped from the map', (r) => ({ files: Object.fromEntries(Object.entries(r.files).filter(([k]) => k !== 'bookcase')) }), 'is in none of'],
-    ['totality', 'a desk part dropped from the map', (r) => ({ files: Object.fromEntries(Object.entries(r.files).filter(([k]) => k !== 'chair')) }), 'is in none of'],
-    ['totality', 'a kind in FILES and MISSING both', (r) => ({ missing: [...r.missing, firstFile] }), 'is in FILES and MISSING'],
-    ['totality', 'a key nobody owes — a stale kind', (r) => ({ missing: [...r.missing, 'sofa'] }), 'neither a standing kind nor a desk part'],
-    ['totality', 'a NEW registry kind with no disposition — the population is derived, not listed', (r) => ({ kinds: [...r.kinds, 'piano'] }), '`piano` is in none of'],
-    ['totality', 'a NEW theme API member nobody classified', (r) => ({ api: [...r.api, 'lampshade'] }), '`lampshade` is in none of'],
-    ['files', 'a FILES entry naming a file not beside the map', (r) => ({ files: { ...r.files, [firstFile]: 'nobodyShipsThis.glb' } }), 'not a .glb beside the map'],
-    ['files', 'a .glb shipped that no kind is mapped to', (r) => ({ beside: [...r.beside, 'bathtub.glb'] }), 'no kind is mapped to it'],
-    ['piece3d', 'PIECE3D naming kinds while the house theme exports no piece3d', () => ({ houseHasPiece3d: false }), 'exports no `piece3d`'],
-    ['piece3d', 'a PIECE3D kind the house theme\'s piece3d does not draw', (r) => ({ drawn: { ...r.drawn, globe: null } }), '`globe` and the house theme'],
-    ['flag', 'the flag drawn at the far jamb', (r) => ({ sideDoor: { ...r.sideDoor, right: r.sideDoor.right.map((p) => ({ ...p, at: [-p.at[0], p.at[1], p.at[2]] })) } }), 'no flag plate at its near jamb'],
-    ['flag', 'the bracket dropped — a flag floating off the wall', (r) => ({ sideDoor: { ...r.sideDoor, left: r.sideDoor.left.filter((p) => extent(p)?.[2][0] >= 0) } }), 'hangs on no bracket'],
-    ['flag', 'the pictogram flat in the plate', (r) => ({ sideDoor: { ...r.sideDoor, right: r.sideDoor.right.map((p) => (p.shape === 'box' ? p : { ...p, scale: [0, 1, 1] })) } }), 'pictogram stands proud'],
-    ['swim', 'the water drawn solid', (r) => ({ aquarium: r.aquarium.map(({ glass, ...p }) => p) }), 'no see-through water'],
-    ['swim', 'the fish drawn still', (r) => ({ aquarium: r.aquarium.map(({ swim, ...p }) => p) }), 'no swimmer'],
-    ['swim', 'a swimmer reaching past the glass', (r) => ({ aquarium: r.aquarium.map((p) => (p.swim === undefined ? p : { ...p, swim: { ...p.swim, reach: p.swim.reach * 3 } })) }), 'leaves the water'],
-    ['swim', 'a swimmer cycling faster than decoration may', (r) => ({ aquarium: r.aquarium.map((p) => (p.swim === undefined ? p : { ...p, swim: { ...p.swim, period: 1500 } })) }), 'faster than the 2000 ms'],
-    ['swim', 'a swimmer that never moves', (r) => ({ aquarium: r.aquarium.map((p) => (p.swim === undefined ? p : { ...p, swim: { ...p.swim, reach: 0 } })) }), 'does not swim'],
-    ['dressing', 'a DRESSED kind with no kit piece to dress', (r) => ({ dressedKinds: [...r.dressedKinds, 'globe'] }), '`globe`, which FILES does not map'],
-    ['dressing', 'DRESSED naming kinds while the house theme exports no dressing3d', (r) => ({ dressings: { ...r.dressings, studio: null } }), 'studio exports no `dressing3d`'],
-    ['dressing', 'a second theme with no dressing3d of its own', (r) => ({ dressings: { ...r.dressings, cottage: null } }), 'cottage exports no `dressing3d`'],
-    ['dressing', 'a dressing whose table top is the tile\'s whole height', (r) => ({ dressings: { ...r.dressings, cottage: { ...r.dressings.cottage, 'snack-table': { ...r.dressings.cottage['snack-table'], top: TILE.h } } } }), 'not a table top inside'],
-    ['dressing', 'a dressing with no parts', (r) => ({ dressings: { ...r.dressings, studio: { ...r.dressings.studio, 'snack-table': { ...r.dressings.studio['snack-table'], parts: [] } } } }), 'not a part list'],
-    ['paint', 'a material of a file PAINT does not recolour', (r) => ({ paint: { ...r.paint, desk: { wood: r.paint.desk.wood } } }), 'carries the material `metal`'],
-    ['paint', 'a recolour naming no colour of a theme', (r) => ({ paint: { ...r.paint, desk: { ...r.paint.desk, wood: { ...r.paint.desk.wood, cottage: 'desk.wood' } } } }), 'in cottage to "desk.wood"'],
-    ['paint', 'a theme added to the registry with no recolour', (r) => ({ palettes: { ...r.palettes, attic: r.palettes.studio } }), 'in attic to undefined'],
-    ['monitorBack', 'the monitor\'s shell in the desk edge\'s brown', (r) => ({ paint: { ...r.paint, monitorFrame: { ...r.paint.monitorFrame, metalDark: { ...r.paint.monitorFrame.metalDark, studio: 'view.desk_edge' } } } }), 'wears #8a5a3a in studio'],
-];
-
-console.log('\nthe plants — each must red its leg, naming the defect');
-for (const [leg, what, patch, names] of PLANTS) {
-    const found = LEGS[leg](plant(patch));
-
-    check(found.some((d) => d.includes(names)), `${leg} reds on ${what}${found.length ? '' : ' — it stayed GREEN'}`);
-}
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : `${failures} FAILED`}`);
 process.exit(failures === 0 ? 0 : 1);

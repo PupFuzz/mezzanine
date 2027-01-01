@@ -3,41 +3,28 @@
  * towards it. `docs/design/FLOOR.md` Appendix B rows 15, 16 and 24.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⚠ HOISTED HERE AT ITS SECOND CALLER (card#7343, row 16). The floor page (`floor/main.js`, row 15)
- * wrote this inline; the lobby (`lobby/main.js`) glides the same camera to the elevator, the board and
- * back to the whole room, and two copies of *how a glide steps* would be two answers to where the viewer
- * is looking halfway through one.
+ * ONE GLIDE FOR EVERY PAGE: the 2-D floor and the lobby glide the same camera, and two copies of *how a glide
+ * steps* would be two answers to where the viewer is looking halfway through one.
  *
  * ⛔ THIS FILE DECIDES WHERE NOTHING GOES: it is the browser's frame clock and nothing else. Where the
  * camera goes and how long it may take — none at all under `prefers-reduced-motion`, where it cuts —
- * are the screen's (`glide_ms`); the steps between are `camera.js`'s `between()`, unless the page gives its own
- * (`between`). A glide is the
+ * are the screen's (`glide_ms`); the steps between are `camera.js`'s `between()`. A glide is the
  * viewer's and not the fleet's, so it takes no § 6.2 row.
  *
- * ⛔ ARRIVAL IS A GLIDE THAT RAN ITS LENGTH, OR A CUT. `onArrive(to)` is called once after the step that applied `to`
- * (t ≥ 1), and once after a cut's `show(to)`; a glide that is interrupted never arrives. `gliding()` answers whether a
- * glide is in flight. The floor and the lobby pass no options and read neither.
- *
  * ⛔ AN INTERRUPTED GLIDE STOPS WHERE IT IS: whatever interrupts it — a wheel the camera takes, a pinch, a
- * drag, a resize, another glide — shows its own camera from there. ⚠ Until card#12113 a glide could be
- * COMMITTED — finished rather than stopped, its arrival run — for the lobby's ride to a plate (card#7343
- * r1); the lobby's ride is now § 4.5's cab, which glides no camera, and the committed glide went with it.
+ * drag, a resize, another glide — shows its own camera from there.
  * It is driven under `node` with a stubbed frame clock by `Tests\Feature\Floor\TheCameraWireIsOneForEveryPageTest`.
  */
 
-import { between as cameraBetween } from './camera.js';
+import { between } from './camera.js';
 
 /**
  * @param {function(object): void} apply puts one camera on the drawing — the page's `viewBox` or transform
- * @param {{between?: function(object, object, number): object, onArrive?: function(object): void}} [options]
- *        `between` the step from `from` to `to` at `t` in [0, 1] (`camera.js`'s `between()` by default); `onArrive`
- *        told the destination when a glide or a cut reaches it
  * @returns {{show: function(object): void,
  *            glideTo: function(object, object, number): void,
- *            current: function(object): object,
- *            gliding: function(): boolean}}
+ *            current: function(object): object}}
  */
-export function cameraView(apply, { between = cameraBetween, onArrive = () => {} } = {}) {
+export function cameraView(apply) {
     let shown = null;
 
     /** The glide in flight — its frame request — or `null`. */
@@ -64,7 +51,6 @@ export function cameraView(apply, { between = cameraBetween, onArrive = () => {}
 
         if (ms === 0) {
             show(to);
-            onArrive(to);
 
             return;
         }
@@ -83,7 +69,6 @@ export function cameraView(apply, { between = cameraBetween, onArrive = () => {}
             }
 
             glide = null;
-            onArrive(to);
         };
 
         glide = { frame: requestAnimationFrame(step) };
@@ -99,10 +84,5 @@ export function cameraView(apply, { between = cameraBetween, onArrive = () => {}
         return shown;
     }
 
-    /** Whether a glide is in flight. */
-    function gliding() {
-        return glide !== null;
-    }
-
-    return { show, glideTo, current, gliding };
+    return { show, glideTo, current };
 }

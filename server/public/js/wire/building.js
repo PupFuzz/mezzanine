@@ -28,6 +28,8 @@
  * lobby suite and the floor suite.
  */
 
+import { Backoff } from './backoff.js';
+
 /** § 8.7's layout endpoint. */
 export const LAYOUT_PATH = '/api/building';
 
@@ -106,6 +108,14 @@ export function roomMapLine(installId, mapVersion) {
 export class Building {
     #fetch;
 
+    /** The scheduler the layout's retry waits on, or `null`: a client without one retries nothing. */
+    #timers;
+
+    /** § 9 F17's retry: how long the next one waits, and the one pending, or `null`. */
+    #backoff = new Backoff();
+
+    #retry = null;
+
     /** `{ layout_version, floors }` from the last layout request that succeeded, or `null`. */
     #layout = null;
 
@@ -128,8 +138,13 @@ export class Building {
     /** install_id → `{ held: { source, map_version, map } | null, failure: { status } | null }`. */
     #rooms = new Map();
 
-    constructor(fetchImpl) {
+    /**
+     * @param {Function} fetchImpl
+     * @param {{after: function(number, function(): void): *, cancel: function(*): void}|null} timers the page's
+     */
+    constructor(fetchImpl, timers = null) {
         this.#fetch = fetchImpl;
+        this.#timers = timers;
     }
 
     /**
@@ -143,15 +158,32 @@ export class Building {
      * LATER-ISSUED ONE DECIDES. An older answer never replaces a newer layout, and never clears a newer
      * request's failure: the layout it carries is then F17's *last known*.
      *
+     * A failure is asked again with backoff (F17), for as long as the failures last. A call replaces the retry pending
+     * and starts the backoff again, since what a page asks on — a stream that has just spoken, a message, the viewer —
+     * says the server may be back.
+     *
      * @returns {Promise<boolean>} whether the request succeeded
      */
-    async fetchLayout() {
+    fetchLayout() {
+        this.#backoff.reset();
+
+        return this.#readLayout();
+    }
+
+    async #readLayout() {
+        this.#cancelRetry();
+
         const read = ++this.#layoutReads;
         const { status, body } = await request(this.#fetch, LAYOUT_PATH);
         const answered = status === 200 && isLayoutAnswer(body);
 
         if (read === this.#layoutReads) {
             this.#layoutFailure = answered ? null : { status };
+
+            // A `401` is F6's: the page asks for a sign-in, and nothing is read again before it.
+            if (!answered && status !== 401) {
+                this.#armRetry();
+            }
         }
 
         if (!answered || read < this.#layoutRead) {
@@ -163,6 +195,28 @@ export class Building {
         this.#reported = new Map(body.rooms.map((room) => [String(room.install_id), room.map_version]));
 
         return true;
+    }
+
+    #armRetry() {
+        this.#retry = this.#timers?.after(this.#backoff.next(), () => {
+            this.#retry = null;
+            this.#readLayout();
+        }) ?? null;
+    }
+
+    #cancelRetry() {
+        if (this.#retry !== null) {
+            this.#timers.cancel(this.#retry);
+            this.#retry = null;
+        }
+    }
+
+    /**
+     * Which layout request the layout held came from, `0` with none held: it moves with every answer applied, a retry's
+     * included, so a screen can tell that the rooms' reported versions were read again.
+     */
+    get layoutRead() {
+        return this.#layoutRead;
     }
 
     /** The floors the last successful layout request answered, or `null` when none has. */
@@ -282,8 +336,8 @@ export class Building {
      *
      * ⚠ AN IGNORED MESSAGE CHANGES NOTHING HERE, AS D2 WRITES IT — including the version the client
      * was told for that room. A map held for a room the client stopped rendering therefore stays at its
-     * old version until `/api/building` is read again; whether that can be reached depends on how step
-     * 7's floor route keeps this cache across routes, which is not designed yet.
+     * old version until `/api/building` is read again. The floor screen (`floor/floor-screen.js`) keeps one
+     * `Building` for the life of its page, and enters its rooms again after each layout read.
      *
      * @param {Iterable<string>} rendered the rooms the client renders now
      * @returns {Promise<{applied: boolean, line: string|null}>} `line` is § 2.5's one event-log line

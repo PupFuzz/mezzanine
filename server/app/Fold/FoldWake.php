@@ -31,8 +31,8 @@ class FoldWake
         $socket = @stream_socket_server('udg://'.$path, $errno, $error, STREAM_SERVER_BIND);
 
         if ($socket === false) {
-            Log::warning("mezzanine.fold: could not bind $path ($error), so the ingest cannot wake the fold; it "
-                .'still folds on its own wait.');
+            rescue(fn () => Log::warning("mezzanine.fold: could not bind $path ($error), so the ingest cannot wake the fold; it "
+                .'still folds on its own wait.'), report: false);
 
             return;
         }

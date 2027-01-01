@@ -79,6 +79,8 @@ export function floorTransients({ group }) {
     let paintedAt = 0;
     /** each drawn effect: `{ entry, bird, envelope, ring, ringMaterial }` */
     let drawn = [];
+    /** the effects in flight: every one a paint draws, until a frame places it and it asks for no other */
+    let held = 0;
 
     const clear = () => {
         for (const d of drawn) {
@@ -163,10 +165,16 @@ export function floorTransients({ group }) {
                     drawn.push({ entry, bird: mesh(wings.down, birdMaterial), envelope: null, ring: mesh(ringGeometry, ringMaterial), ringMaterial });
                 }
             }
+
+            held = drawn.length;
         },
 
-        /** What is drawn now, by kind — the population the browser leg's transient term is derived from. */
+        /**
+         * What is drawn now, by kind — the population the browser leg's transient term is derived from — and `held`, the
+         * effects in flight, drawn or not: a paint builds every mesh hidden, and the next frame places them.
+         */
         inspect: () => ({
+            held,
             birds: drawn.filter((d) => d.entry.kind === 'bird' && d.bird.visible).length,
             envelopes: drawn.filter((d) => d.entry.kind === 'bird' && d.envelope.visible).length,
             rings: drawn.filter((d) => d.entry.kind === 'ring' && d.ring.visible).length,
@@ -182,8 +190,11 @@ export function floorTransients({ group }) {
             const since = now - paintedAt;
             let next = null;
             const sooner = (n) => {
+                held += n === null ? 0 : 1;
                 next = n === null ? next : next === null ? n : Math.min(next, n);
             };
+
+            held = 0;
 
             for (const d of drawn) {
                 const fx = d.entry.effect;
@@ -195,7 +206,8 @@ export function floorTransients({ group }) {
                     placeBird(d, p);
 
                     if (fx.frames > 0) {
-                        sooner(t < (fx.wait_frames + fx.span_frames) * fx.frame_interval_ms ? 0 : null);
+                        // `span_frames` is the whole moving form, a wait for the ledge included (`in-flight.js`)
+                        sooner(t < fx.span_frames * fx.frame_interval_ms ? 0 : null);
                     } else if (p !== null) {
                         // the still envelope: drawn until the moving form's duration ends, then gone
                         sooner(fx.still_frames * fx.frame_interval_ms - t);

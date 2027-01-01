@@ -13,9 +13,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\ChannelManager;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use ReflectionProperty;
+use Tests\Feature\Support\CapturesTheLog;
 use Tests\TestCase;
 
 /**
@@ -32,9 +32,8 @@ use Tests\TestCase;
  */
 class TwoFactorResetTest extends TestCase
 {
+    use CapturesTheLog;
     use RefreshDatabase;
-
-    private string $logFile;
 
     protected function setUp(): void
     {
@@ -43,36 +42,6 @@ class TwoFactorResetTest extends TestCase
         config(['mail.default' => 'smtp']);
 
         Notification::fake();
-
-        // The same live-log capture `AuthSecretsNeverSurfaceTest` uses, including its canary — an
-        // empty log file proves nothing until the file has been shown to capture something.
-        $this->logFile = tempnam(sys_get_temp_dir(), 'mezzanine-9077-').'.log';
-
-        config([
-            'logging.default' => 'single',
-            'logging.channels.single' => ['driver' => 'single', 'path' => $this->logFile, 'level' => 'debug'],
-        ]);
-
-        Log::forgetChannel();
-    }
-
-    protected function tearDown(): void
-    {
-        @unlink($this->logFile);
-
-        parent::tearDown();
-    }
-
-    private function log(): string
-    {
-        Log::error('canary-line-proving-this-file-is-live');
-
-        $contents = is_file($this->logFile) ? (string) file_get_contents($this->logFile) : '';
-
-        $this->assertStringContainsString('canary-line-proving-this-file-is-live', $contents,
-            'the log capture is not live, so nothing below is a measurement');
-
-        return $contents;
     }
 
     /**
@@ -483,6 +452,29 @@ class TwoFactorResetTest extends TestCase
     }
 
     /**
+     * `email[]=x` arrives as an array. The form refuses it as it refuses any address that is not text,
+     * the page it returns to renders, and the request still counts against the source: nine more
+     * addresses are taken from it and the eleventh request is a 429.
+     */
+    public function test_an_address_sent_as_a_list_is_refused_by_the_form_and_still_counted(): void
+    {
+        $this->from(route('two-factor.reset'))->followingRedirects()
+            ->post(route('two-factor.reset.send'), ['email' => ['x']])
+            ->assertOk()
+            ->assertSee('The email field must be a string.');
+
+        for ($n = 2; $n <= 10; $n++) {
+            $this->post(route('two-factor.reset.send'), ['email' => "nobody-{$n}@example.com"])
+                ->assertRedirect(route('two-factor.reset.confirm'));
+        }
+
+        $this->post(route('two-factor.reset.send'), ['email' => 'nobody-else@example.com'])
+            ->assertStatus(429);
+
+        Notification::assertNothingSent();
+    }
+
+    /**
      * ⛔ THE MAILBOX BOUND HOLDS HOWEVER THE ADDRESS IS SPELLED. U+034F (an ignorable combining mark)
      * passes the `email` rule, and the collation matches `o\u{034F}ps@…` to `ops@…`, so each
      * spelling below is a fresh per-address bucket on the route limiter. The first three are mailed,
@@ -543,7 +535,11 @@ class TwoFactorResetTest extends TestCase
         // And nothing usable was left behind: the row is discarded with the undelivered code.
         $this->assertSame(0, DB::table(TwoFactorReset::TABLE)->whereNull('consumed_at')->count());
 
-        $this->assertStringContainsString('two-factor reset code could not be sent', $this->log());
+        // The failure is logged by its class and place. The refusal's own words name the mail host.
+        $log = $this->log();
+        $this->assertStringContainsString('two-factor reset code could not be sent', $log);
+        $this->assertStringContainsString('TransportException', $log);
+        $this->assertStringNotContainsString('127.0.0.1:2525', $log);
     }
 
     // ── The mail prerequisite, on the live path ─────────────────────────────────────────────

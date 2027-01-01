@@ -618,8 +618,8 @@ rule violations anyone could have committed at the time.
   `APP_DEBUG=true`, empty `APP_KEY`, a `DB_CONNECTION` other than `mysql`, a store on another host without `MYSQL_ATTR_SSL_CA`, a
   non-persistent `CACHE_STORE`, a key A5 reads written in a form other than plain `KEY=value`, a file Laravel's
   own parser does not read as the lines it is written in, a file carrying a NUL byte), the PHP floor, a commit not contained in `origin/main` (`--allow-unreleased` is the deliberate escape), a
-  same-commit no-op (`--redeploy`), `trustProxies('*')`, a missing npm lockfile, **a host whose
-  `bash`, `git` or `npm` is too old** (card#9616 — each by name, in phase A, before anything is
+  same-commit no-op (`--redeploy`), `trustProxies('*')`, **a host whose
+  `bash` is too old** (card#9616 — by name, in phase A, before anything is
   touched; the detail is the bullet below this list), a migration that
   ALTERs `events` without stating its algorithm (`docs/design/FLEET-STATE.md § 6.9` rule 1 —
   *"the deploy checks it"*, and this is that check), a missing `crontab`, `flock`, `fuser`
@@ -815,9 +815,9 @@ rule violations anyone could have committed at the time.
   host's `.env` does not set. It also warns, naming it, when the document root it reads a `.user.ini`
   from does not exist, and when the release carries no `server/.env.example` for the check that reads
   it — each a gap it says out loud rather than a state it calls safe.
-- **The host's own tool VERSIONS are refused by name, before anything is touched** (card#9616), which
-  until that card was true of PHP alone: A1 asked of every other binary in its list only whether it was
-  PRESENT.
+- **The host's bash VERSION is refused by name, before anything is touched** (card#9616), as its PHP's
+  is (A6). Of every other binary in its list A1 asks only whether it is PRESENT. The deploy needs no
+  Node tools: no page uses a package from `server/package-lock.json`, so nothing is installed from it.
   - **bash.** `BASH_FLOOR` at the top of `bin/deploy.sh` is the one home of the number, and the value is
     **measured, not read off the constructs**. A scan for version-gated syntax finds `mapfile` (4.0) and
     `exec {fd}<` (4.1) and stops a whole minor short, because the binding construct is not syntax:
@@ -843,9 +843,8 @@ rule violations anyone could have committed at the time.
     a measurement and cannot quietly become a claim. Both the SERVING copy (A1) and the copy the RELEASE
     ships (A6b) are held to a floor: after `artisan down` the deploy re-execs the target's
     `bin/deploy.sh`, which never runs A1, so a release that RAISES the floor would meet it inside the
-    window with the app down. A release predating the card declares none, and that is said out loud and
-    is not a refusal — refusing it would make every rollback undeployable for want of a line it could
-    not have carried. **And every bash the deploy starts is the interpreter the gates measured**: the
+    window with the app down. A release that declares no floor is refused, like one whose
+    floor is not a version. **And every bash the deploy starts is the interpreter the gates measured**: the
     re-exec hands over `$BASH`, this process's own shell, instead of going through the target's
     `#!/usr/bin/env bash`, and A13 reads the release's `bin/supervision.sh` under `$BASH` rather than a
     bare `bash -c`. So `somebash bin/deploy.sh` on a host whose PATH `bash` is older no longer passes
@@ -856,23 +855,6 @@ rule violations anyone could have committed at the time.
     standing in for PATH's `bash`, requires that neither the window nor A13 appears in its log —
     reverting either hand-over reds exactly that case. The ordinary cases cannot see the difference,
     because they start the deploy through its shebang, where the two interpreters are one process.
-  - **git.** Every read of the release out of the object database passes its path as `:(literal)<path>`,
-    so a git that does not know pathspec magic fails or mis-answers all of them — and the first arrives
-    as *"git could not read server/composer.json"*, a statement about the release that is not the cause.
-    A3b PROBES it instead of parsing `git --version`, which a distro backport makes wrong in both
-    directions: first `git ls-tree HEAD -- VERSION` on this checkout, which establishes that git can list
-    a tree at all, then the same read with the magic, which must print exactly `VERSION`. **The output is
-    what is required, not the status** — a magic-less git can also exit 0 having listed nothing, taking
-    the whole string for a literal path, and that is indistinguishable downstream from a release that
-    does not carry the file.
-  - **npm.** A12 reads the `lockfileVersion` out of the TARGET tree's `server/package-lock.json` and
-    refuses an `npm --version` below what it implies — an EMPTY lockfile being refused as that rather
-    than as a version the gate cannot map, since the remediation differs — 3 needs npm 7, from npm's own documentation,
-    which is quoted at the gate and marked **documented, not measured**; 1 and 2 state no floor and none
-    is invented for them, and any other version is refused rather than guessed at. Read from the target
-    because the release that MOVES to a newer lockfile format is exactly the one the serving checkout's
-    lockfile says nothing about. `npm ci` runs inside the window, so the refusal is that failure moved to
-    before anything is touched.
   - **And the COMPARISON every one of those gates makes refuses operands it cannot read** (card#9984),
     which until that card it answered instead. `ver_ge` fell through to zeros: an operand that is not a
     version left every field 0, 0 is neither greater nor less than 0 at any field, and the answer
@@ -880,66 +862,30 @@ rule violations anyone could have committed at the time.
     an `if` — so nothing died, and A1 certified a `BASH_FLOOR` it had not read while the deploy carried
     on with no bash floor enforced at any point. **A comparison that could not be performed is not a
     comparison that passed**, and there is no third return value a caller could read, so it does not
-    return at all: it refuses by name, the way A1c already refuses an `npm --version` that is not a
+    return at all: it refuses by name, the way A6b refuses a declared floor that is not a
     version. **The predicate is therefore not total** — a caller wanting a stricter reading
-    establishes its operand first, as A1c, A6 and A6b each already do, and as A1 now does.
+    establishes its operand first, as A1, A6 and A6b each do.
     It also no longer splits its operands with a here-string, which is a temporary file on every bash
     below 5.1 and therefore on a supported host: a read that failed there reached the same
     fall-through with no bad input at all. ⚠ **What makes that read fail is narrower than it looks and
     is recorded at the function** — bash validates `$TMPDIR` and falls back to `/tmp`, `/var/tmp`,
     `/usr/tmp` and `.`, measured on 4.4 — so no fixture here can produce it without root, and what the
     self-test pins is the property rather than one host condition that reached it.
-  - **And what a BASH_FLOOR IS is now ONE test, wherever it is read** (card#9984 round 2), because the
-    bullet above closed only half of the asymmetry it claimed. A6b has always refused a non-version
-    floor in the TARGET release; A1 handed this copy's own straight to `ver_ge`, whose leading-digit
-    check is the right test for a predicate A6 gives three-field PHP versions and A12 a bare `7`,
-    and far too loose for a bash floor. Measured with A1's `bash_floor_is_version` guard
-    deleted, host bash 4.0, and the floor line mistyped as `4,4`, `4.x`, `4-4`, `4x`, `4` or
-    `"4 4"`: each begins with a digit, so the
-    comparison RAN, truncated at the first non-digit, read the floor as 4.0 and answered MET — bash
-    4.0 deploying past a floor of 4.4. **A floor read as far as it parses and then passed is the
-    same defect as one never read at all**, and the mistyped separator is the likelier typo.
-    **`bash_floor_is_version` states what a floor is, once** — `<digits>.<digits>`, exactly two
-    fields — and A1, A6b and the `bash-floor` job's floor step each hold their own copy of the
-    declaration to it, so no two of them can disagree about what a floor is.
-    ⚠ **A1c had a FOURTH copy of that glob** — the host `npm --version` — which the first pass at
-    this consolidation missed: `9.x.5` passed it and A12 compared it as 9.0.5. It does NOT take
-    `bash_floor_is_version`, because a floor and a host version are not the same shape: an npm may
-    legitimately print a prerelease suffix, which `ver_ge` truncates on purpose. So there are
-    **a named predicate for each, and no EXECUTABLE copy of that glob left** — check it
-    rather than trusting this sentence:
-    `grep -n '\[0-9\]\*\.\[0-9\]\*' bin/deploy.sh | grep -v ':[[:space:]]*#'`
-    should print nothing, the remaining hits being comments that name the glob they
-    replaced. `bash_floor_is_version` is for a declaration,
-    and **`ver_is_comparable`** for a version a tool reported — two or more fields, each
-    beginning with a digit. Among the three fields `ver_ge` actually reads, that is exactly the
-    condition under which it reads each as written instead of substituting 0; beyond them the
-    predicate is deliberately STRICTER than the comparison needs, which the function's own
-    header argues for rather than leaving as an accident (a fourth non-numeric field is never
-    read, so it could not have been misread — it is refused so the rule stays one sentence, and
-    so nothing couples this predicate to `ver_ge`'s field depth). A6 keeps neither: it is handed
-    `${HOST_PHP_VERSION:-0}`, whose `0` sentinel means *php could not be read* and which
-    `ver_ge` already refuses to compare.
+  - **And what a BASH_FLOOR IS is ONE test, wherever it is read** (card#9984): **`bash_floor_is_version`
+    states it once** — `<digits>.<digits>`, exactly two fields. A6b holds the TARGET release's
+    declaration to it, A1 holds this copy's own to it before comparing anything, and the `bash-floor`
+    job's floor step holds the declaration in every PR's own tree to it. `ver_ge`'s leading-digit check
+    alone would be far too loose for a bash floor: a line mistyped as `4,4`, `4.x`, `4-4`, `4x`, `4` or
+    `"4 4"` begins with a digit and reads as 4.0. **A floor read as far as it parses and then passed is
+    the same defect as one never read at all.** A line that is missing or blank is refused by A1 as
+    itself, with the banner, where the first expansion of it would otherwise die under `set -u`.
+    A6 does not take it: it is handed `${HOST_PHP_VERSION:-0}`, whose `0` sentinel means *php could not
+    be read* and is below every floor, so A6 refuses it.
     The floor predicate is STRICTER than the `[0-9]*.[0-9]*` glob it replaces in A6b, which
     also admitted `4.4x` and `4.x.5`; the second
     is the one that mattered, since a release declaring it was enforced as the floor 4.0.5 — a
     floor nobody wrote — rather than refused, and which way that substitution errs is unknowable,
-    exactly as with a PHP constraint A6 cannot evaluate. **Tightening it strands no release**:
-    every published tag was read and none declares a `BASH_FLOOR`, so the stricter predicate
-    rejects nothing that is out there. They do not all reach that conclusion by the same route,
-    though — the tags that CARRY `bin/deploy.sh` take A6b's survivable predates-card#9616 path,
-    while the earliest carry no `bin/deploy.sh` at all and A6b refuses those at its `git_read_at`
-    branch, as it already did before this card. Which tag is in which group is
-    `git cat-file -e <tag>:bin/deploy.sh`, not a list written here.
-    Auditing that table for siblings found the one member of the class that was still a DEATH:
-    with the `BASH_FLOOR=` line DELETED from a serving copy, the first expansion of it died under
-    `set -u` — `BASH_FLOOR: unbound variable`, exit 1, no `⛔` banner and no *"Nothing was
-    changed"* promise, which is the code the exit table reserves for *refused, nothing was
-    touched*, reached by a death. It is answered now, as itself, and so is a blank declaration;
-    the remedy for both is the same line, so they share one refusal. **This is deliberately not
-    symmetric with A6b**, where a release declaring no floor is the survivable
-    predates-card#9616 path: that release could not have declared one, whereas this copy's
-    missing line was edited out.
+    exactly as with a PHP constraint A6 cannot evaluate.
     ⚠ `BASH_FLOOR=4 4` unquoted is not a floor any gate ever sees: it is an assignment followed by
     the command `4`, so that copy dies at 127 with no banner before `main` is reached. Quoted, it
     is a declaration, and it is refused as one.

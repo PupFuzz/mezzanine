@@ -27,7 +27,4 @@ final class CoordCounters
     public const NAME_MALFORMED = 'coord_name_malformed';
 
     public const TO_FROM_LABELS = 'coord_to_from_labels';
-
-    /** The event types the hook subscribes (D1 § 18.8: `issues`, `issue_comment`) and GitHub's `ping`. */
-    public const SUBSCRIBED_EVENTS = ['issues', 'issue_comment', 'ping'];
 }

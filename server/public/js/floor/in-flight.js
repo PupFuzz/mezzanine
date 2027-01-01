@@ -29,12 +29,14 @@
  *
  * ⛔ AN INTERN WALKS TOO, ONE WALK PER INTERN (§ 6.2's *Interns ride the elevator too*, items 13–17; card#12450). An
  * intern's A10 walk is held under its own key, `<seat key>~<call_id>`, beside its seat's walk and never in its place. Every
- * clause above that touches the SEAT cancels its interns' walks with it — a non-delta entry for the seat, row 5's or the
- * stilled condition changing, the threshold or the lattice key — and the anchor clause is read against the intern's SLOT
+ * clause above that touches the SEAT cancels its interns' walks with it — a non-delta entry for the seat (a walk IN: one
+ * walking out goes on), row 5's or the stilled condition changing, the threshold or the lattice key — and the anchor clause is read against the intern's SLOT
  * foot, which a sibling's gain or loss never moves; the seat's own side and its A1/A2 rows do not touch an intern (the
- * chair emptying moves no intern). An arrival whose intern leaves the array while it is in flight is REPLACED by item 16's
- * turn-round when the loss walks, and is a plain cancel when it does not (item 15's cap). A24's laptop fade is held per
- * intern too, and a later fade replaces it from the opacity it reached.
+ * chair emptying moves no intern). A walk in whose intern leaves the array is REPLACED by item 16's turn-round when the loss
+ * walks, and is a plain cancel when it does not (item 15's cap); a walk out whose intern the array holds again is, in the
+ * same way, REPLACED by the turn back to its stool, and is a plain cancel where the render draws none. Which of the two a
+ * walk is, is read off the walk (`walks.js`'s `headsIn()`). A24's laptop fade is held per intern too, and a later fade
+ * replaces it from the opacity it reached.
  *
  * ⛔ THE DEPARTURES QUEUE AT THE ELEVATOR, AND THIS IS WHERE (item 9, card#12705). Each departure — A2's walk, an intern's
  * walk out — arrives with its queue part, drawn alone; on every render, after its cancels and admissions, the holder
@@ -76,7 +78,7 @@
 import { emptyChair, staffed } from '../wire/animation-set.js';
 import { pointAt } from './route.js';
 import { keyOf } from '../wire/seat-key.js';
-import { ELEVATOR_DOOR, RESTROOM_GAP_S, SNACK_GAP_S, departureLegs, laneFrame, leafLevel, queueLater, queueShape, restroomExit, restroomHome, seatInCab, snackHome, waitFrom } from './scene.js';
+import { ELEVATOR_DOOR, RESTROOM_GAP_S, SNACK_GAP_S, departureLegs, headsIn, laneFrame, leafLevel, queueLater, queueShape, restroomExit, restroomHome, seatInCab, snackHome, waitFrom } from './scene.js';
 
 /** The § 6.2 rows drawn as a walk, one per seat at most. */
 export const WALK_ROWS = Object.freeze(['A1', 'A2']);
@@ -110,7 +112,7 @@ const keptInCab = (was, effect) => (was !== undefined && was.at.where === 'cab' 
 /** card#12466: a seat's turn-round (item 6a) — an A1 or A2 effect drawn from the opposite walk in flight, with frames to run. */
 const isSeatTurn = (effect) => WALK_ROWS.includes(effect.animation_id) && effect.leg_kind === 'turn' && effect.frames > 0;
 
-/** An intern's A24 laptop fade (card#12451). */
+/** An intern's laptop fade on its stool (card#12451): A24's, and the laptop back of an intern that never got up. */
 const isFade = (effect) => effect.animation_id === 'A24' && typeof effect.intern_key === 'string';
 
 const samePoint = (a, b) => a !== null && b !== null && a !== undefined && b !== undefined && a.x === b.x && a.y === b.y;
@@ -237,7 +239,8 @@ export class EffectsInFlight {
         const rowKeys = new Set(effects.filter((effect) => WALK_ROWS.includes(effect.animation_id)).map(keyOf));
         const cancelled = [];
         // An intern a walk of this render replaces (item 16's turn-round), and an intern whose fade a newer one replaces.
-        const replaced = new Set(effects.filter((e) => isInternWalk(e) && e.frames > 0).map((e) => e.intern_key));
+        // A render that touches the intern's seat admits no walk of it, so it replaces none.
+        const replaced = new Set(effects.filter((e) => isInternWalk(e) && e.frames > 0 && !touchedKeys.has(keyOf(e))).map((e) => e.intern_key));
         const refaded = new Set(effects.filter(isFade).map((e) => e.intern_key));
         // card#12466 (item 6a): a seat whose walk this render's row turns round — the turn drawn by the scene, the render
         // carrying that seat's one walk row — and, of those, the seats whose walk nothing but that row touched, which alone
@@ -271,18 +274,20 @@ export class EffectsInFlight {
 
             if (h.intern === true) {
                 const seat = keyOf(h.effect);
-                // card#12993: an intern walking out has left the array, and a closed call never reopens, so no object that
-                // replaces its seat's can change where it is going — a non-delta entry leaves it on its way. Cancelled, it
-                // would be drawn nowhere: its stool is already empty.
-                const touched = (touchedKeys.has(seat) && h.effect.leg_kind === 'arrive')
+                const inward = headsIn(h.effect);
+                const present = (ctx.interns ?? new Set()).has(h.key);
+                // An intern walking out has left the array, so a non-delta entry whose array does not hold it either leaves it
+                // on its way: cancelled, it would be drawn nowhere, its stool already empty.
+                const touched = (touchedKeys.has(seat) && inward)
                     || h.lattice_key !== ctx.lattice_key
                     || h.unconfirmed !== ctx.unconfirmed(seat)
                     || h.stilled !== ctx.stilled
                     || !samePoint(h.anchor, (ctx.slot_foot ?? (() => null))(h.effect))
                     || !samePoint(h.threshold, ctx.threshold)
-                    // Item 15: an arrival whose intern left the array with no walk of its own — the cap dropped it — is a
-                    // plain cancel. A departure's intern has left the array by definition.
-                    || (h.effect.leg_kind === 'arrive' && !(ctx.interns ?? new Set()).has(h.key) && !replaced.has(h.key));
+                    // A walk whose intern is no longer where it was going, and that no walk of this render replaces, is a
+                    // plain cancel: a walk in whose intern left the array (item 15 — the cap dropped it), and a walk out whose
+                    // intern the array holds again (items 15, 17 and 20) — it is drawn on its stool.
+                    || (present !== inward && !replaced.has(h.key));
 
                 if (touched) {
                     cancelled.push(h.key);
@@ -1122,16 +1127,35 @@ export class EffectsInFlight {
     }
 
     /**
-     * The interns whose arrival is still in flight at `now` (card#12450): their stools draw empty, the walker drawing the
-     * intern through its whole arrival, its `seat` leg included, until the paint-only refresh at its end seats it.
+     * The interns still on their way in at `now` (card#12450) — an arrival, or a walk out turned back: their stools draw
+     * empty, the walker drawing the intern through its whole walk, its `seat` leg included, until the paint-only refresh at
+     * its end seats it.
      */
     inboundInterns(now) {
         return new Set(this.#held
-            .filter((h) => h.intern === true && h.effect.leg_kind === 'arrive' && !this.#ended(h, now))
+            .filter((h) => h.intern === true && headsIn(h.effect) && !this.#ended(h, now))
             .map((h) => h.key));
     }
 
-    /** Every intern walk in flight at `now`, intern key → `{ effect, elapsed_ms }` — what item 16 turns an arrival from. */
+    /**
+     * The interns walking OUT at `now`, seat key → `call_id → slot`: the stool each left, which `desk/desk-floor.js` keeps
+     * for it (item 13).
+     */
+    walkingOut(now) {
+        const out = new Map();
+
+        for (const { effect } of this.interns(now).values()) {
+            if (!headsIn(effect)) {
+                const seat = keyOf(effect);
+
+                out.set(seat, (out.get(seat) ?? new Map()).set(effect.call_id, effect.slot));
+            }
+        }
+
+        return out;
+    }
+
+    /** Every intern walk in flight at `now`, intern key → `{ effect, elapsed_ms }` — what item 16 turns round. */
     interns(now) {
         return new Map(this.#held
             .filter((h) => h.intern === true && !this.#ended(h, now))
@@ -1150,7 +1174,7 @@ export class EffectsInFlight {
 
     /**
      * An intern's laptop opacity at `now` where something in flight is moving it, else `null` (its held state decides):
-     * an A24 fade at its point between its two ends, or an arrival — 0 before its `seat` leg, rising through it.
+     * a laptop fade, or the `seat` leg of its walk in or out, at its point between its two ends — 0 on a walk with none.
      */
     laptopAt(key, now) {
         const trip = this.#trips.get(key);
@@ -1161,7 +1185,7 @@ export class EffectsInFlight {
             return 0;
         }
 
-        const h = this.#held.find((x) => x.key === key && !this.#ended(x, now) && (x.fade === true || (x.intern === true && x.effect.leg_kind === 'arrive')));
+        const h = this.#held.find((x) => x.key === key && !this.#ended(x, now) && (x.fade === true || x.intern === true));
 
         if (h === undefined) {
             return null;
@@ -1179,9 +1203,9 @@ export class EffectsInFlight {
             return 0;
         }
 
-        const into = ms - seat.start * this.#intervalMs;
+        const into = Math.max(0, ms - seat.start * this.#intervalMs);
 
-        return into <= 0 ? 0 : Math.min(1, into / (seat.frames * this.#intervalMs)) * seat.laptop_to;
+        return seat.laptop_from + (seat.laptop_to - seat.laptop_from) * Math.min(1, into / (seat.frames * this.#intervalMs));
     }
 
     /**
@@ -1284,12 +1308,12 @@ export class EffectsInFlight {
  * ⛔ THE AWAY DESK — THE ONE RENDER OF A DESK WHOSE AGENT IS NOT AT IT (FLOOR.md § 5.1 rule 3). Every way a character
  * leaves a desk whose state draws one comes here: an A1 walker still on its way in from the elevator (§ 6.2's walk note
  * item 4), and a walker away on a snack break or a restroom break, or walking home from one on a recall
- * (§ 6.6 item 4, § 6.7). The desk draws its chair empty — no character, so no pose, no held marker (no z's, no typing) and
- * no task bubble, a bubble showing only while its agent is at the desk — and every other fact of the applied object: its
+ * (§ 6.6 item 4, § 6.7). The desk draws its chair empty — no character, so no pose, no held marker (no z's, no typing), no
+ * work act (§ 6.9) and no task bubble, a bubble showing only while its agent is at the desk — and every other fact of the applied object: its
  * label line, chip, badges, facts plate and its monitor lit as its state lights it. The paint-only refresh at the walk's
  * end draws the desk from the applied object again, bubble and all. A desk whose STATE draws no character — `stale`,
  * `offline`, an unconfirmed seat — has none already (`desk/desk-render.js`), so an A2 departure needs nothing here.
  */
 export function awayDesk(model) {
-    return Object.freeze({ ...model, character: false, pose: 'empty-chair', bubble: null, held: null });
+    return Object.freeze({ ...model, character: false, pose: 'empty-chair', act: null, bubble: null, held: null });
 }

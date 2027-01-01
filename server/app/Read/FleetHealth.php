@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  * THEREFORE STATED ONCE HERE".
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * THE EIGHT HEALTH FIELDS ARE THE SAME ON ALL THREE, BYTE FOR BYTE; `counters` IS THE NINTH AND
+ * THE HEALTH FIELDS ARE THE SAME ON ALL THREE, BYTE FOR BYTE; `counters` IS ONE MORE AND
  * IT IS `GET /api/fleet/health`'s ALONE.
  *
  * § 8.2.4 states that asymmetry "as part of the contract rather than left to be discovered,
@@ -45,16 +45,16 @@ use Illuminate\Support\Facades\DB;
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ONE POPULATION, NAMED ONCE (§ 8.2.4's `max_fold_lag_ms` row).
  *
- * `seats_total`, `seats_live` and `max_fold_lag_ms` are all computed over EVERY SEAT NOT RETIRED
- * MORE THAN 14 DAYS AGO — not only the live ones. § 8.2.4 argues the case on `max_fold_lag_ms`
- * and it is why `population()` below exists as one query builder rather than three: "two fields
- * of one object reading two populations can disagree: a `stale` seat 117 s behind would set
- * `fleet.fold` to `lagging` while `max_fold_lag_ms` read `0`".
+ * `seats_total`, `seats_live` and `max_fold_lag_ms` are all computed over EVERY SEAT NO OPERATOR
+ * HAS RETIRED — a seat leaves at `retired_at` — and not only the live ones. § 8.2.4 argues the case
+ * on `max_fold_lag_ms` and it is why `population()` below exists as one query builder rather than
+ * three: "two fields of one object reading two populations can disagree: a `stale` seat 117 s behind
+ * would set `fleet.fold` to `lagging` while `max_fold_lag_ms` read `0`".
  *
- * ⚠ REPORTED, NOT PATCHED — WHAT § 8.2.4 DOES NOT SAY. Five of the nine members are declared
- * non-null (`fold`, `sweep`, `max_fold_lag_ms`, `seats_total`, `seats_live`) and all five are
+ * ⚠ REPORTED, NOT PATCHED — WHAT § 8.2.4 DOES NOT SAY. Six of the members are declared
+ * non-null (`fold`, `sweep`, `stats`, `max_fold_lag_ms`, `seats_total`, `seats_live`) and all six are
  * read from the store, yet § 8.2.4 also declares `db: "down"` reachable on this very object with
- * `counters: null`. There is no honest value for the five in that posture. This class does not
+ * `counters: null`. There is no honest value for the six in that posture. This class does not
  * invent one: `down()` below returns the object with only the members that ARE knowable, on a
  * `503`, so no consumer can read an invented `ok` or a clean `0`. Card #7827's PR body carries
  * the gap.
@@ -112,7 +112,7 @@ final class FleetHealth
     ];
 
     /**
-     * The eight health fields, plus `counters` when the caller is `GET /api/fleet/health`.
+     * The health fields, plus `counters` when the caller is `GET /api/fleet/health`.
      *
      * @return array<string, mixed>
      */
@@ -137,6 +137,8 @@ final class FleetHealth
             'fold' => self::foldHealth($maxLagMs),
             'sweep' => PlaneClock::sweepHealth($nowMs),
             'sweep_last_run_at' => Clock::wire(PlaneClock::lastRunAt(PlaneClock::SWEEP)),
+            'stats' => PlaneClock::statsHealth($nowMs),
+            'stats_last_run_at' => Clock::wire(PlaneClock::lastRunAt(PlaneClock::STATS)),
             'ingest_last_receipt_at' => Clock::wire(DB::table('seat_state')->max('last_receipt_at')),
             'max_fold_lag_ms' => $maxLagMs,
             'seats_total' => $total,
@@ -150,7 +152,7 @@ final class FleetHealth
      * The object when the store could not be read.
      *
      * `db: "down"` is § 8.2.4's "only value that can accompany a response with no seat data", and
-     * `counters: null` is its own explicit `db`-down case. The five store-derived members are
+     * `counters: null` is its own explicit `db`-down case. The store-derived members are
      * ABSENT rather than defaulted — see the class docblock: a `0` or an `ok` here is the clean
      * zero § 2.2's whole read posture exists to prevent, and the response carrying this object is
      * a `503`, so nothing can mistake it for an answer.

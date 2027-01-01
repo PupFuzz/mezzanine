@@ -18,6 +18,7 @@ use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
 use Laravel\Fortify\Events\TwoFactorAuthenticationEnabled;
 use Laravel\Fortify\Fortify;
 use PragmaRX\Google2FA\Google2FA;
+use Tests\Support\DrivesTheAccountForms;
 use Tests\TestCase;
 
 /**
@@ -43,18 +44,8 @@ use Tests\TestCase;
  */
 class TwoFactorMoveAuthenticatorTest extends TestCase
 {
+    use DrivesTheAccountForms;
     use RefreshDatabase;
-
-    private function confirmPassword(): void
-    {
-        $this->post(route('password.confirm.store'), ['password' => UserFactory::password()])
-            ->assertSessionHasNoErrors();
-    }
-
-    private function secretOf(User $user): string
-    {
-        return Fortify::currentEncrypter()->decrypt($user->two_factor_secret);
-    }
 
     private function otp(string $secret, int $periodsAhead = 0): string
     {

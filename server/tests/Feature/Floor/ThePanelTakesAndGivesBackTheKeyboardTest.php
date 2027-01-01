@@ -18,22 +18,11 @@ use Tests\TestCase;
 class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
 {
     use RefreshDatabase;
-    use StartsTheFloorPage;
-
-    private const SEAT = 'aimla-pm';
-
-    private const OTHER = 'aimla-impl-1';
+    use StepsThroughTheFloorPage;
 
     private const DESK = 'desk:'.self::SEAT;
 
     private const ROW = 'row:'.self::SEAT;
-
-    private const ARRIVAL = 'aimla-arrival';
-
-    protected function probeScript(): string
-    {
-        return __DIR__.'/panel-keyboard-probe.mjs';
-    }
 
     public function test_opening_a_desk_moves_focus_into_the_panel_and_escape_gives_it_back(): void
     {
@@ -61,6 +50,54 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
             $this->last(['the desk is opened from the list', 'another desk is opened from the drawing', 'Close is pressed'], suffix: $suffix));
         $this->assertSame([self::DESK, false],
             $this->last(['the desk is opened from the list', 'Escape is pressed', 'the desk is opened from the drawing', 'Close is pressed'], suffix: $suffix));
+    }
+
+    /**
+     * A card in the roster brings its desk out from behind the panel, takes the keyboard back on a close, and the drawing is
+     * whole again; a desk opened anywhere else moves no camera.
+     */
+    #[DataProvider('routes')]
+    public function test_a_roster_card_brings_its_desk_into_view_and_takes_the_keyboard_back(string $suffix): void
+    {
+        $walk = fn (string $opened, ?string $dir = null): array => array_map(
+            static fn (array $step): array => [$step['focus'], $step['moves']],
+            array_slice($this->steps(['the page loads', $opened, 'the page repaints', 'Escape is pressed'], "/floor/aimla{$suffix}", $dir), 1),
+        );
+        $from = static fn (string $place, array $moves): array => [['floor-panel', $moves], ['floor-panel', []], [$place, ['uncover']]];
+        $brought = $from('card:'.self::SEAT, [[self::SEAT, ['right' => 476]]]);
+
+        $this->assertSame($brought, $walk('the desk is opened from the roster'));
+        $this->assertSame($from(self::ROW, []), $walk('the desk is opened from the list'));
+        $this->assertSame($from(self::DESK, []), $walk('the desk is opened from the drawing'));
+
+        foreach ([['roster-paint.js', 'open(seatId, link);', 'open(seatId, null);'], ['floor-page.js', '        bringing = seatId;', '']] as $plant) {
+            $this->assertNotSame($brought, $walk('the desk is opened from the roster', $this->mutatedModules($plant)), "CONTROL ({$plant[1]}) did not bite");
+        }
+    }
+
+    /** On a phone the page goes back to the drawing first, and the desk to what the card leaves of it: 338 of its 464 px, upright, and all of it under a short card. */
+    #[DataProvider('routes')]
+    public function test_a_roster_card_on_a_phone_brings_its_desk_out_from_behind_the_card(string $suffix): void
+    {
+        $moves = fn (string $window, ?string $dir = null): array => $this->steps(
+            ['the page loads', $window, 'the desk is opened from the roster'], "/floor/aimla{$suffix}", $dir)[2]['moves'];
+        $brought = [
+            "the window is a phone's" => ['the drawing', [self::SEAT, ['bottom' => 126]]],
+            "the window is a phone's, its card a short one" => ['the drawing', [self::SEAT, ['bottom' => 0]]],
+            "the window is a phone's on its side" => ['the drawing', [self::SEAT, ['right' => 456]]],
+        ];
+
+        foreach ($brought as $window => $asked) {
+            $this->assertSame($asked, $moves($window), $window);
+        }
+
+        foreach ([
+            "the window is a phone's" => ["shared.dataset.stacked === 'true' || ", ''],
+            "the window is a phone's, its card a short one" => ['Math.max(0, room.bottom - card.top)', 'room.bottom - card.top'],
+            "the window is a phone's on its side" => [' || top < 0 || bottom > window.innerHeight', ''],
+        ] as $window => $plant) {
+            $this->assertNotSame($brought[$window], $moves($window, $this->mutatedModules(['floor-page.js', ...$plant])), "CONTROL ({$plant[0]}) did not bite");
+        }
     }
 
     /** The list is below the drawing, out of the window by then: a close to a row brings it into view, one to a desk moves nothing. */
@@ -212,31 +249,6 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
             $this->assertSame($right, $this->last($steps), "{$name}: the shipped wiring");
             $this->assertNotSame($right, $this->last($steps, $this->mutatedModules($plant)), "CONTROL ({$name}) did not bite");
         }
-    }
-
-    /** @return list<array{step: string, focus: string, open: bool, text: string|null, unsendable: bool, rows: list<array{string, string, list<string>}>, scrolled: bool}> */
-    private function steps(array $steps, string $path = '/floor/aimla', ?string $dir = null): array
-    {
-        $html = $this->page($path);
-        $this->assertGreaterThan(0, preg_match_all('/\sid="([^"]+)"/', $html, $ids));
-
-        $http = $this->snapshotHttp();
-        $snapshot = $http['/api/fleet/snapshot'];
-        $timeline = '/api/fleet/seats/'.self::SEAT.'/timeline?limit=50';
-
-        return $this->probe([
-            'ids' => $ids[1],
-            'root' => $this->rootData($html),
-            'http' => [
-                $timeline => ['events' => [], 'next_before' => 'page-2'],
-                "{$timeline}&before=page-2" => ['events' => [], 'next_before' => null],
-                '/api/fleet/seats/'.self::ARRIVAL => ['seat_id' => self::ARRIVAL, 'server_time' => $snapshot['server_time']] + $snapshot['installs'][0]['seats'][0],
-            ] + $http,
-            'route' => str_contains($path, '/3d') ? '3d' : '2d',
-            'seat' => self::SEAT,
-            'other' => self::OTHER,
-            'steps' => $steps,
-        ], $dir);
     }
 
     /** @return array<string, array{string, bool}> each step's focus, and whether the panel is open */

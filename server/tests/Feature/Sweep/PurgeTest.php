@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\Sweep;
 
+use App\Fold\Clock;
+use App\Support\FixedWindow;
 use App\Sweep\PlaneClock;
 use App\Sweep\Purge;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -70,6 +73,8 @@ class PurgeTest extends SweepTestCase
      */
     public function test_the_drain_orders_each_table_by_its_retention_index_key(): void
     {
+        config(['cache.default' => 'database']);      // the `cache` drain runs for that store alone
+
         DB::flushQueryLog();
         DB::enableQueryLog();
 
@@ -90,7 +95,7 @@ class PurgeTest extends SweepTestCase
             }
         }
 
-        foreach ($this->plan() as $table => $column) {
+        foreach ([...$this->plan(), 'cache' => 'expiration'] as $table => $column) {
             $this->assertArrayHasKey($table, $sent, "the pass sent no ordered, bounded DELETE for {$table}");
             $this->assertContains($sent[$table], $this->retentionIndexKeys($table, $column), sprintf(
                 '%s is drained in the order (%s), which is not the full key of an index leading with %s: '
@@ -228,6 +233,129 @@ class PurgeTest extends SweepTestCase
             'the 60 s rows survived — or the fresh ones went — so the override reached the outbox');
     }
 
+    /**
+     * § 6.7's `cache` row: every rate-limit window mints a key nothing reads again, so the pass deletes
+     * the rows past their own `expiration` — and only those, so a limit still running keeps its count.
+     */
+    public function test_expired_cache_rows_are_deleted_in_batches_and_a_running_limit_keeps_its_count(): void
+    {
+        config(['cache.default' => 'database']);
+        $hit = fn (string $key, int $windowS): int => FixedWindow::hit(Cache::store(), $key, $windowS, 1);
+
+        $hit('short', 60);
+        $this->assertSame(1, $hit('long', 86400));
+
+        DB::table('cache')->insert(array_map(
+            fn (int $i): array => ['key' => 'window:'.$i, 'value' => 'i:0;', 'expiration' => now()->getTimestamp()],
+            range(1, Purge::BATCH),
+        ));
+
+        $this->advanceServerClock(119);
+        app(Purge::class)->pass(budgetSeconds: 0);
+        $this->assertSame(Purge::BATCH, $this->purgeBacklog(), 'the expired rows were not counted, or a live one was');
+
+        // The key's lifetime is two windows, so at 120 s the short one expires exactly now.
+        $this->advanceServerClock(1);
+        $deleted = app(Purge::class)->pass();
+
+        $this->assertSame(Purge::BATCH + 1, $deleted['cache']);
+        $this->assertSame(1, DB::table('cache')->count());
+        $this->assertSame(2, $hit('long', 86400), 'the purge reset a limit still running');
+    }
+
+    public function test_a_cache_held_anywhere_but_the_database_store_is_left_alone(): void
+    {
+        DB::table('cache')->insert(['key' => 'k', 'value' => 'i:0;', 'expiration' => now()->getTimestamp() - 60]);
+
+        $this->assertSame('array', config('cache.default'));
+        $this->assertArrayNotHasKey('cache', app(Purge::class)->pass());
+        $this->assertSame(1, DB::table('cache')->count());
+    }
+
+    /**
+     * § 6.7: rows the stats job has not collected are kept past retention, in every table a rebuild replays
+     * together, counted as backlog, and let go once the job has passed them.
+     */
+    public function test_what_the_stats_job_has_not_collected_is_kept_and_counted(): void
+    {
+        $rows = fn (): array => array_combine(
+            $tables = ['events', 'intern_species', 'batches', 'sessions', 'calls', 'attention_requests', 'seat_state_transitions', 'helper_returns'],
+            array_map(fn (string $table): int => DB::table($table)->count(), $tables),
+        );
+        $traffic = function (): void {
+            $this->clockMs = $this->nowMs();
+            $call = $this->ulid();
+            // Opened and stopped nine days ago by the agent's clock, and delivered now.
+            $then = $this->clockMs - 9 * 86_400_000;
+            $this->deliver([
+                ...$this->blockedPair(),
+                $this->toolStart($call, 'Agent', seatClockMs: $then), $this->toolEnd($call, 'Agent', seatClockMs: $then),
+                $this->event('session.end', ['end_reason' => 'clear', 'duration_ms' => 9, 'turns' => 1, 'aborted_calls' => 0]),
+            ]);
+            $this->fold();
+            $away = Clock::sql(now());
+            DB::table('helper_returns')->insert(['seat_ref' => $this->seatRef, 'call_id' => $call, 'left_at' => $away, 'returned_at' => $away]);
+            $this->sessionId = (string) $this->ulid();
+        };
+
+        $traffic();
+        $old = $rows();
+        $this->assertNotContains(0, $old, 'the control: every table has a row to purge');
+
+        // The job stops six days later, and fifteen more pass before anyone looks: both lots are past retention.
+        $this->advanceServerClock(6 * 86400);
+        PlaneClock::stamp(PlaneClock::STATS_THROUGH, $position = Clock::sql(now()));
+        PlaneClock::stamp(PlaneClock::STATS, $position);
+        $this->advanceServerClock(60);
+        $traffic();
+        $both = $rows();
+        $this->advanceServerClock(15 * 86400);
+
+        app(Purge::class)->pass();
+
+        $held = $rows();
+
+        foreach ($both as $table => $count) {
+            $this->assertSame($count - $old[$table], $held[$table], $table);
+        }
+
+        $this->assertSame(array_sum($held), $this->purgeBacklog(), 'the rows held back are backlog');
+        $this->assertSame('stalled', PlaneClock::statsHealth(Clock::toMs(Clock::sql(now()))));
+
+        PlaneClock::stamp(PlaneClock::STATS_THROUGH, Clock::sql(now()));
+        app(Purge::class)->pass();
+        $this->assertSame([0], array_values(array_unique($rows())), 'the job has passed them all');
+    }
+
+    public function test_the_five_minute_stats_go_at_ninety_days_and_the_hourly_ones_and_the_coverage_stay(): void
+    {
+        $insert = function (string $at): void {
+            foreach (['stats_5m', 'stats_1h'] as $table) {
+                DB::table($table)->insert(['bucket_start' => $at, 'seat_ref' => $this->seatRef]);
+            }
+
+            foreach (['stats_dim_5m', 'stats_dim_1h'] as $table) {
+                DB::table($table)->insert(['bucket_start' => $at, 'seat_ref' => $this->seatRef, 'dim' => 'model', 'label' => 'm']);
+            }
+
+            DB::table('stats_coverage_5m')->insert(['bucket_start' => $at, 'collected_ms' => 300_000]);
+        };
+
+        $insert('2026-05-28 11:55:00');       // 90 days and five minutes before the clock's 12:00:00
+        $insert('2026-05-28 12:00:00');
+
+        app(Purge::class)->pass(retentionDays: 10);
+
+        foreach (['stats_5m' => 1, 'stats_dim_5m' => 1, 'stats_1h' => 2, 'stats_dim_1h' => 2, 'stats_coverage_5m' => 2] as $table => $left) {
+            $this->assertSame($left, DB::table($table)->count(), $table);
+        }
+    }
+
+    private function purgeBacklog(): int
+    {
+        return (int) DB::table('global_counters')->where('name', 'purge_backlog_rows')->value('value');
+    }
+
     public function test_the_purge_refuses_a_retention_below_the_dedup_window(): void
     {
         // `D2-MUST` #3's floor, checked rather than assumed. Without this refusal the same call
@@ -290,8 +418,8 @@ class PurgeTest extends SweepTestCase
     public function test_current_state_and_counters_are_never_purged(): void
     {
         // § 6.7's "never" row, and § 4.10's reason for the most important member of it: "`seats` is
-        // retained forever; the 14 days is a READ FILTER, not a deletion, so an operator query can
-        // still find the row and its reason." A seat row also outlives its events deliberately —
+        // retained forever; the disappearance is a READ FILTER, not a deletion, so an operator query
+        // can still find the row and its reason." A seat row also outlives its events deliberately —
         // "a provisioned seat that has never reported must render, not vanish."
         $this->deliver($this->cleanTurn());
         $this->fold();

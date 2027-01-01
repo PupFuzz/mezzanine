@@ -2,163 +2,173 @@
 
 namespace Tests\Feature;
 
-use Illuminate\Database\Connection;
+use App\Support\Ddl;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
- * The DDL this application emits **on MySQL**, compiled without a MySQL server.
+ * Two properties of the migrated MariaDB schema that nothing else reports when they break:
  *
- * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ WHY THIS EXISTS. `docs/design/FLEET-STATE.md § 6.4` declares
- * `feed_tokens.last_used_ip VARBINARY(16)`, and both token migrations shipped
- * `$table->binary('last_used_ip')` — which `Illuminate\…\Grammars\MySqlGrammar::typeBinary()`
- * compiles to **`blob`**, because it emits `varbinary({$length})` only `if ($column->length)` and
- * otherwise falls through. Two copies of one line, a document saying something else, and NOTHING
- * that could notice: the suite then ran on SQLite, where `binary()` is `blob` either way, so the
- * divergence was invisible to every green run this card ever produced.
+ *   - a binary column is exactly the `VARBINARY` `docs/design/FLEET-STATE.md § 6.4` declares. Laravel's
+ *     `binary()` without a length creates a `blob`, silently;
+ *   - a digest or token column compares exactly (`ascii_bin`, § 6.1). The store's configured collation
+ *     is case-insensitive, so without the override a lookup matches rows it does not equal.
  *
- * ⚠ WHAT THIS IS AND IS NOT EVIDENCE OF, stated because a green here is easy to over-read.
- * It proves the SQL TEXT this application would send to MySQL. It proves nothing about what MySQL
- * then DOES with it — that a `VARBINARY(16)` rejects a 17th byte, that an `ENUM` refuses an
- * unlisted value, that `ascii_bin` compares case-exactly. ⚠ **Since card#9250 the blocker on those
- * three has MOVED, and this file's old claim that they "need the engine … they are card #7523's"
- * is no longer why they are unexercised.** CI's `php-tests` lane runs the whole suite against a
- * real MariaDB — the only engine since card#9328 — so the engine is reachable from CI on every PR — what is missing is
- * a TEST that inserts a 17th byte, an unlisted ENUM member, or two ULIDs differing only in case
- * and asserts the refusal. Nothing here does; they remain unexercised for want of a test, not for
- * want of a store. The gap this file closes is still the narrow one that actually bit: a column
- * TYPE that silently differs from the document.
+ * The columns are found by rule in `information_schema`, whichever migration made them, so a new table
+ * is covered without an edit here. The columns named below must also exist: a rule that finds nothing
+ * reports nothing.
  *
- * ⚠ NO SERVER IS CONTACTED. `Connection::statement()` returns `true` before it ever reaches
- * `getPdo()` while `pretending()`, so the migration below compiles and is never executed. The
- * `database` name is overridden to one that cannot exist, so that if that ever stopped being
- * true this test would fail loudly against a missing database rather than quietly create tables
- * on a real one.
+ * This reads declared types and collations. That the engine then refuses a 17th byte, or tells two
+ * digests apart by case, is not exercised here.
  */
 class MySqlColumnTypeTest extends TestCase
 {
-    /** § 6.4's own declarations, for the columns whose emitted type this file guards. */
-    private const DECLARED = [
-        'feed_tokens' => ['`last_used_ip` varbinary(16) null'],
-        'ingest_tokens' => ['`last_used_ip` varbinary(16) null'],
+    use RefreshDatabase;
+
+    private const BINARY_TYPES = ['binary', 'varbinary', 'tinyblob', 'blob', 'mediumblob', 'longblob'];
+
+    /** `inet_pton()`'s widest output, an IPv6 address. */
+    private const BINARY = 'varbinary(16)';
+
+    /** Binary columns that hold something other than an address, with the type § 6.4 declares. */
+    private const OTHER_BINARY = [
+        'coord_hook_secrets.secret_ciphertext' => 'varbinary(512)',   // an encrypted secret, never a key
     ];
 
-    public function test_the_token_tables_emit_section_64s_varbinary_16_on_mysql(): void
+    /** The binary columns that must be there, each nullable: a token that was never used has no address. */
+    private const ADDRESSES = ['feed_tokens.last_used_ip', 'ingest_tokens.last_used_ip'];
+
+    /** The digests the application looks rows up by; each must be there, as the SHA-256 hex it is. */
+    private const DIGESTS = [
+        'coord_deliveries.digest',
+        'feed_tokens.token_hash',
+        'ingest_tokens.token_hash',
+        'remembered_browsers.token_hash',
+        'seat_token_issue_keys.key_hash',
+        'two_factor_reset_tokens.token_hash',
+    ];
+
+    /**
+     * The framework's token columns. No query compares either: the framework finds the row by the
+     * account (`id`, `email`) and compares the token in PHP.
+     */
+    private const COMPARED_IN_PHP = ['users.remember_token', 'password_reset_tokens.token'];
+
+    public function test_every_binary_column_has_its_declared_length(): void
     {
-        foreach (self::DECLARED as $table => $fragments) {
-            $ddl = $this->createTableSqlOnMySql($table);
+        $columns = $this->columns();
 
-            foreach ($fragments as $fragment) {
-                $this->assertStringContainsString($fragment, $ddl,
-                    $table.' does not emit § 6.4\'s declared column type on MySQL');
-            }
+        foreach ([...self::ADDRESSES, ...array_keys(self::OTHER_BINARY)] as $name) {
+            $this->assertArrayHasKey($name, $this->binary($columns), $name.' is not a binary column of the migrated schema');
+        }
 
-            // The control that makes the assertions above a measurement rather than a match
-            // against a string that happens to be there: `blob` is what a length-less `binary()`
-            // emits, it is what this schema used to emit, and it must be gone.
-            $this->assertStringNotContainsString('blob', $ddl,
-                $table.' still emits a length-less binary column');
+        foreach (self::ADDRESSES as $name) {
+            $this->assertSame('YES', $columns[$name]->nullable, $name.' is not nullable');
+        }
+
+        $this->assertSame([], $this->wrongBinary($columns), 'a binary column is not the type § 6.4 declares');
+    }
+
+    public function test_every_digest_and_token_column_compares_exactly(): void
+    {
+        $columns = $this->columns();
+
+        foreach (self::DIGESTS as $name) {
+            $this->assertArrayHasKey($name, $this->digests($columns), $name.' is not a digest column of the migrated schema');
+            $this->assertSame('char(64)', $columns[$name]->type, $name.' is not a SHA-256 in hex');
+        }
+
+        $this->assertSame([], $this->inexact($columns), 'a digest or token column does not compare exactly');
+    }
+
+    /** The exact collation is on the identifier alone: the tables and their prose keep the store's own. */
+    public function test_the_columns_beside_a_digest_keep_the_stores_collation(): void
+    {
+        $prose = $this->columns()['two_factor_reset_tokens.consumed_user_agent'];
+
+        $this->assertSame(['varchar(255)', 'YES', 'utf8mb4_unicode_ci'], [$prose->type, $prose->nullable, $prose->collation]);
+
+        foreach (['two_factor_reset_tokens', 'remembered_browsers'] as $table) {
+            $this->assertSame('utf8mb4_unicode_ci', DB::table('information_schema.TABLES')
+                ->where('TABLE_SCHEMA', DB::raw('DATABASE()'))
+                ->where('TABLE_NAME', $table)
+                ->value('TABLE_COLLATION'), $table);
         }
     }
 
     /**
-     * ⛔ THE CONTROL FOR THE WHOLE FILE. If `binary()` with and without a length compiled to the
-     * same thing, every assertion above would pass over a defect — so the discriminating
-     * behaviour is asserted directly, on the real grammar, in both directions.
+     * The control for the rules above: wrong columns in a table neither has heard of are reported, and
+     * the right ones beside them are not. The table is made on a second connection, because creating it
+     * on the test's own would commit the transaction the test is rolled back by.
      */
-    public function test_a_length_less_binary_column_really_does_compile_to_blob(): void
+    public function test_wrong_columns_in_a_new_table_are_reported(): void
     {
-        $connection = $this->mysqlConnection();
+        config(['database.connections.probe' => config('database.connections.mysql')]);
+        $schema = Schema::connection('probe');
 
-        $blueprint = new Blueprint($connection, 'probe');
-        $blueprint->create();
-        $blueprint->binary('without_length');
-        $blueprint->binary('with_length', 16);
+        try {
+            $schema->create('probe', function (Blueprint $table) {
+                $table->binary('without_length');
+                $table->binary('shorter', 8);
+                $table->binary('right', 16);
+                $table->char('token_hash', 64);
+                $table->char('sha', 64);
+                Ddl::ascii($table->char('right_hash', 64));
+            });
 
-        $sql = implode("\n", $blueprint->toSql());
+            $columns = $this->columns()->where('tbl', 'probe');
+        } finally {
+            $schema->dropIfExists('probe');
+            DB::purge('probe');
+        }
 
-        $this->assertStringContainsString('`without_length` blob', $sql);
-        $this->assertStringContainsString('`with_length` varbinary(16)', $sql);
+        $this->assertSame(['probe.shorter' => 'varbinary(8)', 'probe.without_length' => 'blob'], $this->wrongBinary($columns));
+        $this->assertSame(['probe.sha' => 'utf8mb4_unicode_ci', 'probe.token_hash' => 'utf8mb4_unicode_ci'], $this->inexact($columns));
     }
 
-    /**
-     * ⛔ CARD#9077's RESET-TOKEN TABLE, ON THE STORE IT DEPLOYS TO. `token_hash` is an identifier
-     * column in § 6.1's sense — it is LOOKED UP BY EQUALITY and nothing else — so it must compare
-     * exactly. The store's configured collation `utf8mb4_unicode_ci` is case-insensitive, and a digest
-     * matched case-insensitively is a digest that matches rows it does not equal: on a 64-character
-     * hex value that is a 2^64-fold reduction in the work of finding a colliding lookup key.
-     *
-     * ⚠ THE SUITE CANNOT SEE THIS ANY OTHER WAY, which is the whole reason this file exists: § 6.2
-     * pins the suite to a store where every collation is already binary, so the divergence is
-     * invisible to a green run. Compiled here, never executed — see the class docblock.
-     */
-    public function test_the_reset_token_table_emits_an_exactly_comparing_identifier_column_on_mysql(): void
+    /** @return array<string, string> the type of every binary column that has the wrong one */
+    private function wrongBinary(Collection $columns): array
     {
-        $ddl = $this->createTableSqlOnMySql('two_factor_reset_tokens');
-
-        $this->assertStringContainsString("`token_hash` char(64) character set ascii collate 'ascii_bin'", $ddl);
-
-        // THE CONTROL: a column that is NOT an identifier keeps the table's own charset, so this
-        // arm discriminates between `Ddl::ascii()` applied where it belongs and `Ddl::ascii()`
-        // applied to everything — which would pass a `contains` check on its own.
-        $this->assertStringContainsString('`consumed_user_agent` varchar(255) null', $ddl);
-        $this->assertStringContainsString("default character set utf8mb4 collate 'utf8mb4_unicode_ci'", $ddl);
+        return $this->binary($columns)
+            ->map(fn (object $c): string => $c->type)
+            ->reject(fn (string $type, string $name): bool => $type === (self::OTHER_BINARY[$name] ?? self::BINARY))
+            ->all();
     }
 
-    /**
-     * Card#12179's remembered-browser table, the same property: `token_hash` is looked up by equality
-     * and must compare exactly on the store it deploys to.
-     */
-    public function test_the_remembered_browser_table_emits_an_exactly_comparing_identifier_column_on_mysql(): void
+    /** @return array<string, string> the collation of every digest or token column that is not exact */
+    private function inexact(Collection $columns): array
     {
-        $ddl = $this->createTableSqlOnMySql('remembered_browsers');
-
-        $this->assertStringContainsString("`token_hash` char(64) character set ascii collate 'ascii_bin'", $ddl);
-        $this->assertStringContainsString("default character set utf8mb4 collate 'utf8mb4_unicode_ci'", $ddl);
+        return $this->digests($columns)
+            ->except(self::COMPARED_IN_PHP)
+            ->map(fn (object $c): string => $c->collation)
+            ->reject(fn (string $collation): bool => $collation === 'ascii_bin')
+            ->all();
     }
 
-    /** The `CREATE TABLE` this application's migration for `$table` would send to MySQL. */
-    private function createTableSqlOnMySql(string $table): string
+    private function binary(Collection $columns): Collection
     {
-        $connection = $this->mysqlConnection();
-
-        // The migrations call the `Schema` FACADE, which resolves the DEFAULT connection — so the
-        // default is what has to move, not just the one we hold a handle to.
-        config(['database.default' => 'mysql']);
-
-        $log = $connection->pretend(function () use ($table) {
-            $matches = glob(database_path('migrations/*_create_'.$table.'_table.php'));
-
-            $this->assertCount(1, $matches, 'expected exactly one migration creating '.$table);
-
-            (require $matches[0])->up();
-        });
-
-        $this->assertNotEmpty($log, 'the migration compiled to no statements at all');
-
-        $create = array_values(array_filter(
-            array_column($log, 'query'),
-            fn (string $q) => str_starts_with($q, 'create table'),
-        ));
-
-        $this->assertCount(1, $create, 'expected exactly one CREATE TABLE for '.$table);
-
-        return $create[0];
+        return $columns->whereIn('family', self::BINARY_TYPES);
     }
 
-    private function mysqlConnection(): Connection
+    /** Text columns whose name says digest or token, and every `char(64)`: the shape of a SHA-256 in hex. */
+    private function digests(Collection $columns): Collection
     {
-        // A database name nothing can resolve — see the class docblock: this is the failure the
-        // "no server is contacted" claim is held to, not a decoration.
-        config(['database.connections.mysql.database' => 'mezzanine_ddl_compile_only']);
+        return $columns->whereNotNull('collation')->filter(fn (object $c): bool => $c->type === 'char(64)'
+            || preg_match('/hash|digest|fingerprint|token/', $c->name) === 1);
+    }
 
-        DB::purge('mysql');
-
-        $connection = DB::connection('mysql');
-        $connection->useDefaultSchemaGrammar();
-
-        return $connection;
+    /** @return Collection<string, object> every column of the migrated schema, by `table.column` */
+    private function columns(): Collection
+    {
+        return DB::table('information_schema.COLUMNS')
+            ->where('TABLE_SCHEMA', DB::raw('DATABASE()'))
+            ->selectRaw('TABLE_NAME AS tbl, COLUMN_NAME AS name, DATA_TYPE AS family, COLUMN_TYPE AS type, COLLATION_NAME AS collation, IS_NULLABLE AS nullable')
+            ->orderBy('TABLE_NAME')->orderBy('COLUMN_NAME')
+            ->get()
+            ->keyBy(fn (object $c): string => $c->tbl.'.'.$c->name);
     }
 }

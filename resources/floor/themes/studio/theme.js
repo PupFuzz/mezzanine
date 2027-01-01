@@ -13,7 +13,7 @@
 // (`floor/painter.js`); this module keeps no cache.
 //
 // ⛔ A THEME TAKES NO FACT AND WRITES NO TEXT (§ 10.6 item 3). The inputs are rects, seeds and the side
-// table's seat count — never a seat's state — and no document carries `<text>`, `<tspan>`,
+// table's seat count — never a seat's state, the pet's bed taking the name of a picture (`pose`) — and no document carries `<text>`, `<tspan>`,
 // `<foreignObject>`, `<image>`, `<script>`, a `data:` URI or a reference that leaves the document.
 // AT-D3-25's theme half holds all of that (`tools/floor-themes/selftest.mjs`).
 //
@@ -27,7 +27,8 @@
 // every load and in every browser. The colour arithmetic, the seeded draws, the `Pen`, the document wrapper and
 // the drawing primitives are the themes' shared ones (`../paint.js`, card#12845), handed this theme's paint rules.
 
-import { brushes, doc, draw, f, finite, leafPath, mix, pick, rr, rugDocument, stream, stringLights, wallHangings, wallRuns } from '../paint.js';
+import { brushes, deskSurfaces, doc, draw, f, finite, leafPath, mix, pick, pictogram, rr, rugDocument, stream, stringLights, wallHangings, wallRuns } from '../paint.js';
+import { petBed } from '../pet.js';
 import { dressings3d, pieces3d } from './pieces-3d.js';
 
 /** The paint rules (§ 10.6, the creatures' own): the shade, the highlight and the line colour. */
@@ -112,6 +113,8 @@ export const PALETTE = Object.freeze({
     aquarium: Object.freeze({ stand: '#a8714a', lid: '#5b6b70', water: '#7fc1cc', sand: '#e8d3a6', weed: '#6f9a52', fish: Object.freeze(['#e98a4f', '#f2c14e', '#d97f8f']), pebbles: Object.freeze(['#c98b8f', '#a5b58e', '#e9d8c4']) }),
     'bean-bag': Object.freeze({ colours: Object.freeze(['#c98b8f', '#6f9a9a', '#d9a54a', '#8fa66b']) }),
     globe: Object.freeze({ sea: '#6f9fc4', land: '#8fb36b', meridian: '#d4a34f', wood: '#8a5a3a' }),
+    // the mark is `--state-blocked`'s colour, the one the raised hand's marker is painted in.
+    'pet-bed': Object.freeze({ basket: '#c48d5c', cushion: '#8fa66b', coat: '#d9a066', ear: '#8a5a3a', muzzle: '#fff3e0', nose: '#3a2420', collar: '#c8553d', mark: '#f0b455' }),
 });
 
 /**
@@ -131,7 +134,8 @@ const LIGHT = Object.freeze({
 
 // ── the brushes: the shared paint primitives (`../paint.js`) under this theme's paint rules ─────────
 
-const { shade, tint, line, Pen, rimmed, shadow } = brushes(RULES);
+const BRUSH = brushes(RULES);
+const { shade, tint, line, Pen, rimmed, shadow, boardColour, signRim } = BRUSH;
 
 /** A small potted plant, its foot at (x, y); `k` scales it. */
 function pottedPlant(pen, x, y, pot, green, k, kind, next) {
@@ -462,14 +466,6 @@ export function clockCase() {
 
 // ── the plane ─────────────────────────────────────────────────────────────────────────────────
 
-/** A board's colour at seeded tone `t` in [−tone / 2, tone / 2] — the plane's arithmetic and `surfaces()`'s. */
-function boardColour(base, t) {
-    return t > 0 ? tint(base, t * LIGHT.tone_lift) : shade(base, -t);
-}
-
-/** `c` under a layer of `over` at opacity `a` — sRGB source-over, as the browser composites the plane. */
-const over = (c, layer, a) => mix(c, layer, a);
-
 /**
  * A GRID's PLANE (§ 10.6 items 2, 6 and 7), at the grid's origin and its size: pale oat boards in 40 px
  * courses, seeded per grid; the PM's oak over the `accent` runs; a pool of lamplight under every `desks`
@@ -505,7 +501,7 @@ export function plane({ w, h, seed, desks, walls, accents, cell, band_foot: band
 
         while (x < w) {
             const len = 300 + next() * 320;
-            const c = boardColour(base, (next() - 0.5) * LIGHT.tone);
+            const c = boardColour(base, (next() - 0.5) * LIGHT.tone, LIGHT.tone_lift);
             const bh = Math.min(course, h - y);
 
             s.push(`<rect x="${f(x)}" y="${y}" width="${f(len)}" height="${f(bh)}" fill="${c}"/>`);
@@ -619,26 +615,7 @@ export function rug(input) {
  * @returns {Object<string, string>} `name → #rrggbb`
  */
 export function surfaces() {
-    const base = PALETTE.floor.boards;
-    const A = PALETTE.accent;
-    const light = boardColour(base, LIGHT.tone / 2);
-    const dark = boardColour(base, -LIGHT.tone / 2);
-    // the darkest corner: the front darkening and a side's, each at its edge, over the darkest board
-    const darkest = over(over(dark, RULES.shade, LIGHT.front), RULES.shade, LIGHT.side);
-    const warm = (c) => over(c, A.warmth, LIGHT.warmth);
-
-    return Object.freeze({
-        'boards-light': light,
-        'boards-dark': dark,
-        pool: over(base, PALETTE.light.lamplight, LIGHT.pool),
-        darkest,
-        rug: PALETTE.rug.wool,
-        'rug-stitch': PALETTE.rug.stitch,
-        'accent-top': warm(A.top),
-        'accent-bottom': warm(A.bottom),
-        'accent-pool': over(warm(A.bottom), PALETTE.light.lamplight, LIGHT.pool * LIGHT.accent_pool),
-        'accent-darkest': over(over(warm(A.bottom), RULES.shade, LIGHT.front), RULES.shade, LIGHT.side),
-    });
+    return deskSurfaces(PALETTE, LIGHT, RULES);
 }
 
 // ── the scenery ───────────────────────────────────────────────────────────────────────────────
@@ -650,13 +627,13 @@ export function surfaces() {
  * `restroom-door` (card#12786, `restroomDoor()`), which the scene hands its `sign` and `plate` rects as well — and, for a door
  * set into a side wall (card#13033), its `facing`, the `view` it is drawn for and, in plan, its `doorway` and `leaf` — or one of the
  * office pieces (card#12844, `OFFICE`): `water-cooler`, `filing-cabinet`, `copier`, `coat-rack`, `whiteboard`, `aquarium`,
- * `bean-bag` and `globe`. The floor
+ * `bean-bag` and `globe` — or the `pet-bed` (§ 6.8), in the `pose` and `facing` it is asked for. The floor
  * lamp's light is § 6.3's decorative glow, the painter's; the theme draws no glow of its own.
  *
  * @param {{kind: string, w: number, h: number, seed: string, index: number}} input the kind, the cell's size,
  *        the grid's seed and the cell's index
  */
-export function scenery({ kind, w, h, seed, index, sign = null, plate = null, facing = 'back', view = 'plan', doorway = null, leaf = null }) {
+export function scenery({ kind, w, h, seed, index, sign = null, plate = null, facing = 'back', view = 'plan', doorway = null, leaf = null, pose = 'rest' }) {
     finite(w, h);
 
     const pen = new Pen();
@@ -750,7 +727,7 @@ export function scenery({ kind, w, h, seed, index, sign = null, plate = null, fa
     } else if (kind === 'restroom-door') {
         s.push(restroomDoor(pen, w, foot, { sign, plate, facing, view, doorway, leaf }));
     } else if (OFFICE[kind] !== undefined) {
-        s.push(OFFICE[kind](pen, { w, h, cx, foot, key, next }));
+        s.push(OFFICE[kind](pen, { w, h, cx, foot, key, next, pose, facing }));
     }
 
     return doc(pen, w, h, s.join(''));
@@ -1126,7 +1103,26 @@ function globe(pen, { w, h, cx, foot, key }) {
     return shadow(pen, cx + 2, foot, 14 * k, 3 * k, 0.3) + rimmed(m.join(''));
 }
 
-/** The office pieces by kind — `scenery()` draws a kind it finds here with the cell's size, foot and seeded draws. */
+/** THE PET's BED: a round wicker basket, its weave in three bands under a plaited rim, a cushion and the small dog in it. */
+function petBasket(pen, cell) {
+    const P = PALETTE['pet-bed'];
+    const weave = [];
+
+    for (let row = 0; row < 3; row++) {
+        for (let i = -5; i <= 5; i++) {
+            const x = (i + (row % 2) / 2) * 4.3;
+
+            weave.push(`M${f(x - 1.6)} ${f(-8.2 + row * 2.8 - (x * x) / 150)}q1.6 1.3 3.2 0`);
+        }
+    }
+
+    return petBed(pen, BRUSH, P, cell, `<path d="M-26 -15C-20 -8 20 -8 26 -15C25 -8 23 -4 20 -2C12 1 -12 1 -20 -2C-23 -4 -25 -8 -26 -15Z" fill="${pen.face(P.basket, 0.25, 0.2)}" stroke="${line(P.basket)}" stroke-width=".9" stroke-linejoin="round"/>`
+        + `<path d="${weave.join('')}" fill="none" stroke="${shade(P.basket, 0.34)}" stroke-width=".9" stroke-linecap="round"/>`
+        + `<path d="M-26 -15C-20 -8 20 -8 26 -15" fill="none" stroke="${line(P.basket)}" stroke-width="3.6" stroke-linecap="round"/>`
+        + `<path d="M-26 -15C-20 -8 20 -8 26 -15" fill="none" stroke="${tint(P.basket, 0.25)}" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="3 1.2"/>`);
+}
+
+/** The office pieces and the pet's bed by kind — `scenery()` draws a kind it finds here with the cell's size, foot and seeded draws. */
 const OFFICE = Object.freeze({
     'water-cooler': waterCooler,
     'filing-cabinet': filingCabinet,
@@ -1136,6 +1132,7 @@ const OFFICE = Object.freeze({
     aquarium,
     'bean-bag': beanBag,
     globe,
+    'pet-bed': petBasket,
 });
 
 /**
@@ -1181,33 +1178,14 @@ function restroomDoor(pen, w, foot, { sign, plate, facing, view, doorway, leaf }
 
     if (plate !== null) {
         out.push(rimmed(`<path d="${rr(plate.x, plate.y, plate.w, plate.h, 4)}" fill="${pen.face(P.plate, 0.12, 0.2)}" stroke="${line(P.plate)}" stroke-width=".7"/>`
-            + pictogram(plate)));
+            + pictogram(plate, RULES.line)));
     }
 
     if (sign !== null) {
-        out.push(signRim(sign));
+        out.push(signRim(sign, P.rim));
     }
 
     return out.join('');
-}
-
-/** The restroom pictogram — two round-headed figures side by side, one in a triangle skirt — across `r`, in the line colour. */
-function pictogram({ x, y, w: pw, h: ph }) {
-    const ink = RULES.line;
-    const fig = (cx, skirt) => `<circle cx="${f(cx)}" cy="${f(y + ph * 0.3)}" r="${f(ph * 0.14)}" fill="${ink}"/>`
-        + (skirt
-            ? `<path d="M${f(cx)} ${f(y + ph * 0.46)}L${f(cx + ph * 0.24)} ${f(y + ph * 0.86)}H${f(cx - ph * 0.24)}Z" fill="${ink}"/>`
-            : `<path d="${rr(cx - ph * 0.12, y + ph * 0.46, ph * 0.24, ph * 0.4, ph * 0.08)}" fill="${ink}"/>`);
-
-    return fig(x + pw * 0.36, false) + fig(x + pw * 0.64, true);
-}
-
-/** The slider plate's rim round the scene's `sign` rect, where the painter draws the vacant / occupied field. */
-function signRim(sign) {
-    const P = PALETTE['restroom-door'];
-
-    return `<path d="${rr(sign.x - 1.5, sign.y - 1.5, sign.w + 3, sign.h + 3, 3)}" fill="none" stroke="${P.rim}" stroke-width="2"/>`
-        + `<path d="${rr(sign.x - 2.5, sign.y - 2.5, sign.w + 5, sign.h + 5, 3.5)}" fill="none" stroke="${line(P.rim)}" stroke-width=".6"/>`;
 }
 
 /**
@@ -1219,7 +1197,7 @@ function flagPlate(pen, plate, sign) {
     const P = PALETTE['restroom-door'];
 
     return rimmed(`<path d="${rr(plate.x, plate.y, plate.w, plate.h, 4)}" fill="${pen.face(P.plate, 0.12, 0.2)}" stroke="${line(P.plate)}" stroke-width=".7"/>`
-        + pictogram({ x: plate.x, y: plate.y, w: plate.w, h: 18 })) + signRim(sign);
+        + pictogram({ x: plate.x, y: plate.y, w: plate.w, h: 18 }, RULES.line)) + signRim(sign, P.rim);
 }
 
 /**

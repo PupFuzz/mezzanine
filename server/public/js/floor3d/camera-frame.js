@@ -17,11 +17,11 @@ export const HOME_POLAR = (36 * Math.PI) / 180;
 /** How many times the framing search may double its distance before it is a defect, never a loop (`framingDistance()`). */
 const FOCUS_SEARCH_BOUND = 64;
 
-const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+export const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
 const cross = (a, b) => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
-const scale = (a, k) => ({ x: a.x * k, y: a.y * k, z: a.z * k });
-const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+export const scale = (a, k) => ({ x: a.x * k, y: a.y * k, z: a.z * k });
+export const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
 const norm = (a) => scale(a, 1 / Math.hypot(a.x, a.y, a.z));
 
 /**
@@ -122,7 +122,7 @@ function basis(camera) {
  * A world point on the stage: CSS px from the stage's top-left, and its depth along the camera's line of sight (world
  * units; not positive behind the camera).
  */
-export function projectPoint(camera, surface, point) {
+function projectPoint(camera, surface, point) {
     const { forward, right, up } = basis(camera);
     const rel = sub(point, camera.position);
     const depth = dot(rel, forward);

@@ -21,7 +21,7 @@ WHAT THIS LINT ASSERTS, and what it deliberately does not:
   * It fails ONLY on a token that LOOKS like a card reference but does not parse.
 
 GRAMMAR SOURCING — ONE COPY IN THIS REPO, AND IT IS NOT HERE. The accept-set is EXTRACTED at
-run time from `CARD_RE` in `bin/promote-cards-by-token` (see AUTHORITY_SOURCE below), which is
+run time from `CARD_RE` in `bin/promote-cards-by-token` (`bin/card_grammar.py` reads it), which is
 itself a vendored copy of the upstream mover whose accept-set is pinned to the bridge constant.
 Retyping the grammar here would make this a second hand-maintained copy with nothing binding
 the two — exactly the duplication that lets one grammar bug multiply. If the authority line
@@ -37,9 +37,7 @@ different question from the accept grammar — "did the author MEAN a card refer
 is deliberately BROADER than both the accept grammar and the mover's own `NEAR_MISS_RE`. The
 mover's probe does not match the PLURAL form at all (`cards #7343`), and the plural is an
 OBSERVED near-miss shape upstream, so extracting it here would have inherited a blind spot.
-The superset relation is not asserted by this comment: `bin/card-token-lint.selftest.py` § 4
-extracts `NEAR_MISS_RE` from the mover and measures that every near-miss it flags is also
-card-ish here.
+Every near-miss the mover's `NEAR_MISS_RE` flags must be card-ish here; no check measures it.
 
 PER-OCCURRENCE, NOT PER-STRING — the deliberate divergence from the mover's own near-miss
 warning, which goes quiet when the SAME line also carries a parseable token. That suppression
@@ -70,12 +68,9 @@ import re
 import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+from card_grammar import GRAMMAR_SOURCE, GrammarUnreadable, load_card_grammar
 
-# The in-repo grammar authority (see GRAMMAR SOURCING above): the vendored mover's POSIX-ERE
-# copy of the bridge accept-set. It is the only spelling of the grammar in this repo.
-AUTHORITY_SOURCE = "bin/promote-cards-by-token"
-ACCEPT_CONST = "CARD_RE"
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # The upstream prose owner of the accept-set, named for a human who wants the ruling rather
 # than the regex. Cross-repo on purpose — this repo does not restate the grammar anywhere,
@@ -107,50 +102,6 @@ CANON_DOC = ("PupFuzz/agent-board-framework "
 #   ends at the digits     any suffix (`card#3054_fix`) is irrelevant to the verdict, matching
 #                          the accept grammar's left-anchor-only rule.
 CARDISH_RE = re.compile(r"\bcards?(?:[-#_:.]|\s#){0,2}\d+", re.I)
-
-# The authority is a BASH single-quoted assignment: `CARD_RE='…'`. Bash single quotes cannot
-# contain a single quote, so `[^']*` consumes the whole literal with no escape handling.
-_AUTHORITY_LINE_RE = re.compile(r"^CARD_RE='([^']*)'\s*$", re.M)
-
-# POSIX ERE constructs that do NOT mean the same thing to Python's `re`. Only the bracket
-# CLASSES matter in practice (`[[:space:]]` is a syntax error in Python before 3.12 and a
-# character set of `[:space]` after), and the mover's near-miss pattern already uses one — so
-# this is a live hazard, not a hypothetical. The guard REFUSES rather than translating: a
-# translator is a second implementation of somebody else's regex dialect, and a silent
-# mistranslation of an ACCEPT grammar is precisely the confidently-wrong gate this file's
-# GRAMMAR SOURCING section refuses to become. If an upstream widening ever puts one in
-# `CARD_RE`, this exits 2 and a human decides what the Python spelling should be.
-_POSIX_CLASS_RE = re.compile(r"\[:[a-z]+:\]")
-
-
-def load_accept_pattern(source: Path) -> str:
-    """Extract `CARD_RE`'s literal pattern from the mover, as written.
-
-    Raises SystemExit(2) — never returns a fallback. Exit 2, NOT 1: "the lint is broken" must
-    be distinguishable from "this PR carries a bad token", because a broken lint reported as a
-    violation sends the author renaming a branch that was already fine.
-    """
-    if not source.is_file():
-        print(f"::error::card-token-lint: grammar authority not found at {source} — the lint "
-              f"cannot certify anything without it (no silent fallback).", file=sys.stderr)
-        raise SystemExit(2)
-    matches = _AUTHORITY_LINE_RE.findall(source.read_text(encoding="utf-8"))
-    if len(matches) != 1:
-        print(f"::error::card-token-lint: expected exactly one `{ACCEPT_CONST}='…'` line in "
-              f"{source}, found {len(matches)} — the authority line moved, was renamed, or was "
-              f"duplicated. Fix the extraction (or point --grammar-source at the new "
-              f"authority); do NOT hardcode the pattern here.", file=sys.stderr)
-        raise SystemExit(2)
-    pattern = matches[0]
-    posix = _POSIX_CLASS_RE.findall(pattern)
-    if posix:
-        print(f"::error::card-token-lint: `{ACCEPT_CONST}` in {source} uses the POSIX bracket "
-              f"class(es) {sorted(set(posix))}, which Python's `re` does not read the same way. "
-              f"Refusing to guess a translation of an ACCEPT grammar. Decide the Python "
-              f"spelling deliberately and teach this lint about it.", file=sys.stderr)
-        raise SystemExit(2)
-    return pattern
-
 
 def _digits(token: str) -> str:
     """The ASCII digits to put in the SUGGESTED spelling, or "" (→ the literal `<id>`).
@@ -196,19 +147,25 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--branch", default="", help="head ref / branch name")
     ap.add_argument("--title", default="", help="PR title")
     ap.add_argument("--grammar-source", default=None,
-                    help=f"path to the grammar authority (default: {AUTHORITY_SOURCE})")
+                    help=f"path to the grammar authority (default: {GRAMMAR_SOURCE})")
     args = ap.parse_args(argv)
 
     source = (Path(args.grammar_source) if args.grammar_source
-              else REPO_ROOT / AUTHORITY_SOURCE)
-    accept_re = re.compile(load_accept_pattern(source), re.I)
+              else REPO_ROOT / GRAMMAR_SOURCE)
+    try:
+        accept_re = load_card_grammar(source)
+    except GrammarUnreadable as exc:
+        # Exit 2, NOT 1: a broken lint reported as a violation sends the author renaming a branch
+        # that was already fine.
+        print(f"::error::card-token-lint: {exc}", file=sys.stderr)
+        return 2
 
     problems = check_surface("branch name", args.branch, accept_re)
     problems += check_surface("PR title", args.title, accept_re)
 
     if not problems:
         print("card-token-lint: OK — no card-ish token that a correlator would fail to parse.")
-        print(f"  grammar: {accept_re.pattern}  (extracted from {AUTHORITY_SOURCE})")
+        print(f"  grammar: {accept_re.pattern}  (extracted from {GRAMMAR_SOURCE})")
         print(f"  branch:  {args.branch!r}")
         print(f"  title:   {args.title!r}")
         return 0

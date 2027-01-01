@@ -20,7 +20,7 @@
  * probe drives this file over scripted answers exactly as the page drives it over real ones.
  */
 
-import { composeTarget, fill, receipt } from './compose-model.js';
+import { composeTarget, receipt, said } from './compose-model.js';
 import { keyOf } from '../wire/seat-key.js';
 
 export class ComposeBox {
@@ -61,18 +61,22 @@ export class ComposeBox {
     }
 
     /**
-     * The block's view for the open seat: the target line, the button, the receipt line, and `text`, which the render
+     * The block's view for the open seat: the target line, the button, the receipt line, each line's own sentence where the
+     * card says it another way, and `text`, which the render
      * hands what the box holds and is given what the box shows over this seat.
      */
     view(seat) {
         const target = composeTarget(seat, this.#unconfigured);
         const desk = this.#desk(seat);
+        const answered = desk.inFlight ? said('in_flight') : desk.receipt?.sentence ?? { shown: null, full: null };
 
         return {
-            target: target.line,
+            target: target.line.shown,
+            target_full: target.line.full,
             button: target.button,
             enabled: target.enabled && !desk.inFlight,
-            receipt: desk.inFlight ? fill('in_flight') : desk.receipt?.sentence ?? null,
+            receipt: answered.shown,
+            receipt_full: answered.full,
             text: (held) => this.#text(desk, held),
         };
     }

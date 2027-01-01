@@ -164,15 +164,6 @@ export function buildFleetJoin(seats) {
 }
 
 /**
- * § 5.7 clause 1's reason for ONE name, as a consumer renders it: D2's token for a name that
- * declared and did not resolve, and `no_declaring_seat` for a name no seat of this room mentions at
- * all — which is the same arm and the same outcome, so it takes the same token rather than a third.
- */
-export function unresolvedReason(name, reasons) {
-    return reasons[name] ?? NO_DECLARING_SEAT;
-}
-
-/**
  * The words § 5.7 renders beside an unresolved participant. A `duplicate_declaration` carries its
  * own sentence; the other arm is `coord-model.js`'s `UNRESOLVED`, which the caller already has.
  */

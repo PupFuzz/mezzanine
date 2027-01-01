@@ -12,7 +12,7 @@
 // ⛔ Every entry point returns standalone SVG DOCUMENTS. The painter turns each into a
 // SVG `data:` URI (UTF-8, encodeURIComponent) — this tree carries no URI, and no text naming one.
 
-import { EXPRESSIONS, INTERN_LOOP, SLEEP_LOOP, crestOfKey, headClearOfKey, expressionOf, frameDocument, markerLevel, sleepDocument } from './creatures.js';
+import { EXPRESSIONS, GAZES, INTERN_LOOP, SLEEP_LOOP, crestOfKey, headClearOfKey, expressionOf, frameDocument, markerLevel, sleepDocument } from './creatures.js';
 import { draw, seatKey } from './seed.js';
 
 export { seatKey, fnv1a32, draw } from './seed.js';
@@ -22,7 +22,7 @@ export { BONES, BONE_PARENT, POSES, SEATED, CLIPS, bodyParts, chibiParts } from 
 export {
   SPECIES, SPECIES_KEYS, SPECIES_FIELD, WITHHELD, EYES, MOUTHS, BLUSH, BROWS, SIZES, STOUT, TILTS, ACCENTS, GREENS,
   RIM, RIM_W, FOOT, SEAT_RECT, SEAT_VIEWBOX, CHIBI_STOOL, CHIBI_VIEWBOX, CHIBI_HEAD_SHARE, speciesOf, recipe, describe, chibiGeometry, frameDocument,
-  EYE_K, BROW_K, MOUTH_K, EXPRESSIONS, expressionOf,
+  EYE_K, BROW_K, MOUTH_K, EXPRESSIONS, expressionOf, GAZES,
   SLEEP_LOOP, SLEEP_ZS, Z_LARGE, Z_A0, Z_A1, Z_RATIO, Z_T0, Z_GAP, Z_TOP, Z_GLOW, Z_HALO, Z_HALO_OPACITY,
   CREST_TOP, STAND_TOP, FACE_TOP, standEntry, crestOfKey, headClearOfKey, MARKER_WEIGHT, MARKER_SPREAD, zLevels, markerLevel, zStand, zLargeFor, sleepDocument,
   faceBox, faceBoxOf, faceDocument, lidDocument, paintDocument, toneOf,
@@ -73,6 +73,21 @@ export function chibiFrame(internKey, species) {
   return frameDocument(seatKey(internKey), { chibi: true, species });
 }
 
+/** The gaze (0 .. `GAZES` − 1) nearest the step `{x, y}`, `y` down the screen — what `gazeFrame()` turns the eyes to. */
+export function gazeToward({ x, y }) {
+  return (Math.round((Math.atan2(y, x) * GAZES) / (2 * Math.PI)) + GAZES) % GAZES;
+}
+
+/**
+ * THE STANDING FRAME WITH ITS EYES TURNED — `standingFrame()`, or `chibiFrame()` for `chibi`, looking the way `gaze` names:
+ * the one part of a front-facing drawing that can turn to somebody beside it (FLOOR.md § 6.6 item 4's *The chat*).
+ * @param {string} id the seat id, or the intern key for `chibi` @param {string|undefined} species @param {number} gaze
+ * @param {boolean} chibi @returns {string} an SVG document
+ */
+export function gazeFrame(id, species, gaze, chibi) {
+  return frameDocument(seatKey(id), { species, gaze, chibi });
+}
+
 /**
  * THE INTERN's FRAMES (card#12448; FLOOR.md § 10.4's frame contract item 3, § 6.2 A23): the chibi frame with its
  * laptop, as `{ frames, loopFrom }` in `poseFrames()`'s shape — `frames[0]` the STILL (A23's reduced-motion form and
@@ -113,7 +128,8 @@ export function sleepFrames(seatId, deskTop, clear, species) {
  * `EXPRESSIONS`, keyed by `expressionOf(pose, glyph)` — the question's `?`, the raised hand's `!`; card#12444) draws its
  * standing frame `SLEEP_LOOP + 1` times: document 0 the STILL, the marker at full brightness, the reduced-motion form,
  * and document n the marker lit at `markerLevel(n − 1)`, the z's pulse — `loopFrom` 1, nothing but the marker's
- * brightness changing. Every other pose draws the walk in its expression, `loopFrom` 0 (the held loop is the whole
+ * brightness changing. `head-in-hands` draws its still alone: A8's one moving part is its desk's strap (§ 6.2), and the
+ * character holds still beside it. Every other pose draws the walk in its expression, `loopFrom` 0 (the held loop is the whole
  * walk, frame 0 the static form); the walker's own frames (`walkFrames()`) stay neutral. `clear` is the floor's clear
  * rects, which the z's and the marker keep out of. `species` is the seat's delivered body (`standingFrame()`'s). The
  * one place a pose becomes a drawing: the painter asks, and decides nothing.
@@ -129,7 +145,8 @@ export function poseFrames(seatId, { pose, glyph = null, deskTop, clear, species
     const doc = (level) => frameDocument(key, { expression, level, clear, species });
     return { frames: [doc(3), ...Array.from({ length: SLEEP_LOOP }, (_, n) => doc(markerLevel(n)))], loopFrom: 1 };
   }
-  return { frames: [0, 1, 2].map((phase) => frameDocument(key, { phase, expression, species })), loopFrom: 0 };
+  const phases = pose === 'head-in-hands' ? [0] : [0, 1, 2];
+  return { frames: phases.map((phase) => frameDocument(key, { phase, expression, species })), loopFrom: 0 };
 }
 
 /**

@@ -663,8 +663,7 @@ published as any save is.
    and — S4's share — the migrated layout of § 6.3 built and validated in memory by the new reader, which also catches a
    `label` that slugs like a reported unplaced install's materialised name (a label `sola` on a floor while
    install `sola` is unplaced and reported — round 1's m5), refused naming both floors with the remedy printed. The
-   sandbox's four labels (§ 0) collide with none of its unplaced installs. The precedent is
-   `2026_09_12_000100_create_the_authored_building_store.php`, which validates before any DDL.
+   sandbox's four labels (§ 0) collide with none of its unplaced installs.
 2. **Every step is idempotent and guarded by a check of the schema** — `information_schema` for a column, an index
    or an enum's value set; a `WHERE` that matches nothing on a re-run for a data step; `insertOrIgnore` on
    `uq_install` for the minted rooms — so a step that already applied is skipped, never re-attempted and never
@@ -941,10 +940,11 @@ Windows paths follow the platform table's `%APPDATA%`/`%LOCALAPPDATA%` roots wit
 suffix. The seat id is a slug (`[a-z0-9-]`), so it is a safe path segment on every platform.
 
 **Why one flusher per seat and not one flusher with a lane per seat** (the card's candidate): the flusher is one
-closure over `(config, spool, state)` (`flusherMain()`, `fleet-reporter.js:4611` on) with ownership, the seat write
-lock, the index fold and the site lanes all keyed on that one spool; a per-seat lane is that closure parameterised
-and re-entered N times in one process, with lost-ownership in one lane having to stop one lane rather than the
-process (`lost()`, `:4680`). One process per seat gets every one of those properties from the OS for the cost of a
+process over one `(config, spool, state)` (the `seat` object `claimSeat()` returns, which `seatPass()`, `buildLanes()`
+and `flusherMain()`'s loops share) with ownership, the seat write
+lock, the index fold and the site lanes all keyed on that one spool; a per-seat lane is that
+work re-entered N times in one process, with lost-ownership in one lane having to stop one lane rather than the
+process (`flusherMain()`'s `lost()`). One process per seat gets every one of those properties from the OS for the cost of a
 label suffix and a flock name, and a seat's flusher dying takes one seat dark, not N. **Cost:** N processes napping
 on `K.FLUSH_MS`; at the two-to-four seats the card describes that is not a figure worth a design.
 
@@ -1143,9 +1143,8 @@ migration is one step, so the re-run leg runs it after the step with the store m
 must stay on Unassigned), and the control is a copy of the migration with its *already named* guard removed, which
 materialises that room on the re-run. (5) An alias is written only where the old key is itself an address (a fixed point of
 the slug): an `install_id` such as `a--b` is not one, and the room-key arm of the precedence reaches it instead. (6) The
-historic `2026_09_12_000100` migration validates a configured layout with today's reader, so a configured `label` is now
-refused there; no deployment holds `config/building.php` (it left the tree with card#9208), and its test's documents carry
-`name`. (7) The browser composer takes the authored rooms as a fourth argument (`floors(snapshot, layout, nowMs,
+historic `2026_09_12_000100` migration reads no configured layout: no deployment holds `config/building.php` (it left the
+tree with card#9208), so there is no `label` for it to meet. (7) The browser composer takes the authored rooms as a fourth argument (`floors(snapshot, layout, nowMs,
 authored)`), read from `wire/building.js`'s `Building#authored` — `rooms[]`, then each map answer — at every composition
 site. (8) Every fixture whose served layout was the empty building now places its reported installs as the migration would,
 so no scene moved; the runs that enter a floor ride to its new key (`the-big-room`, `two-rooms`, `the-empty-room`), and the

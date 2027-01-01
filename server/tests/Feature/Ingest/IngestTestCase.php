@@ -6,7 +6,9 @@ use App\Ingest\SchemaVersions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
-use Tests\Support\Rooms;
+use Tests\Support\IssuesSeatTokens;
+use Tests\Support\MintsWireValues;
+use Tests\Support\ReadsGlobalCounters;
 use Tests\TestCase;
 
 /**
@@ -21,6 +23,9 @@ use Tests\TestCase;
  */
 abstract class IngestTestCase extends TestCase
 {
+    use IssuesSeatTokens;
+    use MintsWireValues;
+    use ReadsGlobalCounters;
     use RefreshDatabase;
 
     protected const INSTALL = 'aimla';
@@ -36,32 +41,6 @@ abstract class IngestTestCase extends TestCase
         parent::setUp();
 
         [$this->token, $this->seatRef] = $this->issueToken(self::INSTALL, self::SEAT);
-    }
-
-    /**
-     * @return array{string, int} [plaintext token, seat_ref]
-     */
-    protected function issueToken(string $install, string $seat): array
-    {
-        $this->artisan('mezzanine:ingest-token:issue', ['seat_id' => $seat, '--by' => 'suite'])->assertSuccessful();
-
-        // The command prints the plaintext and stores only its hash, so the suite mints its own
-        // known value the same way rather than scraping stdout: it inserts a second token row for
-        // the same seat, which is exactly the 7-day-overlap state D1 § 3.3 describes as ordinary.
-        // Issued in no room since card#13117; the fixture's seat is in `$install`'s room.
-        $seatRef = Rooms::place($seat, $install);
-
-        $token = 'mzn_'.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-
-        DB::table('ingest_tokens')->insert([
-            'token_hash' => hash('sha256', $token),
-            'prefix' => substr($token, 0, 12),
-            'seat_ref' => $seatRef,
-            'created_at' => now()->format('Y-m-d H:i:s.v'),
-            'created_by' => 'suite',
-        ]);
-
-        return [$token, $seatRef];
     }
 
     /**
@@ -109,23 +88,6 @@ abstract class IngestTestCase extends TestCase
     }
 
     /**
-     * A ULID in the reporter's own alphabet — `fleet-reporter.js`'s `CROCKFORD`, uppercase and
-     * without I, L, O, U. A fixture generator using a different alphabet would make every test
-     * exercise the refusal path instead of the one it names.
-     */
-    protected function ulid(): string
-    {
-        $alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-        $out = '';
-
-        for ($i = 0; $i < 26; $i++) {
-            $out .= $alphabet[random_int(0, 31)];
-        }
-
-        return $out;
-    }
-
-    /**
      * @param  array<string, mixed>|string  $batch
      * @param  array<string, string>  $headers
      */
@@ -166,19 +128,6 @@ abstract class IngestTestCase extends TestCase
         }
 
         return $server;
-    }
-
-    protected function seatCounter(string $name, ?int $seatRef = null): int
-    {
-        return (int) (DB::table('seat_counters')
-            ->where('seat_ref', $seatRef ?? $this->seatRef)
-            ->where('name', $name)
-            ->value('value') ?? 0);
-    }
-
-    protected function globalCounter(string $name): int
-    {
-        return (int) (DB::table('global_counters')->where('name', $name)->value('value') ?? 0);
     }
 
     protected function storedEvents(?int $seatRef = null): int

@@ -3,10 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Database\Factories\UserFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Fortify\Fortify;
 use PragmaRX\Google2FA\Google2FA;
+use Tests\Support\DrivesTheAccountForms;
 use Tests\TestCase;
 
 /**
@@ -26,6 +26,7 @@ use Tests\TestCase;
  */
 class TwoFactorEnrolmentStatesTest extends TestCase
 {
+    use DrivesTheAccountForms;
     use RefreshDatabase;
 
     /**
@@ -38,16 +39,10 @@ class TwoFactorEnrolmentStatesTest extends TestCase
         $user = User::factory()->twoFactorUnenrolled()->create();
 
         $this->actingAs($user);
-        $this->post(route('password.confirm.store'), ['password' => UserFactory::password()])
-            ->assertSessionHasNoErrors();
+        $this->confirmPassword();
         $this->post(route('two-factor.enable'))->assertSessionHasNoErrors();
 
         return $user->fresh();
-    }
-
-    private function secretOf(User $user): string
-    {
-        return Fortify::currentEncrypter()->decrypt($user->two_factor_secret);
     }
 
     /**
@@ -88,6 +83,25 @@ class TwoFactorEnrolmentStatesTest extends TestCase
         $this->assertFalse($user->fresh()->hasCompletedTwoFactorEnrolment());
     }
 
+    /** `code[]=x` arrives as an array: refused as any wrong code is, in the page and in JSON alike. */
+    public function test_a_code_sent_as_a_list_is_refused_as_a_wrong_code_is(): void
+    {
+        $user = $this->midEnrolment();
+
+        $this->from(route('two-factor.enroll'))
+            ->followingRedirects()
+            ->post(route('two-factor.confirm'), ['code' => ['x']])
+            ->assertOk()
+            ->assertSee('The provided two factor authentication code was invalid.')
+            ->assertSee(route('two-factor.confirm'), false);
+
+        $this->postJson(route('two-factor.confirm'), ['code' => ['x']])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['code' => 'The provided two factor authentication code was invalid.']);
+
+        $this->assertFalse($user->fresh()->hasCompletedTwoFactorEnrolment());
+    }
+
     public function test_a_correct_code_does_not_land_on_the_enrolment_form(): void
     {
         $user = $this->midEnrolment();
@@ -104,10 +118,11 @@ class TwoFactorEnrolmentStatesTest extends TestCase
 
         $this->assertNotTheEnrolmentForm($response, $user->fresh());
 
-        // It lands on the floor, and says why: the status sentence is
-        // `App\Http\Responses\TwoFactorConfirmedResponse`'s and the second line is the dashboard's.
+        // It lands on the lobby, and says why: the status sentence is
+        // `App\Http\Responses\TwoFactorConfirmedResponse`'s and the last line is the account menu's.
+        $response->assertSee('<section id="lobby"', false);
         $response->assertSee('Two-factor authentication is on. Each sign-in asks for a code from your authenticator app, except on a browser you choose to remember for 30 days.');
-        $response->assertSee('with a confirmed second factor');
+        $response->assertSee('Second factor confirmed');
     }
 
     /**

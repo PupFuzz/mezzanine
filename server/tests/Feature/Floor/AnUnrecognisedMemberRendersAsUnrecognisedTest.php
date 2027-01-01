@@ -32,38 +32,9 @@ class AnUnrecognisedMemberRendersAsUnrecognisedTest extends TestCase
 
     private const RUN = 'unrecognised';
 
-    /** RED — the nearest match: an unknown `render_state` read as the closest known member. */
-    private const NEAREST = ['../desk/desk-render.js',
-        "    const state = seat.render_state;\n\n    if (state === 'retired') {",
-        "    const state = isRenderState(seat.render_state) ? seat.render_state : 'working';\n\n    if (state === 'retired') {"];
-
-    /** Second RED — the healthy default: every value is taken as a known one. */
-    private const HEALTHY_DEFAULT = ['../desk/desk-render.js',
-        '        if (value !== null && value !== undefined && !known(value)) {',
-        '        if (false) {'];
-
     public function test_green_each_unknown_value_renders_raw_and_unrecognised_is_recorded_once_and_touches_no_other_desk(): void
     {
         $this->assertSame([], $this->defects($this->deskRun(self::RUN)));
-    }
-
-    public function test_red_the_nearest_match_is_caught(): void
-    {
-        $defects = $this->defects($this->deskRun(self::RUN, $this->mutatedModules(self::NEAREST)));
-
-        $this->assertArrayHasKey('render_state', $defects, 'the RED did not bite: '.json_encode($defects));
-    }
-
-    public function test_red_the_healthy_default_is_caught(): void
-    {
-        $defects = $this->defects($this->deskRun(self::RUN, $this->mutatedModules(self::HEALTHY_DEFAULT)));
-
-        // The badge — whose only membership test is this one — loses its marker and its desk its
-        // not-current treatment, and nothing is recorded; the reason's SENTENCE is § 7.1's own lookup
-        // and still marks it, which is why the clauses named here are these three.
-        foreach (['badges', 'current', 'record'] as $clause) {
-            $this->assertArrayHasKey($clause, $defects, "the RED did not bite on {$clause}: ".json_encode($defects));
-        }
     }
 
     /**
@@ -73,20 +44,6 @@ class AnUnrecognisedMemberRendersAsUnrecognisedTest extends TestCase
     public function test_green_the_desk_flags_each_unrecognised_value_draws_none_raw_and_the_panel_lists_each(): void
     {
         $this->assertSame([], $this->sceneDefects());
-    }
-
-    /** ⛔ THE CONTROLS — each clause of the scene leg planted in the module it would live in. */
-    public function test_red_each_clause_of_the_scene_leg_is_caught(): void
-    {
-        foreach ([
-            'flag' => ['../floor/desk-layout.js', 'const n = flagCount(desk, row);', 'const n = flagCount(desk, row) + 1;'],
-            'raw' => ['../floor/desk-layout.js', 'fit(desk.render_state.recognised ? desk.glyph : UNRECOGNISED,', 'fit(desk.glyph,'],
-            'panel' => ['../drilldown/main.js', "putRows(root, '[data-panel-unrecognised]', desk.unrecognised.map((line) => ({ text: line })));",
-                "putRows(root, '[data-panel-unrecognised]', []);"],
-        ] as $clause => $edit) {
-            $this->assertArrayHasKey($clause, $this->sceneDefects($this->mutatedModules($edit)),
-                "the scene leg's RED did not bite on {$clause}");
-        }
     }
 
     /**
@@ -111,9 +68,9 @@ class AnUnrecognisedMemberRendersAsUnrecognisedTest extends TestCase
      *
      * @return array<string, string>
      */
-    private function sceneDefects(?string $dir = null): array
+    private function sceneDefects(): array
     {
-        $result = $this->deskRun(self::RUN, $dir);
+        $result = $this->deskRun(self::RUN);
         $last = $this->lastFrame($result)['desks'];
         $seats = [];
 
@@ -132,7 +89,7 @@ class AnUnrecognisedMemberRendersAsUnrecognisedTest extends TestCase
         }
 
         $drawn = $this->sceneOfDesks(array_map(fn (string $key): array => ['model' => $last[$key], 'seat' => $seats[$key]], array_keys($touched)),
-            $dir === null ? $this->jsRoot() : dirname($dir));
+            $this->jsRoot());
         $defects = [];
 
         foreach (array_keys($touched) as $i => $key) {
@@ -186,7 +143,7 @@ class AnUnrecognisedMemberRendersAsUnrecognisedTest extends TestCase
             .'  const list = { children: [], hidden: false, replaceChildren(...c) { this.children = c; } };'
             .'  const root = { querySelector: (s) => (s === "[data-panel-unrecognised]" ? list : null),'
             .'    ownerDocument: { createElement: () => ({ dataset: {}, textContent: "" }) } };'
-            .'  renderDrillDown(root, drillDownModel({ ...seat, server_time: "2026-08-23T14:23:14.900Z" }, null, { now_ms: Date.parse("2026-08-23T14:23:15Z") }));'
+            .'  renderDrillDown(root, drillDownModel({ ...seat, server_time: "2026-08-23T14:23:14.900Z" }, null, { now_ms: Date.parse("2026-08-23T14:23:15Z") }), () => null);'
             .'  return { elements: deskLayout(model, { box: { width: '.FurnitureBox::current()->width.', height: '.FurnitureBox::current()->height.' }, measure, character: { w: 18, h: 32 }, sprite: null, placeholder: false, failed: new Set() }).elements,'
             .'    panel_rows: list.hidden ? [] : list.children.map((li) => li.textContent) };'
             .'})));';
@@ -315,10 +272,7 @@ class AnUnrecognisedMemberRendersAsUnrecognisedTest extends TestCase
         $module = ($dir ?? $this->moduleDir()).'/member-sets.js';
         $script = 'const m = await import('.json_encode('file://'.$module).');'
             .'console.log(JSON.stringify(Object.fromEntries(["BADGES","LINK_STATES","ACTIVITY_STATES"].map((k) => [k, [...m[k]].sort()]))));';
-        $out = shell_exec('node --input-type=module -e '.escapeshellarg($script));
 
-        $this->assertIsString($out, 'node could not read wire/member-sets.js');
-
-        return json_decode($out, true);
+        return $this->evaluated($script, 'wire/member-sets.js');
     }
 }

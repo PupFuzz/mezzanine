@@ -16,22 +16,6 @@ use Tests\Feature\Feed\FeedTestCase;
  */
 class RoundtableAgentNameDeclarationTest extends FeedTestCase
 {
-    /** @return array<string, mixed> the seat's § 8.2.1 object as a consumer receives it */
-    private function served(): array
-    {
-        return $this->asMachine($this->readToken(), '/api/fleet/seats/'.self::SEAT)
-            ->assertOk()->json();
-    }
-
-    /** @return list<array<string, mixed>> the `seat.delta` messages since `$mark` naming `$member` */
-    private function deltasCarrying(string $member, int $mark): array
-    {
-        return array_values(array_filter(
-            $this->wire->ofTypeFrom('seat.delta', $mark),
-            fn ($d) => in_array($member, $d['payload']['changed'], true),
-        ));
-    }
-
     /** One heartbeat carrying the given roundtable pair beside the fixture's own protocol name. */
     private function beat(?string $name, ?string $check, int $uptime = 90_000): array
     {
@@ -47,7 +31,7 @@ class RoundtableAgentNameDeclarationTest extends FeedTestCase
         $this->deliver($this->cleanTurn());
         $this->fold();
 
-        $seat = $this->served();
+        $seat = $this->servedSeat();
         $this->assertArrayHasKey('roundtable_agent_name', $seat);
         $this->assertNull($seat['roundtable_agent_name'], '§ 8.2.1: `null` before the first heartbeat');
         $this->assertNull($seat['roundtable_agent_name_check'], '§ 8.2.1: `null` before the first heartbeat');
@@ -57,7 +41,7 @@ class RoundtableAgentNameDeclarationTest extends FeedTestCase
         $this->deliver([$this->beat('pm-solo', 'checked')]);
         $this->fold();
 
-        $seat = $this->served();
+        $seat = $this->servedSeat();
         $this->assertSame('pm-solo', $seat['roundtable_agent_name'], '§ 8.2.1: the last heartbeat\'s declaration');
         $this->assertSame('checked', $seat['roundtable_agent_name_check'], '§ 8.2.1: D1\'s check, verbatim');
         // The arms never cross: the protocol name is the fixture's own, untouched by this pair.
@@ -88,9 +72,9 @@ class RoundtableAgentNameDeclarationTest extends FeedTestCase
         $this->deliver([$this->beat('PM Solo', 'checked')]);
         $this->fold();
 
-        $this->assertNull($this->served()['roundtable_agent_name'],
+        $this->assertNull($this->servedSeat()['roundtable_agent_name'],
             'a name outside D1 § 3.1\'s slug pattern reached the seat object');
-        $this->assertSame('checked', $this->served()['roundtable_agent_name_check']);
+        $this->assertSame('checked', $this->servedSeat()['roundtable_agent_name_check']);
     }
 
     /** A later heartbeat that OMITS both keys leaves both `null` — D1 § 6.0's missing-equals-null. */
@@ -107,7 +91,7 @@ class RoundtableAgentNameDeclarationTest extends FeedTestCase
 
         $this->assertSame(92_000, (int) $this->state()->reporter_uptime_s,
             'the omitting heartbeat never landed, so the assertions below would prove nothing');
-        $this->assertNull($this->served()['roundtable_agent_name']);
-        $this->assertNull($this->served()['roundtable_agent_name_check']);
+        $this->assertNull($this->servedSeat()['roundtable_agent_name']);
+        $this->assertNull($this->servedSeat()['roundtable_agent_name_check']);
     }
 }

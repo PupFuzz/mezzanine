@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  * delivers the lower one. So `transaction()` locks one row, `GATE` in `plane_state`, immediately before
  * its INSERT, and holds it until the COMMIT releases it. A writer is assigned its ids only after the
  * previous holder committed or rolled back, so every id below a committed id is itself committed or will
- * never appear — which is what lets the reads (`App\Feed\VisiblePrefix`) be plain range reads.
+ * never appear — which is what lets the reads be plain range reads.
  *
  * THE GATE IS THE LAST LOCK A WRITER TAKES, AND THE INSERT IS ITS LAST STATEMENT. A writer ENQUEUES a
  * message wherever in its transaction it learns of it, and `transaction()` takes the gate and inserts
@@ -34,7 +34,16 @@ use Illuminate\Support\Facades\DB;
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * THE READ SIDE: the two statements § 8.3's handler runs — `visiblePrefixHead()` at connect and
- * `after()` on each tick. Both are `App\Feed\VisiblePrefix`'s.
+ * `after()` on each tick. Every read of `feed_outbox` that a stream's cursor moves on is one of them.
+ *
+ * THE COMMITTED ROWS ARE A PREFIX, by the write rule above, so a cursor that moves to the highest id it
+ * read passes no row that is still to become visible, and a row is readable the moment it commits. No
+ * clock is in that argument, so `created_at` is in neither read: a row whose stamp is out of order with
+ * its id, or ahead of this process's clock, is read like any other.
+ *
+ * The property is the writers', and the reads cannot check it: a row inserted outside `transaction()`
+ * takes no gate. `EveryOutboxWriterTakesTheGateTest` holds this application's code to the one insert
+ * site; a program outside it that writes this table is beyond that test.
  */
 final class Outbox
 {
@@ -159,10 +168,10 @@ final class Outbox
         ];
     }
 
-    /** § 8.3's connect read: the highest committed id. A stream starts here and never below it. */
+    /** § 8.3's connect read: the highest committed id, 0 on an empty outbox. A stream starts here and never below it. */
     public static function visiblePrefixHead(): int
     {
-        return VisiblePrefix::boundary();
+        return (int) DB::table('feed_outbox')->max('id');
     }
 
     /**
@@ -172,6 +181,7 @@ final class Outbox
      */
     public static function after(int $cursor): Collection
     {
-        return VisiblePrefix::after($cursor);
+        return DB::table('feed_outbox')->where('id', '>', $cursor)->orderBy('id')
+            ->get(['id', 't', 'install_id', 'message']);
     }
 }

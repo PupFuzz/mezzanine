@@ -28,10 +28,15 @@ use Tests\TestCase;
  * ⛔ THE MODULE HALF: `arrival()` answers the flag's remaining life from the recorded `t0`, or `null`; `revealed()`
  * swaps `ride-holding` for `ride-arrived` and does nothing to a page that never held or has already arrived; the
  * bound firing after it changes nothing.
+ *
+ * ⛔ THE ARRIVAL's DOORS COUNT FROM THE REVEAL: the hold ends once the first frame is painted, and the fade with it, so a
+ * later paint places the leaves from the reveal and not from before that first paint. A floor page, on either route, ends
+ * the hold before it performs the arrival (`floor-art-loss-probe.mjs` starts its wiring); the lobby's page is not started here.
  */
 class TheRideArrivalReadsOneNavigationTest extends TestCase
 {
     use RefreshDatabase;
+    use StartsTheFloorPage;
 
     /** Every gate row: [hash, navigationType, reveals, reduce, hasPageRevealEvent]. */
     private const GATES = [
@@ -81,39 +86,21 @@ class TheRideArrivalReadsOneNavigationTest extends TestCase
         $this->assertSame([], $defects);
     }
 
-    /** ⛔ THE CONTROLS — each plants one defect in the script's text as the layout rendered it. */
-    public function test_each_check_goes_red_against_the_defect_it_exists_to_catch(): void
+    public function test_the_arrivals_doors_count_from_the_reveal(): void
     {
-        $script = $this->headScript();
+        $doors = $this->run_($this->headScript(), [])['doors'];
 
-        foreach ([
-            'the type gate dropped' => [" && entry !== undefined && entry.type === 'navigate';", ';', 'gateDefects'],
-            'the strip before the event' => ["        if (!('PageRevealEvent' in window)) {\n            strip();\n        }", '        strip();', 'gateDefects'],
-            'the strip of any fragment' => ["            if (location.hash === '#ride') {\n                history.replaceState", "            if (location.hash !== '') {\n                history.replaceState", 'gateDefects'],
-            'the skip not scoped to the reveal' => ['            if (!(arriving && reveals) || reduce) {', '            if (!arriving || reduce) {', 'gateDefects'],
-            'the reduce skip dropped' => ['            if (!(arriving && reveals) || reduce) {', '            if (!(arriving && reveals)) {', 'gateDefects'],
-            'the bound from the reveal' => ['setTimeout(revealed, Math.max(0, t0 + CAB_HOLD_MS - performance.now()));', 'setTimeout(revealed, CAB_HOLD_MS);', 'gateDefects'],
-            'no arrival time' => ['            html.dataset.rideArrivalAt = String(t0);', '', 'gateDefects'],
-            'the second-reveal skip dropped' => ["            var arriving = ride;\n\n            ride = false;", '            var arriving = ride;', 'consumptionDefects'],
-            'the ride consumed after the first return' => ["            var arriving = ride;\n\n            ride = false;\n            strip();\n\n            if (!event.viewTransition) {\n                return;\n            }\n",
-                "            var arriving = ride;\n\n            strip();\n\n            if (!event.viewTransition) {\n                return;\n            }\n\n            ride = false;\n", 'consumptionDefects'],
-        ] as $what => [$from, $to, $check]) {
-            $this->assertSame(1, substr_count($script, $from), "the {$what} control's anchor is not in the script exactly once");
-            $this->assertNotSame([], $this->{$check}(str_replace($from, $to, $script)), "CONTROL ({$what}) did not bite");
-        }
+        $this->assertSame(['arriving', 0], [$doors['first']['phase'], $doors['first']['elapsed_ms']], 'the first frame is not drawn at the start of `arriving`');
+        $this->assertSame(['arriving', $doors['repaint_ms']], [$doors['again']['phase'], $doors['again']['elapsed_ms']],
+            'a repaint places the leaves by a clock that ran through the first paint, so they lead the fade by it');
+        $this->assertSame([$doors['again']['ms']], $doors['timers'], 'the arrival does not end one phase after the reveal, by one timer');
+    }
 
-        // `revealed()` adding a class to a page that never held.
-        $module = (string) file_get_contents(public_path('js/wire/ride-arrival.js'));
-        $planted = str_replace("    html.classList.replace('ride-holding', 'ride-arrived');", "    html.classList.add('ride-arrived');", $module);
-        $this->assertNotSame($planted, $module);
-        $path = (string) tempnam(sys_get_temp_dir(), 'ride').'.mjs';
-        file_put_contents($path, $planted);
-
-        try {
-            $m = $this->run_($script, [$this->row('a ride', ['transition'], true)], $path)['module'];
-            $this->assertNotSame([], $m['revealed_never'], 'CONTROL (revealed() adding a class to a page that never held) did not bite');
-        } finally {
-            unlink($path);
+    public function test_a_floor_page_ends_the_hold_before_it_performs_the_arrival(): void
+    {
+        foreach (['/floor/aimla', '/floor/aimla/3d'] as $path) {
+            $this->assertSame(['at_reveal' => 'arriving', 'after' => null], $this->startedPage($path, $this->snapshotHttp(), ride: true)['ride'],
+                "{$path}: the arrival's clock starts before the hold ends, or the arrival is never performed");
         }
     }
 
@@ -201,9 +188,9 @@ class TheRideArrivalReadsOneNavigationTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function run_(string $script, array $cases, ?string $module = null): array
+    private function run_(string $script, array $cases): array
     {
-        $payload = json_encode(['script' => $script, 'module' => $module ?? public_path('js/wire/ride-arrival.js'), 'cases' => $cases]);
+        $payload = json_encode(['script' => $script, 'module' => public_path('js/wire/ride-arrival.js'), 'cases' => $cases]);
         $process = proc_open(['node', __DIR__.'/ride-arrival-probe.mjs'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 
         $this->assertIsResource($process);

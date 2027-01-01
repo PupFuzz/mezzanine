@@ -19,6 +19,8 @@
 //                                                      1,400 × 1,000, and a desk's
 //                                                      status beside its sitter from in front of the desk and from
 //                                                      behind it
+//   …--row look --theme <name>                         the look row over the same floor in another theme of the registry, its
+//                                                      pictures named for it (`floor3d-look-<theme>-<phase>…`)
 //   …and --chrome <path> or $CHROME, as every browser tool here.
 //
 // ⛔ THE PAGE IS READ THROUGH ITS OWN INSTRUMENT: `#floor3d-canvas`'s `inspect()` (`floor3d/main.js`) — the camera, the
@@ -32,12 +34,14 @@
 // rate on any device — SwiftShader on a loaded host measures none of those. The draw calls, triangles and texture memory
 // ARE what this engine reports for the cap floor, and they are what § 6 budgets.
 
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { browser, findChrome } from './headless-chromium.mjs';
-import { StaleAnchor, fixtureRun, serve } from './served-pages.mjs';
+import { BURST_MS, BURST_SAMPLER, burstDefects } from './burst-read.mjs';
+import { fixtureRun } from './fixture-run.mjs';
+import { StaleAnchor, serve } from './served-pages.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
@@ -59,6 +63,7 @@ const { LOOK, glowLevel, poolShows, wallTrim } = await import(pathToFileURL(join
 const { skyPhase } = await import(pathToFileURL(join(JS, 'floor', 'floor-layout.js')).href);
 const CHARACTERS = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
 const { BUBBLE_SLOTS } = await import(pathToFileURL(join(JS, 'desk', 'task-bubble.js')).href);
+const { HOUSE_THEME, THEMES } = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', 'index.js')).href);
 const REDUCE = [{ name: 'prefers-reduced-motion', value: 'reduce' }];
 /**
  * The face row's patch, a strip along the eyes' line through the face's point: a share of the body's height each side
@@ -105,10 +110,10 @@ const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls:
 
 /**
  * § 6's fixed term derived from the room's own members (plan § 6: *each counted from the world's own members*): a plane
- * per grid, the slab, the band, the ground shade, the desks' rugs (a draw a size), a screen per monitor, the doorway's cab
+ * per grid, the slab, the band, the ground shade, the desks' rugs (a draw a size), a screen per monitor, a strap per desk stuck on its account, the doorway's cab
  * and two leaves with a band, and each restroom door's leaf and field.
  */
-const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.rugs + m.screens + 3 * m.band + 2 * m.restroom;
+const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.rugs + m.screens + m.straps + 3 * m.band + 2 * m.restroom;
 /** § 6's transient term derived from what is drawn: a bird and its envelope each a call, a ring and its singer each one,
  *  a screen's cross-fade one. */
 const transientOf = (t, fading) => t.birds + t.envelopes + t.rings + t.singers + fading;
@@ -143,7 +148,7 @@ const later = (name) => {
  * derived here from the character tree and the clip clock's form table, never read back from the page.
  */
 const expectedFrame = (r, ms) => {
-  const form = CLOCK.HELD_FORMS[r.animation_id];
+  const form = CLOCK.formOf(r, r.act);
   const length = CLOCK.loopLength(CHARACTERS, form);
   return (Math.floor(r.t / ms) + CHARACTERS.loopOffset(r.key, length)) % length;
 };
@@ -153,6 +158,13 @@ const LONG_TASK_MS = 1500;
  *  civil hour, and the page's `Date` is the run's (`served-pages.mjs`: `floor.local_hours:local_minutes` on 2026-08-23,
  *  in UTC), so the hour is set in the run and the page opened in UTC; nothing reads the host's clock. */
 const atHour = (run, hour) => ({ ...run, floor: { ...run.floor, local_hours: hour, local_minutes: 0 } });
+
+/** `run` with every floor of the building's layout naming `theme`, as an installer's layout names one (`floor/floor-theme.js`). */
+const inTheme = (run, theme) => {
+  const themed = structuredClone(run);
+  for (const { body } of themed.http['/api/building']) for (const floor of body.layout.floors) floor.theme = theme;
+  return themed;
+};
 
 /** For a picture only: the camera's target moved to a desk (its name focused) and the eye zoomed in `notches` steps. */
 const closeUp = async (p, key, notches) => {
@@ -214,6 +226,58 @@ const rested = async (p, ms = 400) => {
   return i;
 };
 
+/** The page's path, whether its panel is open, and the desk whose name holds the focus. */
+const panelState = (p) => p.ev(`({ path: location.pathname, open: !document.getElementById('floor-panel').hidden, focused: document.activeElement?.dataset?.key ?? null })`);
+/** `panelState()` once `done` holds of it, or as it stands after 50 reads 100 ms apart. */
+const panelUntil = async (p, done) => {
+  let s = await panelState(p);
+  for (let t = 0; t < 50 && !done(s); t++) { await sleep(100); s = await panelState(p); }
+  return s;
+};
+/**
+ * How far the eye and the target of the inspection `i` stand from the pose that fits its floor on the `stage` as measured,
+ * world units; the floor's extent is the eye's bound's sides and back less the gap. The page reads its stage in whole px.
+ */
+const offTheFit = (i, stage) => {
+  const extent = { w: -2 * (i.limits.bound.eye.min.x - i.limits.bound.gap), d: -2 * (i.limits.bound.eye.min.z - i.limits.bound.gap) };
+  const { position, target } = L.limits(extent, { width: Math.round(stage.w), height: Math.round(stage.h) }, { w: CHARACTERS.SCENE_W, h: CHARACTERS.SCENE_H }).entry;
+  return Math.max(...['x', 'y', 'z'].flatMap((k, n) => [Math.abs(position[k] - i.eye[n]), Math.abs(target[k] - i.target[n])]));
+};
+/** Whether the camera's target or distance differs between the inspections `a` and `b`. */
+const cameraMoved = (a, b) => Math.hypot(...a.target.map((v, k) => v - b.target[k])) > 1e-3 || Math.abs(a.distance - b.distance) > 1e-3;
+
+/** A desk's name pressed for `hold` ms, and the panel it opened closed by Escape: the path it led to and what was wrong. */
+const pressName = async (p, { key, seat, x, y }, { down, up, hold }, what) => {
+  const defects = [];
+  const before = await p.inspect();
+  await down({ x, y });
+  await sleep(hold);
+  await up({ x, y });
+  const s = await panelUntil(p, (r) => r.open);
+  if (!s.open || !s.path.endsWith(`/${seat}`)) defects.push(`${what} left the page at ${s.path} with the panel ${s.open ? 'open' : 'closed'}`);
+  if (cameraMoved(before, await p.settle(400))) defects.push(`${what} moved the camera`);
+  if (s.open) {
+    await p.key('Escape', 'Escape');
+    const back = await panelUntil(p, (r) => !r.open && r.focused === key);
+    if (back.open || back.focused !== key) defects.push(`CONTROL: ${what}: Escape left the panel ${back.open ? 'open' : 'closed'} and the focus on ${back.focused}`);
+    if (cameraMoved(before, await p.settle(400))) defects.push(`${what}: the closed panel's focus handed back moved the camera`);
+  }
+  return { path: s.path, defects };
+};
+
+/** A Tab from the name of the desk `from`: the desk whose name it focused, and what was wrong if the camera is not on it. */
+const tabFromName = async (p, from, motion) => {
+  await p.ev(`document.querySelector('.floor3d-name[data-key="${from}"]').focus({ preventScroll: true })`);
+  await p.key('Tab', 'Tab');
+  const { focused } = await panelState(p);
+  const i = await p.settle(400);
+  const desk = i.desks.find((k) => k.key === focused);
+  const defects = [];
+  if (desk === undefined || focused === from) defects.push(`CONTROL: ${motion}: a Tab from ${from}'s name focused ${focused}, not another desk's`);
+  else if (Math.abs(i.target[0] - (desk.left + desk.right) / 2) > 1e-3 || Math.abs(i.target[2] - (desk.back + desk.front) / 2) > 1e-3) defects.push(`${motion}: a Tab onto ${focused}'s name after the presses left the target at ${i.target.map((v) => v.toFixed(2))}, not on its desk`);
+  return { focused, defects };
+};
+
 /** Primitives a kit file carries, read off its own JSON chunk — `k` of § 6's furniture term is the most of them. */
 const primitives = (file) => {
   const b = readFileSync(join(KIT, file));
@@ -243,6 +307,31 @@ const long = () => {
   second.task = { ...first.task };
   Object.assign(second, { step: { tool_name: 'Bash', purpose: 'Run the ingest tests', file: null, open: true, turn_open: true, asked: false }, subagents_open: 2 });
   return run;
+};
+
+/** The seat `strapped()` stops on its account. */
+const STRAPPED = 'aimla-impl-1';
+/** floor_rides with that one seat stuck on its account, so its desk alone wears the strap (`FLOOR.md` § 5.1). */
+const strapped = () => {
+  const run = quiet();
+  for (const i of run.http['/api/fleet/snapshot'][0].body.installs) {
+    for (const seat of i.seats) if (seat.seat_id === STRAPPED) Object.assign(seat, { render_state: 'stalled', activity_state: 'stalled', api_error_type: 'billing_error' });
+  }
+  return run;
+};
+/** The most times any one line of a picture's middle goes between the strap's coral and its cream: the band's stripes. */
+const stripesIn = (img) => {
+  let most = 0;
+  for (let y = Math.round(img.height * 0.2); y < img.height * 0.8; y++) {
+    let [turns, last] = [0, null];
+    for (let x = Math.round(img.width * 0.2); x < img.width * 0.8; x++) {
+      const [r, g, b] = img.rgba.subarray((y * img.width + x) * 4);
+      const is = r - g > 50 && r - b > 50 ? 'coral' : r > 170 && r - b < 45 && r - b > 0 ? 'cream' : last;
+      if (is !== last) [turns, last] = [turns + 1, is];
+    }
+    most = Math.max(most, turns);
+  }
+  return most;
 };
 
 /** floor_rides with every desk stalled (A8, a still pose) and no interns: with motion on, nothing moves but the viewer. */
@@ -324,6 +413,31 @@ const degraded = () => {
   return run;
 };
 
+/** `run`'s `aimla` floor with a seat at every desk of its map: the seats it has, then copies of `seat` named `<prefix>-<n>`, each its own species. */
+const staffed = (run, seat, prefix) => {
+  const snap = run.http['/api/fleet/snapshot'][0].body;
+  const install = snap.installs.find((i) => i.install_id === 'aimla');
+  const desks = run.http['/api/building/rooms/aimla/map'][0].body.map.layers.find((l) => l.name === 'desks').objects.length;
+  const species = ['fox', 'pumpkin', 'owl', 'radish', 'panda', 'lemon', 'frog', 'bear'];
+  while (install.seats.length < desks) {
+    const n = install.seats.length;
+    install.seats.push({ ...structuredClone(seat), seat_id: `${prefix}-${n}`, character: { species: species[n % species.length] }, protocol_agent_name: `${prefix}-${n}` });
+  }
+  snap.fleet.seats_total = snap.fleet.seats_live = snap.installs.reduce((n, i) => n + i.seats.length, 0);
+  return install.seats;
+};
+
+/** floor_rides with a seat at every desk of the floor, all but the first desk's agent waiting on a person. */
+const waitingFloor = () => {
+  const run = structuredClone(quiet());
+  const { seats } = run.http['/api/fleet/snapshot'][0].body.installs.find((i) => i.install_id === 'aimla');
+  const asking = seats.find((s) => s.render_state === 'blocked');
+  const { render_state, activity_state, blocked_since, action, longest_open_call, open_calls, open_turn } = asking;
+  const [, ...rest] = staffed(run, asking, 'aimla-wait');
+  for (const seat of rest) Object.assign(seat, { render_state, activity_state, blocked_since, action, longest_open_call, open_calls, open_turn });
+  return run;
+};
+
 /**
  * § 6's CAP FLOOR: the shipped default's desks every one staffed — `interns_cap`'s seats with two more cloned in, each
  * holding § 8.1's cap of interns — and every standing kind of the tileset placed at least once on the default map.
@@ -334,17 +448,10 @@ const capFloor = () => {
   const install = snap.installs.find((i) => i.install_id === 'aimla');
   const full = install.seats.find((s) => (s.subagents ?? []).length === 8);
   const map = run.http['/api/building/rooms/aimla/map'][0].body.map;
-  const desks = map.layers.find((l) => l.name === 'desks').objects.length;
-  const species = ['fox', 'pumpkin', 'owl', 'radish', 'panda', 'lemon', 'frog', 'bear'];
-  while (install.seats.length < desks) {
-    const n = install.seats.length;
-    install.seats.push({ ...structuredClone(full), seat_id: `aimla-cap-${n}`, character: { species: species[n % species.length] }, protocol_agent_name: `aimla-cap-${n}` });
-  }
-  for (const s of install.seats) {
+  for (const s of staffed(run, full, 'aimla-cap')) {
     s.subagents = structuredClone(full.subagents);
     s.subagents_open = full.subagents_open;
   }
-  snap.fleet.seats_total = snap.fleet.seats_live = snap.installs.reduce((n, i) => n + i.seats.length, 0);
   // every standing kind of the tileset on the map's furniture layer, along its open front rows
   const tsx = readFileSync(join(REPO, 'resources', 'floor', 'tiles', 'floor-plane.tsx'), 'utf8');
   const kinds = new Map([...tsx.matchAll(/<tile id="(\d+)">\s*<properties>\s*<property name="kind" value="([a-z-]+)"/g)].map((m) => [Number(m[1]), m[2]]));
@@ -381,7 +488,8 @@ async function open(chrome, c, { path = '/floor/aimla/3d', w = 1280, h = 800, ki
   const close = () => { b.close(); s.close(); };
   if (i === null || i.bodies === 0) { close(); return { failed: `the page never drew: ${JSON.stringify(errors.slice(0, 2))}` }; }
   const mouse = (type, x, y, extra = {}) => b.page('Input.dispatchMouseEvent', { type, x, y, ...extra });
-  const stage = await ev(`(() => { const r = document.getElementById('floor-drawing').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+  const measured = () => ev(`(() => { const r = document.getElementById('floor-drawing').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+  const stage = await measured();
   const mid = { x: stage.x + stage.w / 2, y: stage.y + stage.h / 2 };
   // The stage point nearest its centre where the canvas itself takes the pointer — where a person grabs the floor, not a
   // label lying over it (a label takes its own pointer events, and a drag begun on it never reaches the controls).
@@ -407,7 +515,7 @@ async function open(chrome, c, { path = '/floor/aimla/3d', w = 1280, h = 800, ki
   };
   const settle = async (ms = 1200) => { await sleep(ms); return inspect(); };
   const shot = async () => Buffer.from((await b.page('Page.captureScreenshot', { format: 'png' })).data, 'base64');
-  return { s, b, ev, inspect, drag, wheel, key, settle, shot, stage, errors, glb, close, first: i };
+  return { s, b, ev, inspect, drag, wheel, key, settle, shot, stage, measured, errors, glb, close, first: i };
 }
 
 /**
@@ -477,9 +585,13 @@ const lightingDefects = (i, when) => {
 const deg = (r) => (r * 180) / Math.PI;
 /** The desks in reading order — the world's own figures, sorted here by back edge, then left edge, then key. */
 const readingOrder = (desks) => [...desks].sort((a, b) => a.back - b.back || a.left - b.left || (a.key < b.key ? -1 : 1)).map((d) => d.key);
-const KINDS = ['name', 'status', 'chip', 'facts', 'bubble'];
-/** What the label layer holds, in document order, but the elevator's control (the `ride` row's): `[key, kind, display, text, width]`. */
-const LABELS = `[...document.getElementById('floor3d-labels').children].filter((e) => e.dataset.key !== 'elevator').map((e) => [e.dataset.key, e.dataset.kind, e.style.display, e.textContent, e.getBoundingClientRect().width, e.tagName])`;
+/** The labels one desk may carry, in their one order, at most one of each. */
+const KINDS = ['name', 'status', 'chip', 'facts', 'bubble', 'pennant', 'padlock', 'act', 'in-tray'];
+/**
+ * What the label layer holds, in document order, but the elevator's control (the `ride` row's): `[key, kind, display, text, width]`.
+ * A prop's kind is its drawing's name, every level of the in-tray one kind and every work act's prop another.
+ */
+const LABELS = `[...document.getElementById('floor3d-labels').children].filter((e) => e.dataset.key !== 'elevator').map((e) => [e.dataset.key, e.dataset.member === 'act' ? 'act' : e.dataset.kind === 'prop' ? e.dataset.prop.replace(/^tray-.*/, 'in-tray') : e.dataset.kind, e.style.display, e.textContent, e.getBoundingClientRect().width, e.tagName])`;
 const orderDefects = (labels, desks) => {
   const d = [];
   const want = readingOrder(desks);
@@ -489,7 +601,7 @@ const orderDefects = (labels, desks) => {
   if (JSON.stringify(seen) !== JSON.stringify(keyed)) d.push(`the labels' desks are in the order [${seen.join(', ')}], not reading order [${keyed.join(', ')}]`);
   for (const key of seen) {
     const kinds = labels.filter(([k]) => k === key).map(([, kind]) => kind);
-    if (JSON.stringify(kinds) !== JSON.stringify(KINDS.filter((k) => kinds.includes(k)))) d.push(`${key}'s labels are [${kinds.join(', ')}] — not name, status, chip, facts, bubble`);
+    if (JSON.stringify(kinds) !== JSON.stringify(KINDS.filter((k) => kinds.includes(k)))) d.push(`${key}'s labels are [${kinds.join(', ')}] — not at most one each of ${KINDS.join(', ')}, in that order`);
   }
   return d;
 };
@@ -570,15 +682,255 @@ const SCREENS = 'js/floor3d/desk-screens.js';
 const BODIES = 'js/floor3d/body-paint.js';
 const LOOP = 'js/floor3d/frame-loop.js';
 
+/** The seat whose commands the `acts` row's run changes. */
+const ACTOR = 'aimla-pm';
+/** Page code: the labels drawn and not culled (`drawn`), and those of `props` a drawn words label's box meets, each with what meets it (`under()`). */
+const PROPS_UNDER = `const drawn = [...document.querySelectorAll('#floor3d-labels .floor3d-label')].filter((e) => e.style.display !== 'none' && e.dataset.culled === undefined);
+  const box = (e) => e.getBoundingClientRect();
+  const words = drawn.filter((e) => !['prop', 'burst'].includes(e.dataset.kind)).map((e) => [e, box(e)]);
+  const meets = (a, w) => a.left < w.right && w.left < a.right && a.top < w.bottom && w.top < a.bottom;
+  const under = (props) => props.map((e) => [e, words.filter(([, w]) => meets(box(e), w)).map(([w]) => w)]).filter(([, over]) => over.length > 0);`;
+/** The page at one instant: the actor's pose and its prop, and every act's prop shown, those over a label's words named. */
+const ACTS_READ = `(() => {
+  const i = document.getElementById('floor3d-canvas').inspect();
+  ${PROPS_UNDER}
+  const props = drawn.filter((e) => e.dataset.member === 'act' && e.childElementCount > 0);
+  return {
+    pose: i.clock.find((r) => r.key === '${ACTOR}')?.pose ?? null,
+    prop: document.querySelector('#floor3d-labels [data-member="act"][data-key="${ACTOR}"]')?.dataset.prop ?? null,
+    shown: props.map((e) => [e.dataset.key, e.dataset.prop]),
+    over: under(props).map(([e]) => e.dataset.key),
+  };
+})()`;
+
+/** Every reading of the actor's desk until its last prop stands, the operator's two pictures saved to `out` where given. */
+const watchActs = async (p, out) => {
+  const seen = [];
+  const picture = async (name) => { if (out !== null) writeFileSync(join(out, name), await p.shot()); };
+  if (out !== null) await closeUp(p, ACTOR, 2);
+  for (let t = 0; t < 160 && seen.at(-1)?.prop !== 'write'; t++) {
+    const now = await p.ev(ACTS_READ);
+    if (now.prop === 'read' && !seen.some((s) => s.prop === 'read')) await picture('floor3d-acts-reading.png');
+    seen.push(now);
+    await sleep(100);
+  }
+  await picture('floor3d-acts.png');
+  return seen;
+};
+/** Where the readings part from a desk that acts out its Bash, its Read and Grep, then its Edit; and what they were. */
+const actsDefects = (seen) => {
+  const d = [];
+  const of = (clip) => (s) => CHARACTERS.CLIPS[clip].includes(s.pose);
+  const turns = (field) => seen.map((s) => s[field]).filter((v, k, all) => v !== all[k - 1]);
+  const props = turns('prop');
+
+  if (JSON.stringify(props) !== '["run","read","write"]') d.push(`${ACTOR}'s prop goes ${JSON.stringify(props)}, not the terminal, the book for its dwell, then the pencil`);
+  const beside = (typing) => seen.some((s) => s.prop === 'read' && of('work')(s) === typing);
+  if (!beside(false)) d.push(`${ACTOR} is never at its reading or its search beside the book — its poses are ${JSON.stringify(turns('pose'))}`);
+  if (!beside(true)) d.push(`${ACTOR} is never typing its Edit with the book still standing — its poses are ${JSON.stringify(turns('pose'))}`);
+  if (!of('work')(seen[0]) || !of('work')(seen.at(-1))) d.push(`${ACTOR} is at ${seen[0].pose} for its Bash and ${seen.at(-1).pose} for its Edit, not typing`);
+  if (!seen.some((s) => s.shown.length > 0)) d.push('no act\'s prop is ever shown');
+  const covering = [...new Set(seen.flatMap((s) => s.over))];
+  if (covering.length > 0) d.push(`the prop of ${covering.join(', ')} is drawn over a label's words`);
+  return [d, { props, poses: turns('pose'), shown: seen.at(-1).shown }];
+};
+
+// ── the labels row's waiting leg: no words over a waiting desk's pennant (`FLOOR.md` § 5.1) ─────────────────────────
+/**
+ * The pennants standing and shown, each word label over one (`<its desk>/<kind> over <the pennant's desk>`), the waiting
+ * desks whose facts are not shown, and the names hidden where a pennant stands.
+ */
+const PENNANTS_READ = `(() => {
+  ${PROPS_UNDER}
+  const pennants = [...document.querySelectorAll('#floor3d-labels [data-prop="pennant"]')];
+  const shown = pennants.filter((e) => drawn.includes(e));
+  const hidden = (kind) => [...document.querySelectorAll('#floor3d-labels .floor3d-' + kind)].filter((e) => !drawn.includes(e));
+  return {
+    standing: pennants.length,
+    shown: shown.length,
+    over: under(shown).flatMap(([e, over]) => over.map((w) => w.dataset.key + '/' + w.dataset.kind + ' over ' + e.dataset.key)),
+    factsGone: hidden('facts').map((e) => e.dataset.key).filter((key) => pennants.some((e) => e.dataset.key === key)),
+    namesGone: hidden('name').filter((e) => e.style.display !== 'none' && shown.some((q) => meets(box(q), box(e)))).map((e) => e.dataset.key),
+  };
+})()`;
+/** The camera turned by the arrow keys until it looks along `azimuth`. */
+const turnTo = async (p, azimuth) => {
+  const off = (i) => { const a = azimuth - i.azimuth; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); };
+  let i = await p.inspect();
+  for (let k = 0; k < 400 && off(i) > 0.05; k++) { await p.key('ArrowLeft', 'ArrowLeft'); i = await p.settle(50); }
+  if (off(i) > 0.05) throw new Error(`the arrow keys left the camera at azimuth ${i.azimuth.toFixed(2)}, not ${azimuth.toFixed(2)}`);
+};
+/** The camera tilted by `key` as far as it goes. */
+const tilt = async (p, key) => { for (let k = 0; k < 60; k++) await p.key(key, key); };
+/** The poses the pennants are read from, each reached from the opening view. */
+const PENNANT_POSES = {
+  opening: async () => {},
+  left: (p) => turnTo(p, -Math.PI / 2),
+  right: (p) => turnTo(p, Math.PI / 2),
+  behind: (p) => turnTo(p, Math.PI),
+  above: (p) => tilt(p, 'ArrowUp'),
+  low: (p) => tilt(p, 'ArrowDown'),
+  close: async (p) => closeUp(p, readingOrder((await p.inspect()).desks).at(-1), 3),
+};
+/** `waitingFloor()` read from every pose, and from the opening view of a phone: `[defects, the readings]`. */
+const waitingLeg = async (chrome, c, out) => {
+  const d = [];
+  const facts = {};
+  for (const [size, poses] of [[{ w: 1600, h: 1100 }, Object.keys(PENNANT_POSES)], [{ w: 390, h: 844 }, ['opening']]]) {
+    const p = await open(chrome, { ...c, run: waitingFloor() }, size);
+    if (p.failed) return [[p.failed], facts];
+    try {
+      for (const pose of poses) {
+        const name = size.w === 390 ? 'phone' : pose;
+        await p.ev(`(() => { document.getElementById('floor-fit').click(); document.getElementById('floor-drawing').focus(); })()`);
+        await PENNANT_POSES[pose](p);
+        const i = await rested(p);
+        const r = { ...await p.ev(PENNANTS_READ), polar: Math.round(deg(i.polar)), azimuth: Math.round(deg(i.azimuth)) };
+        if (out !== null) writeFileSync(join(out, `floor3d-pennants-${name}.png`), await p.shot());
+        facts[name] = r;
+        if (r.shown === 0) d.push(`CONTROL: ${name}: no waiting desk's pennant is shown — nothing was read`);
+        if (r.over.length > 0) d.push(`${name}: words are drawn over a waiting desk's pennant: ${r.over.join(', ')}`);
+      }
+    } finally { p.close(); }
+  }
+  if (facts.opening.factsGone.length > 0) d.push(`the opening view hides the facts of the waiting desks ${facts.opening.factsGone.join(', ')}`);
+  return [d, facts];
+};
+
+// ── the lag row: a `fold_lag` desk's art faded on the 3-D floor (`FLOOR.md` § 7.4; the plan's § 17) ──────────────────
+const { FOLD_LAG_OPACITY } = await import(pathToFileURL(join(JS, 'floor', 'desk-layout.js')).href);
+const { pictureLagLine } = await import(pathToFileURL(join(JS, 'wire', 'age-readout.js')).href);
+/** How far behind a badged seat's state is, ms: `fx-degraded`'s figure. */
+const LAG_MS = 117000;
+/** `run` with the fields `seats` gives, by seat id, set on its snapshot's seats, those in `lagging` also badged `fold_lag`. */
+const withSeats = (run, seats, lagging = []) => {
+  const out = structuredClone(run);
+  for (const seat of out.http['/api/fleet/snapshot'][0].body.installs.flatMap((i) => i.seats)) {
+    Object.assign(seat, seats[seat.seat_id] ?? {});
+    if (lagging.includes(seat.seat_id)) Object.assign(seat, { badges: ['fold_lag'], derivation: { ...seat.derivation, fold_lag_ms: LAG_MS } });
+  }
+  return out;
+};
+/** `degraded()`'s floor with its heartbeats alone, so `DARK.seat` stays at work in full light for as long as the page is read. */
+const steadyDegraded = () => { const run = degraded(); return { ...run, messages: run.messages.filter((m) => m.envelope.t === 'feed.heartbeat') }; };
+/**
+ * The row's legs: the run each loads twice, `DARK.seat` badged and not, and its media. `moving` allows motion, because under
+ * reduced motion no desk moves, lagging or not. `strapped()`'s stuck seat is `DARK.seat` too.
+ */
+const LAG_LEGS = {
+  lit: { run: steadyDegraded(), media: REDUCE },
+  moving: { run: steadyDegraded(), media: [] },
+  asleep: { run: withSeats(steadyDegraded(), { [DARK.seat]: { render_state: 'idle', activity_state: 'idle' } }), media: REDUCE },
+  strapped: { run: strapped(), media: REDUCE },
+};
+/** What one load of a leg shows: the inspection at rest, `DARK.seat`'s figures, its mark and its facts, and its desk top's luminance. */
+const lagRead = async (chrome, c, leg, badged) => {
+  const p = await open(chrome, { ...c, media: LAG_LEGS[leg].media, run: badged ? withSeats(LAG_LEGS[leg].run, {}, [DARK.seat]) : LAG_LEGS[leg].run });
+  if (p.failed) throw new Error(`${leg}, ${badged ? 'badged' : 'unbadged'}: ${p.failed}`);
+  try {
+    const i = leg === 'moving' ? await p.settle() : await rested(p);
+    const page = await p.ev(`(() => {
+      const mark = document.querySelector('#floor3d-marks .floor3d-mark[data-key="${DARK.seat}"]');
+      return {
+        mark: mark === null ? null : Number(getComputedStyle(mark).opacity),
+        levels: mark === null ? null : [...mark.children].map((g) => g.dataset.level),
+        facts: document.querySelector('#floor3d-labels .floor3d-facts[data-key="${DARK.seat}"]')?.textContent ?? null,
+      };
+    })()`);
+    const desk = i.desks.find((x) => x.key === DARK.seat);
+    await p.ev(`['floor3d-labels', 'floor3d-marks'].forEach((id) => { document.getElementById(id).style.visibility = 'hidden'; })`);
+    await sleep(200);
+    return { i, ...page, desk, body: i.clock.find((x) => x.key === DARK.seat) ?? null, top: patchLuminance(png(await p.shot()), p.stage, desk.top), errors: p.errors };
+  } finally { p.close(); }
+};
+/** Every piece of a desk, its screen, its strap and its bodies against what it is owed: its lighting's figures, times the fade where it is `badged`'s art. */
+const lagLightDefects = (i, badged, when) => {
+  const lighting = new Map(i.desks.map((x) => [x.key, x.lighting]));
+  const sources = [
+    ...i.lit.map((x) => ['furniture', x.desk, x.light, true]),
+    ...i.room.screens.map((x) => ['screen', x.desk, x.light, false]),
+    ...i.room.straps.map((x) => ['strap', x.desk, x.light, true]),
+    // a helper on the couch is a fact (§ 7.4)
+    ...i.clock.filter((x) => x.desk !== null).map((x) => [x.key === x.desk ? 'sitter' : `helper ${x.key}`, x.desk, x.light, x.key === x.desk]),
+  ];
+  return sources.flatMap(([what, key, light, art]) => {
+    const [fade, saturation] = figuresOf(lighting.get(key));
+    const want = [art && key === badged ? fade * FOLD_LAG_OPACITY : fade, saturation];
+    return sameFigures(light, want) ? [] : [`${when}: ${key}'s ${what} is drawn under [${light}] — not [${want}]`];
+  });
+};
+/** § 6's terms whose draw calls differ between the two loads, both read from `inspect().terms`. */
+const termCalls = (i) => Object.fromEntries(Object.entries(i.terms).map(([name, t]) => [name, t.calls]));
+const callDefects = (plain, badged, leg) => {
+  const [a, b] = [termCalls(plain.i), termCalls(badged.i)];
+  if (!(a.furniture > 0)) return [`CONTROL: ${leg}: the furniture drew no call — no term was measured`];
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((name) => a[name] !== b[name]).map((name) => `${leg}: the ${name} term draws ${b[name]} calls with the badge and ${a[name]} without`);
+};
+const LAG_CHECKS = {
+  lit(plain, badged) {
+    const d = [...callDefects(plain, badged, 'lit')];
+    if (plain.desk.lighting !== 'full' || badged.desk.lighting !== 'full') d.push(`CONTROL: ${DARK.seat} was drawn ${plain.desk.lighting} and, badged, ${badged.desk.lighting} — not lit in full in both`);
+    for (const [what, there] of [['furniture', badged.i.lit.some((x) => x.desk === DARK.seat)], ['screen', badged.i.room.screens.some((x) => x.desk === DARK.seat)], ['sitter', badged.body !== null]]) if (!there) d.push(`CONTROL: the badged desk draws no ${what}`);
+    const floor = 255 * [0.2126, 0.7152, 0.0722].reduce((sum, w, k) => sum + w * plain.i.look.boards[k], 0);
+    const want = floor + FOLD_LAG_OPACITY * (plain.top - floor);
+    if (!(Math.abs(plain.top - floor) > 20)) d.push(`CONTROL: the desk's top reads ${plain.top.toFixed(1)} without the badge, the floor's boards ${floor.toFixed(1)} — too close to measure a fade between`);
+    else if (Math.abs(badged.top - want) > 0.05 * Math.abs(plain.top - floor)) d.push(`the badged desk draws its top at ${badged.top.toFixed(1)} — not ${want.toFixed(1)}, ${FOLD_LAG_OPACITY} of the way from the floor's boards (${floor.toFixed(1)}) to its unbadged ${plain.top.toFixed(1)}`);
+    return d;
+  },
+  moving(plain, badged) {
+    const line = pictureLagLine(LAG_MS);
+    return [
+      ...(plain.body?.motion === true ? [] : [`CONTROL: moving: without the badge ${DARK.seat}'s clock reads motion ${plain.body?.motion}`]),
+      ...(badged.body?.motion === false ? [] : [`moving: the badged sitter's clock reads motion ${badged.body?.motion}`]),
+      ...(badged.facts?.includes(line) ? [] : [`moving: the badged desk's facts read "${badged.facts}" — without "${line}"`]),
+      ...(plain.facts?.includes(line) ? [`CONTROL: moving: the facts read "${line}" without the badge`] : []),
+    ];
+  },
+  asleep(plain, badged) {
+    if (plain.mark === null || badged.mark === null) return [`CONTROL: asleep: ${DARK.seat} has ${plain.mark === null ? 'no' : 'a'} mark over its head without the badge and ${badged.mark === null ? 'none' : 'one'} with it`];
+    return [
+      ...(plain.mark === 1 && badged.mark === FOLD_LAG_OPACITY ? [] : [`asleep: the sleeper's z's stand at opacity ${badged.mark} with the badge and ${plain.mark} without — not ${FOLD_LAG_OPACITY} and 1`]),
+      ...(JSON.stringify(plain.levels) === JSON.stringify(badged.levels) ? [] : [`asleep: the z's are lit at [${badged.levels}] with the badge and [${plain.levels}] without`]),
+    ];
+  },
+  strapped(plain, badged) {
+    return [
+      ...(badged.i.room.straps.some((x) => x.desk === DARK.seat) ? [] : [`CONTROL: strapped: ${DARK.seat} wears no strap`]),
+      ...callDefects(plain, badged, 'strapped'),
+    ];
+  },
+};
+/** The operator's reading pictures: a lagging desk beside a live one by day and by night, beside an offline one, and lagging desks with a helper and with a pennant. */
+const lagPictures = async (chrome, c, dir) => {
+  const shots = [
+    ['day', quiet(), {}, [DARK.seat], [DARK.seat, 3]],
+    ['night', atHour(quiet(), 23), {}, [DARK.seat], [DARK.seat, 3]],
+    ['beside-offline', quiet(), { 'aimla-review': { render_state: 'offline', link_state: 'offline' } }, [DARK.seat], [DARK.seat, 3]],
+    ['helper', quiet(), {}, ['aimla-pm'], ['aimla-pm', 5]],
+    ['pennant', quiet(), {}, ['aimla-review'], ['aimla-review', 5]],
+  ];
+  for (const [name, run, seats, lagging, [key, notches]] of shots) {
+    const p = await open(chrome, { ...c, media: REDUCE, run: withSeats(run, seats, lagging) }, { w: 1400, h: 1000, timezone: 'UTC' });
+    if (p.failed) throw new Error(`the ${name} picture: ${p.failed}`);
+    try {
+      await rested(p);
+      writeFileSync(join(dir, `floor3d-lag-${name}-entry.png`), await p.shot());
+      await closeUp(p, key, notches);
+      writeFileSync(join(dir, `floor3d-lag-${name}.png`), await p.shot());
+    } finally { p.close(); }
+  }
+};
+
 // ── the rows ──────────────────────────────────────────────────────────────────────────────────
 const ROWS = {
   still: {
     what: 'the page draws: no uncaught exception, a WebGL 2 canvas, the bodies, the furniture and the labels; the entry pose at the home tilt; every label one element in reading order, each name a link; the kit\'s files requested once each',
     base: { run: lateDesk() },
     plants: [
-      ['the entry pose not set from its spherical figures (the camera left at the origin)', { plant: [P(PAINT, '            camera.position.set(position.x, position.y, position.z);\n            controls.update();\n            pose = { eye: position, target };', '            controls.update();\n            pose = { eye: position, target };')] }],
+      ['the entry pose not set from its spherical figures (the camera left at the origin)', { plant: [P(PAINT, '        if (first || refit) {', '        if (false) {')] }],
       ['the entry fitted to the stage before its first measure', { plant: [P(PAINT, '        view = limits(world.extent, surface, character);', '        view = limits(world.extent, { width: 1, height: 1 }, character);')] }],
       ['a label appended after the render rather than inserted at its place', { plant: [P('js/floor3d/floor-labels.js', '                if (container.children[first + i] !== entry.element) {', '                if (false) {')] }],
+      ['an in-tray stood twice, at two levels', { plant: [P('js/floor/desk-layout.js', "        rect('prop', 'in_tray', R['in-tray'], { prop, asset: propAsset(prop), animation: null });", "        for (const p of [prop, 'tray-empty']) rect('prop', 'in_tray', R['in-tray'], { prop: p, asset: propAsset(p), animation: null });")] }],
       ['a kit file requested for every placement', { plant: [P('js/floor3d/furniture.js', '        if (!requests.has(file)) {', '        if (true) {')] }],
     ],
     async run(chrome, c) {
@@ -594,12 +946,9 @@ const ROWS = {
         if (webgl !== 'ready') d.push(`the page reads data-webgl=${webgl}, not a WebGL 2 canvas`);
         if (!i.desks.some((x) => x.key === LATE)) d.push('CONTROL: the late desk never arrived — the order after a late desk was not measured');
         if (Math.abs(deg(i.polar) - deg(HOME_POLAR)) > 0.5 || Math.abs(i.azimuth) > 1e-3) d.push(`the entry pose is polar ${deg(i.polar).toFixed(2)}°, azimuth ${deg(i.azimuth).toFixed(2)}° — not ${deg(HOME_POLAR)}° from the front`);
-        // the entry's distance the one that frames the room on this stage as measured (the floor's extent is the eye's
-        // bound's sides and back less the gap), not one fitted before the stage was
-        const extent = { w: -2 * (i.limits.bound.eye.min.x - i.limits.bound.gap), d: -2 * (i.limits.bound.eye.min.z - i.limits.bound.gap) };
-        const { position: ep, target: et } = L.limits(extent, { width: p.stage.w, height: p.stage.h }, { w: CHARACTERS.SCENE_W, h: CHARACTERS.SCENE_H }).entry;
-        const fits = Math.hypot(ep.x - et.x, ep.y - et.y, ep.z - et.z);
-        if (Math.abs(i.distance - fits) > 1e-6 * fits) d.push(`the entry stands ${i.distance.toFixed(4)} from its target — not ${fits.toFixed(4)}, the distance that frames the room on the ${p.stage.w} × ${p.stage.h} stage`);
+        // the entry the pose that frames the room on this stage as measured, not one fitted before the stage was
+        const off = offTheFit(i, p.stage);
+        if (off > 1e-4) d.push(`the entry stands ${off.toFixed(4)} off the pose that frames the room on the ${p.stage.w} × ${p.stage.h} stage`);
         const labels = await p.ev(LABELS);
         d.push(...orderDefects(labels, i.desks));
         const ids = labels.map(([k, kind]) => `${k}/${kind}`);
@@ -659,23 +1008,32 @@ const ROWS = {
   },
 
   'no-webgl': {
-    what: 'without WebGL 2, and again with a colour the floor is painted in gone from the stylesheet, the page shows its statement — why, and the link — withdraws the stage and the camera, and its list view still lists every desk — never a redirect',
+    what: 'without WebGL 2, with a colour the floor is painted in gone from the stylesheet, and with the drawn floor\'s WebGL context lost, the page shows its statement — why, and the link — withdraws the stage and the camera, and its list view still lists every desk — never a redirect; only a lost context says to reload, and a restored one withdraws the statement',
     base: { run: 'floor_rides', args: ['--disable-3d-apis'] },
     plants: [['the statement never shown', { plant: [P('js/floor3d/main.js', "    document.getElementById('floor3d-webgl').hidden = available;", "    document.getElementById('floor3d-webgl').hidden = true;")] }],
       ['a missing colour read as none, and the floor drawn without it', { plant: [P(PAINT, "        if (colour === '') {", '        if (false) {')] }],
-      ['a missing colour\'s failure not caught, and the page never started', { plant: [P('js/floor3d/main.js', '        webgl(false);\n\n        return listOnly();', '        throw error;')] }]],
+      ['a missing colour\'s failure not caught, and the page never started', { plant: [P('js/floor3d/main.js', '        webgl(false);\n\n        return listOnly();', '        throw error;')] }],
+      ['a lost context said to be a browser without WebGL 2', { plant: [P('js/floor3d/main.js', '            lost,', '            lost: () => webgl(false),')] }]],
     async run(chrome, c) {
       const d = [];
       const f = {};
+      const LOST = 'context lost';
+      const RELOAD = 'If the 3-D view does not come back by itself, reload this page.';
       const colourless = { ...c, args: [], plant: [...(c.plant ?? []), P('css/mezzanine.css', '    --restroom-vacant: #5f9a62;', '')] };
-      for (const [leg, conditions, why] of [['no WebGL 2', c, 'This browser offers no WebGL 2,'], ['no colour', colourless, 'The page\'s stylesheet defines no --restroom-vacant colour,']]) {
+      for (const [leg, conditions, why] of [['no WebGL 2', c, 'This browser offers no WebGL 2,'], [LOST, { ...c, args: [] }, 'This browser lost the 3-D graphics it was drawing with,'], ['no colour', colourless, 'The page\'s stylesheet defines no --restroom-vacant colour,']]) {
         const s = await serve(conditions);
         const b = await browser(chrome, 1280, 800, 'never', { args: conditions.args });
         try {
           await b.page('Page.navigate', { url: `${s.base}/floor/aimla/3d` });
+          if (leg === LOST) {
+            const until = async (what) => { for (let t = 0; t < 200; t++) { if (await b.evaluate(what).catch(() => false)) return true; await sleep(100); } return false; };
+            if (!await until(`document.getElementById('floor3d-canvas')?.inspect?.()?.frames > 0`)) { d.push(`CONTROL: ${leg}: the floor was never drawn`); continue; }
+            await b.evaluate(`void (window.loseContext = document.getElementById('floor3d-canvas').getContext('webgl2').getExtension('WEBGL_lose_context')).loseContext()`);
+            if (!await until(`document.getElementById('floor').dataset.webgl === 'none'`)) { d.push(`${leg}: the page took no notice`); continue; }
+          }
           let r = null;
           for (let t = 0; t < 200; t++) {
-            r = await b.evaluate(`document.getElementById('floor3d-webgl') === null ? null : ({ path: location.pathname, statement: !document.getElementById('floor3d-webgl').hidden, text: document.getElementById('floor3d-webgl').textContent, link: document.querySelector('#floor3d-webgl a')?.getAttribute('href') ?? null, stage: getComputedStyle(document.getElementById('floor-drawing')).visibility, desks: document.querySelectorAll('#floor-desks > li > a').length })`).catch(() => null);
+            r = await b.evaluate(`document.getElementById('floor3d-webgl') === null ? null : ({ path: location.pathname, statement: !document.getElementById('floor3d-webgl').hidden, text: document.getElementById('floor3d-webgl').innerText, link: document.querySelector('#floor3d-webgl a')?.getAttribute('href') ?? null, stage: getComputedStyle(document.getElementById('floor-drawing')).visibility, desks: document.querySelectorAll('#floor-desks > li > a').length })`).catch(() => null);
             if (r !== null && r.desks > 0) break;
             await sleep(100);
           }
@@ -683,10 +1041,17 @@ const ROWS = {
           if (r === null) { d.push(`${leg}: the page never loaded`); continue; }
           if (!r.statement) d.push(`${leg}: the statement is not shown`);
           if (!r.text.startsWith(why)) d.push(`${leg}: the statement reads "${r.text}", not "${why} …"`);
+          if (r.text.endsWith(RELOAD) !== (leg === LOST)) d.push(`${leg}: the statement ${leg === LOST ? 'does not say' : 'says'} to reload: "${r.text}"`);
           if (!/\/floor\/aimla$/.test(r.link ?? '')) d.push(`${leg}: the statement links ${r.link}, not the 2-D floor`);
           if (r.stage !== 'hidden') d.push(`${leg}: the stage is not withdrawn`);
           if (r.desks === 0) d.push(`${leg}: the list view lists no desk`);
           if (r.path !== '/floor/aimla/3d') d.push(`${leg}: the page left for ${r.path}`);
+          if (leg === LOST) {
+            await b.evaluate('window.loseContext.restoreContext()');
+            let back = false;
+            for (let t = 0; t < 100 && !back; t++) { await sleep(100); back = await b.evaluate(`document.getElementById('floor').dataset.webgl === 'ready' && document.getElementById('floor3d-webgl').hidden`); }
+            if (!back) d.push(`${leg}: the statement still stands after the context is restored`);
+          }
         } finally { b.close(); s.close(); }
       }
       return { defects: d, facts: f };
@@ -767,7 +1132,7 @@ const ROWS = {
   },
 
   camera: {
-    what: 'the camera: a drag down never takes the eye below the floor, a right-drag and Shift + ArrowUp carry the eye into the office and stop it at the back wall, a pan across stops it at each side wall, a vertical pan slides along the floor, Fit returns to the home tilt, the zoom-in button brings the eye closer and zoom-out takes it back, Page Up / Page Down and Alt + a vertical drag raise and lower the eye and the target together within the room\'s height and turn nothing, and with the target on the floor Page Down lowers the eye alone, tilting toward level, and Page Up retraces it, Shift + a left-drag still pans along the floor, a wheel at the dolly limit scrolls the page, and a two-finger pinch right after it and a wheel away from the limit still zoom; and two fingers, one still over the elevator\'s doorway and lifting first — a pinch, a tap, a tap whose other finger is on a name — open no ride, and one finger\'s tap there after a cancelled two-finger touch does',
+    what: 'the camera: a drag down never takes the eye below the floor, a right-drag and Shift + ArrowUp carry the eye into the office and stop it at the back wall, a pan across stops it at each side wall, a vertical pan slides along the floor, Fit returns to the home tilt, the zoom-in button brings the eye closer and zoom-out takes it back, Page Up / Page Down and Alt + a vertical drag raise and lower the eye and the target together within the room\'s height and turn nothing, and with the target on the floor Page Down lowers the eye alone, tilting toward level, and Page Up retraces it, Shift + a left-drag still pans along the floor, a wheel at the dolly limit scrolls the page, and a two-finger pinch right after it and a wheel away from the limit still zoom; and two fingers, one still over the elevator\'s doorway and lifting first — a pinch, a tap, a tap whose other finger is on a name — open no ride, nor does a drag, by mouse or by one finger, that comes back to the doorway it began on, and one finger\'s tap there after a cancelled two-finger touch does',
     base: { run: quiet(), media: REDUCE },
     plants: [
       ['`maxPolarAngle` widened past 90°', { plant: [P('js/floor3d/view-limits.js', 'export const MAX_POLAR = (88 * Math.PI) / 180;', 'export const MAX_POLAR = (120 * Math.PI) / 180;')] }],
@@ -782,6 +1147,7 @@ const ROWS = {
       ['the Alt drag never reaching the rise', { plant: [P(GESTURES, '        rise(event.clientY - rising.y);', '')] }],
       ['a second finger\'s press taken for a click', { plant: [P(GESTURES, 'press = event.isPrimary && event.button === 0 ?', 'press = event.button === 0 ?')] }],
       ['a second finger on a name leaving the first\'s press a click', { plant: [P(GESTURES, '        if (!event.isPrimary) {', '        if (false) {')] }],
+      ['a drag that comes back to its start taken for a click', { plant: [P(GESTURES, '        if (press?.id === event.pointerId && travelled(event)) {', '        if (false) {')] }],
       ['a second finger never forgotten (every later tap dead)', { plant: [P(GESTURES, '        if (!event.isPrimary) {', '        if (!event.isPrimary) {\n            click = () => {};')] }],
     ],
     async run(chrome, c) {
@@ -974,6 +1340,8 @@ const ROWS = {
         const rode = async (ms) => { for (let t = 0; t < ms; t += 100) { if (await riding()) return true; await sleep(100); } return false; };
         const atHome = async () => {
           await p.ev(`document.getElementById('floor-fit').click()`);
+          // measured again: a feed gone quiet puts a problem line above the stage, which moves it down the page
+          Object.assign(p.stage, await p.measured());
           const { doorway } = await rested(p);
           const door = { x: p.stage.x + doorway.x, y: p.stage.y + doorway.y };
           const shown = await p.ev(`(() => { const r = document.getElementById('floor-drawing').getBoundingClientRect(); const canvas = document.getElementById('floor3d-canvas'); const at = (x, y) => document.elementFromPoint(x, y); let floor = null; for (let y = ${door.y} + 80; floor === null && y < r.bottom - 40; y += 8) if (at(${door.x}, y) === canvas && at(${door.x}, y + 16) === canvas) floor = { x: ${door.x}, y }; const name = [...document.querySelectorAll('.floor3d-name')].map((e) => { const b = e.getBoundingClientRect(); return { e, x: b.left + b.width / 2, y: b.top + b.height / 2 }; }).find((n) => n.e.contains(at(n.x, n.y))); return { door: at(${door.x}, ${door.y}) === canvas, floor, name: name === undefined ? null : { x: name.x, y: name.y } }; })()`);
@@ -1011,6 +1379,26 @@ const ROWS = {
           f.pairs[what] = await rode(1000);
           if (f.pairs[what]) { d.push(`${what} opened the elevator`); return { defects: d, facts: f }; }
         }
+        // one pointer out from the doorway and back to it: the camera turned and turned back, and no press
+        const mouse = (type, { x, y }, buttons) => p.b.page('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+        f.back = {};
+        for (const [by, down, move, up] of [
+          ['mouse', (at) => mouse('mousePressed', at, 1), (at) => mouse('mouseMoved', at, 1), (at) => mouse('mouseReleased', at, 0)],
+          ['finger', (at) => touch('touchStart', at), (at) => touch('touchMove', at), () => touch('touchEnd')],
+        ]) {
+          const { door } = await atHome();
+          const { azimuth } = await p.inspect();
+          await down(door);
+          for (let k = 1; k <= 10; k++) await move({ ...door, x: door.x + 10 * k });
+          const turned = (await rested(p)).azimuth - azimuth;
+          for (let k = 9; k >= 0; k--) await move({ ...door, x: door.x + 10 * k });
+          const { doorway } = await rested(p);
+          const off = Math.hypot(p.stage.x + doorway.x - door.x, p.stage.y + doorway.y - door.y);
+          if (Math.abs(turned) < 1e-3 || off > 4) d.push(`CONTROL: a drag out and back by ${by} turned the camera ${turned.toFixed(4)} rad and left the doorway ${off.toFixed(1)} px from the pointer — not read, or not undone`);
+          await up(door);
+          f.back[by] = { turned, off, rode: await rode(1000) };
+          if (f.back[by].rode) { d.push(`a drag by ${by} that came back to the doorway it began on opened the elevator`); return { defects: d, facts: f }; }
+        }
         // two fingers the browser takes back, and then one finger's tap
         const { door, floor } = await atHome();
         await touch('touchStart', { ...floor, id: 0 });
@@ -1021,6 +1409,52 @@ const ROWS = {
         await touch('touchEnd');
         f.tapped = await rode(10000);
         if (!f.tapped) d.push('one finger\'s tap on the doorway after the two-finger touches did not open the elevator');
+        return { defects: d, facts: f };
+      } finally { p.close(); }
+    },
+  },
+
+  resize: {
+    what: 'a phone turned on its side and back: the floor fits the stage each time while the viewer has not moved the view, a view they dragged stays where it is, and after Fit the floor fits the stage again',
+    base: { run: quiet(), media: REDUCE },
+    plants: [
+      ['a resize that fits nothing again', { plant: [P(PAINT, '        reLimit(fitted);', '        reLimit(false);')] }],
+      ['a resize that fits a view the viewer moved', { plant: [P(PAINT, '        reLimit(fitted);', '        reLimit(true);')] }],
+    ],
+    async run(chrome, c) {
+      const [upright, sideways] = [[390, 844], [844, 390]];
+      const p = await open(chrome, c, { w: upright[0], h: upright[1] });
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const d = [];
+        const f = {};
+        const turn = async ([width, height]) => {
+          const was = await p.measured();
+          await p.b.page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+          const i = await rested(p);
+          const stage = await p.measured();
+          if (stage.w === was.w) d.push(`CONTROL: turned to ${width} × ${height}, the stage kept its width`);
+          return [i, stage];
+        };
+        const fits = async (when, size) => {
+          const [i, stage] = await turn(size);
+          const off = offTheFit(i, stage);
+          f[when] = `${off.toFixed(5)} off on ${stage.w} × ${stage.h}`;
+          if (off > 1e-4) d.push(`${when}: the camera stands ${off.toFixed(3)} off the pose that fits the floor on the ${stage.w} × ${stage.h} stage`);
+        };
+        await fits('as it opened, turned on its side', sideways);
+        await fits('as it opened, turned back', upright);
+        await turn(sideways);
+        // turned a little off the front, by the pointer: the limits open out from a stage on its side to one upright
+        const before = await p.inspect();
+        await p.drag(40, 0);
+        const moved = await rested(p);
+        if (Math.abs(moved.azimuth - before.azimuth) < 1e-3) d.push('CONTROL: the drag turned nothing');
+        const [kept] = await turn(upright);
+        f.kept = Math.max(...moved.eye.map((v, k) => Math.abs(v - kept.eye[k])), ...moved.target.map((v, k) => Math.abs(v - kept.target[k])));
+        if (f.kept > 1e-4) d.push(`a view the viewer turned jumped ${f.kept.toFixed(3)} as the phone was turned`);
+        await p.ev(`document.getElementById('floor-fit').click()`);
+        await fits('after Fit, turned on its side', sideways);
         return { defects: d, facts: f };
       } finally { p.close(); }
     },
@@ -1083,9 +1517,9 @@ const ROWS = {
     plants: [
       ['the stop condition dropped', { plant: [P(LOOP, '        if (raf !== null || next === 0) {', '        if (true) {')] }],
       ['the restart on a late resource dropped', { plant: [P(PAINT, "                ready: () => {\n                    onTerm(furnitureGroup, 'furniture');\n                    standShade();\n                    wake();", "                ready: () => {\n                    onTerm(furnitureGroup, 'furniture');\n                    standShade();")] }],
-      ['the controls\' change not wired to the loop', { plant: [P(PAINT, "    controls.addEventListener('change', wake);", '')] }],
+      ['the controls\' change not wired to the loop', { plant: [P(PAINT, '        turned = true;\n        wake();', '        turned = true;')] }],
       ['the held loop\'s step sleep dropped (a frame each display refresh)', { plant: [P(LOOP, '            timer = window.setTimeout(() => {\n                timer = null;\n                wake();\n            }, next);', '            schedule();')] }],
-      ['the fish never placed on a frame', { plant: [P(PAINT, 'transients.place(now), swimStep(now)]', 'transients.place(now)]')] }],
+      ['the fish never placed on a frame', { plant: [P(PAINT, 'transients.place(now), labels?.step(now - paintAt) ?? null, swimStep(now)]', 'transients.place(now), labels?.step(now - paintAt) ?? null]')] }],
       ['the fish swimming under reduced motion', { plant: [P('js/floor3d/furniture.js', '} else if (p.swim !== undefined && !reduce) {', '} else if (p.swim !== undefined) {')] }],
       ['a settling frame queuing its successor past the one pending frame (two chains, doubling each tick)', { plant: [P(LOOP, '        if (raf !== null || next === 0) {\n            schedule();', '        if (raf !== null || next === 0) {\n            raf = window.requestAnimationFrame(frame);')] }],
     ],
@@ -1178,28 +1612,32 @@ const ROWS = {
   },
 
   labels: {
-    what: 'the labels: the status reads the same from in front of its desk and from behind it, and from both it and the bubble start to the right of its sitter\'s face, the bubble over the status and clear of it; every status and bubble a plaque at most three quarters its own colour, its ink at WCAG AA on it over white and over black; every desk bubble\'s text and status\'s at most 160 px wide, the status on one line cut with an ellipsis, the bubble\'s title at most two lines and its source one; a Tab onto a desk\'s name moves the target to that desk; every desk is a row of the list view while a label behind the eye is not drawn',
-    base: { run: long(), media: REDUCE },
+    what: 'the labels: the status reads the same from in front of its desk and from behind it, and from both it and the bubble start to the right of its sitter\'s face, the bubble over the status and clear of it; every status and bubble a plaque at most three quarters its own colour, its ink at WCAG AA on it over white and over black; every desk bubble\'s text and status\'s at most 160 px wide, the status on one line cut with an ellipsis, the bubble\'s title at most two lines and its source one; a Tab onto a desk\'s name moves the target to that desk; every desk is a row of the list view while a label behind the eye is not drawn; and with five agents waiting on a person no words are drawn over a pennant from any pose read or on a phone, and the opening view shows every waiting desk\'s facts',
+    base: { run: long(), media: REDUCE, legs: ['words', 'waiting'] },
     plants: [
-      ['the bubble\'s title wrapped free, more than two lines tall', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 2;\n    line-clamp: 2;\n', '')] }],
-      ['a fifth line, the title on two over three', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 1;\n    line-clamp: 1;\n', '')] }],
-      ['the status as wide as its text', { plant: [P('css/mezzanine.css', '.floor3d-status,\n.floor3d-bubble:not(.floor3d-thought) {', '.floor3d-bubble:not(.floor3d-thought) {')] }],
-      ['the status running past its plaque, cut by nothing', { plant: [P('css/mezzanine.css', '.floor3d-status > span,\n', '')] }],
-      ['the bubble as wide as it was before', { plant: [P('css/mezzanine.css', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 160px;', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 200px;')] }],
-      ['the status drawn on the monitor only, with no label', { plant: [P('js/floor3d/floor-labels.js', '            const wanted = [...world.labels]', "            const wanted = [...world.labels].filter((l) => l.kind !== 'status')")] }],
-      ['a focused name leaving the target where it was', { plant: [P('js/floor3d/floor-labels.js', '                focused({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 }, seat);', '')] }],
-      ['every label centred on its point, the status over its sitter\'s face', { plant: [P('js/floor3d/floor-labels.js', '        object.center.set(label.anchor.pin.x, label.anchor.pin.y);', '')] }],
-      ['the bubble hanging from the status\'s point, over the status', { plant: [P('js/floor/floor-world.js', "anchor: beside(PIN.stand), model", "anchor: beside(PIN.hang), model")] }],
-      ['the status moved along the floor\'s x, not the camera\'s right (on the viewer\'s left from behind)', { plant: [P('js/floor/floor-world.js', 'return { x: p.x + right.x * reach, y: p.y + anchor.height / UNIT, z: p.z + right.z * reach };', 'return { x: p.x + reach, y: p.y + anchor.height / UNIT, z: p.z };')] }],
-      ['the status\'s plaque opaque', { plant: [P('css/mezzanine.css', '        background: color-mix(in srgb, var(--scene-monitor) 75%, transparent);', '        background: var(--scene-monitor);')] }],
-      ['the status in the screen\'s teal on its translucent plaque', { plant: [P('css/mezzanine.css', '    background: var(--scene-monitor);\n    color: var(--ink);', '    background: var(--scene-monitor);\n    color: var(--scene-monitor-on);')] }],
+      ['the bubble\'s title wrapped free, more than two lines tall', { legs: ['words'], plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 2;\n    line-clamp: 2;\n', '')] }],
+      ['a fifth line, the title on two over three', { legs: ['words'], plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 1;\n    line-clamp: 1;\n', '')] }],
+      ['the status as wide as its text', { legs: ['words'], plant: [P('css/mezzanine.css', '.floor3d-status,\n.floor3d-bubble:not(.floor3d-thought) {', '.floor3d-bubble:not(.floor3d-thought) {')] }],
+      ['the status running past its plaque, cut by nothing', { legs: ['words'], plant: [P('css/mezzanine.css', '.floor3d-status > span,\n', '')] }],
+      ['the bubble as wide as it was before', { legs: ['words'], plant: [P('css/mezzanine.css', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 160px;', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 200px;')] }],
+      ['the status drawn on the monitor only, with no label', { legs: ['words'], plant: [P('js/floor3d/floor-labels.js', '            const wanted = [...world.labels]', "            const wanted = [...world.labels].filter((l) => l.kind !== 'status')")] }],
+      ['a focused name leaving the target where it was', { legs: ['words'], plant: [P('js/floor3d/floor-labels.js', '                focused(middleOf(slab), seat);', '')] }],
+      ['every label centred on its point, the status over its sitter\'s face', { legs: ['words'], plant: [P('js/floor3d/floor-labels.js', '        object.center.set(label.anchor.pin.x, label.anchor.pin.y);', '')] }],
+      ['the bubble hanging from the status\'s point, over the status', { legs: ['words'], plant: [P('js/floor/floor-world.js', "anchor: beside(PIN.stand), model", "anchor: beside(PIN.hang), model")] }],
+      ['the status moved along the floor\'s x, not the camera\'s right (on the viewer\'s left from behind)', { legs: ['words'], plant: [P('js/floor/floor-world.js', 'return { x: p.x + right.x * reach, y: p.y + anchor.height / UNIT, z: p.z + right.z * reach };', 'return { x: p.x + reach, y: p.y + anchor.height / UNIT, z: p.z };')] }],
+      ['the status\'s plaque opaque', { legs: ['words'], plant: [P('css/mezzanine.css', '        background: color-mix(in srgb, var(--scene-monitor) 75%, transparent);', '        background: var(--scene-monitor);')] }],
+      ['the status in the screen\'s teal on its translucent plaque', { legs: ['words'], plant: [P('css/mezzanine.css', '    background: var(--scene-monitor);\n    color: var(--ink);', '    background: var(--scene-monitor);\n    color: var(--scene-monitor-on);')] }],
+      ['a pennant the cull leaves out', { legs: ['waiting'], plant: [P('js/floor3d/floor-labels.js', "['pennant', 'name'", "['name'")] }],
+      ['the facts centred on the edge of their column', { legs: ['waiting'], plant: [P('js/floor/floor-world.js', 'x: column.x, away: 1 }', 'x: column.x }')] }],
     ],
     async run(chrome, c) {
+      const out = argOf('--out') !== null && !(c.plant ?? []).length ? argOf('--out') : null;
+      const [d, waiting] = c.legs.includes('waiting') ? await waitingLeg(chrome, c, out) : [[], null];
+      if (!c.legs.includes('words')) return { defects: d, facts: { waiting } };
       const p = await open(chrome, c);
       if (p.failed) return { defects: [p.failed], facts: {} };
       try {
-        const d = [];
-        const f = {};
+        const f = { waiting };
         // Tab from the stage onto the elevator's control, the layer's first, and on onto the first desk's name
         await p.ev(`document.getElementById('floor-drawing').focus()`);
         await p.key('Tab', 'Tab');
@@ -1229,7 +1667,6 @@ const ROWS = {
           else if (!(s.bubble.left > s.face.x)) d.push(`${side}, ${focused}'s bubble starts at x ${s.bubble.left.toFixed(0)}, not to the right of its sitter's face at x ${s.face.x.toFixed(0)}`);
           else if (!(s.bubble.bottom <= s.top)) d.push(`${side}, ${focused}'s bubble reaches down to y ${s.bubble.bottom.toFixed(1)}, over its status, whose top is at y ${s.top.toFixed(1)}`);
         };
-        const out = argOf('--out') !== null && !(c.plant ?? []).length ? argOf('--out') : null;
         const front = await status();
         if (out !== null) writeFileSync(join(out, 'floor3d-labels-front.png'), await p.shot());
         for (let k = 0; k < 400 && Math.abs(Math.abs(i.azimuth) - Math.PI) > 0.05; k++) { await p.key('ArrowLeft', 'ArrowLeft'); if (k % 4 === 3) i = await p.inspect(); }
@@ -1295,6 +1732,53 @@ const ROWS = {
         for (const x of i.desks) if (!rows.includes(x.seat)) d.push(`${x.key} is not a row of the list view`);
         return { defects: d, facts: f };
       } finally { p.close(); }
+    },
+  },
+
+  'name-press': {
+    what: 'a press on a desk\'s name that comes up where it went down opens that desk\'s panel and leaves the camera where it is, by mouse and by touch, however long it is held, with motion and without; Escape hands the name its focus back and moves nothing; and a Tab from there still takes the camera to the next desk',
+    base: { run: quiet() },
+    plants: [
+      ['a press\'s focus moving the camera', { plant: [P('js/floor3d/floor-labels.js', "!element.matches(':focus-visible') || ", '')] }],
+      ['the focus a closing panel hands back moving the camera', { plant: [P('js/floor3d/floor-labels.js', "document.querySelector('#floor-panel[data-handing-back]') !== null", 'false')] }],
+      ['no focus moving the camera', { plant: [P('js/floor3d/floor-labels.js', "!element.matches(':focus-visible')", 'true')] }],
+    ],
+    async run(chrome, c) {
+      const d = [];
+      const f = {};
+      for (const [motion, media] of [['motion', []], ['reduced', REDUCE]]) {
+        const p = await open(chrome, { ...c, media }, { kit: false });
+        if (p.failed) return { defects: [p.failed], facts: f };
+        try {
+          const mouse = (type, at, buttons) => p.b.page('Input.dispatchMouseEvent', { type, ...at, button: 'left', buttons, clickCount: 1 });
+          const touch = (type, touchPoints) => p.b.page('Input.dispatchTouchEvent', { type, touchPoints });
+          const POINTERS = {
+            mouse: { down: (at) => mouse('mousePressed', at, 1), up: (at) => mouse('mouseReleased', at, 0), holds: [0, 120, 600] },
+            // a finger held 500 ms is a long press, which is no tap
+            touch: { down: (at) => touch('touchStart', [at]), up: () => touch('touchEnd', []), holds: [0, 300] },
+          };
+          // the names a pointer reaches from the entry pose, each at its middle
+          await p.settle(800);
+          const names = await p.ev(`[...document.querySelectorAll('.floor3d-name')].map((e) => { const b = e.getBoundingClientRect(); return { key: e.dataset.key, seat: decodeURIComponent(e.getAttribute('href').split('/').pop()), x: b.left + b.width / 2, y: b.top + b.height / 2 }; }).filter((n) => document.elementFromPoint(n.x, n.y)?.dataset?.key === n.key)`);
+          if (names.length < 2) return { defects: [`CONTROL: the entry pose shows ${names.length} name(s) a pointer reaches — a press on a name without focus needs two`], facts: f };
+          let turn = 0;
+          for (const [pointer, { down, up, holds }] of Object.entries(POINTERS)) {
+            for (const hold of holds) {
+              const name = names[turn++ % names.length];
+              const press = await pressName(p, name, { down, up, hold }, `${motion}: ${name.key}'s name pressed by ${pointer} for ${hold} ms`);
+              f[`${motion} ${pointer} ${hold}`] = press.path;
+              d.push(...press.defects);
+              await p.ev(`document.getElementById('floor-fit').click()`);
+              await p.settle(400);
+            }
+          }
+          const tab = await tabFromName(p, names[0].key, motion);
+          f[`${motion} tab`] = tab.focused;
+          d.push(...tab.defects);
+          if (p.errors.length > 0) d.push(`${motion}: uncaught: ${p.errors[0]}`);
+        } finally { p.close(); }
+      }
+      return { defects: d, facts: f };
     },
   },
 
@@ -1431,10 +1915,13 @@ const ROWS = {
     ],
     async run(chrome, c) {
       const d = [];
-      const facts = {};
+      const asked = argOf('--theme');
+      const theme = asked ?? HOUSE_THEME;
+      const named = asked === null ? '' : `${asked}-`;
+      const facts = { theme };
       for (const hour of [23, 12]) {
         const phase = skyPhase(hour);
-        const p = await open(chrome, { ...c, run: atHour(c.run, hour) }, { w: 1400, h: 1000, timezone: 'UTC' });
+        const p = await open(chrome, { ...c, run: atHour(asked === null ? c.run : inTheme(c.run, asked), hour) }, { w: 1400, h: 1000, timezone: 'UTC' });
         if (p.failed) return { defects: [p.failed], facts };
         try {
           await sleep(4000);
@@ -1443,6 +1930,7 @@ const ROWS = {
           const want = LOOK.phases[phase];
           const pop = k.population;
           facts[phase] = { phase: k.phase, hemi: k.hemi, sun: k.sun, pixelRatio: k.pixelRatio, shade: k.shade, population: pop };
+          if (i.ink.theme !== theme) d.push(`${phase}: the floor is furnished in the ${i.ink.theme} theme, not ${theme}`);
           if (k.phase !== phase) d.push(`at ${hour}:00 the light is in the ${k.phase} phase, not ${phase}`);
           if (k.hemi.sky !== want.sky || k.sun.colour !== want.sun) d.push(`${phase}: the hemisphere's sky ${k.hemi.sky} and the sun ${k.sun.colour} — not ${want.sky} and ${want.sun}`);
           if (k.hemi.ground !== LOOK.hemi.ground || Math.abs(k.hemi.intensity + k.sun.intensity - Math.PI) > 1e-2) d.push(`${phase}: the hemisphere's ground ${k.hemi.ground} at ${k.hemi.intensity} and the sun at ${k.sun.intensity} — not ${LOOK.hemi.ground}, summing to π`);
@@ -1481,14 +1969,14 @@ const ROWS = {
           if (corners[0].every((v, j) => Math.abs(v - corners[1][j]) <= 2)) d.push(`${phase}: the stage's top and bottom corners are both rgb(${corners[0].join(', ')}) — a flat field, not the backdrop`);
           if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
           if (argOf('--out') !== null && !(c.plant ?? []).length) {
-            writeFileSync(join(argOf('--out'), `floor3d-look-${phase}.png`), await p.shot());
+            writeFileSync(join(argOf('--out'), `floor3d-look-${named}${phase}.png`), await p.shot());
             await closeUp(p, 'aimla-impl-1', 7);
-            writeFileSync(join(argOf('--out'), `floor3d-look-${phase}-close.png`), await p.shot());
+            writeFileSync(join(argOf('--out'), `floor3d-look-${named}${phase}-close.png`), await p.shot());
             // from the sitters' side, where a screen's glow lies on its desk's top
             let at = await p.inspect({ terms: false });
             for (let n = 0; n < 400 && Math.abs(Math.abs(at.azimuth) - Math.PI) > 0.05; n++) { await p.key('ArrowLeft', 'ArrowLeft'); if (n % 4 === 3) at = await p.inspect(); }
             await p.settle(1500);
-            writeFileSync(join(argOf('--out'), `floor3d-look-${phase}-sitters.png`), await p.shot());
+            writeFileSync(join(argOf('--out'), `floor3d-look-${named}${phase}-sitters.png`), await p.shot());
           }
         } finally { p.close(); }
       }
@@ -1544,7 +2032,7 @@ const ROWS = {
           if (Math.abs(r.t - since) > 1e-6) { d.push(`${when}: ${r.key}'s time is ${r.t.toFixed(1)} ms, not the ${since.toFixed(1)} ms since the latest paint — it was not set`); break; }
           const want = expectedFrame(r, ms);
           if (r.frame !== want) { d.push(`${when}: ${r.key} (${r.animation_id}) is on loop frame ${r.frame} at ${r.t.toFixed(0)} ms, not ${want}`); break; }
-          const clip = CLOCK.HELD_FORMS[r.animation_id].clip;
+          const { clip } = CLOCK.formOf(r, r.act);
           if (clip !== undefined && r.pose !== CHARACTERS.CLIPS[clip][want % CHARACTERS.CLIPS[clip].length]) { d.push(`${when}: ${r.key} shows ${r.pose}, not its clip's pose at frame ${want}`); break; }
         }
         return held;
@@ -1692,10 +2180,14 @@ const ROWS = {
       try {
         const d = [];
         const out = argOf('--out') !== null && c.plant.length === 1 ? argOf('--out') : null;
-        // the view the operator reads: close to the back desk the elevator stands by, slid along to the elevator before it
+        // the view the operator reads: close to the back desk the elevator stands by, slid along to the elevator before it,
+        // walked in, and tilted down to look through the doorway — from the opening pitch the band's top hides the cab's room
         await closeUp(p, readingOrder((await p.inspect()).desks)[0], 8);
         for (let k = 0; k < 3; k++) await p.key('ArrowLeft', 'ArrowLeft', true);
-        const i = await p.settle(2500);
+        for (let k = 0; k < 6; k++) await p.key('ArrowUp', 'ArrowUp', true);
+        for (let k = 0; k < 4; k++) await p.key('ArrowDown', 'ArrowDown');
+        // the camera at rest before each view: its ease runs by the frame, and a rect and a picture read during it are two poses
+        const i = await rested(p, 1500);
         const l = i.room.leaves;
         if (l === null || l[0][0] / l[0][1] > 0.2) return { defects: [`CONTROL: the leaves are not held open (${JSON.stringify(l)}) — the cab was not seen`], facts: {} };
         if (out !== null) writeFileSync(join(out, 'floor3d-cab-open.png'), await p.shot());
@@ -1732,11 +2224,100 @@ const ROWS = {
           else if (outside > 0) d.push(`from the ${pose}, ${outside} pixels of the cab's far wall show outside its doorway's projected rect — the cab is seen past the band`);
         };
         await seenFrom('close view');
+        // the eye raised, and tilted back up over the target, so its line passes over the band's top to where the cab stands
         for (let k = 0; k < 8; k++) await p.key('PageUp', 'PageUp');
-        await p.settle(2500);
+        for (let k = 0; k < 4; k++) await p.key('ArrowUp', 'ArrowUp');
+        await rested(p, 1500);
         await seenFrom('raised eye');
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts: { cab: colours, stray } };
+      } finally { p.close(); }
+    },
+  },
+
+  acts: {
+    what: 'a working desk acts out its open command: its character takes the act\'s poses at once, its prop stands on its desk for its dwell and gives way to the latest act\'s, and a prop a word covers goes',
+    base: { run: later('acts-in-one-dwell'), media: [] },
+    plants: [
+      ['every act typed', { plant: [P(BODIES, 'held: s.held, act: s.act }', "held: s.held, act: 'write' }")] }],
+      ['no prop for an act', { plant: [P('js/floor/floor-world.js', "for (const e of of('prop')) {", "for (const e of of('prop').filter((prop) => prop.member !== 'act')) {")] }],
+      ['a prop put over the words', { plant: [P('js/floor3d/floor-labels.js', "'facts', 'act']);", "'facts']);"), P('js/floor/floor-world.js', 'beside: -reach, pin: PIN.left', 'beside: reach, pin: PIN.stand')] }],
+    ],
+    async run(chrome, c) {
+      const p = await open(chrome, c, { kit: false });
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const seen = await watchActs(p, (c.plant ?? []).length > 0 ? null : argOf('--out'));
+        const [d, facts] = actsDefects(seen);
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        return { defects: d, facts };
+      } finally { p.close(); }
+    },
+  },
+
+  strap: {
+    what: 'a desk stuck on its account wears the strap: the band\'s stripes drawn across the front of that desk and no other, and its padlock\'s label showing one picture at a time, through its twinkle',
+    base: { run: strapped(), media: [] },
+    plants: [
+      ['a strap that is never stood', { plant: [P(ROOM, '            straps.stand(world);\n', '')] }],
+      ['a band laid behind the front of its desk', { plant: [P('js/floor3d/desk-straps.js', 'const OFF_FRONT = 0.01;', 'const OFF_FRONT = -0.2;')] }],
+      ['a label that shows every picture of its prop', { plant: [P('js/floor3d/floor-labels.js', '            img.hidden = i !== frame;\n', '')] }],
+      ['a star that never twinkles', { plant: [P('js/floor3d/floor-labels.js', '                    show(element, at.frame);\n', '')] }],
+    ],
+    async run(chrome, c) {
+      const p = await open(chrome, c);
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const d = [];
+        await closeUp(p, STRAPPED, 6);
+        const worn = (await p.inspect()).room.straps.map((x) => x.desk);
+        if (JSON.stringify(worn) !== JSON.stringify([STRAPPED])) d.push(`the desks wearing a strap are [${worn.join(', ')}], not ${STRAPPED} alone`);
+        const seen = [];
+        for (let k = 0; k < 32; k++) {
+          seen.push(await p.ev(`[...document.querySelectorAll('.floor3d-prop[data-prop="padlock"] > img')].flatMap((e, i) => (getComputedStyle(e).display === 'none' ? [] : [i]))`));
+          await sleep(100);
+        }
+        const frames = new Set(seen.flat());
+        if (seen.some((s) => s.length !== 1)) d.push(`the padlock's label shows ${JSON.stringify(seen.find((s) => s.length !== 1))} of its pictures at once, not one`);
+        if (frames.size < 6) d.push(`the padlock's label showed ${frames.size} of its pictures in three seconds — its star does not twinkle`);
+        if (argOf('--out') !== null && (c.plant ?? []).length === 0) writeFileSync(join(argOf('--out'), 'floor3d-strap.png'), await p.shot());
+        // the canvas alone: the padlock lies over the band
+        await p.ev(`for (const id of ['floor3d-labels', 'floor3d-marks']) document.getElementById(id).style.visibility = 'hidden'`);
+        await sleep(200);
+        const stripes = stripesIn(png(await p.shot()));
+        if (stripes < 12) d.push(`no line of the picture crosses the band's stripes: ${stripes} changes between its two colours at most`);
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        return { defects: d, facts: { worn, frames: frames.size, stripes } };
+      } finally { p.close(); }
+    },
+  },
+
+  burst: {
+    what: 'a finished turn bursts over its desk in one label: its confetti flies out in loop frames, a repaint leaves it the same element, and it is gone after two seconds',
+    base: { run: later('turn_ends'), media: [] },
+    plants: [
+      ['a label rebuilt at every paint', { plant: [P('js/floor3d/floor-labels.js', 'label.prop ?? label.effect?.cause ?? null', 'label.prop ?? label.effect?.elapsed_ms ?? null')] }],
+      ['no flight', { plant: [P('css/mezzanine.css', 'animation-name: burst-fly;', 'animation-name: none;')] }],
+      ['a burst over the next desk', { plant: [P('js/floor/floor-world.js', 'anchor: Object.freeze({ x: plan.x + plan.w / 2, depth', 'anchor: Object.freeze({ x: plan.x + plan.w * 2.5, depth')] }],
+    ],
+    async run(chrome, c) {
+      const p = await open(chrome, c, { kit: false });
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const out = (c.plant ?? []).length > 0 ? null : argOf('--out');
+        const box = (kind) => `(() => { const e = document.querySelector('#floor3d-labels .floor3d-${kind}[data-key="aimla-impl-1"]'); if (e === null) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, shown: e.style.display !== 'none' }; })()`;
+        if (out !== null) await closeUp(p, 'aimla-impl-1', 3);
+        await p.ev(BURST_SAMPLER('#floor3d-labels'));
+        for (let t = 0; t < 800 && !(await p.ev('window.__burst.samples.some((x) => x.flown > 20)')); t++) await sleep(25);
+        const [burst, name] = [await p.ev(box('burst')), await p.ev(box('name'))];
+        if (out !== null) writeFileSync(join(out, 'floor3d-burst.png'), await p.shot());
+        await sleep(BURST_MS + 500);
+        const [d, facts] = burstDefects(await p.ev('window.__burst.samples'), (await p.ev('window.__ride.delivered'))[0]);
+        if (facts.elements > 1) d.push(`the burst is ${facts.elements} elements, not one`);
+        if (burst !== null && (!burst.shown || Math.abs(burst.x - name.x) > burst.w)) d.push(`the burst stands at x ${Math.round(burst.x)}, not over its desk, whose name stands at ${Math.round(name.x)}`);
+        if (await p.ev(box('burst')) !== null) d.push('it is still in the page after its end');
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        return { defects: d, facts: { ...facts, burst, name } };
       } finally { p.close(); }
     },
   },
@@ -1746,6 +2327,7 @@ const ROWS = {
     base: { run: later('coord'), media: [] },
     plants: [
       ['a bird drawn as four meshes', { plant: [P(TRANSIENT, "                    drawn.push({ entry, bird: mesh(wings.down, birdMaterial), envelope: mesh(envelopeGeometry, envelopeMaterial), ring: null, ringMaterial: null });", "                    drawn.push({ entry, bird: mesh(wings.down, birdMaterial), envelope: mesh(envelopeGeometry, envelopeMaterial), ring: null, ringMaterial: null });\n                    for (let k = 0; k < 3; k++) { const x = mesh(wings.up, birdMaterial); x.visible = true; x.position.set(entry.from.x, entry.from.y, entry.from.z); }")] }],
+      ['the refresh at an effect\'s end never painted (the ring\'s singing bird left on its desk)', { plant: [P('js/floor/floor-screen.js', '            this.#onRefresh?.(frame);\n', '')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c, { kit: false });
@@ -1755,11 +2337,18 @@ const ROWS = {
         const f = { most: 0 };
         let seen = false, shot = false;
         if (argOf('--out') !== null && !(c.plant ?? []).length) await closeUp(p, readingOrder((await p.inspect()).desks)[0], 7);
-        const light = () => p.ev(`document.getElementById('floor3d-canvas').inspect({ terms: false })`);
+        const light = () => p.ev(`({ ...document.getElementById('floor3d-canvas').inspect({ terms: false }), delivered: window.__ride.delivered })`);
+        // The round is over once every message has been delivered, a paint has followed the last of them, and no effect is
+        // in flight. What is drawn does not say so: a paint hides every bird until the next frame places it.
+        const messages = c.run.messages.length;
+        const over = (i) => i.delivered.length === messages && i.paintedAt >= i.delivered.at(-1) && i.transient.held === 0;
+        let last = null;
         for (let t = 0; t < 600; t++) {
           await sleep(50);
+          last = await light();
+          if (seen && over(last)) break;
           // a cheap read to catch a flight, and the full one — every term rendered alone — once a bird is drawn
-          if ((await light()).transient.birds === 0 && !seen) continue;
+          if (last.transient.birds === 0) continue;
           const i = await p.inspect();
           const want = transientOf(i.transient, i.room.fading);
           if (i.transient.birds > 0) {
@@ -1772,12 +2361,20 @@ const ROWS = {
               writeFileSync(join(argOf('--out'), 'floor3d-bird.png'), await p.shot());
               shot = true; f.shot = b;
             }
-          } else if (seen && i.transient.envelopes === 0 && i.transient.rings === 0) break;
+          }
         }
         if (!seen) d.push(`CONTROL: no bird was drawn — the round flew nothing here${p.errors.length > 0 ? ` (uncaught: ${p.errors[0]})` : ''}`);
+        else if (d.length === 0 && !over(last)) d.push(`CONTROL: the round was not seen to end — ${last.delivered.length} of its ${messages} messages delivered, ${last.transient.held} effects in flight`);
+        f.delivered = last.delivered.length;
+        f.held = last.transient.held;
+        // The singing bird stands until the refresh at its ring's end, which a loaded host can run a tick or more late.
+        for (let t = 0; t < 100 && seen && last.transient.singers > 0; t++) {
+          await sleep(50);
+          last = await light();
+        }
         const i = await p.inspect();
         f.after = i.terms.transient.calls;
-        if (seen && i.transient.birds + i.transient.envelopes + i.transient.rings > 0) d.push(`after the round the transient drawings are still drawn: ${JSON.stringify(i.transient)}`);
+        if (seen && i.transient.birds + i.transient.envelopes + i.transient.rings + i.transient.singers > 0) d.push(`after the round the transient drawings are still drawn: ${JSON.stringify(i.transient)}`);
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts: f };
       } finally { p.close(); }
@@ -1985,10 +2582,11 @@ const ROWS = {
   },
 
   ride: {
-    what: 'the ride from the 3-D floor (FLOOR.md § 4.5): a drag across the doorway turns the camera and rides nothing; a click on the drawn doorway opens the leaves and then the cab dialog, its doors drawn by the one cab path; a floor\'s stop navigates to that floor\'s 3-D route, which arrives; and the elevator\'s keyboard control opens the cab on Enter',
+    what: 'the ride from the 3-D floor (FLOOR.md § 4.5): a drag across the doorway turns the camera and rides nothing; a click on the drawn doorway, its pointer moving by less than a drag\'s slop, opens the leaves and then the cab dialog, its doors drawn by the one cab path; a floor\'s stop navigates to that floor\'s 3-D route, which arrives; and the elevator\'s keyboard control opens the cab on Enter',
     base: { run: quiet() },
     plants: [
       ['the doorway not a pointer target', { plant: [P(PAINT, '        return first !== undefined && room.isDoorway(first.object);', '        return false;')] }],
+      ['a click whose pointer moves at all taken for a drag', { plant: [P(GESTURES, '>= DRAG_SLOP_PX', '> 0')] }],
       ['a 3-D start arriving on the 2-D route (the page handing the screen the 2-D route kind)', { plant: [P('js/floor/floor-page.js', '        route,\n        reduce:', "        route: '2d',\n        reduce:")] }],
       ['the cab drawn by nothing (the renderer\'s own empty `paintCab`)', { plant: [P(PAINT, '                paintCab,', '                paintCab() {},')] }],
       ['the elevator\'s control with no keyboard route', { plant: [P('js/floor/cab-paint.js', "        if (event.key === 'Enter' || event.key === ' ') {", '        if (false) {')] }],
@@ -2017,7 +2615,8 @@ const ROWS = {
         const door = { x: p.stage.x + i.doorway.x, y: p.stage.y + i.doorway.y };
         await p.b.page('Input.dispatchMouseEvent', { type: 'mouseMoved', x: door.x, y: door.y });
         await p.b.page('Input.dispatchMouseEvent', { type: 'mousePressed', x: door.x, y: door.y, button: 'left', buttons: 1, clickCount: 1 });
-        await p.b.page('Input.dispatchMouseEvent', { type: 'mouseReleased', x: door.x, y: door.y, button: 'left', buttons: 0, clickCount: 1 });
+        await p.b.page('Input.dispatchMouseEvent', { type: 'mouseMoved', x: door.x + 2, y: door.y, button: 'left', buttons: 1 });
+        await p.b.page('Input.dispatchMouseEvent', { type: 'mouseReleased', x: door.x + 2, y: door.y, button: 'left', buttons: 0, clickCount: 1 });
         // the leaves open before the cab: read them while the ride is `opening`
         let opened = false;
         let c1 = null;
@@ -2152,7 +2751,7 @@ const ROWS = {
     what: 'a degraded desk is lit as the 2-D floor lights it (§ 7.3): every piece of its furniture, its screen and the bodies seated at it drawn under its lighting\'s figures, for a desk of every lighting at once; and a desk the feed moves between lit and offline is redrawn live — its top, read off the canvas, faded toward the floor\'s boards by the dark figure, and lit again after it if the page was drawn before it left',
     base: { run: degraded(), media: REDUCE },
     plants: [
-      ['the bodies never lit as their desk', { plant: [P(BODIES, '        c.light(s.lighting);\n', '')] }],
+      ['the bodies never lit as their desk', { plant: [P(BODIES, '        c.light(s.lighting, s.art_fade);\n', '')] }],
       ['the screens never lit as their desk', { plant: [P(SCREENS, '            s.light.set(desk.lighting);\n', '')] }],
       ['the furniture lit in full whatever its desk', { plant: [P('js/floor3d/furniture-placements.js', 'desk: desk.key, lighting: desk.lighting', "desk: desk.key, lighting: 'full'")] }],
       ['the treatment never reaching the pixel', { plant: [P('js/floor3d/desk-light.js', '${treatment(light)}', '${treatment(`vec2( 1.0, ${light}.y )`)}')] }],
@@ -2230,6 +2829,33 @@ const ROWS = {
       } finally { p.close(); }
     },
   },
+
+  lag: {
+    what: 'a desk badged fold_lag is drawn faded (§ 7.4): its furniture, its sitter, its strap and the marks over its head at the fold-lag fade, its screen and every other desk as their lighting alone says, its top read off the canvas half way to the floor\'s boards; its sitter stops moving and its facts say how far behind it is; and it costs no draw call',
+    base: { legs: Object.keys(LAG_LEGS) },
+    plants: [
+      ['the sitter never faded', { legs: ['lit'], plant: [P(BODIES, 'c.light(s.lighting, s.art_fade);', 'c.light(s.lighting);')] }],
+      ['the screen faded with the art', { legs: ['lit'], plant: [P(SCREENS, 's.light.set(desk.lighting);', 's.light.set(desk.lighting, desk.art_fade);')] }],
+      ['the fade never reaching the pixel', { legs: ['lit'], plant: [P('js/floor3d/desk-light.js', '${treatment(light)}', '${treatment(`vec2( 1.0, ${light}.y )`)}')] }],
+      ['a lagging desk\'s sitter still moving', { legs: ['moving'], plant: [P('js/desk/desk-render.js', 'const permitted = !lagged && ', 'const permitted = ')] }],
+      ['the z\'s at full strength over a faded sleeper', { legs: ['asleep'], plant: [P(BODIES, "        b.mark.element.style.opacity = b.spec.art_fade === 1 ? '' : String(b.spec.art_fade);\n", '')] }],
+      ['the strap never lit as its desk', { legs: ['strapped'], plant: [P('js/floor3d/desk-straps.js', '                light.set(lighting, artFade);\n', '')] }],
+      ['a second mesh for a faded strap', { legs: ['strapped'], plant: [P('js/floor3d/desk-straps.js', '                    room.add(straps.get(key).mesh);\n', "                    room.add(straps.get(key).mesh);\n                    if (artFade !== 1) room.add(onTerm(new Mesh(plane, straps.get(key).mesh.material), 'fixed'));\n")] }],
+    ],
+    async run(chrome, c) {
+      const d = [];
+      const facts = {};
+      for (const leg of c.legs) {
+        const plain = await lagRead(chrome, c, leg, false);
+        const badged = await lagRead(chrome, c, leg, true);
+        d.push(...lagLightDefects(plain.i, null, `${leg}, unbadged`), ...lagLightDefects(badged.i, DARK.seat, `${leg}, badged`), ...LAG_CHECKS[leg](plain, badged));
+        for (const r of [plain, badged]) if (r.errors.length > 0) d.push(`${leg}: uncaught: ${r.errors[0]}`);
+        facts[leg] = Object.fromEntries([['plain', plain], ['badged', badged]].map(([name, r]) => [name, { lighting: r.desk.lighting, top: Number(r.top.toFixed(1)), motion: r.body?.motion ?? null, mark: r.mark, calls: termCalls(r.i), straps: r.i.room.straps.map((x) => x.light) }]));
+      }
+      if (argOf('--out') !== null && !(c.plant ?? []).length) await lagPictures(chrome, c, argOf('--out'));
+      return { defects: d, facts };
+    },
+  },
 };
 
 // ── the runner ────────────────────────────────────────────────────────────────────────────────
@@ -2243,6 +2869,7 @@ if (argOf('--out') !== null) mkdirSync(argOf('--out'), { recursive: true });
 const only = argv.flatMap((a, i) => (a === '--row' ? [argv[i + 1]] : []));
 const rows = Object.entries(ROWS).filter(([id]) => only.length === 0 || only.includes(id));
 if (rows.length !== (only.length === 0 ? Object.keys(ROWS).length : only.length)) { console.error(`FAIL — no row ${only.filter((id) => !(id in ROWS)).join(', ')}`); process.exit(2); }
+if (argv.includes('--theme') && (!THEMES.includes(argOf('--theme')) || only.length !== 1 || only[0] !== 'look')) { console.error(`FAIL — --theme takes a theme of the registry (${THEMES.join(', ')}) and goes with --row look alone`); process.exit(2); }
 const merged = (base, planted = {}) => ({ ...base, ...planted, plant: [...(base.plant ?? []), ...(planted.plant ?? [])], files: { ...(base.files ?? {}), ...(planted.files ?? {}) } });
 let failed = 0;
 const red = new Set();

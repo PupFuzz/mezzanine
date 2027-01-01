@@ -7,14 +7,15 @@
  * the departure's phase (`opening`, `entering`, `inside`, `chosen`, `leaving` or `staying`) or the arrival's
  * `arriving`, with each phase's length and door delay, the stops, the choice and whether the browser closed the cab —
  * and for `sceneRide()`, the leaves the painter draws and the view behind the cab's doors (`beyond`). Every act — the
- * press, each timer's step, a stop's choice, Escape, the cab's close, `arriveByRide()` — is SYNCHRONOUS and answers
- * `null` out of phase; the page performs each phase's entry from the frame and decides nothing. The ride drains nothing, writes no animation-log row and takes no § 6.2 row (§ 6.3's exception for the
- * viewer's own ride).
+ * press, each timer's step, a stop's choice, Escape, the cab's close, `arriveByRide()`, the arrival's `shown()` — is
+ * SYNCHRONOUS and answers `null` out of phase; the page performs each phase's entry from the frame and decides nothing.
+ * The ride drains nothing, writes no animation-log row and takes no § 6.2 row (§ 6.3's exception for the viewer's own
+ * ride).
  *
  * ⛔ WHAT IS THE SCREEN's, AND ONLY THE SCREEN's, IS HANDED IN (§ 4.5's interface): `endsRide(frame)` — the one
  * predicate that ends a ride on a frame drawn while one is in flight, and refuses a press on one; `currentStop(frame)`
  * — the stop the page stands at, `{ current, current_name }`, `current` a floor's key or `null` for the lobby, read at
- * the press and at the arrival; and `stops()` — the composed floors' plaques (`lobby/building-model.js`'s `plates()`),
+ * the press and at the arrival; and `stops()` — the composed floors' plaques (`lobby/lobby-model.js`'s `floors()`),
  * RE-DERIVED ON EVERY FRAME and never captured at the press, to which this module appends the lobby stop last. Which
  * frame a press may land on (the floor's: one that drew a scene) and when the arrival flag is consumed (the first
  * scene) stay the screen's: it calls `press()` and `arrive()` there.
@@ -186,6 +187,15 @@ export class Ride {
         return this.#step('leaving', null);
     }
 
+    /**
+     * The first drawn frame of an arrival is painted and the hold over it has ended, so the cab's snapshot starts to fade
+     * into the page: `arriving`'s clock starts here, so its door delay is counted from the fade and not from before that
+     * paint.
+     */
+    shown() {
+        return this.#step('arriving', 'arriving');
+    }
+
     /** The end of a stay, or of an arrival: the leaves have closed. */
     arrived() {
         if (this.#ride?.phase !== 'arriving' && this.#ride?.phase !== 'staying') {
@@ -249,6 +259,26 @@ export class Ride {
     }
 
     /**
+     * The acts a page may call on its own, and `rideNow()`, the ride at this instant for a renderer that steps its leaves
+     * itself, bound to this ride: what each screen's start object spreads, so a page holds these and never the `Ride`. `press()` and `arriveByRide()` are absent because each screen guards them first.
+     */
+    get acts() {
+        return {
+            entered: () => this.entered(),
+            shut: () => this.shut(),
+            choose: (key) => this.choose(key),
+            opened: () => this.opened(),
+            abandoned: () => this.abandoned(),
+            shown: () => this.shown(),
+            arrived: () => this.arrived(),
+            returned: () => this.returned(),
+            cabClosed: () => this.cabClosed(),
+            escape: (cancelable) => this.escape(cancelable),
+            rideNow: () => this.sceneRide(this.#clock.now()),
+        };
+    }
+
+    /**
      * This document was entered by a ride (the layout's head script read it off the navigation; § 4.5): the first
      * frame the screen hands `arrive()` before `expires_in_ms` has passed enters `arriving`. Accepted once, and
      * never over a ride in flight; the screen refuses it after its first render.
@@ -267,8 +297,9 @@ export class Ride {
     /**
      * THE ARRIVAL FLAG's ONE CONSUMER, called by the screen at the first frame that drew its room (the floor's: its
      * first scene) and nowhere else. It clears the flag and, unless the frame ends a ride or the flag has expired,
-     * enters `arriving` with its clock origin at `now` — that render — so the leaves are first drawn open whatever
-     * the cold start cost. Expiry is a comparison here, not a second timer: the flag has no effect anywhere else.
+     * enters `arriving` at `now` — that render — so the leaves are first drawn open whatever the cold start cost; its
+     * clock starts again once that render is painted (`shown()`). Expiry is a comparison here, not a second timer: the
+     * flag has no effect anywhere else.
      */
     arrive(frame, now) {
         if (this.#arrival === null) {

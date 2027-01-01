@@ -45,28 +45,14 @@ import {
 import { BADGES } from '../wire/member-sets.js';
 import { isRenderState } from '../lobby/render-state.js';
 import { taskFacts } from '../wire/task.js';
-import { LABEL, deskModel, wasLabel } from '../desk/desk-render.js';
+import { LABEL, UNRECOGNISED, deskModel, wasLabel } from '../desk/desk-render.js';
 import { MONITOR, MOVING, STILL, SUBAGENT_CALL, UNCONFIRMED } from '../desk/desk-list.js';
+import { stateGlyph } from '../desk/work-act.js';
 import { OPEN_CALLS, STOOL_CAP } from '../floor/desk-layout.js';
-
-/**
- * § 4.3's `task` members are decided by the ONE implementation of that member's rules —
- * `wire/task.js`'s `taskFacts`, which the desk's thought bubble shares. The degraded wording is
- * RE-EXPORTED from there rather than re-spelled.
- */
-export { STALE_TITLE_DROPPED } from '../wire/task.js';
-
-/**
- * § 5.6's shared words — *not reported*, *untitled* — are `wire/null-render.js`'s. RE-EXPORTED, NOT
- * RE-SPELLED: this panel's published surface keeps both names.
- */
-export { NOT_REPORTED, UNTITLED } from '../wire/null-render.js';
+import { AGENT_CLOCK, DETAILS, DETAILS_FAILED, cardModel, plainActivity } from './card-model.js';
 
 /** § 5.2, verbatim: an empty timeline window is a fact, not an empty panel. */
 export const NO_ACTIVITY = 'no activity in this window';
-
-/** § 5.4 / AT-D3-11: an unrecognised member renders as unrecognised, carrying the raw string. */
-export const UNRECOGNISED = 'unrecognised';
 
 /** § 5.5: the client narrating its own request outcome, never a seat's fact. */
 export const WINDOW_NOT_FETCHED = 'the recent-activity window has not been fetched';
@@ -76,7 +62,7 @@ export const WINDOW_NOT_FETCHED = 'the recent-activity window has not been fetch
  * capped**" — in the wording F11 publishes (ratified by the operator, card#7342, 2026-09-25). The
  * number is the seat object's own cap, `STOOL_CAP` (§ 8.1), never a second literal.
  */
-export const LIST_NOT_SOURCED = `unavailable — seat detail could not be read; showing the first ${STOOL_CAP} interns only`;
+export const LIST_NOT_SOURCED = `unavailable — seat detail could not be read; showing the first ${STOOL_CAP} helpers only`;
 
 /** § 9 F11: "the sections that need `detail` read **unavailable**" — the cell's own word. */
 export const UNAVAILABLE = 'unavailable';
@@ -212,12 +198,9 @@ export function internCalls(openCalls) {
  */
 function member(value) {
     const raw = typeof value === 'string' ? value : null;
-    const recognised = isRenderState(value);
 
     return {
-        value: raw,
-        recognised,
-        label: recognised ? raw : `${raw === null ? NOT_REPORTED : raw} (${UNRECOGNISED})`,
+        label: isRenderState(value) ? raw : `${raw === null ? NOT_REPORTED : raw} (${UNRECOGNISED})`,
     };
 }
 
@@ -232,7 +215,7 @@ function asOf(stamp) {
  * The panel, from what `drilldown-panel.js` composed.
  *
  * @param seat      the seat to draw: the protocol's held object — version-bearing members patched
- *                  live — with the three `fetch-fresh` blocks (`delivery`, `reporter`, `derivation`)
+ *                  live — with the three `fetch-fresh` blocks (`delivery`, `reporter`, `derivation`) and `task`
  *                  as last DELIVERED, plus `server_time` and `detail` from the panel's own detail
  *                  response when one has answered. A bare `GET /api/fleet/seats/…` body is such a
  *                  seat, which is what the model's own tests hand it.
@@ -244,7 +227,8 @@ function asOf(stamp) {
  *                  § 9 F11 / F10, `{ status }` of the request that failed; `{ detail_pending }` — the
  *                  detail request is still out; `{ missing }` — § 2.3 row 5; `{ stilled }` — § 9 F6's
  *                  stilled floor, and `{ reduce }` — § 6.4's reduced motion: with the seat's own
- *                  members, the facts that decide whether its desk is drawn moving
+ *                  members, the facts that decide whether its desk is drawn moving; `{ all_activity }` —
+ *                  whether the viewer has asked for more than the newest rows
  */
 export function drillDownModel(seat, timeline, options = {}) {
     const now = options.now_ms;
@@ -264,35 +248,37 @@ export function drillDownModel(seat, timeline, options = {}) {
     const skew = skewNote(seat?.delivery?.clock_skew_ms ?? null);
     const sc = (wireTime) => withSkew(seatClock(wireTime ?? null), skew);
     const desk = deskOf(seat, nowMs, stamps, options);
+    const head = header(seat, desk, options, skew);
+    const reporter = reporterBlock(seat?.reporter ?? null, seat?.enabled ?? null, stamps.reporter);
 
     return {
-        // § 3.1: `seat_id` is the identity; `install_id` is the room the seat is drawn in. Never null.
-        seat: { seat_id: seat?.seat_id ?? null, install_id: seat?.install_id ?? null },
+        // § 3.1: `seat_id` is the identity. Never null.
+        seat: { seat_id: seat?.seat_id ?? null },
         render_state: member(seat?.render_state),
-        header: header(seat, desk, options, skew),
+        header: head,
+        // What the card says before its Details are opened; `null` for a seat with no desk to read it off.
+        card: desk === null ? null : cardModel(seat, desk, { nowMs, currency: head.currency, selftest: reporter.selftest_failed }),
+        // Keyed on the detail request alone: the timeline is not in Details, and says its own failure.
+        details_note: detailFailed ? DETAILS_FAILED : DETAILS,
         desk: deskBlock(desk),
-        ages_available: ages,
         // § 9's rule for every failure path: the viewer SEES it. A panel that quietly dropped
         // every age because one response arrived without a server clock would look like a seat
         // with nothing to report, which is the confusion this whole product exists to prevent.
         no_clock_statement: ages ? null : NO_CORRECTED_CLOCK,
-        // § 5.2's clock skew, "beside EVERY seat-clock timestamp in the panel" while non-null — and
-        // with it null, "no seat-clock timestamp gains a skew note" (§ 5.6).
-        skew,
         task: taskBlock(seat?.task ?? null),
         step: stepBlock(seat?.step ?? null),
         action: actionBlock(seat?.action ?? null, nowMs, sc),
-        quiet_age: quietAge(seat?.activity ?? null, nowMs, sc),
+        quiet_age: quietAge(seat?.activity ?? null, sc),
         context: panelGauge(seat?.context ?? null, age(seat?.context?.sampled_received_at ?? null), sc),
-        interns: internBlock(seat, detailFailed, missingDetail, sc),
-        activity: activityBlock(timeline, age, options.timeline_failure ?? null, sc),
+        interns: internBlock(seat, missingDetail, sc),
+        activity: activityBlock(timeline, age, options.timeline_failure ?? null, options.all_activity === true, sc),
         transport: transportBlock(seat?.delivery ?? null, seat?.activity ?? null, nowMs, stamps.delivery),
         derivation: derivationBlock(seat?.derivation ?? null, stamps.derivation),
-        reporter: reporterBlock(seat?.reporter ?? null, seat?.enabled ?? null, stamps.reporter),
-        badges: badgeBlock(seat, detailFailed, missingDetail),
+        reporter,
+        badges: badgeBlock(seat, missingDetail),
         session: sessionBlock(seat?.session ?? null, seat?.model_label ?? null, sc),
         console: consoleBlock(seat?.detail ?? null),
-        counters: countersBlock(seat, detailFailed, missingDetail, stamps.detail),
+        counters: countersBlock(seat, missingDetail, stamps.detail),
         raw: rawBlock(seat),
     };
 }
@@ -358,16 +344,16 @@ function deskBlock(desk) {
     }
 
     return {
-        // § 7.1's Desk column as the desk draws it: the glyph, the pose, the lighting, whether the
+        // § 7.1's Desk column as the desk draws it: its state's glyph, the pose, the lighting, whether the
         // held render moves (§ 6.2's `motion`, which a lag, `config_invalid`, an unrecognised value, a
         // stilled floor and reduced motion all stop), and § 2.3 row 5's unconfirmed seat.
-        render: [desk.glyph, desk.pose, desk.lighting, desk.held?.motion === true ? MOVING : STILL, desk.unconfirmed ? UNCONFIRMED : null],
+        render: [stateGlyph(desk.glyph), desk.pose, desk.lighting, desk.held?.motion === true ? MOVING : STILL, desk.unconfirmed ? UNCONFIRMED : null],
         // § 5.1's monitor: its light, and the *this is a subagent's call* marker. Its TEXT is the
         // current action's descriptor or the label line, both already on this panel.
         monitor: `${MONITOR} ${desk.monitor.lit}`,
         subagent_call: desk.monitor.subagent_call ? SUBAGENT_CALL : null,
         // § 7.3's `config_invalid` row: *sending nothing*.
-        note: desk.config_note,
+        note: desk.config_note === null ? null : `reporter set-up problem — ${desk.config_note}`,
         // § 5.1: "`0` renders nothing rather than a zero" — the count appears past one.
         open_calls: desk.open_calls === null ? null : OPEN_CALLS(desk.open_calls),
         // § 5.4 / § 9 F9: every value outside its published set, raw, one `field: value` line each,
@@ -462,12 +448,11 @@ function actionBlock(action, nowMs, sc) {
 }
 
 /**
- * § 2.4's **quiet age**, with § 5.6's *nothing done yet* for a null basis — `quietAgeLine`'s, and
- * the reachable never-reported seat is the case it is for.
+ * The *last* line: the seat's latest event by kind and seat-clock time. How long ago it was is the transport
+ * block's quiet age.
  */
-function quietAge(activity, nowMs, sc) {
+function quietAge(activity, sc) {
     return {
-        line: quietAgeLine(activity, nowMs),
         last_kind: activity?.last_kind ?? null,
         last_event_time: sc(activity?.last_event_time),
     };
@@ -503,12 +488,12 @@ function panelGauge(context, age, sc) {
  * (§ 14 item 1 asks for the table). So this reads the keys the read surface actually sends and
  * renders nothing it cannot source, which is the same rule § 5.2 applies to the timeline.
  */
-function internBlock(seat, detailFailed, missingDetail, sc) {
+function internBlock(seat, missingDetail, sc) {
     const open = seat?.subagents_open ?? null;
     const detail = seat?.detail ?? null;
 
     if ((detail === null || detail === undefined) && missingDetail === WAITING) {
-        return { open, sourced: false, capped: false, statement: LIST_WAITING, rows: [], listed: false, failed: false };
+        return { open, statement: LIST_WAITING, rows: [], listed: false };
     }
 
     if (detail === null || detail === undefined) {
@@ -524,10 +509,9 @@ function internBlock(seat, detailFailed, missingDetail, sc) {
             // never an age (the wire carries no instant for it).
             activity: s.activity_state ?? null,
             started_at: sc(s.started_at),
-            orphan_due_at: null,
         }));
 
-        return { open, sourced: false, capped: true, statement: LIST_NOT_SOURCED, rows, listed: rows.length > 0, failed: detailFailed };
+        return { open, statement: LIST_NOT_SOURCED, rows, listed: rows.length > 0 };
     }
 
     const rows = internCalls(detail.open_calls).map((call) => ({
@@ -543,14 +527,9 @@ function internBlock(seat, detailFailed, missingDetail, sc) {
         // has been running*" — there is no server-clock start for a subagent on any read
         // surface, so no duration exists to render and none is invented.
         started_at: sc(call.opened_at),
-        // Not a duration: the ceiling the server will orphan this call at, drawn as the instant it
-        // is. It is `detail`'s own member and is rendered because an intern that is about to be
-        // closed by a ceiling rather than by its own stop is a different fact from one that is
-        // running.
-        orphan_due_at: clockTime(call.orphan_due_at ?? null),
     }));
 
-    return { open, sourced: true, capped: false, statement: null, rows, listed: rows.length > 0, failed: false };
+    return { open, statement: null, rows, listed: rows.length > 0 };
 }
 
 /**
@@ -565,14 +544,16 @@ function internBlock(seat, detailFailed, missingDetail, sc) {
  * seat did nothing*" is that row's Never, so a failure reads F10's own words — *could not load recent
  * activity — HTTP N* — over whatever rows the earlier pages already delivered, which stay.
  */
-function activityBlock(timeline, age, failure, sc) {
+function activityBlock(timeline, age, failure, all, sc) {
     const failed = failure === null ? null : timelineFailure(failure.status ?? null);
 
     if (timeline === null || timeline === undefined) {
-        return { fetched: false, statement: failed ?? WINDOW_NOT_FETCHED, failed: failed !== null, rows: [], next_before: null };
+        return { statement: failed ?? WINDOW_NOT_FETCHED, rows: [], next_before: null, plain: [], more: false, clock: null };
     }
 
-    const rows = (timeline.events ?? []).map((event) => ({
+    const events = timeline.events ?? [];
+    const next = timeline.next_before ?? null;
+    const rows = events.map((event) => ({
         kind: event.kind ?? null,
         event_time: sc(event.event_time),
         received_at: clockTime(event.received_at ?? null),
@@ -582,13 +563,13 @@ function activityBlock(timeline, age, failure, sc) {
     }));
 
     return {
-        fetched: true,
         statement: failed ?? (rows.length === 0 ? NO_ACTIVITY : null),
-        failed: failed !== null,
         rows,
         // § 8.1's additive member: the cursor the SERVER issued for the next page. `null` on the
         // last page, and never derived here from a row's `received_at` — a whole batch shares one.
-        next_before: timeline.next_before ?? null,
+        next_before: next,
+        ...plainActivity(events, all, next),
+        clock: rows.length === 0 ? null : AGENT_CLOCK,
     };
 }
 
@@ -751,7 +732,7 @@ function badgeCount(badge, seat, raising) {
  * ⛔ AN UNRECOGNISED BADGE CARRIES ITS RAW STRING AND SAYS SO (§ 5.4, § 9 F9), never the nearest line.
  * ⛔ WITH NO `detail` (§ 9 F11) the counter values are *unavailable*, never zero.
  */
-function badgeBlock(seat, detailFailed, missingDetail) {
+function badgeBlock(seat, missingDetail) {
     const badges = Array.isArray(seat?.badges) ? seat.badges : [];
     const heartbeatCounters = seat?.detail?.heartbeat_counters ?? null;
     const noDetail = (seat?.detail ?? null) === null;
@@ -761,7 +742,7 @@ function badgeBlock(seat, detailFailed, missingDetail) {
         if (!BADGES.has(badge) || !Object.hasOwn(BADGE_LINE, badge)) {
             // The raw id is drawn as the row's own text ahead of its line (card#11058), so the line
             // is the marker alone.
-            return { badge: String(badge), recognised: false, origin: null, line: UNRECOGNISED, counters: null, window: null };
+            return { badge: String(badge), recognised: false, line: UNRECOGNISED, counters: null, window: null };
         }
 
         const { origin, line } = BADGE_LINE[badge];
@@ -773,7 +754,6 @@ function badgeBlock(seat, detailFailed, missingDetail) {
         return {
             badge,
             recognised: true,
-            origin,
             line: badge === 'epoch_reset' ? `${filled} — ${epochObservers(seat, missingDetail)}` : filled,
             counters: !fromReporter ? null : (noDetail ? missingDetail : (heartbeatCounters === null ? NOT_REPORTED : raising)),
             window: fromReporter || WINDOWED_SERVER_BADGES.includes(badge) ? WITHIN_WINDOW : null,
@@ -781,12 +761,10 @@ function badgeBlock(seat, detailFailed, missingDetail) {
     });
 
     return {
-        present: rows.length > 0,
         rows,
         // § 7.2: "one line for the whole cluster, not a stamp per badge" — and none with no badges
         // (§ 5.6: `badges_since` is null exactly when `badges` is empty).
         since: since === null ? null : `oldest badge since ${since}`,
-        unavailable: noDetail && detailFailed,
     };
 }
 
@@ -864,11 +842,11 @@ function consoleBlock(detail) {
  * ⛔ A NULL SNAPSHOT IS *not reported*, AND NO `detail` AT ALL IS F11's *unavailable* — never a column
  * of zeros, which would say nothing has happened.
  */
-function countersBlock(seat, detailFailed, missingDetail, stamp) {
+function countersBlock(seat, missingDetail, stamp) {
     const detail = seat?.detail ?? null;
 
     if (detail === null) {
-        return { available: false, statement: missingDetail, as_of: null, server: [], reporter: null, predicates: null, failed: detailFailed };
+        return { available: false, statement: missingDetail, as_of: null, server: [], reporter: null, predicates: null };
     }
 
     const rows = (object) => (object === null || object === undefined
@@ -884,7 +862,6 @@ function countersBlock(seat, detailFailed, missingDetail, stamp) {
         server: rows(detail.counters ?? {}),
         reporter: { since: RUNNING_TOTALS, rows: rows(detail.heartbeat_counters) },
         predicates: rows(detail.heartbeat_predicates),
-        failed: false,
     };
 }
 

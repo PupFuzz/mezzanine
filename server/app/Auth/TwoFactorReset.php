@@ -5,6 +5,7 @@ namespace App\Auth;
 use App\Admin\UserProvisioning;
 use App\Models\User;
 use App\Notifications\TwoFactorResetCode;
+use App\Support\ExceptionFacts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -55,8 +56,8 @@ use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
  * transport a matched address is measurably slower than an unmatched one.
  * Queueing the notification would flatten that, and is deliberately NOT done here: this
  * application registers no queued jobs and no host runs a worker (`routes/console.php` schedules
- * `mezzanine:purge` and nothing else), so `ShouldQueue` against `.env.example`'s
- * `QUEUE_CONNECTION=database` would mean the mail is never sent at all, on every host, silently —
+ * `mezzanine:purge` and nothing else), so `ShouldQueue` against Laravel's default queue connection,
+ * `database`, would mean the mail is never sent at all, on every host, silently —
  * trading a timing oracle for a broken feature. The PR body carries this on the unclosed list.
  *
  * ⛔ THE RETIREMENT FILTER SITS IN FRONT OF BOTH HALVES. `User::scopeActive()` is the one spelling
@@ -237,8 +238,10 @@ final class TwoFactorReset
         //
         // ⚠ THE ROW GOES WITH IT. A token that was never delivered is a live credential nobody can
         // present and nobody can see; keeping it would only widen the window in which a guess or an
-        // intercepted retry could be used. `$e` is logged by MESSAGE and never by trace: a mail
-        // transport's constructor arguments carry its credentials, and a trace renders arguments.
+        // intercepted retry could be used. `$e` is logged by its class, code and place: a
+        // refusal's message can quote the recipient's address and names the mail host, and a trace
+        // renders the transport's constructor arguments, which carry its credentials. The mail server's
+        // own words are read at a terminal, with `mezzanine:mail:preflight --to=`.
         try {
             $user->notify(new TwoFactorResetCode($code));
         } catch (\Throwable $e) {
@@ -247,7 +250,7 @@ final class TwoFactorReset
             Log::error('two-factor reset code could not be sent — the token was discarded', [
                 'user_id' => $user->getKey(),
                 'transport' => config('mail.mailers.'.config('mail.default').'.transport'),
-                'error' => $e->getMessage(),
+                ...ExceptionFacts::of($e),
             ]);
         }
     }

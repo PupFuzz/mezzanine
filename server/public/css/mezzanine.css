@@ -21,14 +21,14 @@
  * `Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest` reads this sheet and reds on each). Text sizes below are set on
  * classes and ids, and on headings, summaries and controls.
  *
- * ⛔ THE FLOOR's DRAWING HEIGHT IS ONE MECHANISM, A FLEX COLUMN: on the floor page `main` is a column at
- * least `100dvh − --reveal` tall, and the room's stage (`#floor-drawing`, the gesture hint's row under it,
- * and the drill-down card over both) takes ALL the height the chrome above it leaves (the header, the
- * strip, any banner, statement or notice shown, the camera row), the drawing never less than its own
- * `min-height` and with NO ceiling — a ceiling left the rest of a tall window empty between the room and
- * the sections (card#11045 review r1). The sections below the room hang from the column's bottom edge,
- * which is the stage's, so the first section's summary touches the hint's row under the drawing and shows
- * `--reveal` above the window's bottom edge whenever the drawing is above its floor. `tools/design/floor-chrome.browser.mjs` measures both on a rendered page.
+ * ⛔ THE FLOOR's DRAWING HEIGHT IS ONE MECHANISM: on the floor page `main` is a column `100dvh` tall, the box the room and
+ * its roster share (`.floor-shared`) takes ALL the height the chrome above it leaves (the header, the problem lines, any
+ * banner, statement or notice shown, the camera row), and that box is a grid whose rows are percentages of it: the stage
+ * (`#floor-drawing`, the gesture hint's row under it, and the drill-down card over both), then the roster's dock. The
+ * drawing is never less than its own `min-height` and has NO ceiling — a ceiling left the rest of a tall window empty
+ * between the room and the sections. The sections after them therefore start at the window's bottom edge whenever the
+ * drawing is above its least height, and opening one lengthens the page and never shrinks the drawing.
+ * `tools/design/floor-chrome.browser.mjs` measures both on a rendered page.
  * The camera's surface is the drawing's own box (`main.js`'s `surface()`, re-read by a `ResizeObserver`
  * on the drawing), so the chrome growing or shrinking is a resize of the drawing the camera sees.
  *
@@ -60,11 +60,14 @@
     --line: #323850;
     --ink: #eef0f6;
     --dim: #aab1c6;
-    --faint: #707890;
     --lamp: #ffcf7d;
     --lamp-dim: #a8834e;
     --warn: #f0b455;
     --alarm: #d97b6c;
+    --ok: #57c785;
+    /* A problem, as the health line says it (§ 5.5): 10.9:1. */
+    --problem: #4a2420;
+    --problem-ink: #ffe1db;
 
     /* The floor's elevator leaves, as the lobby's cab draws them — copies, held equal by a test (above) — and
        the seam between them. */
@@ -79,15 +82,32 @@
        the lobby's `INK.mat`, held equal by the same test. */
     --lobby-mat: #e7866d;
     /* The lobby directory's plaque (FLOOR.md § 4.1, card#12113): its cream face — a surface the state chips are measured
-       over (`tools/design/state-chip-colours.py`) — its soft frame, its ink, its dimmer ink, the chips' outline, the brass
-       edge of the readings' panels and the dark of its title bar and numerals. */
+       over (`tools/design/state-chip-colours.py`) — its soft frame, its ink, its dimmer ink, the chips' outline and the dark
+       of its title bar and numerals. */
     --lobby-plaque: #fffaf2;
     --lobby-plaque-edge: #e7b98f;
     --lobby-plaque-ink: #3b2f2a;
     --lobby-plaque-dim: #6b5f58;
     --lobby-plaque-outline: rgba(59, 47, 42, 0.35);
-    --lobby-brass: #c9a873;
     --lobby-sign: #3b2f4a;
+    --lobby-need: #d9905a;
+    --lobby-need-glow: rgba(240, 180, 85, 0.45);
+    --lobby-need-ink: #8a4b10;
+
+    /* The Stats page's charts, on the plaque's cream (`docs/design/plan-16028-stats.md` § 10.6): each line at least 3:1
+       against it, and so is the edge of the pale bars and of the dust sheet. */
+    --stats-working: #3f8a54;
+    --stats-helpers: #7b5ea7;
+    --stats-worked: #dfeeda;
+    --stats-worked-edge: #5b9468;
+    --stats-dust: #f3ebde;
+    --stats-dust-stripe: #e6dccb;
+    --stats-dust-edge: #8c7a5f;
+    --stats-rule: #eadfce;
+    --stats-finished: #6f80a8;
+    --stats-waiting: #b8741a;
+    --stats-stuck: #c8553d;
+    --stats-unsure: #a0648c;
 
     /* The floor's frame's FALLBACK (docs/design/FLOOR.md § 10.6 item 8): what the painter draws under the
        floor's theme on every paint, so it is what is left where a theme's document is not — the band's flat
@@ -122,6 +142,12 @@
     --scene-snack-coffee: #6b4226;
     --scene-snack-dough: #d9a05b;
     --scene-snack-icing: #ef8fb1;
+    /* The finish burst's star and confetti (FLOOR.md § 6.2 A27): none of them a state's colour. */
+    --burst-star: #ffd84d;
+    --burst-line: #5a3a1e;
+    --burst-confetti-1: #e8558f;
+    --burst-confetti-2: #2f9e93;
+    --burst-confetti-3: #5b7fe0;
 
     /* The desk's plate and its flag ⚠ +N (card#11058 B2): the nameplate's paper, and the one flag's chip. */
     --scene-plate: #fffaf2;
@@ -160,7 +186,6 @@
     --header-h: 56px;
     --gutter: clamp(12px, 2.5vw, 24px);
     --radius: 10px;
-    --reveal: 56px;
 }
 
 /* ── The shell — every page ──────────────────────────────────────────────────────────────────── */
@@ -191,25 +216,20 @@ main > :not(.app-header) {
 }
 
 .app-header {
+    /* The health line's panel hangs from the header itself. */
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    /* Every row ends at the right edge, so the account menu, hung from its button's right, opens inside the window
+       on whichever row the button lands. The nav's margin (the brand's, with no nav) keeps the first row's start left. */
+    justify-content: flex-end;
     gap: 6px 16px;
     min-height: var(--header-h);
-    padding: 0 var(--gutter);
+    padding: 8px var(--gutter);
     box-sizing: border-box;
     background: var(--panel);
     border-bottom: 1px solid var(--line);
-}
-
-.app-header h1 {
-    margin: 0;
-    margin-right: auto;
-    font-family: var(--face-display);
-    font-size: 22px;
-    font-weight: 700;
-    color: var(--lamp);
-    letter-spacing: 0.01em;
 }
 
 h2,
@@ -367,6 +387,426 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     width: 100%;
 }
 
+/* ── The page header — the brand, the nav and the account menu, on every page ─────────────────── */
+
+/* Off the top of the page until the keyboard reaches it. */
+.skip-link {
+    position: absolute;
+    z-index: 40;
+    top: 8px;
+    left: var(--gutter);
+    padding: 6px 14px;
+    border-radius: var(--radius);
+    background: var(--lamp);
+    transform: translateY(-300%);
+}
+
+.skip-link,
+.skip-link:visited {
+    color: var(--state-ink);
+}
+
+.skip-link:focus {
+    transform: none;
+}
+
+/* The skip link's target is a place, not a control. */
+#page:focus {
+    outline: none;
+}
+
+.brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: 10px;
+    font-family: var(--face-display);
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    text-decoration: none;
+}
+
+.brand:not(:has(+ .app-nav)) {
+    margin-right: auto;
+}
+
+.brand > svg {
+    width: 24px;
+    height: 24px;
+}
+
+.brand-shade {
+    fill: var(--lamp);
+}
+
+.brand-stand {
+    fill: var(--lamp-dim);
+}
+
+.app-nav {
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+    margin-right: auto;
+    font-size: 14.5px;
+}
+
+.app-nav a {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 24ch;
+    height: 34px;
+    padding: 0 13px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    overflow: hidden;
+    color: var(--ink);
+    font-weight: 600;
+    line-height: 32px;
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* A floor's name is the item that gives way; the others are one word each and are never cut. */
+.app-nav a:not(#nav-floor) {
+    flex: none;
+}
+
+.app-nav a:hover {
+    border-color: var(--line);
+}
+
+.app-nav a[aria-current="page"] {
+    border-color: var(--lamp-dim);
+    background: var(--panel-2);
+    color: var(--lamp);
+}
+
+.account-menu {
+    position: relative;
+}
+
+.account-menu > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    height: 34px;
+    padding: 0 13px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel-2);
+    font-size: 14px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.account-menu > summary::-webkit-details-marker {
+    display: none;
+}
+
+.account-menu > summary:hover,
+.account-menu[open] > summary {
+    border-color: var(--lamp-dim);
+}
+
+.account-menu > summary > span {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.account-menu > summary::after {
+    content: "\25BE" / "";
+    color: var(--dim);
+}
+
+/* Over the floor's drill-down and under its sign-in prompt. */
+.account-menu-card {
+    position: absolute;
+    z-index: 25;
+    top: calc(100% + 8px);
+    right: 0;
+    box-sizing: border-box;
+    width: 270px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 0.5);
+    font-size: 14px;
+}
+
+.account-menu-card > p {
+    margin: 4px 10px 8px;
+    color: var(--dim);
+    font-size: 13px;
+}
+
+.account-menu-card a,
+.account-menu-card button,
+.person-alert-card > button {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 38px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.account-menu-card a:hover,
+.account-menu-card button:hover,
+.person-alert-card > button:hover {
+    background: var(--panel-2);
+}
+
+.account-menu-card button[type="submit"] {
+    margin: 0;
+}
+
+.account-menu-card > form {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+}
+
+/* Shown where the button has no room for it (the narrow windows' block). */
+.account-menu-card > .account-menu-address {
+    display: none;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+}
+
+/*
+ * ── The health line — the pill in the header, its readings, and the problem lines under the header ──
+ *
+ * `docs/design/FLOOR.md` § 5.5. The pill's text wraps and is never cut: it is a claim about the page, and half of one is
+ * another claim. The panel hangs from the header, not from the pill, so it is inside the window on whichever row the pill
+ * lands. The dots repeat the tone the words already carry.
+ */
+.health,
+.attention {
+    min-width: 0;
+}
+
+.health > summary,
+.attention > summary {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    box-sizing: border-box;
+    min-height: 32px;
+    padding: 2px 13px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--panel-2);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 18px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.health > summary::-webkit-details-marker,
+.attention > summary::-webkit-details-marker {
+    display: none;
+}
+
+.health > summary::after,
+.attention > summary::after {
+    content: "\25BE" / "";
+    color: var(--dim);
+}
+
+.health > summary:hover,
+.health[open] > summary,
+.attention > summary:hover,
+.attention[open] > summary {
+    border-color: var(--lamp-dim);
+}
+
+.health > summary[data-tone="notice"] {
+    border-color: var(--warn);
+}
+
+.health > summary[data-tone="problem"] {
+    border-color: var(--alarm);
+    background: var(--problem);
+    color: var(--problem-ink);
+    font-weight: 600;
+}
+
+.health [data-tone]::before {
+    content: "";
+    flex: none;
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--dim);
+}
+
+.health dd[data-tone]::before {
+    margin-right: 7px;
+}
+
+.health [data-tone="ok"]::before {
+    background: var(--ok);
+}
+
+.health [data-tone="notice"]::before {
+    background: var(--warn);
+}
+
+.health [data-tone="problem"]::before {
+    background: var(--alarm);
+}
+
+.health-word,
+.health-notice {
+    display: none;
+}
+
+/* The count of who needs a person: amber, as the state chip that asks is. */
+.attention > summary {
+    border-color: var(--warn);
+    color: var(--warn);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* Over the floor's drill-down and under its sign-in prompt, as the account menu's card is. */
+.health-panel,
+.attention > ul,
+.person-alert-card {
+    position: absolute;
+    z-index: 25;
+    top: calc(100% + 8px);
+    right: var(--gutter);
+    box-sizing: border-box;
+    width: 430px;
+    max-height: 70dvh;
+    padding: 14px 16px;
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 0.45);
+    font-size: 13.5px;
+}
+
+.attention > ul {
+    width: min(340px, calc(100% - 2 * var(--gutter)));
+    margin: 0;
+    list-style: none;
+}
+
+.attention > ul > li + li {
+    border-top: 1px solid var(--line);
+}
+
+.attention > ul a {
+    display: block;
+    padding: 8px 4px;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+}
+
+.health-panel > h2 {
+    margin: 0 0 8px;
+    font-size: 16px;
+}
+
+.health-panel > p {
+    margin: 10px 0 0;
+}
+
+.health-readings {
+    margin: 0;
+}
+
+.health-readings > div {
+    display: grid;
+    grid-template-columns: 44% 1fr;
+    gap: 2px 8px;
+    padding: 6px 4px;
+    border-top: 1px solid var(--line);
+}
+
+.health-readings > div:not(:has(> dd:not([hidden]))) {
+    display: none;
+}
+
+.health-readings dt {
+    font-weight: 600;
+}
+
+.health-readings dd {
+    grid-column: 2;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--dim);
+    font-family: var(--face-mono);
+    font-size: 12.5px;
+}
+
+.health-readings dd > p {
+    margin: 0;
+}
+
+.problems {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    list-style: none;
+}
+
+.problems > li {
+    padding: 10px var(--gutter);
+    border-bottom: 1px solid var(--alarm);
+    border-left: 6px solid var(--alarm);
+    background: var(--problem);
+    color: var(--problem-ink);
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 699.98px) {
+    .health-text {
+        display: none;
+    }
+
+    .health-word {
+        display: inline;
+    }
+
+    .health-panel > .health-notice {
+        display: block;
+        margin: 0 0 10px;
+        font-weight: 600;
+    }
+
+    .health-panel {
+        top: 100%;
+        right: 0;
+        width: 100%;
+        border-inline: 0;
+        border-radius: 0 0 14px 14px;
+    }
+}
+
 /* ── The console ─────────────────────────────────────────────────────────────────────────────── */
 
 .console-nav ul {
@@ -395,16 +835,124 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     color: var(--lamp);
 }
 
+/* ── The console's tables — each scrolls sideways inside its own box where the window is narrower than it ── */
+
+.table-box {
+    overflow-x: auto;
+}
+
+/* ── The console's landing page — one card per module ─────────────────────────────────────────── */
+
+.console-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+    gap: 14px;
+    margin: 20px 0;
+    padding: 0;
+    font-size: 13.5px;
+    list-style: none;
+}
+
+.console-cards a {
+    display: block;
+    box-sizing: border-box;
+    height: 100%;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+    color: var(--dim);
+    text-decoration: none;
+}
+
+.console-cards a:hover {
+    border-color: var(--lamp-dim);
+}
+
+.console-cards h2 {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    margin: 0;
+    color: var(--lamp);
+    font-size: 17px;
+}
+
+.console-cards b {
+    color: var(--ink);
+    font-size: 26px;
+    line-height: 1;
+}
+
+.console-cards p {
+    margin: 6px 0 0;
+}
+
+.console-cards .console-card-action,
+.console-mark {
+    color: var(--warn);
+    font-weight: 600;
+}
+
+/* A mark on a row of a list, on a line of its own under the row's name. */
+.console-mark {
+    display: block;
+}
+
+/*
+ * ── The building line — the whole building in one line, on the lobby's board or above its room ──
+ *
+ * `docs/design/FLOOR.md` § 4.1. It wraps and is never cut, and stands nowhere while it has nothing to say.
+ */
+.building-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin: 10px 0;
+}
+
+.building-line:not(:has(> :not([hidden]))) {
+    display: none;
+}
+
+#lobby-counts {
+    font-weight: 700;
+}
+
+/* The header's count of who needs a person, in the same amber. */
+#lobby-needing {
+    padding: 1px 11px;
+    border: 1px solid var(--warn);
+    border-radius: 14px;
+    color: var(--warn);
+    font-weight: 600;
+}
+
+#lobby-chips:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+#lobby-chips > .unrecognised {
+    background: none;
+    color: var(--ink);
+}
+
+#lobby-reporting,
+#lobby-stamp {
+    color: var(--dim);
+}
+
 /* ── The lobby ───────────────────────────────────────────────────────────────────────────────── */
 
 /*
- * THE LOBBY's DRAWN ROOM AND ITS DIRECTORY (FLOOR.md § 4.1, card#12113). `#lobby-building` is the drawing surface and
- * `#lobby-room` the camera's layer: its size, its clip and its transform are `public/js/lobby/main.js`'s (from
- * `building-scene.js`'s `surfaceStyle()` and the camera), never this sheet's, so a placeholder page before the first
- * snapshot flows as text. The directory's and the readings' FACES are counter-scaled by `--lobby-zoom` /
- * `--lobby-scale`, which `directory.js`'s `showDirectory()` alone writes on the layer, so their text is one size at every
- * zoom — the page's own, or less on a small board (`directory.js`'s `boardText()`). ⛔ The plaque's face is a surface
- * `tools/design/state-chip-colours.py` measures the state chips over (`--lobby-plaque`).
+ * THE LOBBY's DRAWN ROOM AND ITS DIRECTORY (FLOOR.md § 4.1). `#lobby-building` is the drawing surface and `#lobby-room`
+ * the camera's layer: its size, its clip and its transform are `public/js/lobby/main.js`'s (from `building-scene.js`'s
+ * `surfaceStyle()` and the camera), never this sheet's, so a placeholder page before the first snapshot flows as text.
+ * ⛔ The plaque's face is a surface `tools/design/state-chip-colours.py` measures the state chips over (`--lobby-plaque`).
  */
 main > section.lobby {
     margin-inline: 8px;
@@ -428,25 +976,17 @@ main > section.lobby {
     color: var(--dim);
 }
 
-/* The two faces: the page's own text size — which a small board scales down, face and all (`directory.js`) — and every
-   line read whole: a line wider than its box wraps, breaking inside a word only where a word alone is wider (FLOOR.md
-   § 4.1), so a plaque grows taller rather than hiding a figure. */
-.lobby .lobby-face {
-    box-sizing: border-box;
-    font-size: 1rem;
-    line-height: 1.3;
-    color: var(--lobby-plaque-ink);
-    overflow-wrap: anywhere;
-}
-
-.lobby .lobby-directory-face {
+/* Every line is read whole: a line wider than its box wraps, breaking inside a word only where a word alone is wider
+   (FLOOR.md § 4.1), so a plaque grows taller rather than hiding a figure. */
+.lobby .lobby-directory {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
 }
 
 .lobby #lobby-directory-heading {
-    flex: none;
     margin: 0;
     padding: 2px 8px;
     border-radius: 8px;
@@ -457,20 +997,13 @@ main > section.lobby {
     text-align: center;
 }
 
-/* The title wraps at every width: no board face is narrower than the Directory title wrap width (FLOOR.md § 12), because a
-   face under the Directory dock width docks (card#12187), so the phone's one-line cut and its container rule are retired. */
-
 .lobby .lobby-directory-title {
     font-family: var(--face-display);
     font-weight: 700;
     letter-spacing: 0.15em;
 }
 
-/* The plaques' list. Docked, and with no room drawn, it is no scroller — the page is — and the browser owns every touch on
-   it (`touch-action` is `auto`). */
 .lobby .lobby-plaques {
-    flex: 1 1 auto;
-    min-height: 0;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -479,17 +1012,7 @@ main > section.lobby {
     gap: 6px;
 }
 
-/* What the list holds below its edge: a button of its own row under the list, never over a plaque. */
-.lobby .lobby-directory-more {
-    flex: none;
-    justify-content: center;
-    background: var(--lobby-sign);
-    color: var(--lamp);
-    outline-offset: -4px;
-}
-
 .lobby .lobby-plaque {
-    flex: none;
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -497,6 +1020,7 @@ main > section.lobby {
     border: 2px solid var(--lobby-plaque-edge);
     border-radius: 10px;
     background: var(--lobby-plaque);
+    color: var(--lobby-plaque-ink);
 }
 
 .lobby .lobby-plaque-row {
@@ -508,15 +1032,18 @@ main > section.lobby {
     overflow: hidden;
 }
 
-/* The name row: the name and the agents and desks never shrink, so the rooms line is the one part that gives way — it
-   takes what the row has left and wraps inside it. Where the name and the figures do not fit side by side, the figures
-   move to a line of their own, still right-aligned; a name wider than the row wraps. */
+/* The name row, its link a tap target of at least 24 × 24 CSS px (WCAG 2.2 SC 2.5.8): the name and the agents and desks
+   never shrink, so the rooms line is the one part that gives way — it takes what the row has left and wraps inside it.
+   Where the name and the figures do not fit side by side, the figures move to a line of their own, still right-aligned;
+   a name wider than the row wraps. */
 .lobby .lobby-plaque-name {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     flex: none;
     max-width: 100%;
+    min-width: 24px;
+    min-height: 24px;
     font-weight: 700;
     color: var(--lobby-plaque-ink);
     outline-offset: -2px;
@@ -601,94 +1128,133 @@ main > section.lobby {
     flex-direction: row;
 }
 
-/* The readings under the board: two brass-edged panels side by side, each scrolling inside its half and each declaring it
-   (`data-camera-scrolls`), as the directory's list does — stacked one under the other docked and with no room drawn
-   (below). */
-.lobby .lobby-readings-face {
+/*
+ * ── The lobby's two columns, the board's words, and a floor that needs a person ──
+ *
+ * `docs/design/FLOOR.md` § 4.1. The directory stands beside the drawn room and is as tall as its plaques: the page scrolls
+ * and nothing in it does. In a narrow window the page is one column, the building line first, then the room, then the
+ * plaques. ⛔ `min-width: 900px` is `lobby/directory.js`'s `BESIDE_PX`.
+ *
+ * The building line's own `data-home` says where it stands, written by `dockingEntry()` alone. On the board its FACE is
+ * counter-scaled by `--lobby-zoom` / `--lobby-scale`, which `showDirectory()` alone writes, so its text is one size at
+ * every zoom — the page's own, or less on a small board (`boardText()`).
+ */
+.lobby-columns {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    overflow: hidden;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
 }
 
-.lobby .lobby-reading {
+.lobby-room-column > p:not([role]) {
+    color: var(--dim);
+}
+
+@media (min-width: 900px) {
+    .lobby-columns {
+        grid-template-columns: minmax(0, 1.15fr) minmax(340px, 0.85fr);
+    }
+}
+
+.lobby [data-home="board"] .lobby-line-face {
     box-sizing: border-box;
-    min-height: 0;
-    padding: 4px 10px;
-    border: 2px solid var(--lobby-brass);
-    border-radius: 8px;
-    background: var(--lobby-plaque);
-    font-family: var(--face-mono);
-    overflow-y: auto;
-}
-
-.lobby .lobby-reading h3 {
-    margin: 0;
+    padding: 0.5em 0.75em;
+    border-radius: 0.6em;
+    background: var(--lobby-sign);
+    color: var(--ink);
     font-size: 1rem;
-    color: inherit;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
 }
 
-.lobby .lobby-reading p,
-.lobby .lobby-reading li {
+.lobby [data-home="board"] .building-line {
+    gap: 0.15em 0.75em;
     margin: 0;
 }
 
-.lobby .lobby-reading ol {
-    margin: 0;
-    padding: 0;
-    list-style: none;
+.lobby [data-home="board"] #lobby-chips {
+    gap: 0.15em 0.4em;
+}
+
+.lobby [data-home="board"] #lobby-counts {
+    flex-basis: 100%;
+    font-family: var(--face-display);
+    font-size: 1.5rem;
+    line-height: 1.15;
+}
+
+/* The row clips what runs past it, and a marker's outline is drawn 1px outside its disc. */
+.lobby .lobby-plaque-markers {
+    padding: 1px;
+}
+
+/* The ring is drawn outside the plaque's box, so it moves nothing. */
+.lobby .lobby-plaque.needs-person {
+    border-color: var(--lobby-need);
+    box-shadow: 0 0 0 3px var(--lobby-need-glow);
+}
+
+.lobby .lobby-plaque-attention {
+    color: var(--lobby-need-ink);
+    font-weight: 700;
 }
 
 /*
- * WHERE A BOX STANDS IS ITS OWN `data-home` (FLOOR.md § 4.1, decision 72; card#12187) — `board` in the camera's layer,
- * `dock` in the page's flow under the drawn room, `flow` with no room drawn, the markup's own value — written by
- * `lobby/directory.js`'s `dockingEntry()` alone. Every rule below that depends on it is keyed on the box's own
- * attribute, never on an ancestor the box may leave.
+ * ── The lobby's notice board — paper notes, on the room's cork or under the room ──
  *
- * ⛔ `touch-action: none` ONLY WHERE THE GESTURE WIRE LISTENS — on the board, where a native scroll or zoom would cancel the
- * pointer stream its hand-off rests on, and a scroller of its own does not inherit `none` from the drawing (§ 4.1). Docked
- * and flowing everything is `auto`, never `none` and never `pan-y`, so a finger scrolls and pinch-zooms the page (WCAG 2.2
- * SC 1.4.4).
+ * `docs/design/FLOOR.md` § 4.1. On the board a note is held to three lines, and the last 24 hours' to five, so six always fit the face: a longer one, which
+ * takes a very long agent or floor name, ends in an ellipsis and keeps its whole sentence as its title.
  */
-.lobby [data-home="board"] .lobby-plaques {
-    overflow-y: auto;
-    touch-action: none;
+.lobby #lobby-board:not(:has(li)) {
+    display: none;
 }
 
-.lobby [data-home="board"] .lobby-reading {
-    touch-action: none;
+.lobby #lobby-notices {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4em;
+    margin: 10px 0;
+    padding: 0;
+    list-style: none;
+    overflow-wrap: anywhere;
 }
 
-/* Docked and flowing: the readings' two panels stacked, each a native inner scroll capped at ten of its lines. */
-.lobby #lobby-readings:not([data-home="board"]) {
-    margin-top: 8px;
+.lobby #lobby-notices > li {
+    padding: 0.2em 0.5em;
+    border-left: 4px solid var(--lobby-plaque-edge);
+    border-radius: 0.2em;
+    background: var(--lobby-plaque);
+    color: var(--lobby-plaque-ink);
 }
 
-.lobby :not([data-home="board"]) > .lobby-readings-face {
-    grid-template-columns: minmax(0, 1fr);
+.lobby #lobby-notices > [data-note="needs_person"] {
+    border-left-color: var(--lobby-need);
+    font-weight: 700;
 }
 
-.lobby :not([data-home="board"]) > .lobby-readings-face .lobby-reading {
-    max-height: calc(10 * 1.3em + 12px);
+.lobby [data-home="board"] .lobby-board-face {
+    box-sizing: border-box;
+    padding: 0.2em;
+    font-size: 1rem;
+    line-height: 1.2;
 }
 
-/* Docked, a plaque's link is a tap target of at least 24 × 24 CSS px (WCAG 2.2 SC 2.5.8), declared rather than left to
-   the inline exception. */
-.lobby [data-home="dock"] .lobby-plaque-name {
-    min-width: 24px;
-    min-height: 24px;
+.lobby [data-home="board"] #lobby-notices {
+    margin: 0;
 }
 
-/* With no room drawn the faces flow as the page's own text, on the page's own ground. */
-.lobby [data-home="flow"] .lobby-face {
-    color: var(--ink);
+.lobby [data-home="board"] #lobby-notices > li {
+    /* A clamped line shows through a padding under it, so the room above and below the words is the border's. */
+    padding: 0 0.35em;
+    border-block: 0.2em solid var(--lobby-plaque);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
 }
 
-.lobby [data-home="flow"] .lobby-reading,
-.lobby [data-home="flow"] .lobby-plaque {
-    background: var(--panel);
-    border-color: var(--line);
-    color: var(--ink);
+.lobby [data-home="board"] #lobby-notices > [data-note="last_day"] {
+    -webkit-line-clamp: 5;
 }
 
 /* ── The floor ───────────────────────────────────────────────────────────────────────────────── */
@@ -697,7 +1263,7 @@ main > section.lobby {
 .page-floor main {
     display: flex;
     flex-direction: column;
-    min-height: calc(100dvh - var(--reveal));
+    height: 100dvh;
     padding-bottom: 0;
 }
 
@@ -706,7 +1272,8 @@ main > section.lobby {
 }
 
 .page-floor main > #floor {
-    flex: 1 0 auto;
+    flex: 1 1 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     position: relative;
@@ -716,18 +1283,10 @@ main > section.lobby {
     margin: 0;
 }
 
-/* Every part of the column keeps its own height except the room's stage, which takes the rest — by
+/* Every part of the column keeps its own height except the box the room and its roster share, which takes the rest — by
    selector, so no rule order decides which of the two wins. */
-#floor > :not(.floor-stage) {
+#floor > :not(.floor-shared) {
     flex: 0 0 auto;
-}
-
-/* The header's floor half: the building's counts and the way to the lobby. */
-.floor-counts {
-    margin: 0;
-    font-family: var(--face-mono);
-    font-size: 13px;
-    color: var(--dim);
 }
 
 /* § 9 F8's banner, full width over everything else on the floor. */
@@ -736,43 +1295,7 @@ main > section.lobby {
     border-left-width: 6px;
 }
 
-/* The status strip: this page's connection | the fleet | the room's clock. */
-.floor-strip {
-    display: flex;
-    align-items: center;
-    gap: 6px 0;
-    min-height: 40px;
-    padding: 0 var(--gutter);
-    background: var(--panel-2);
-    border-bottom: 1px solid var(--line);
-    overflow-x: auto;
-    white-space: nowrap;
-    scrollbar-width: thin;
-}
-
-.floor-chips {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding-inline: 16px;
-}
-
-.floor-chips:first-of-type {
-    padding-left: 0;
-}
-
-.floor-chips + .floor-chips {
-    border-left: 1px solid var(--line);
-}
-
-.floor-chips > p {
-    margin: 0;
-    font-family: var(--face-mono);
-    font-size: 13px;
-    color: var(--dim);
-}
-
-/* The statements and the notices — amber bars under the strip, only while their condition holds. */
+/* The statements and the notices — amber bars under the header, only while their condition holds. */
 #floor-statement,
 #floor-kept,
 #floor-layout-statement,
@@ -855,14 +1378,386 @@ main > section.lobby {
     content: "\2922" / "";
 }
 
-#floor-camera > .pill:not(.floor-route-pill)::before,
-.floor-home::before {
+#floor-camera > .pill:not(.floor-route-pill)::before {
     content: "\2302" / "";
 }
 
-/* The room's stage — the leftover height of the column; the drawing fills it, the drill-down sits over it. */
-.floor-stage {
+/*
+ * THE ROOM AND ITS ROSTER (FLOOR.md § 4.2) — the leftover height of the column as one grid, whose first rows are the
+ * stage and the roster's dock and together the whole of that height, so what comes after them starts at the window's
+ * bottom edge. `data-dock` is `floor-page.js`'s: a dock under the drawing, a strip under it, or a column beside it;
+ * `desk/roster.js`'s `DOCKS` holds the same three sizes (§ 12). `344px` is the drawing's least height and its hint's row.
+ */
+.floor-shared {
+    --dock: 148px;
+
     flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max(344px, 100% - var(--dock)) var(--dock);
+    grid-auto-rows: auto;
+}
+
+.floor-shared[data-dock="strip"] {
+    --dock: 64px;
+}
+
+.floor-shared[data-dock="beside"] {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-rows: max(344px, 100%);
+}
+
+/* Stacked: the whole list is on the page. */
+.floor-shared[data-stacked="true"] {
+    grid-template-rows: max(344px, 100% - var(--dock)) auto;
+}
+
+#floor[data-webgl="none"] .floor-shared {
+    grid-template-rows: auto;
+}
+
+.floor-shared[data-stacked="true"] > .floor-roster > .roster-dock {
+    min-height: auto;
+}
+
+.floor-roster {
+    display: contents;
+}
+
+.floor-roster > .floor-section,
+.floor-below {
+    grid-column: 1 / -1;
+    margin-inline: var(--gutter);
+}
+
+.roster-dock {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px var(--gutter);
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.roster-header {
+    flex: none;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+}
+
+.roster-header > h2 {
+    margin: 0;
+    font-size: 15px;
+}
+
+.roster-header > p {
+    margin: 0;
+    color: var(--dim);
+    font-size: 13px;
+}
+
+.roster-cards {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    overflow: auto hidden;
+    scrollbar-width: thin;
+    list-style: none;
+}
+
+.roster-cards > li {
+    flex: none;
+}
+
+.roster-heading {
+    color: var(--dim);
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+/* A card, in the roster and beside a desk: the agent's picture with the dot in its state's colour on its corner, the name and
+   the chip, the task, then what it is doing and its flags. */
+.roster-cards > li > a,
+.floor-peek {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: 18px 15px;
+    grid-auto-rows: minmax(0, auto);
+    align-content: start;
+    align-items: center;
+    column-gap: 6px;
+    padding: 5px 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel-2);
+    color: var(--ink);
+}
+
+.roster-cards > li > a {
+    width: 300px;
+    height: 76px;
+    text-decoration: none;
+}
+
+.roster-cards > li > a:hover {
+    border-color: var(--lamp-dim);
+}
+
+.roster-cards > li > a:focus-visible {
+    outline-offset: -2px;
+}
+
+.roster-cards > li > a[data-tier="needs"],
+.floor-peek[data-tier="needs"] {
+    border: 2px solid var(--warn);
+    padding: 4px 9px;
+}
+
+.roster-cards > li > a[data-tier="stuck"],
+.floor-peek[data-tier="stuck"] {
+    border: 2px solid var(--alarm);
+    padding: 4px 9px;
+}
+
+/* An agent's state as one colour, for the dot and the chip that show it: a roster card's, a name tag's, a peek card's. */
+.agent-face {
+    --face: var(--state-working);
+}
+
+.agent-face[data-state="idle"] {
+    --face: var(--state-idle);
+}
+
+.agent-face[data-state="blocked"] {
+    --face: var(--state-blocked);
+}
+
+.agent-face[data-state="stalled"] {
+    --face: var(--state-stalled);
+}
+
+.agent-face[data-state="unknown"] {
+    --face: var(--state-unknown);
+}
+
+.agent-face[data-state="catching_up"] {
+    --face: var(--state-catching_up);
+}
+
+.agent-face[data-state="stale"] {
+    --face: var(--state-stale);
+}
+
+.agent-face[data-state="offline"] {
+    --face: var(--state-offline);
+}
+
+.agent-face[data-state="disabled"] {
+    --face: var(--state-disabled);
+}
+
+.roster-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--face);
+}
+
+.roster-cards > li > a > .roster-dot,
+.floor-peek > .roster-dot {
+    grid-area: 1 / 1;
+}
+
+/* An agent's picture: a face in the roster, the portrait on its card. An empty chair is drawn at its own proportions. */
+.roster-face,
+.panel-portrait {
+    border-radius: 8px;
+    background: var(--panel);
+    object-fit: contain;
+}
+
+.roster-face {
+    grid-area: 1 / 1 / span 3;
+    align-self: start;
+    width: 44px;
+    height: 48px;
+}
+
+/* Beside a picture the dot sits on its corner, ringed in the card's own ground. */
+.roster-face:not([hidden]) + .roster-dot {
+    align-self: start;
+    margin: -1px 0 0 -1px;
+    box-shadow: 0 0 0 2px var(--panel-2);
+}
+
+.roster-name {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 18px;
+}
+
+.roster-chip {
+    padding: 0 7px;
+    border-radius: 9px;
+    background: var(--face);
+    color: var(--state-ink);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 17px;
+    white-space: nowrap;
+}
+
+/* A state the page does not know, or cannot confirm: no state's colour, a dashed edge (§ 7.3). */
+.agent-face:not([data-state="working"], [data-state="idle"], [data-state="blocked"], [data-state="stalled"], [data-state="unknown"], [data-state="catching_up"], [data-state="stale"], [data-state="offline"], [data-state="disabled"]) > :is(.roster-dot, .roster-chip, .tag-dot) {
+    outline: 1px dashed var(--dim);
+    outline-offset: -1px;
+    background: none;
+    color: var(--ink);
+}
+
+.roster-name,
+.roster-task,
+.roster-flags {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.roster-task,
+.roster-line,
+.roster-flags {
+    grid-column: 2 / -1;
+    line-height: 15px;
+}
+
+.roster-task {
+    font-size: 13px;
+}
+
+/* The line wraps to two where no flag needs the second; beside one, what the agent is doing is cut before its time is. */
+.roster-line {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    color: var(--dim);
+    font-size: 12.5px;
+}
+
+.roster-line:has(+ .roster-flags:not([hidden])) {
+    display: flex;
+    white-space: pre;
+}
+
+.roster-line:has(+ .roster-flags:not([hidden])) > .roster-doing {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.floor-shared:not([data-dock="strip"]) .roster-dock .roster-doing:not([hidden]) + .roster-age:not([hidden])::before,
+.floor-peek .roster-doing:not([hidden]) + .roster-age:not([hidden])::before {
+    content: " \00B7  " / "";
+}
+
+.roster-flags {
+    color: var(--warn);
+    font-size: 12.5px;
+}
+
+/* The strip: one line of cards, each its name, its state and for how long. */
+.floor-shared[data-dock="strip"] .roster-dock {
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+}
+
+.floor-shared[data-dock="strip"] .roster-header {
+    flex-direction: column;
+    gap: 0;
+}
+
+.floor-shared[data-dock="strip"] .roster-cards {
+    height: 100%;
+}
+
+.floor-shared[data-dock="strip"] .roster-cards > li > a {
+    width: auto;
+    height: 44px;
+    display: flex;
+    gap: 8px;
+}
+
+.floor-shared[data-dock="strip"] .roster-dock :is(.roster-dot, .roster-face) {
+    flex: none;
+    align-self: center;
+    margin: 0;
+}
+
+.floor-shared[data-dock="strip"] .roster-dock .roster-face {
+    width: 29px;
+    height: 32px;
+}
+
+.floor-shared[data-dock="strip"] .roster-dock .roster-name {
+    max-width: 220px;
+}
+
+.floor-shared[data-dock="strip"] .roster-dock :is(.roster-task, .roster-doing, .roster-flags) {
+    display: none;
+}
+
+.floor-shared[data-dock="strip"] .roster-dock .roster-line {
+    flex: none;
+    display: block;
+}
+
+/* A list down the page: each card the list's width and as tall as what it says. */
+.floor-shared[data-dock="beside"] .roster-dock {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    padding-inline: 12px;
+}
+
+.floor-shared:is([data-dock="beside"], [data-stacked="true"]) .roster-cards {
+    flex-direction: column;
+    overflow: hidden auto;
+}
+
+.floor-shared[data-stacked="true"] .roster-cards {
+    flex: none;
+    overflow: visible;
+}
+
+.floor-shared:is([data-dock="beside"], [data-stacked="true"]) .roster-cards > li > a {
+    width: 100%;
+    height: auto;
+    min-height: 60px;
+}
+
+.floor-shared:is([data-dock="beside"], [data-stacked="true"]) .roster-line,
+.floor-peek > .roster-line {
+    display: block;
+    white-space: normal;
+}
+
+.floor-shared:is([data-dock="beside"], [data-stacked="true"]) .roster-flags,
+.floor-peek > .roster-flags {
+    white-space: normal;
+}
+
+/* The room's stage — the drawing fills it, the drill-down sits over it. */
+.floor-stage {
     display: flex;
     flex-direction: column;
     position: relative;
@@ -880,6 +1775,97 @@ main > section.lobby {
 }
 
 /*
+ * THE NAME TAGS (FLOOR.md § 4.2), over the drawing and under every card. The layer carries the camera's transform and its
+ * zoom as `--floor-zoom` (`floor/desk-overlay.js`); a tag undoes the zoom, so it is one size on the screen, and stands over
+ * the middle of its desk's nameplate, no further left than the desk's own edge and no wider than the desk. The box ends
+ * where the drawing does, above the hint's row.
+ */
+.floor-tags {
+    position: absolute;
+    inset: 0 0 24px;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.floor-tags[data-mode="off"] {
+    display: none;
+}
+
+.floor-tag-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+}
+
+.floor-tag {
+    position: absolute;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: calc(var(--tag-width) * var(--floor-zoom, 1) * 1px);
+    height: 28px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px 0 5px;
+    border: 1px solid var(--lobby-plaque-edge);
+    border-radius: 14px;
+    background: var(--lobby-plaque);
+    color: var(--lobby-plaque-ink);
+    font-size: 13px;
+    line-height: 26px;
+    white-space: nowrap;
+    transform: scale(calc(1 / var(--floor-zoom, 1))) translate(max(-50%, calc(var(--tag-reach) * var(--floor-zoom, 1) * -1px)), -50%);
+    transform-origin: 0 0;
+}
+
+/* An agent that needs a person: a ring beside the dot's colour and the word. */
+.floor-tag[data-tier="needs"] {
+    border-color: var(--lobby-plaque-ink);
+    box-shadow: 0 0 0 3px var(--warn);
+}
+
+.floor-tag[data-tier="stuck"] {
+    border-color: var(--lobby-plaque-ink);
+    box-shadow: 0 0 0 3px var(--alarm);
+}
+
+.tag-dot {
+    flex: none;
+    box-sizing: border-box;
+    width: 11px;
+    height: 11px;
+    border: 1px solid var(--lobby-plaque-outline);
+    border-radius: 50%;
+    background: var(--face);
+}
+
+.tag-name {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 700;
+    text-overflow: ellipsis;
+}
+
+.tag-word {
+    flex: none;
+}
+
+.floor-tags[data-mode="tight"] .tag-word {
+    display: none;
+}
+
+/* The peek card (FLOOR.md § 4.2): a desk's roster card beside it, over the drawing and under the drill-down. */
+.floor-peek {
+    position: absolute;
+    z-index: 10;
+    width: 340px;
+    max-width: calc(100% - 16px);
+    pointer-events: none;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+/*
  * THE 3-D FLOOR's STAGE (`/floor/{floor}/3d`, card#13033 stage 2 slice 4): the canvas fills the drawing's box, and the
  * labels' layer lies over it — every label a positioned element `CSS2DRenderer` moves, the layer itself letting the
  * pointer through to the camera's controls. Without WebGL 2 (`floor3d/main.js`'s `data-webgl`) the stage is collapsed to a
@@ -893,7 +1879,6 @@ main > section.lobby {
     position: relative;
     /* `CSS2DRenderer` numbers every label's z-index by depth: kept in here, none is drawn over the panel or a card. */
     isolation: isolate;
-    cursor: grab;
     background: linear-gradient(to bottom, var(--house-trim) 0%, var(--ground-deep) 100%);
 }
 
@@ -1044,6 +2029,26 @@ main > section.lobby {
     color: var(--lobby-plaque-dim);
 }
 
+/*
+ * The 3-D floor's drawings among the labels (`floor3d/floor-labels.js`), a desk's prop, one frame of it shown at a time, and
+ * the finish burst: no plaque, and no control, so a press on one reaches the camera. Each stands behind every plaque, whose
+ * words it may not cover; a pennant is whole all the same, because the cull hides every plaque that meets it
+ * (`floor3d/label-cull.js`). The labels' renderer writes each label's `z-index` on the element, from 1 up, which only an
+ * `!important` rule outranks.
+ */
+.floor3d-prop,
+.floor3d-burst {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    pointer-events: none;
+    z-index: 0 !important;
+}
+
+.floor3d-prop > img {
+    display: block;
+}
+
 @keyframes floor3d-badge-in {
     from {
         opacity: 0;
@@ -1052,6 +2057,40 @@ main > section.lobby {
 
 .floor3d-thought {
     font-style: italic;
+}
+
+/*
+ * THE CHAT AT THE SNACK TABLES (`floor3d/body-paint.js`'s `speakBody()`, FLOOR.md § 6.6 item 4): the speech mark over the walker
+ * that speaks — a small bubble of three dots with its tail to the head, in the colours the 2-D floor's mark has.
+ */
+.floor3d-chat {
+    display: flex;
+    gap: 3px;
+    padding: 5px 7px;
+    border: 1px solid var(--scene-trim);
+    border-radius: 9px;
+    background: var(--scene-paper);
+    pointer-events: none;
+}
+
+.floor3d-chat > span {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--scene-ink);
+}
+
+.floor3d-chat::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -4px;
+    width: 6px;
+    height: 6px;
+    border: solid var(--scene-trim);
+    border-width: 0 1px 1px 0;
+    background: var(--scene-paper);
+    transform: translateX(-50%) rotate(45deg);
 }
 
 /*
@@ -1135,13 +2174,9 @@ main > section.lobby {
     filter: saturate(0.4);
 }
 
-/* The sections under the room, just below the column, closed by default. */
+/* The sections under the roster, closed by default. */
 .floor-below {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    padding: 0 var(--gutter) 32px;
+    padding-bottom: 32px;
 }
 
 .floor-section {
@@ -1192,10 +2227,6 @@ main > section.lobby {
 
 #floor-desks > li > a {
     font-weight: 700;
-}
-
-.floor-back {
-    margin: 16px 0 0;
 }
 
 /* Cards over the floor: the sign-in prompt, centred on the window; the drill-down, docked over the room. */
@@ -1507,15 +2538,115 @@ main > section.lobby {
     position: absolute;
     right: 16px;
     bottom: 12px;
-    width: min(460px, calc(100vw - 32px));
-    padding: 12px 18px 18px;
+    width: min(440px, calc(100vw - 32px));
+    padding: 14px 18px 18px;
     overflow-y: auto;
     overscroll-behavior: contain;
+}
+
+/* With the roster in a column of its own beside the drawing, the card stands over that column and leaves the floor in view. */
+.floor-shared[data-dock="beside"] > .floor-stage > #floor-panel {
+    right: -284px;
+}
+
+.panel-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+    gap: 6px 14px;
+}
+
+.panel-portrait {
+    grid-row: 1 / -1;
+    width: 92px;
+    height: 100px;
+    background: var(--panel-2);
+}
+
+/* In columns of their own, so that a card with no picture yet starts at its left. */
+.panel-head > :is(h3, p) {
+    grid-column: 2;
+}
+
+.panel-head > button {
+    grid-column: 3;
+    align-self: start;
+    display: grid;
+    place-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+}
+
+#floor-panel .panel-head > :is(h3, p) {
+    margin: 0;
+}
+
+.panel-head > h3 {
+    overflow-wrap: anywhere;
+}
+
+[data-panel-floor] {
+    display: block;
+    color: var(--dim);
+    font-size: 13px;
+    font-weight: 400;
 }
 
 #floor-panel h4 {
     margin: 16px 0 4px;
     color: var(--lamp);
+}
+
+.panel-warnings {
+    margin-top: 12px;
+    border-left: 3px solid var(--warn);
+    padding-left: 10px;
+}
+
+.panel-warnings:not(:has(> :not([hidden]))) {
+    display: none;
+}
+
+#floor-panel .panel-warnings > ul {
+    padding: 0;
+    list-style: none;
+}
+
+/* A badge is a word or two, so several stand on a line; a warning in a sentence takes its own. */
+.panel-warnings [data-badge] {
+    display: inline-block;
+    margin: 2px 6px 2px 0;
+    padding: 0 8px;
+    border: 1px solid var(--warn);
+    border-radius: 9px;
+    font-size: 12.5px;
+}
+
+#floor-panel .panel-task {
+    color: var(--ink);
+    font-size: 16px;
+}
+
+[data-panel-activity-plain] {
+    padding: 0;
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+    white-space: pre-wrap;
+}
+
+#floor-panel [data-panel-activity-clock] {
+    font-size: 12.5px;
+}
+
+.panel-details {
+    margin-top: 16px;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+}
+
+.panel-details > summary {
+    cursor: pointer;
 }
 
 #floor-panel p,
@@ -1551,9 +2682,126 @@ main > section.lobby {
     margin-top: 6px;
 }
 
-/* ── Narrow windows — only the chrome reflows; the drawing is the same column (§ 4.5) ──────────── */
+/*
+ * ── Narrow windows — only the chrome reflows; the drawing is the same column (§ 4.5) ──
+ *
+ * Under 700 px (`desk/roster.js`'s `NARROW_PX`) the page is one column a thumb works: the header on as few rows as its
+ * words take, the drawing at a little over half the window, the roster down the page under it, and the agent card a sheet
+ * from the window's foot. On the lobby and the floor pages every control is at least `--press` each way.
+ */
+@media (max-width: 699.98px) {
+    :root {
+        --press: 44px;
+    }
 
-@media (max-width: 600px) {
+    /* Sized so that a phone 390 px wide holds the brand, a count, *2 problems* and the menu on one row. */
+    .brand {
+        min-height: var(--press);
+        margin-right: auto;
+        gap: 6px;
+        font-size: 17px;
+    }
+
+    .brand > svg {
+        width: 20px;
+        height: 20px;
+    }
+
+    .app-header {
+        column-gap: 6px;
+    }
+
+    /* Closed up, so that four items and the bell fit a window 320 px wide. */
+    .app-nav {
+        flex-basis: 100%;
+        gap: 0;
+        order: 2;
+    }
+
+    .app-nav a {
+        padding-inline: 8px;
+        min-width: var(--press);
+        height: var(--press);
+        line-height: calc(var(--press) - 2px);
+        text-align: center;
+    }
+
+    .health > summary,
+    .attention > summary,
+    .account-menu > summary {
+        justify-content: center;
+        min-width: var(--press);
+        height: auto;
+        min-height: var(--press);
+        padding-inline: 9px;
+        border-radius: 22px;
+    }
+
+    /* One word and a figure: nothing stands beside them to say the pill opens, so the arrow goes too. */
+    .health > summary::after,
+    .attention > summary::after,
+    .account-menu > summary::after {
+        content: none;
+    }
+
+    /* The count alone: the pill keeps its words as its accessible name. */
+    .attention > summary {
+        font-size: 0;
+    }
+
+    .attention > summary::before {
+        content: attr(data-count) / "";
+        font-size: 15px;
+    }
+
+    /* The address is the first line of the card the button opens. */
+    .account-menu > summary > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+    }
+
+    .account-menu > summary::before {
+        content: "\2630" / "";
+        font-size: 17px;
+    }
+
+    .account-menu-card > .account-menu-address {
+        display: block;
+    }
+
+    button,
+    .pill,
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    summary,
+    .account-menu-card a,
+    .account-menu-card button,
+    .person-alert-card > button {
+        min-width: var(--press);
+        min-height: var(--press);
+    }
+
+    summary {
+        box-sizing: border-box;
+        padding-block: 10px;
+    }
+
+    /* A link on a line of its own: one inside a sentence stays in it. */
+    .skip-link,
+    .health-panel > p > a,
+    :is(#floor, .lobby) p > a:only-child,
+    .attention > ul a,
+    #floor-desks > li > a,
+    .lobby .lobby-plaque-name {
+        display: flex;
+        align-items: center;
+        box-sizing: border-box;
+        min-width: var(--press);
+        min-height: var(--press);
+    }
+
     .camera-hint > .hint-long {
         display: none;
     }
@@ -1562,42 +2810,1267 @@ main > section.lobby {
         display: inline;
     }
 
-    .app-header h1 {
-        font-size: 18px;
-    }
-
-    .floor-counts {
-        flex-basis: 100%;
-        order: 3;
-        font-size: 12px;
-    }
-
     #floor-name {
         font-size: 17px;
     }
 
-    #floor-camera > #floor-fit,
-    #floor-camera > .pill:not(.floor-route-pill),
-    .app-header > .floor-home {
-        width: 34px;
+    #floor-camera > button,
+    #floor-camera > .pill:not(.floor-route-pill) {
+        width: var(--press);
         justify-content: center;
+        gap: 0;
         padding: 0;
         font-size: 0;
     }
 
     #floor-fit::before,
-    #floor-camera > .pill:not(.floor-route-pill)::before,
-    .floor-home::before {
+    #floor-camera > .pill:not(.floor-route-pill)::before {
         margin: 0;
         font-size: 16px;
     }
 
+    /* The drawing is 55 % of the window, and its least height in a short one; 24px is its hint's row. */
+    .floor-shared[data-stacked="true"] {
+        grid-template-rows: calc(max(320px, 55dvh) + 24px) auto;
+    }
+
+    /* The sheet leaves two fifths of the window over it, where the desk whose card was pressed is brought. */
     .floor-stage > #floor-panel {
-        top: auto;
-        left: 8px;
-        right: 8px;
-        bottom: 8px;
+        position: fixed;
+        inset: auto 0 0;
         width: auto;
-        max-height: calc(100% - 16px);
+        max-height: 60dvh;
+        border-width: 1px 0 0;
+        border-radius: 14px 14px 0 0;
+    }
+
+    .panel-head > button {
+        width: var(--press);
+        height: var(--press);
+    }
+}
+
+/* A window too short for the drawing's least height, a phone's on its side: the card is held to the window, not to the
+   drawing, and stands under the camera row. */
+@media (min-width: 700px) and (max-height: 440px) {
+    .floor-stage > #floor-panel,
+    .floor-shared[data-dock="beside"] > .floor-stage > #floor-panel {
+        position: fixed;
+        inset: auto 16px 8px auto;
+        max-height: 70dvh;
+    }
+}
+
+/*
+ * ── The person alert's bell — `public/js/wire/person-alert.js`, in the header of every live page (§ 5.8) ──
+ *
+ * The bell is drawn through a mask, so it takes the button's ink; one with a stroke through it says that both switches are
+ * off. The card hangs from the header, as the health line's does, so it is inside the window on whichever row the bell lands.
+ */
+.person-alert > summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: var(--press, 34px);
+    height: var(--press, 34px);
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--panel-2);
+    color: var(--dim);
+    cursor: pointer;
+    list-style: none;
+}
+
+.person-alert > summary::-webkit-details-marker {
+    display: none;
+}
+
+.person-alert > summary:hover,
+.person-alert[open] > summary {
+    border-color: var(--lamp-dim);
+}
+
+.person-alert > summary::before {
+    --bell: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a2 2 0 0 0-2 2v.4A6 6 0 0 0 6 10v5l-2 2.5h16L18 15v-5a6 6 0 0 0-4-5.6V4a2 2 0 0 0-2-2zM9.5 19a2.5 2.5 0 0 0 5 0z'/%3E%3C/svg%3E");
+    content: "";
+    width: 19px;
+    height: 19px;
+    background: currentColor;
+    -webkit-mask: var(--bell) center / contain no-repeat;
+    mask: var(--bell) center / contain no-repeat;
+}
+
+.person-alert > summary[data-on="true"] {
+    color: var(--lamp);
+}
+
+/* The stroke, over the bell. */
+.person-alert > summary[data-on="false"]::after {
+    content: "";
+    position: absolute;
+    width: 24px;
+    height: 2px;
+    background: currentColor;
+    box-shadow: 0 2px var(--panel-2);
+    transform: rotate(45deg);
+}
+
+/* On, and something stands between it and the viewer: the card says what. */
+.person-alert > summary[data-limited="true"] {
+    border-color: var(--warn);
+    color: var(--warn);
+}
+
+/* The header's card, and its rows the account menu's: what differs. */
+.person-alert-card {
+    width: min(300px, calc(100% - 2 * var(--gutter)));
+    font-size: 14px;
+}
+
+.person-alert-card > p {
+    margin: 0 0 6px;
+}
+
+.person-alert-card > button {
+    justify-content: space-between;
+}
+
+/* The switch's state in a word; `aria-checked` says it to a screen reader. */
+.person-alert-card > button::after {
+    content: "off" / "";
+    color: var(--dim);
+}
+
+.person-alert-card > button[aria-checked="true"]::after {
+    content: "on" / "";
+    color: var(--lamp);
+    font-weight: 600;
+}
+
+.person-alert-card > .person-alert-limits {
+    margin: 8px 0 0;
+    color: var(--warn);
+}
+
+/*
+ * On a phone the bell ends the nav's row: the row above is sized for the brand, a count, *2 problems* and the menu. The nav
+ * leaves the bell's width and not the gap before it, which the bell's margin takes back, so no other control fits there.
+ */
+@media (max-width: 699.98px) {
+    [data-person-alert] {
+        order: 3;
+        margin-left: -6px;
+    }
+
+    .app-nav:has(~ [data-person-alert]) {
+        flex-basis: calc(100% - var(--press));
+    }
+}
+
+/* ============================================================================================================
+ * The finish burst (FLOOR.md § 6.2 A27): `public/js/floor/burst.js`'s star and confetti, over the desk
+ * of an agent whose turn has just ended, on both floors.
+ *
+ * Every step is one loop frame: `--burst-frames`, `--burst-length` and `--burst-ago` (how far in this drawing
+ * begins) are the row's, set on the group. Still, the star alone stands, and nothing here moves.
+ * ============================================================================================================ */
+.finish-burst {
+    pointer-events: none;
+}
+
+.burst-star > path {
+    fill: var(--burst-star);
+    stroke: var(--burst-line);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+}
+
+.burst-piece > rect {
+    stroke: var(--burst-line);
+    stroke-width: .7;
+}
+
+.burst-colour-1 {
+    fill: var(--burst-confetti-1);
+}
+
+.burst-colour-2 {
+    fill: var(--burst-confetti-2);
+}
+
+.burst-colour-3 {
+    fill: var(--burst-confetti-3);
+}
+
+.finish-burst.moving,
+.finish-burst.moving > * {
+    animation-duration: var(--burst-length);
+    animation-delay: var(--burst-ago);
+    animation-timing-function: steps(var(--burst-frames));
+    animation-fill-mode: both;
+}
+
+.finish-burst.moving {
+    animation-name: burst-fade;
+}
+
+.finish-burst.moving > .burst-star {
+    animation-name: burst-star;
+}
+
+.finish-burst.moving > .burst-piece {
+    animation-name: burst-fly;
+}
+
+@keyframes burst-fade {
+    0% {
+        opacity: 1;
+    }
+
+    75% {
+        opacity: 1;
+        animation-timing-function: steps(2);
+    }
+
+    100% {
+        opacity: 0;
+    }
+}
+
+@keyframes burst-star {
+    0% {
+        transform: scale(.4);
+        animation-timing-function: steps(2);
+    }
+
+    25% {
+        transform: scale(1);
+    }
+
+    100% {
+        transform: scale(1);
+    }
+}
+
+@keyframes burst-fly {
+    from {
+        transform: translate(0, 0) rotate(0deg);
+    }
+
+    to {
+        transform: translate(var(--burst-x), var(--burst-y)) rotate(var(--burst-turn));
+    }
+}
+
+.floor3d-burst > svg {
+    display: block;
+    width: 112px;
+    height: 112px;
+    overflow: visible;
+}
+
+/* ============================================================================================================
+ * The lobby's walkers (FLOOR.md § 6.2 A28): `public/js/lobby/walker-paint.js`'s figures in the room's drawing and
+ * the tag over each, which names the agent and its floor.
+ *
+ * A tag stands in the camera's layer with its foot at the walker's head, counter-scaled by `--lobby-scale` as the
+ * boards' text is, so it is one size on the screen at every zoom. Nobody presses a walker: a press goes through.
+ * ============================================================================================================ */
+.lobby-walker-tag {
+    pointer-events: none;
+    position: absolute;
+    /* Over the boards, whose lower edges it comes to in a small room. */
+    z-index: 2;
+    display: grid;
+    justify-items: center;
+    padding: 0.1em 0.5em;
+    border-radius: 0.5em;
+    background: var(--lobby-plaque);
+    color: var(--lobby-plaque-ink);
+    font-size: 0.85rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    transform: translate(-50%, -100%) scale(var(--lobby-scale, 1));
+    transform-origin: 50% 100%;
+}
+
+.lobby-walker-tag > :first-child {
+    font-weight: 700;
+}
+
+/* ============================================================================================================
+ * The wall screen (FLOOR.md § 4.4, `?wall=1`): the lobby and both floor pages on a screen nobody attends, read from
+ * across a room. `App\Support\WallScreen` puts `page-wall` on the body; `public/js/wire/wall-mode.js` makes the banner,
+ * the *retrying* line and the way out.
+ *
+ * The header stays, with the health pill in it, and so do the problem lines under it; what is withdrawn is what a hand
+ * works. Everything keeps its place in the page's markup, so the scripts write it as they do on any page.
+ * ============================================================================================================ */
+.page-wall .app-nav,
+.page-wall .attention,
+.page-wall .account-menu,
+.page-wall #floor-camera,
+.page-wall .floor-hint-row,
+.page-wall .floor-roster,
+.page-wall .lobby nav[aria-label="the camera"],
+.page-wall .lobby .camera-hint {
+    display: none;
+}
+
+/* The page still scrolls; the bar is for a hand. */
+html:has(> .page-wall) {
+    scrollbar-width: none;
+}
+
+.page-wall .brand {
+    margin-right: auto;
+}
+
+/* The drawing has the roster's room and its hint's row, in whichever dock the page chose. */
+.page-wall .floor-shared[data-dock] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max(320px, 100%);
+}
+
+.page-wall .floor-tags {
+    bottom: 0;
+}
+
+.page-wall #floor-name {
+    font-size: 32px;
+}
+
+.page-wall .health > summary {
+    min-height: 40px;
+    border-radius: 20px;
+    font-size: 20px;
+    line-height: 26px;
+}
+
+.wall-retrying {
+    margin: 0;
+    color: var(--warn);
+    font-size: 20px;
+    font-weight: 600;
+}
+
+/* Over the plain dress every status line under the header takes. */
+.page-wall .wall-banner {
+    padding: 14px var(--gutter);
+    border-left: 12px solid var(--warn);
+    background: var(--ground-deep);
+}
+
+.wall-banner > .wall-banner-who,
+.wall-banner > .wall-banner-since {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.wall-banner-who {
+    color: var(--lamp);
+    font-family: var(--face-display);
+    font-size: clamp(28px, 4vw, 64px);
+    font-weight: 700;
+    line-height: 1.15;
+}
+
+.wall-banner-since {
+    font-size: clamp(18px, 2vw, 32px);
+}
+
+.wall-exit {
+    position: fixed;
+    z-index: 40;
+    right: 24px;
+    bottom: 24px;
+    min-height: 48px;
+    padding: 0 24px;
+    border-color: var(--lamp-dim);
+    font-size: 18px;
+}
+
+/* The 3-D floor's plaques, which are one size at every distance; the 2-D floor's words are drawn, and grow with its fit. */
+.page-wall .floor3d-label {
+    font-size: 18px;
+}
+
+.page-wall .floor3d-facts {
+    font-size: 16px;
+}
+
+.page-wall .floor3d-status,
+.page-wall .floor3d-bubble:not(.floor3d-thought) {
+    max-width: 240px;
+}
+
+/* The 2-D floor's name tags, which stand in for its nameplates where a fit leaves those too small to read. */
+.page-wall .floor-tag {
+    height: 34px;
+    border-radius: 17px;
+    font-size: 16px;
+    line-height: 32px;
+}
+
+/* ============================================================================================================
+ * The Stats page (`docs/design/plan-16028-stats.md` § 10): the records room. The controls stand on the page's dark ground
+ * as the console's do, and a chart on the lobby's cream plaque. `public/js/stats/stats-view.js` names the marks by class.
+ * ============================================================================================================ */
+.stats {
+    margin-top: 16px;
+}
+
+.stats-problem,
+.stats-notice {
+    margin: 0 0 14px;
+    padding: 10px 14px;
+    border-left: 6px solid var(--alarm);
+    border-radius: 8px;
+    background: var(--problem);
+    color: var(--problem-ink);
+    font-weight: 600;
+}
+
+.stats-notice {
+    border-left-color: var(--warn);
+    background: var(--panel);
+    color: var(--ink);
+}
+
+.stats-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 20px;
+}
+
+.stats-choice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    color: var(--dim);
+    font-size: 13.5px;
+}
+
+.stats-choice > [role="group"] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.stats button {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.stats button[aria-pressed="true"] {
+    border-color: var(--lamp);
+    background: var(--lamp);
+    color: var(--state-ink);
+}
+
+.stats-range {
+    margin: 0 0 0 auto;
+    color: var(--dim);
+    font-size: 14px;
+}
+
+.stats-filter {
+    margin-top: 12px;
+}
+
+.stats-filter > summary {
+    width: fit-content;
+    padding: 5px 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel-2);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.stats-filter > summary:hover,
+.stats-filter[open] > summary {
+    border-color: var(--lamp-dim);
+}
+
+.stats-filter-list {
+    margin-top: 10px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+}
+
+.stats-filter-presses {
+    display: flex;
+    gap: 4px;
+}
+
+/* The sheet's own way out: a list that opens in the page is shut where it was opened. */
+#stats-filter-shut {
+    display: none;
+}
+
+.stats-filter-list > ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* An agent's name badge, on the plaque's cream. */
+.stats-filter-list label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 2px 14px 2px 10px;
+    color-scheme: light;
+    border: 1.5px solid var(--lobby-plaque-edge);
+    border-radius: 22px;
+    background: var(--lobby-plaque);
+    color: var(--lobby-plaque-ink);
+    font-size: 14px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.stats-filter-list label:has(input:not(:checked)) {
+    border-style: dashed;
+    background: var(--stats-dust);
+    color: var(--lobby-plaque-dim);
+}
+
+.stats-filter-list label:has(:focus-visible) {
+    outline: 2px solid var(--lamp);
+    outline-offset: 2px;
+}
+
+.stats-filter-list input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--stats-working);
+}
+
+.stats-face {
+    flex: none;
+    width: 34px;
+    height: 37px;
+    object-fit: contain;
+}
+
+/* No picture: an empty frame on the records room's wall. */
+.stats-face.blank {
+    box-sizing: border-box;
+    border: 1.5px dashed var(--stats-dust-edge);
+    border-radius: 10px;
+}
+
+.stats-meaning {
+    max-width: 100ch;
+    margin: 12px 0;
+    color: var(--dim);
+    font-size: 13.5px;
+}
+
+.stats-card {
+    padding: 14px 16px 12px;
+    border: 2px solid var(--lobby-plaque-edge);
+    border-radius: 16px;
+    background: var(--lobby-plaque);
+    color: var(--lobby-plaque-ink);
+}
+
+.stats-card > h2 {
+    margin: 0;
+    color: var(--lobby-plaque-ink);
+    font-size: 18px;
+}
+
+.stats-readout {
+    min-height: 1.45em;
+    margin: 4px 0;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.stats-trouble {
+    margin: 8px 0;
+    font-weight: 700;
+}
+
+.stats-offers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0;
+}
+
+.stats .dimmed > :not(.stats-table, .stats-plot),
+.stats .dimmed > .stats-plot > .stats-chart {
+    opacity: 0.45;
+}
+
+.stats-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    margin: 0 0 4px;
+    padding: 0;
+    color: var(--lobby-plaque-dim);
+    font-size: 13px;
+    list-style: none;
+}
+
+.stats-legend > li::before {
+    content: "";
+    display: inline-block;
+    box-sizing: border-box;
+    width: 22px;
+    height: 10px;
+    margin-right: 6px;
+    border-radius: 3px;
+}
+
+.stats-legend > .working::before {
+    height: 0;
+    margin-bottom: 4px;
+    border-top: 4px solid var(--stats-working);
+}
+
+.stats-legend > .helpers::before {
+    height: 0;
+    margin-bottom: 4px;
+    border-top: 4px dotted var(--stats-helpers);
+    border-radius: 0;
+}
+
+.stats-legend > .worked::before {
+    border: 1px solid var(--stats-worked-edge);
+    background: var(--stats-worked);
+}
+
+.stats-legend > .sheet::before {
+    border: 1px dashed var(--stats-dust-edge);
+    background: repeating-linear-gradient(135deg, var(--stats-dust-stripe) 0 4px, var(--stats-dust) 4px 8px);
+}
+
+.stats-chart {
+    display: block;
+    width: 100%;
+}
+
+.stats-chart text {
+    fill: var(--lobby-plaque-dim);
+    font-size: 12px;
+}
+
+.stats-rule {
+    stroke: var(--stats-rule);
+}
+
+.stats-worked {
+    fill: var(--stats-worked);
+    stroke: var(--stats-worked-edge);
+    stroke-width: 1;
+}
+
+.stats-fill {
+    fill: var(--stats-working);
+    opacity: 0.13;
+}
+
+.stats-line {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.stats-line.working {
+    stroke: var(--stats-working);
+    stroke-width: 4;
+}
+
+.stats-line.helpers {
+    stroke: var(--stats-helpers);
+    stroke-width: 3.5;
+    stroke-dasharray: 0.1 7;
+}
+
+/* A bucket only partly collected: the stretch into it thinner, and its point hollow. */
+.stats-line.partial {
+    stroke-width: 2;
+}
+
+.stats-line.dot {
+    fill: var(--stats-working);
+    stroke-width: 2;
+    stroke-dasharray: none;
+}
+
+.stats-line.helpers.dot {
+    fill: var(--stats-helpers);
+}
+
+.stats-line.partial.dot {
+    fill: var(--lobby-plaque);
+}
+
+.stats-sheet {
+    stroke: var(--stats-dust-edge);
+    stroke-dasharray: 4 4;
+}
+
+.stats-dust-ground {
+    fill: var(--stats-dust);
+}
+
+.stats-dust-stripe {
+    fill: var(--stats-dust-stripe);
+}
+
+.stats-chart > .stats-sheet-words {
+    fill: var(--lobby-plaque-ink);
+    stroke: var(--stats-dust);
+    stroke-width: 4;
+    font-weight: 700;
+    paint-order: stroke;
+}
+
+.stats-ring {
+    fill: none;
+    stroke: var(--lobby-plaque-ink);
+    stroke-width: 2;
+}
+
+.stats-table {
+    margin-top: 6px;
+    font-size: 13.5px;
+}
+
+.stats-table > summary {
+    width: fit-content;
+    cursor: pointer;
+}
+
+.stats-table-box {
+    max-height: 420px;
+    overflow: auto;
+}
+
+.stats-table :is(th, td) {
+    border-color: var(--stats-rule);
+    color: var(--lobby-plaque-ink);
+}
+
+.stats-table th[scope="row"] {
+    min-width: 11em;
+}
+
+/* The keeper and the sign it holds up: a board on a post, beside its paw. */
+.stats-figure {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 18px 0 8px;
+}
+
+.stats-figure > img {
+    flex: none;
+    width: 150px;
+    height: auto;
+    margin-right: -34px;
+}
+
+.stats-sign {
+    position: relative;
+    max-width: 34ch;
+    margin: 0 0 62px;
+    padding: 14px 18px;
+    border: 3px solid var(--scene-trim);
+    border-radius: 12px;
+    background: var(--scene-badge);
+    font-family: var(--face-display);
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.stats-sign::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 16px;
+    width: 8px;
+    height: 62px;
+    border-radius: 0 0 4px 4px;
+    background: var(--scene-trim);
+}
+
+@media (max-width: 699.98px) {
+    .stats-choice {
+        flex-wrap: wrap;
+    }
+
+    .stats-range {
+        margin-left: 0;
+    }
+
+    .stats button {
+        padding-inline: 10px;
+    }
+
+    .stats-filter > summary {
+        padding-block: 11px;
+    }
+
+    .stats-card {
+        padding-inline: 10px;
+    }
+
+    .stats-figure > img {
+        width: 112px;
+    }
+}
+
+/* ============================================================================================================
+ * The Stats page's other charts (`docs/design/plan-16028-stats.md` § 10.2): the headline tiles, *Where the time went* and the
+ * *More* panels. `public/js/stats/stats-panel-view.js` and `stats-hours.js` name the marks by class.
+ * ============================================================================================================ */
+.stats-tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+}
+
+.stats-tiles[hidden] {
+    display: none;
+}
+
+.stats-tiles > li {
+    display: grid;
+    align-content: start;
+    padding: 10px 16px 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+}
+
+.stats-tile-value {
+    color: var(--lamp);
+    font-size: 28px;
+    line-height: 1.25;
+}
+
+.stats-tile-name {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.stats-tile-more {
+    color: var(--dim);
+    font-size: 13px;
+}
+
+.stats-panel {
+    box-sizing: border-box;
+    min-width: 0;
+    margin-top: 14px;
+}
+
+.stats-more {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+    align-items: start;
+    gap: 0 14px;
+}
+
+.stats-said {
+    margin: 4px 0;
+    color: var(--lobby-plaque-dim);
+    font-size: 13px;
+}
+
+.stats-said.dimmed {
+    opacity: 0.45;
+}
+
+/* A state carries its own swatch, painted with the fill its bars have. */
+.stats-legend > .state::before {
+    content: none;
+}
+
+/* Room for two lines, so that a chart seldom moves under the pointer. */
+.stats-more .stats-readout {
+    min-height: 2.9em;
+}
+
+.stats-swatch {
+    margin-right: 6px;
+    vertical-align: -1px;
+}
+
+.stats-stack {
+    stroke: var(--lobby-plaque);
+}
+
+/* A state's fill: its ground, and the marks over it. */
+.stats-state > rect {
+    fill: var(--stats-state);
+}
+
+.stats-state > circle {
+    fill: var(--lobby-plaque);
+}
+
+.stats-state > path {
+    fill: none;
+    stroke: var(--lobby-plaque);
+    stroke-width: 1.4;
+}
+
+.stats-state.working {
+    --stats-state: var(--stats-working);
+}
+
+.stats-state.idle {
+    --stats-state: var(--stats-finished);
+}
+
+.stats-state.blocked {
+    --stats-state: var(--stats-waiting);
+}
+
+.stats-state.stalled {
+    --stats-state: var(--stats-stuck);
+}
+
+.stats-state.unsure {
+    --stats-state: var(--stats-unsure);
+}
+
+.stats-state.away {
+    --stats-state: var(--stats-dust-stripe);
+}
+
+.stats-bar,
+.stats-hour {
+    fill: var(--stats-working);
+}
+
+/* A bucket only partly collected: its bar lighter. */
+.stats-stack.partial,
+.stats-bar.partial {
+    opacity: 0.55;
+}
+
+.stats-chart > .stats-lane {
+    fill: var(--lobby-plaque-ink);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+/* ============================================================================================================
+ * The Stats page's moves (`docs/design/plan-16028-stats.md` §§ 10.3, 10.5): the overview strip, the chart under a hand, and
+ * the card a bar opens.
+ * ============================================================================================================ */
+.stats-strip {
+    margin-top: 12px;
+    overflow: hidden;
+    border: 2px solid var(--lobby-plaque-edge);
+    border-radius: 12px;
+    background: var(--lobby-plaque);
+}
+
+.stats-strip-trouble {
+    margin: 12px 0 0;
+    color: var(--dim);
+    font-size: 14px;
+}
+
+/* A finger moves a chart and its strip sideways; up and down it still scrolls the page. */
+#stats-overview,
+#stats-chart {
+    display: block;
+    width: 100%;
+    touch-action: pan-y;
+    cursor: grab;
+}
+
+#stats-overview:active,
+#stats-chart:active {
+    cursor: grabbing;
+}
+
+.stats-strip-working {
+    fill: var(--stats-working);
+    opacity: 0.55;
+}
+
+.stats-strip-words {
+    fill: var(--lobby-plaque-ink);
+    stroke: var(--lobby-plaque);
+    stroke-width: 3;
+    font-size: 12px;
+    font-weight: 600;
+    paint-order: stroke;
+    user-select: none;
+}
+
+.stats-strip-window {
+    fill: var(--stats-helpers);
+    fill-opacity: 0.16;
+    stroke: var(--stats-helpers);
+    stroke-width: 3;
+}
+
+/* The step worth a press now that the zoom has come to its end. */
+.stats button.offered {
+    border-color: var(--lamp);
+    box-shadow: 0 0 0 3px var(--lamp-dim);
+}
+
+.stats-chart:focus-visible {
+    border-radius: 8px;
+    outline: 3px solid var(--stats-helpers);
+    outline-offset: 2px;
+}
+
+/* Pressed with a pointer, its bar is ringed already. */
+.stats-chart:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.stats-sheet-waiting {
+    fill: var(--stats-dust);
+    opacity: 0.6;
+}
+
+.stats-keys {
+    margin: 4px 0 0;
+    color: var(--lobby-plaque-dim);
+    font-size: 13px;
+}
+
+.stats-by-finger {
+    display: none;
+}
+
+@media (pointer: coarse) {
+    .stats-by-mouse {
+        display: none;
+    }
+
+    .stats-by-finger {
+        display: inline;
+    }
+}
+
+.stats-plot {
+    position: relative;
+}
+
+.stats-drill {
+    position: absolute;
+    top: 8px;
+    z-index: 2;
+    box-sizing: border-box;
+    width: min(320px, 100%);
+    padding: 12px 14px;
+    border: 2px solid var(--lobby-plaque-edge);
+    border-radius: 16px;
+    background: var(--lobby-plaque);
+    box-shadow: 0 10px 26px rgb(0 0 0 / 0.32);
+    color: var(--lobby-plaque-ink);
+}
+
+.stats-drill:focus {
+    outline: none;
+}
+
+.stats-drill-when {
+    margin: 4px 48px 6px 0;
+    color: inherit;
+    font-size: 15px;
+}
+
+#stats-drill-shut {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    min-width: 44px;
+    min-height: 44px;
+    border-color: transparent;
+    background: none;
+    color: inherit;
+    font-size: 20px;
+}
+
+.stats-drill-words {
+    margin: 0 0 8px;
+    font-size: 13.5px;
+}
+
+.stats-drill > ul {
+    max-height: 264px;
+    margin: 0 0 8px;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.stats-drill li > button {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 3px 8px;
+    border-color: transparent;
+    background: none;
+    color: inherit;
+    text-align: left;
+}
+
+.stats-drill li > button:is(:hover, :focus-visible) {
+    border-color: var(--stats-working);
+    background: var(--stats-worked);
+}
+
+.stats-drill .stats-face {
+    grid-row: span 2;
+}
+
+.stats-drill li span {
+    overflow-wrap: anywhere;
+}
+
+.stats-drill-figure {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+#stats-drill-finer {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+    font-size: 13px;
+    min-height: 44px;
+}
+
+/* ============================================================================================================
+ * The Stats page in a small window (`docs/design/plan-16028-stats.md` § 10.5): a phone upright and a phone on its side.
+ * `public/js/stats/stats-sheet.js` asks about the same two sizes.
+ * ============================================================================================================ */
+@media (max-width: 899.98px) {
+    .stats-tiles > li {
+        padding-inline: 12px;
+    }
+
+    .stats-tile-value {
+        font-size: 22px;
+    }
+}
+
+@media (max-width: 699.98px), (max-height: 440px) {
+    .stats :is(button, summary) {
+        box-sizing: border-box;
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .stats summary {
+        padding-block: 11px;
+    }
+}
+
+@media (max-width: 699.98px) {
+    /* Five steps in one row of a window 390 px wide. */
+    .stats-choice button {
+        padding-inline: 7px;
+    }
+
+    .stats-tiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .stats-filter-list,
+    .stats-drill {
+        position: fixed;
+        z-index: 30;
+        inset: auto 0 0;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        width: auto;
+        max-height: 60dvh;
+        margin: 0;
+        border-width: 2px 0 0;
+        border-radius: 16px 16px 0 0;
+        box-shadow: 0 -10px 26px rgb(0 0 0 / 0.32);
+    }
+
+    /* Beside its bar in a wider window: the place `stats-drill.js` writes on it. */
+    .stats-drill {
+        left: 0 !important;
+    }
+
+    .stats-filter-presses {
+        flex: none;
+    }
+
+    #stats-filter-shut {
+        display: inline-flex;
+        justify-content: center;
+        margin-left: auto;
+        border-color: transparent;
+        background: none;
+        font-size: 20px;
+    }
+
+    .stats-filter-list > ul,
+    .stats-drill > ul {
+        flex: 0 1 auto;
+        min-height: 0;
+        max-height: none;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    /* The chart is scrolled to stand over its sheet. */
+    .stats-plot {
+        scroll-margin-bottom: 60dvh;
+    }
+}
+
+/* A window too short for the whole card: it is held to the window, and its list scrolls. */
+@media (min-width: 700px) and (max-height: 440px) {
+    .stats-drill {
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100dvh - 16px);
+        scroll-margin-block: 8px;
+    }
+
+    .stats-drill > ul {
+        min-height: 0;
+    }
+
+    .stats-drill > :not(ul) {
+        flex: none;
     }
 }

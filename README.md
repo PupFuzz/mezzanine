@@ -44,7 +44,7 @@ posts the JSON. No model is asked to describe itself.
 https://github.com/PupFuzz/mezzanine."* — on Linux, Windows or macOS.
 
 **Agent: read [`fleet-reporter/AGENT-INSTALL.md`](fleet-reporter/AGENT-INSTALL.md) and follow it.** It asks the
-user one thing, where they saved or copied the seat's token file from the site's Seat tokens page, and runs:
+user one thing, where they saved or copied the seat's token file from the site's Agent tokens page, and runs:
 
 ```bash
 git clone --depth 1 https://github.com/PupFuzz/mezzanine ~/.local/src/mezzanine
@@ -64,7 +64,7 @@ server/                     the Laravel host + MFA-gated shell   ← exists
 server/public/js/            the pages' ES modules — floor/, lobby/, desk/, wire/ (the camera: wire/camera.js)
 resources/characters/       the creature generator (first-party, vector) ← exists
 resources/floor/            the floor's themes (first-party, vector), its tileset of kinds and the shipped default map ← exists
-fleet-reporter/             cross-platform hook bundle + its installer (install.js), reference and agent guide
+fleet-reporter/             cross-platform hook bundle + its installer (install.js, install/), reference and agent guide
 docs/                       design notes, feed schema, CHANGELOG, ATTRIBUTION
 docs/changelog/             archived releases, one file per tag (v0.2.0.md, …)
 docs/changelog.d/           one changelog note per unreleased change, gathered by the release
@@ -327,7 +327,9 @@ who does not want that property leaves `MAIL_MAILER` unconfigured and the path s
 ### The admin console
 
 `/admin`, behind the same session + second factor as the dashboard, **for operators only** — an
-observer is refused it with a `403` and the dashboard does not link it (card#9415). It carries **users** (create,
+observer is refused it with a `403` and the dashboard does not link it (card#9415). It opens on an overview:
+a card for each part of it, with how many it holds and what waits on an operator — a room on no floor, an
+agent whose reporter needs an update, a token never used. It carries **users** (create,
 edit, retire), **agents** (read seat state, the `mezzanine:retire` operator act, the *Room* control that
 moves a seat between rooms, and the **retired seats** record — a removed seat's desk goes from the floor
 immediately, so the console is where *who retired it, when and why* lives, `card#9078`), **rooms** (create,
@@ -335,7 +337,7 @@ rename and retire the rooms seats are placed in, `card#13117`), **floors** (name
 floors of the building and put rooms on them, `card#13117`), **room maps** (each room's Tiled map: how
 many desks it has and where they sit, `card#9085`), the **building layout** (which rooms share a
 floor, what each floor is called, and where each room is drawn on a planned one, `card#9208`) and
-**seat tokens** (issue a seat's reporter token, shown once to copy, and revoke one later,
+**agent tokens** (issue a seat's reporter token, shown once to copy, and revoke one later,
 `card#12331`).
 Pinning a named seat to a chosen desk was ruled out on `card#9071` (2026-09-12) because it would
 store a fact `docs/design/FLOOR.md § 3.2` derives — and a desk object carrying any property but
@@ -375,7 +377,7 @@ the first time an account must exist that may NOT administer other accounts — 
 with the operator's ruling on card#9415. `server/routes/admin.php` carries the same account beside
 the middleware.
 
-**A seat is added on the Seat tokens page** (`/admin/tokens`, card#12331). It asks for your password
+**A seat is added on the Agent tokens page** (`/admin/tokens`, card#12331). It asks for your password
 again before it opens. Type the seat id — one name for the whole site (card#13117): a new id creates the
 seat, in no room, and an id that is already live is a **re-issue** for that seat, which the page says
 with the seat's room and last receipt — and the page shows the seat's reporter token once, with a *Save token file* button that saves it as
@@ -386,7 +388,7 @@ batch (`docs/design/FLOOR.md § 3.4`) — a new seat under *unassigned*, on a fl
 is placed in a room. A seat that already holds a token gets a second one beside it,
 which is a rotation: revoke the old prefix on the same page once the seat's config holds the new one.
 A revoked token is refused on the seat's next request, and the list keeps who revoked it and when;
-a revocation takes no reason. A retired seat is refused a token; its replacement takes a new seat id. The same act runs from a
+a revocation takes no reason. Retiring an agent revokes all its tokens for good. A retired seat is refused a token; its replacement takes a new seat id. The same act runs from a
 shell as `php artisan mezzanine:ingest-token:issue <seat_id>` and
 `mezzanine:ingest-token:revoke <prefix>`.
 
@@ -414,6 +416,14 @@ reload and re-apply the edit.
 is at `/floor/the-burrow`. A floor's `aliases` keep the addresses it had before a rename, so old links redirect
 to it; a link naming a room reaches the floor that holds the room. A room no floor places is drawn on the
 **Unassigned** floor, last in the directory, until it is placed.
+
+**A floor can be left on a screen across the room**: add `?wall=1` to the lobby's address (`/dashboard?wall=1`) or to a
+floor's, 2-D or 3-D, in a signed-in browser. Tick **Remember me** when you sign that
+browser in: a reload after the screen has slept or the server has been out of reach then gets back in, where without it
+the reload can land on the sign-in page. Sign the screen in with an **observer** account, because whoever reaches its
+keyboard has that account, with no password or code asked, for up to 400 days; **Sign out everywhere else** on the
+recovery codes page, pressed in another browser signed in to the same account, ends it. The controls are put away, the page tours the floors with somebody on them
+every 30 seconds, and it stays where an agent needs a person. Escape leaves. `docs/design/FLOOR.md` § 4.4 has the rules.
 
 **Floors are named and given rooms on the Floors page** (`/admin/building`, card#13117). A floor is created with a
 name, a theme and its first room, since a floor always holds one; the name field shows the address the name will

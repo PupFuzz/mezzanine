@@ -5,59 +5,24 @@ namespace Tests\Feature\Admin;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\View;
+use Tests\Feature\Support\CapturesTheLog;
 use Tests\Feature\Support\DrivesTheSeatTokensPage;
 use Tests\TestCase;
 
 /**
- * ⛔ CANON #20 ON THE SEAT TOKENS PAGE (card#12331): the plaintext a token issue shows once must not
+ * ⛔ CANON #20 ON THE AGENT TOKENS PAGE (card#12331): the plaintext a token issue shows once must not
  * reach a log line, the session store or any `ingest_tokens` column — and a render that fails AFTER
  * the token was minted must not write a prefix of it into the log through an exception trace.
  *
  * ⚠ EVERY "ABSENT" BELOW HAS A CONTROL BESIDE IT that proves the surface was live and could have
- * carried the value — `AuthSecretsNeverSurfaceTest`'s rule: "no secret in the log" and "no log" are
- * the same bytes.
+ * carried the value; `CapturesTheLog` holds the log's.
  */
 class SeatTokenNeverSurfacesTest extends TestCase
 {
+    use CapturesTheLog;
     use DrivesTheSeatTokensPage;
     use RefreshDatabase;
-
-    private string $logFile;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->logFile = tempnam(sys_get_temp_dir(), 'mezzanine-seat-token-').'.log';
-
-        config([
-            'logging.default' => 'single',
-            'logging.channels.single' => ['driver' => 'single', 'path' => $this->logFile, 'level' => 'debug'],
-        ]);
-
-        Log::forgetChannel();
-    }
-
-    protected function tearDown(): void
-    {
-        @unlink($this->logFile);
-
-        parent::tearDown();
-    }
-
-    private function log(): string
-    {
-        Log::error('canary-line-proving-this-file-is-live');
-
-        $contents = is_file($this->logFile) ? (string) file_get_contents($this->logFile) : '';
-
-        $this->assertStringContainsString('canary-line-proving-this-file-is-live', $contents,
-            'the log capture is not live, so nothing below is a measurement');
-
-        return $contents;
-    }
 
     public function test_an_issued_token_reaches_no_log_line(): void
     {

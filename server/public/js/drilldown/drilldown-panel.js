@@ -25,7 +25,8 @@
  * copies of the ten members are fresher readings of an unchanged state. The panel takes them, with
  * that row's stamp: that is how the transport block is RE-STAMPED BY EACH POLL rather than ticked
  * (AT-D3-6's panel half) while the protocol's own map keeps its rule whole. A row at a LOWER version is
- * an older state and is never taken.
+ * an older state and is never taken. `task` is taken the same way for its `as_of`: every poll of an unchanged board
+ * card moves that time and leaves the version alone (D2 § 6.5), so the held row's would name an earlier answer.
  *
  * ⛔ A RETIRED SEAT HAS NO PANEL. § 3.5: "the drill-down goes with the desk"; AT-D3-16: "the drill-down
  * for it, if open, closes". The protocol's one removal is journalled (`seat.removed`) and the panel
@@ -39,11 +40,15 @@
 
 import { correctedNowMs, wireMs } from '../wire/duration.js';
 import { failed } from '../wire/fleet-client.js';
+import { NEWEST_ROWS } from './card-model.js';
 import { drillDownModel } from './drilldown-model.js';
 import { keyOf } from '../wire/seat-key.js';
 
-/** § 4.3's three `fetch-fresh` blocks — the nested objects whose members are among D2 § 6.5's ten. */
-const FRESH_BLOCKS = Object.freeze(['delivery', 'reporter', 'derivation']);
+/**
+ * The members a later row at the SAME version brings fresher: § 4.3's three `fetch-fresh` blocks — the nested objects
+ * whose members are among D2 § 6.5's ten — and `task`, for a board card's `as_of`.
+ */
+const FRESH_BLOCKS = Object.freeze(['delivery', 'reporter', 'derivation', 'task']);
 
 export class DrillDownPanel {
     #client;
@@ -63,10 +68,13 @@ export class DrillDownPanel {
     /** Every timeline page that answered, merged: `{ events, next_before }`, or `null` before one. */
     #timeline = null;
 
+    /** Whether the viewer has asked for more of the activity than the newest rows of it. */
+    #allActivity = false;
+
     /** § 9 F10: `{ status }` of the timeline request that failed, until one succeeds. */
     #timelineFailure = null;
 
-    /** block → `{ value, stamp, version }` — the `fetch-fresh` block as last delivered. */
+    /** block → `{ value, stamp, version }` — each of `FRESH_BLOCKS` as last delivered. */
     #fresh = new Map();
 
     /** The requests in flight, so a retry or a page never doubles one. */
@@ -121,6 +129,7 @@ export class DrillDownPanel {
         this.#detail = null;
         this.#detailFailure = null;
         this.#timeline = null;
+        this.#allActivity = false;
         this.#timelineFailure = null;
         this.#fresh = new Map();
         this.#inFlight = new Set();
@@ -144,9 +153,16 @@ export class DrillDownPanel {
         await Promise.all(work);
     }
 
-    /** § 4.3: the window is "paginated with `before` on scroll" — the server's own `next_before`. */
+    /** § 4.3's *Older activity*: every row held, and once those are shown the page after them — the server's `next_before`. */
     async more() {
         const before = this.#timeline?.next_before ?? null;
+        const unseen = !this.#allActivity && (this.#timeline?.events.length ?? 0) > NEWEST_ROWS;
+
+        this.#allActivity = true;
+
+        if (unseen) {
+            return;
+        }
 
         if (this.#target !== null && before !== null) {
             await this.#loadTimeline(before);
@@ -245,6 +261,7 @@ export class DrillDownPanel {
                 detail_failure: this.#detailFailure,
                 detail_pending: this.#detail === null && this.#inFlight.has('detail'),
                 timeline_failure: this.#timelineFailure,
+                all_activity: this.#allActivity,
             }),
             // Whether the detail response is still out — the sections that need it are not yet
             // *unavailable*, they are waiting (§ 9 F11 names a FAILED request, not a pending one).

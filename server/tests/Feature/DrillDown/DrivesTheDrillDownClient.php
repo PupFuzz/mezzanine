@@ -62,14 +62,13 @@ trait DrivesTheDrillDownClient
      *
      * ⛔ `strpos` RESULTS ARE CHECKED BEFORE THEY ARE USED AS BOUNDS. A renamed header answers
      * `false`, and `false` in arithmetic is `0` — which silently hands the parse the whole
-     * document from its start. `DurationFormatMatchesTheDocumentTest`'s CONTROL 1 plants that
-     * rename and requires this to stop returning rows.
+     * document from its start.
      *
      * @return list<array{string, string}>
      */
-    protected function documentDurations(?string $md = null): array
+    protected function documentDurations(): array
     {
-        $md ??= $this->floorMd();
+        $md = $this->floorMd();
         $open = strpos($md, self::S24_TABLE);
 
         if ($open === false) {
@@ -136,6 +135,7 @@ trait DrivesTheDrillDownClient
             'activity_state' => 'working',
             'unknown_reason' => null,
             'api_error_type' => null,
+            'stalled_since' => null,
             'blocked_since' => null,
             'action' => [
                 'call_id' => '01K3TA4E5F6G7H8J9K0M1N2P3Q',
@@ -238,7 +238,6 @@ trait DrivesTheDrillDownClient
                 'title' => $last ? null : 'draft the D1 event schema',
                 'subagent_type' => 'coder',
                 'opened_at' => '2026-08-23T14:23:31.004Z',
-                'orphan_due_at' => '2026-08-23T15:23:31.004Z',
             ];
         }
 
@@ -261,7 +260,6 @@ trait DrivesTheDrillDownClient
                     'title' => null,
                     'subagent_type' => null,
                     'opened_at' => '2026-08-23T14:23:09.882Z',
-                    'orphan_due_at' => '2026-08-23T14:38:09.882Z',
                 ],
                 // A call the INTERN is running. It is what § 5.2's stated predicate selects and
                 // what § 8's label rows cannot draw: no title, no type, ever.
@@ -275,7 +273,6 @@ trait DrivesTheDrillDownClient
                     'title' => null,
                     'subagent_type' => null,
                     'opened_at' => '2026-08-23T14:24:02.500Z',
-                    'orphan_due_at' => '2026-08-23T14:39:02.500Z',
                 ],
             ],
             'attention' => null,

@@ -48,7 +48,7 @@ class TheIngestReadsNoInstallIdTest extends IngestTestCase
             ->assertJsonPath('expected_seat_id', self::SEAT)
             ->assertJsonMissingPath('expected_install_id');
 
-        $this->assertSame(1, $this->seatCounter('batches_refused.identity_mismatch'));
+        $this->assertSame(1, $this->counter('batches_refused.identity_mismatch'));
         $this->assertSame(0, $this->storedEvents());
     }
 }

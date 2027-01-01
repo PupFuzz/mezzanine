@@ -30,7 +30,7 @@
 
     ⭐ THE ROOM IS DRAWN (Appendix B row 14, card#7341 step 11): `#floor-drawing` holds the SVG
     `public/js/floor/painter.js` paints from the floor screen's scene (`floor/scene.js`) — tiles,
-    desks, the band, the thread line — and `#floor-art` is § 9 F14's strip line. The band's
+    desks, the band, the thread line. The band's
     elevator is the floor's ride control (§ 4.5, card#11795): the painter draws it as a button,
     and its cab is `#floor-cab` below (`partials/ride-cab.blade.php`).
 
@@ -40,11 +40,11 @@
     camera frames it — the wheel or a two-finger scroll to pan, Ctrl+wheel or a pinch to zoom
     about the pointer, one finger or the mouse to drag to pan (the operator's ruling of 2026-10-01 on
     card#11045), `+`/`-` or `#floor-zoom-in`/`#floor-zoom-out` to zoom about the centre, the arrow
-    keys to pan, `#floor-fit` to frame the whole floor, and the whole-building link to `/`, § 4.4's
-    lobby route; `#floor-hint`, under the drawing, says so in a line. Below the drawing `#floor-desks` is § 4.5's list view, the desks as text beside the
+    keys to pan and `#floor-fit` to frame the whole floor; `#floor-hint`, under the drawing, says so in a
+    line. Below the drawing `#floor-desks` is § 4.5's list view, the desks as text beside the
     drawing: each desk's row (Appendix B row 15, slice A: `public/js/desk/desk-list.js`), every
-    fact the desk model emits as lines of text, in the first of the sections below the room,
-    each a <details> closed by default (card#11045). The status strip, the failure statements, the
+    fact the desk model emits as lines of text, in the roster's last part, a <details>
+    closed by default like the sections below it (card#11045). The problem lines, the failure statements, the
     camera row and the sign-in prompt are page chrome outside the camera; the page chrome's look and
     the drawing's height are `public/css/mezzanine.css`'s.
 --}}
@@ -52,34 +52,8 @@
     {{-- § 9 F8: "a full-width banner", above everything else on the floor. --}}
     <p id="floor-banner" role="alert" hidden></p>
 
-    {{--
-        § 5.5 / § 4.2: the persistent status strip — the client talking about itself, then the fleet's
-        indicators (never aggregated, § 5.3), then the room render's clock and sky (§ 4.2) — one row of
-        chips in clusters (card#11045 PR-A).
-    --}}
-    <section class="floor-strip" aria-labelledby="floor-strip-heading">
-        <h2 id="floor-strip-heading" class="visually-hidden">Status — this page's own connection, and the fleet's</h2>
-        <div class="floor-chips">
-            <p id="floor-feed">feed: waiting for the stream</p>
-            <p id="floor-connection">stream: waiting for the stream</p>
-            <p id="floor-resyncs">resyncs: waiting for the stream</p>
-            <p id="floor-last-message" hidden></p>
-            {{-- § 9 F14: *some art failed to load*, only while it is true. --}}
-            <p id="floor-art" hidden></p>
-        </div>
-        <div class="floor-chips">
-            <p id="floor-store">store: waiting for the fleet snapshot</p>
-            <p id="floor-derivation">derivation: waiting for the fleet snapshot</p>
-            <p id="floor-sweep">sweep: waiting for the fleet snapshot</p>
-            <p id="floor-ingest">ingest: waiting for the fleet snapshot</p>
-        </div>
-        {{-- § 4.2's one room render: the wall clock and the windows' sky, the viewer's own time — and the zone every stamp on the page is shown in (card#9446). --}}
-        <div class="floor-chips">
-            <p id="floor-clock" aria-label="clock not set">clock not set — waiting for a live feed</p>
-            <p id="floor-sky">sky not set — waiting for a live feed</p>
-            @include('partials.zone-note')
-        </div>
-    </section>
+    {{-- § 5.5: the health line's problems that no other element here prints, each a whole sentence. --}}
+    <ul id="floor-problems" class="problems" role="alert" hidden></ul>
 
     {{-- § 9 F4/F5: the store statement, over the floor it kept or in words on a cold start. --}}
     <p id="floor-statement" role="status" hidden></p>
@@ -95,8 +69,8 @@
 
     {{--
         The camera row: the floor's name, and Appendix B row 15's camera controls — zoom in and out
-        about the drawing's centre, the fit-floor control and the whole-building link, shown only while
-        the drawn floor is. OUTSIDE the drawing, so no control ever covers a desk at fit (card#11045).
+        about the drawing's centre and the fit-floor control, shown only while the drawn floor is.
+        OUTSIDE the drawing, so no control ever covers a desk at fit (card#11045).
     --}}
     <div class="floor-camera-row">
         <h2 id="floor-name">The floor {{ $floor }} — waiting for the building layout</h2>
@@ -104,7 +78,6 @@
             <button type="button" id="floor-zoom-in" hidden>Zoom in</button>
             <button type="button" id="floor-zoom-out" hidden>Zoom out</button>
             <button type="button" id="floor-fit" hidden>Fit the floor</button>
-            <a class="pill" href="{{ url('/') }}">Lobby</a>
             {{--
                 The other drawing of THIS floor (card#13033 stage 2, the operator's answer Q3 A: the 3-D floor beside
                 the 2-D page first): *3D* from the 2-D page, *2D* back from the 3-D one.
@@ -117,6 +90,12 @@
         </nav>
     </div>
 
+    {{--
+        THE ROOM AND ITS ROSTER, over one box (§ 4.2): `floor-page.js` puts the roster under the drawing, in a strip under
+        it or beside it (`data-dock`), whichever leaves the drawing the most room, and stacks it as a list where there is
+        no room for a choice (`data-stacked`). The three places are the sheet's (`public/css/mezzanine.css`).
+    --}}
+    <div id="floor-shared" class="floor-shared" data-dock="under" data-stacked="false">
     {{--
         Appendix B row 14's room drawing — the painter's SVG, empty until the art modules answer —
         under row 15's camera. ⛔ ITS SIZE IS THE PAGE CHROME SHEET's (`public/css/mezzanine.css`): the
@@ -137,7 +116,7 @@
                 `aria-hidden` — and the labels' layer, which `CSS2DRenderer` positions each label element in, in
                 reading order. The camera's pointer is `OrbitControls`' on this element; its keys are the house
                 wire's, offered as on the 2-D page. `#floor3d-webgl` is § 7's statement for a floor not drawn in
-                3-D and `#floor3d-why` its reason — no WebGL 2, or what `floor3d/main.js` writes there — and `#floor3d-focus` names the desk a keyboard focus moved the camera to. `#floor3d-marks`
+                3-D and `#floor3d-why` its reason — no WebGL 2, or what `floor3d/main.js` writes there — with `#floor3d-recover` shown where the browser lost its graphics; `#floor3d-focus` names the desk a keyboard focus moved the camera to. `#floor3d-marks`
                 is the layer the marks over the bodies stand in — the sleeper's z's and a state marker (each
                 `aria-hidden`: the chip and the status carry the state), and a walker's thought — apart from the
                 desks' labels so their layer stays in reading order.
@@ -147,11 +126,16 @@
                 <div id="floor3d-labels" class="floor3d-labels"></div>
                 <div id="floor3d-marks" class="floor3d-labels"></div>
             </div>
-            <p id="floor3d-webgl" role="status" hidden><span id="floor3d-why">This browser offers no WebGL 2</span>, so this floor is not drawn in 3-D here. It is drawn as a picture on <a href="{{ route('floor', ['floor' => $floor]) }}">the 2-D floor page</a>, and every desk is listed below.</p>
+            <p id="floor3d-webgl" role="status" hidden><span id="floor3d-why">This browser offers no WebGL 2</span>, so this floor is not drawn in 3-D here. It is drawn as a picture on <a href="{{ route('floor', ['floor' => $floor]) }}">the 2-D floor page</a>, and every desk is listed below.<span id="floor3d-recover" hidden> If the 3-D view does not come back by itself, reload this page.</span></p>
             <p id="floor3d-focus" class="visually-hidden" role="status"></p>
         @else
             <div id="floor-drawing" role="group" aria-label="the room drawing" data-dimmed="false"></div>
+            {{-- § 4.2's name tags, over the drawing and moved with its camera (`public/js/floor/desk-overlay.js`). --}}
+            <div id="floor2d-tags" class="floor-tags" aria-hidden="true" data-mode="off"></div>
         @endif
+
+        {{-- § 4.2's peek card: a desk's roster card beside it, while the mouse or the keyboard is on the desk. --}}
+        <div id="floor-peek" class="floor-peek agent-face" aria-hidden="true" hidden></div>
 
         {{--
             The camera's gestures in one line (card#11045, § 4.5), offered with the camera's controls —
@@ -170,7 +154,7 @@
         {{--
             § 4.3's DRILL-DOWN — Appendix B row 10: a panel over the floor, opened by selecting a desk
             and closed back to it, with no stream of its own. A card over the ROOM — inside the drawing's
-            stage, below the strip and the camera row, so the health chips and the camera's controls stay
+            stage, below the camera row, so the camera's controls stay
             in view while it is open — and inside none of the sections below the room (card#11045, design
             review r3 MINOR-6, PR review r1 MINOR-2). `/floor/{floor}/{seat_id}` serves this
             same page with the seat segment as data (§ 4.4).
@@ -184,20 +168,30 @@
             parts, and the sheet draws the separator between the ones that show.
         --}}
         <section id="floor-panel" aria-labelledby="floor-panel-heading" tabindex="-1" hidden>
-            <h3 id="floor-panel-heading">Desk <span data-panel-seat></span> — <span data-panel-floor></span></h3>
-            <p><button type="button" id="floor-panel-close">Close — back to the floor</button>
-               <button type="button" id="floor-panel-retry" hidden>Retry what could not be loaded</button></p>
-            <p data-panel-clock role="status" hidden></p>
-            <p>State: <span data-panel-state></span> — <span data-panel-line></span></p>
-            <p data-panel-currency hidden></p>
-            <p data-panel-note hidden></p>
-            <p hidden>Desk: <span data-panel-desk></span></p>
-            <p data-panel-unrecognised-heading hidden></p>
-            <ul data-panel-unrecognised hidden></ul>
+            <div class="panel-head">
+                <img data-panel-portrait class="panel-portrait" alt="" hidden>
+                <h3 id="floor-panel-heading"><span class="visually-hidden">Desk</span> <span data-panel-seat></span> <span class="visually-hidden">—</span> <span data-panel-floor></span></h3>
+                <button type="button" id="floor-panel-close" aria-label="Close — back to the floor">✕</button>
+                <p class="agent-face"><span data-panel-chip class="roster-chip"></span> <span data-panel-plain-line></span></p>
+            </div>
+            <p class="panel-retry"><button type="button" id="floor-panel-retry" hidden>Retry what could not be loaded</button></p>
 
-            <h4>Current task</h4>
-            <p><span data-panel-task></span> <span data-panel-task-ref hidden></span></p>
-            <p>answered by <span data-panel-task-source></span> <span data-panel-task-degraded hidden></span></p>
+            <div class="panel-warnings">
+                <ul data-panel-flags hidden></ul>
+                <p data-panel-note hidden></p>
+                <p data-panel-clock role="status" hidden></p>
+                <p data-panel-unrecognised-heading hidden></p>
+                <ul data-panel-unrecognised hidden></ul>
+            </div>
+
+            <h4>Task</h4>
+            <p class="panel-task" data-panel-task></p>
+            <p class="panel-parts"><span data-panel-task-ref hidden></span> <span data-panel-task-from hidden></span> <span hidden>last answered <span data-panel-task-asof></span></span> <span data-panel-task-degraded hidden></span></p>
+            <p hidden><a data-panel-console target="_blank" rel="noopener noreferrer" hidden></a></p>
+
+            <h4>Doing now</h4>
+            <p data-panel-doing></p>
+            <p class="panel-parts"><span data-panel-action-elapsed></span> <span data-panel-open-calls hidden></span></p>
 
             {{--
                 BOARD-TASK § 15.10's COMPOSE BLOCK (card#9417) — an OPERATOR's only. ⛔ UNDER `@can('operate')`,
@@ -211,7 +205,7 @@
             @can('operate')
                 <form data-panel-compose data-compose-refusal="{{ ($composeRefusal ?? null)?->class ?? '' }}" data-compose-key="{{ ($composeRefusal ?? null)?->key ?? '' }}">
                     @csrf
-                    <h4>Say something to this desk</h4>
+                    <h4>Say something to this agent</h4>
                     <p data-panel-compose-target></p>
                     <p><textarea data-panel-compose-text rows="3" aria-label="the message" hidden></textarea></p>
                     <p><button type="button" data-panel-compose-post hidden></button></p>
@@ -219,85 +213,118 @@
                 </form>
             @endcan
 
-            <h4>Latest step</h4>
-            <p data-panel-step></p>
-            <p hidden>for: <span data-panel-step-purpose></span></p>
-            <p hidden>file: <span data-panel-step-file></span></p>
-
-            <h4>Current action</h4>
-            <p data-panel-action></p>
-            <p class="panel-parts"><span>started <span data-panel-action-started></span></span> <span data-panel-action-elapsed></span> <span>scope <span data-panel-action-scope></span></span></p>
-            <p data-panel-open-calls hidden></p>
-            <p data-panel-monitor></p>
-            <p>last: <span data-panel-last-kind></span></p>
-
             <h4>Context</h4>
             <p><meter data-panel-context-bar min="0" max="100" hidden></meter> <span data-panel-context></span></p>
-            <p class="panel-parts"><span data-panel-context-tokens></span> <span data-panel-context-source></span> <span data-panel-context-age></span></p>
 
-            <h4>Interns</h4>
-            <p>open: <span data-panel-interns-open></span></p>
+            <h4>Helpers</h4>
+            <p hidden><span data-panel-interns-open></span> open</p>
             <p data-panel-interns-statement hidden></p>
             <ul data-panel-interns hidden></ul>
 
             <h4>Recent activity</h4>
             <p data-panel-activity-statement hidden></p>
-            <ol data-panel-activity hidden></ol>
+            <p data-panel-activity-clock hidden></p>
+            <ol data-panel-activity-plain hidden></ol>
             <p><button type="button" id="floor-panel-more" hidden>Older activity</button></p>
 
-            <h4>Transport — <span data-panel-transport-asof></span></h4>
-            <p class="panel-parts"><span>receipt: <span data-panel-receipt></span></span> <span>quiet: <span data-panel-quiet></span></span> <span>heartbeat age: <span data-panel-heartbeat></span></span></p>
-            <p>no data since <span data-panel-no-data-since></span></p>
-            <p data-panel-skew hidden></p>
-            <p>spool lag (events): <span data-panel-spool></span> · oldest unsent: <span data-panel-oldest-unsent></span></p>
-            <p class="panel-parts"><span>sequence epoch <span data-panel-seq-epoch></span></span> <span>last sequence <span data-panel-last-seq></span></span></p>
+            {{-- The readings as the wire carries them, for whoever is looking for a fault: closed until the viewer opens it, and left as they put it while the page is open. --}}
+            <details class="panel-details">
+                <summary>Details — <span data-panel-details-note></span></summary>
 
-            <h4>Derivation — <span data-panel-derivation-asof></span></h4>
-            <p data-panel-lag></p>
-            <p class="panel-parts"><span>computed <span data-panel-computed-at></span></span> <span>cursor <span data-panel-cursor></span></span></p>
+                @can('operate')
+                    <p hidden>Message: <span data-panel-compose-target-full></span></p>
+                    <p hidden>Last message: <span data-panel-compose-receipt-full></span></p>
+                @endcan
 
-            <h4>Reporter — <span data-panel-reporter-asof></span></h4>
-            <p>version <span data-panel-reporter-version></span> · platform <span data-panel-reporter-platform></span> · uptime <span data-panel-uptime></span></p>
-            <p data-panel-enabled hidden></p>
-            <ul data-panel-selftest hidden></ul>
+                <h4>Desk</h4>
+                <p>State: <span data-panel-state></span> — <span data-panel-line></span></p>
+                <p data-panel-currency hidden></p>
+                <p hidden>Desk: <span data-panel-desk></span></p>
 
-            <h4>Badges</h4>
-            <p data-panel-badges-since hidden></p>
-            <ul data-panel-badges hidden></ul>
+                <p hidden>answered by <span data-panel-task-source></span></p>
 
-            <h4>Session</h4>
-            <p data-panel-session></p>
-            <p class="panel-parts"><span>started <span data-panel-session-started></span></span> <span>source <span data-panel-session-source></span></span></p>
-            <p class="panel-parts"><span>project <span data-panel-session-project></span></span> <span>harness <span data-panel-session-harness></span></span> <span>model <span data-panel-model></span></span></p>
-            <p hidden><a data-panel-console target="_blank" rel="noopener noreferrer" hidden></a></p>
+                <h4>Current action</h4>
+                <p>latest step: <span data-panel-step></span></p>
+                <p hidden>for: <span data-panel-step-purpose></span></p>
+                <p hidden>file: <span data-panel-step-file></span></p>
+                <p>newest open call: <span data-panel-action></span></p>
+                <p class="panel-parts"><span>started <span data-panel-action-started></span></span> <span>scope <span data-panel-action-scope></span></span></p>
+                <p data-panel-monitor></p>
+                <p>last: <span data-panel-last-kind></span></p>
 
-            <h4>Counters — <span data-panel-counters-asof></span></h4>
-            <ul data-panel-counters hidden></ul>
-            <p data-panel-reporter-counters-since hidden></p>
-            <p data-panel-reporter-counters-statement hidden></p>
-            <ul data-panel-reporter-counters hidden></ul>
-            <p data-panel-predicates-statement hidden></p>
-            <ul data-panel-predicates hidden></ul>
+                <h4>Context sample</h4>
+                <p class="panel-parts"><span data-panel-context-tokens></span> <span data-panel-context-source></span> <span data-panel-context-age></span></p>
 
-            <h4>Raw</h4>
-            <p class="panel-parts"><span>state_version <span data-panel-state-version></span></span> <span>seq_epoch <span data-panel-raw-seq-epoch></span></span> <span>last_seq <span data-panel-raw-last-seq></span></span></p>
+                <h4>Recent activity — full rows</h4>
+                <ol data-panel-activity hidden></ol>
+
+                <h4>Transport — <span data-panel-transport-asof></span></h4>
+                <p class="panel-parts"><span>receipt: <span data-panel-receipt></span></span> <span>quiet: <span data-panel-quiet></span></span> <span>heartbeat age: <span data-panel-heartbeat></span></span></p>
+                <p>no data since <span data-panel-no-data-since></span></p>
+                <p data-panel-skew hidden></p>
+                <p>spool lag (events): <span data-panel-spool></span> · oldest unsent: <span data-panel-oldest-unsent></span></p>
+                <p class="panel-parts"><span>sequence epoch <span data-panel-seq-epoch></span></span> <span>last sequence <span data-panel-last-seq></span></span></p>
+
+                <h4>Derivation — <span data-panel-derivation-asof></span></h4>
+                <p data-panel-lag></p>
+                <p class="panel-parts"><span>computed <span data-panel-computed-at></span></span> <span>cursor <span data-panel-cursor></span></span></p>
+
+                <h4>Reporter — <span data-panel-reporter-asof></span></h4>
+                <p>version <span data-panel-reporter-version></span> · platform <span data-panel-reporter-platform></span> · uptime <span data-panel-uptime></span></p>
+                <p data-panel-enabled hidden></p>
+                <ul data-panel-selftest hidden></ul>
+
+                <h4>Badges</h4>
+                <p data-panel-badges-since hidden></p>
+                <ul data-panel-badges hidden></ul>
+
+                <h4>Session</h4>
+                <p data-panel-session></p>
+                <p class="panel-parts"><span>started <span data-panel-session-started></span></span> <span>source <span data-panel-session-source></span></span></p>
+                <p class="panel-parts"><span>project <span data-panel-session-project></span></span> <span>harness <span data-panel-session-harness></span></span> <span>model <span data-panel-model></span></span></p>
+
+                <h4>Counters — <span data-panel-counters-asof></span></h4>
+                <ul data-panel-counters hidden></ul>
+                <p data-panel-reporter-counters-since hidden></p>
+                <p data-panel-reporter-counters-statement hidden></p>
+                <ul data-panel-reporter-counters hidden></ul>
+                <p data-panel-predicates-statement hidden></p>
+                <ul data-panel-predicates hidden></ul>
+
+                <h4>Raw</h4>
+                <p class="panel-parts"><span>state_version <span data-panel-state-version></span></span> <span>seq_epoch <span data-panel-raw-seq-epoch></span></span> <span>last_seq <span data-panel-raw-last-seq></span></span></p>
+            </details>
         </section>
     </div>
 
     {{--
-        BELOW THE ROOM: the sections, each a <details> CLOSED BY DEFAULT (the operator's ruling,
-        card#11045), each list root inside its own with the root's heading as its summary — a screen
-        reader reaches every one as a disclosure button by its heading's words. `main.js` paints into
-        the same roots, open or closed.
+        THE ROSTER (§ 4.2): every agent on the floor as a card, those that need a person first
+        (`public/js/desk/roster.js`), and as its last part the list view, each desk's every fact as text.
     --}}
-    <div class="floor-below">
+    <section class="floor-roster" aria-label="Agents on this floor">
+        <div class="roster-dock">
+            <div class="roster-header">
+                <h2>Agents</h2>
+                <p id="floor-roster-count">waiting for the fleet snapshot</p>
+            </div>
+            <ul id="floor-roster-cards" class="roster-cards" data-dimmed="false"></ul>
+        </div>
+
         <details class="floor-section">
             <summary><h2 id="floor-desks-heading">Desks</h2></summary>
             <ul id="floor-desks" aria-labelledby="floor-desks-heading" data-dimmed="false">
                 <li>waiting for the fleet snapshot</li>
             </ul>
         </details>
+    </section>
 
+    {{--
+        BELOW THE ROSTER: the other sections, each a <details> CLOSED BY DEFAULT (the operator's ruling,
+        card#11045), each list root inside its own with the root's heading as its summary — a screen
+        reader reaches every one as a disclosure button by its heading's words. `main.js` paints into
+        the same roots, open or closed.
+    --}}
+    <div class="floor-below">
         <details class="floor-section">
             <summary><h2 id="floor-overflow-heading">Overflow — seats past the map's desks</h2></summary>
             <ul id="floor-overflow" aria-labelledby="floor-overflow-heading" hidden></ul>
@@ -308,6 +335,7 @@
             <summary><h2 id="floor-log-heading">This page's event log</h2></summary>
             <ol id="floor-log" aria-labelledby="floor-log-heading" hidden></ol>
         </details>
+    </div>
     </div>
 
     {{--

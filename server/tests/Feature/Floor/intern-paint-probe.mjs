@@ -23,26 +23,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { Node, animationOf } from './fake-svg-node.mjs';
+import { animationOf, openDrawing } from './fake-svg-node.mjs';
 
 const root = process.argv[2];
 const input = JSON.parse(readFileSync(0, 'utf8'));
-const host = new Node('div');
-const timeline = { currentTime: 0 };
-const clocks = { timeline: 0, page: 0 };
-
-Object.defineProperty(globalThis, 'performance', { value: { now: () => clocks.timeline }, configurable: true });
-
-globalThis.document = {
-    activeElement: null,
-    timeline,
-    getElementById: (id) => (id === 'floor-drawing' ? host : null),
-    createElementNS: (ns, name) => new Node(name),
-    createElement: () => ({ getContext: () => ({ measureText: (t) => ({ width: String(t).length }) }) }),
-};
-globalThis.CSS = { escape: (s) => s };
-globalThis.setInterval = () => 0;
-globalThis.clearInterval = () => {};
+const { host, timeline, clocks } = openDrawing({ timeline: true });
 
 const { createPainter } = await import(pathToFileURL(join(root, 'floor', 'painter.js')).href);
 

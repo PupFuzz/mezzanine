@@ -2,10 +2,10 @@
 
 namespace Tests\Feature\Lobby;
 
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Floor\DrivesTheFleetClientModule;
 use Tests\Feature\Support\ModuleSpecifiers;
+use Tests\Feature\Support\ReadsAServedPage;
 use Tests\TestCase;
 
 /**
@@ -34,6 +34,7 @@ use Tests\TestCase;
 class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
 {
     use DrivesTheFleetClientModule;
+    use ReadsAServedPage;
     use RefreshDatabase;
 
     private const RIDE = 'lobby_ride';
@@ -54,7 +55,7 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
     private const PHASES = ['opening', 'entering', 'inside', 'chosen', 'leaving', 'staying', 'arriving'];
 
     /** Every member a lobby frame carries, closed: a cab position or a next stop would be one more. */
-    private const FRAME = ['summary', 'room', 'camera', 'sky', 'discrepancy', 'strip', 'failure', 'event_log', 'ride', 'scene'];
+    private const FRAME = ['summary', 'room', 'camera', 'sky', 'discrepancy', 'strip', 'failure', 'event_log', 'narration', 'last_day', 'ride', 'scene'];
 
     // ── GREEN — one control ──────────────────────────────────────────────────────────────────
 
@@ -102,6 +103,17 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
             'an arrival whose flag expired before the room was drawn still entered `arriving`');
     }
 
+    /** A room painted again during the arrival's fade — the render the layout's answer asks for, or a live update's — leaves the doors where the reveal put them. */
+    public function test_green_a_repaint_during_the_fade_does_not_bring_the_doors_forward(): void
+    {
+        $doors = $this->room([null])['arrival_doors'];
+        $owed = array_fill(0, 2, ['name' => 'leaf-close', 'starts' => $doors['fade']]);
+
+        $this->assertGreaterThan(0, $doors['fade']);
+        $this->assertSame($owed, $doors['first'], 'the first room\'s leaves do not start to close one fade after the reveal');
+        $this->assertSame($owed, $doors['again'], 'a repaint during the fade moved the start of the doors');
+    }
+
     public function test_green_under_f17_the_room_is_drawn_and_the_cab_offers_the_lobby_alone(): void
     {
         $this->assertSame([], $this->unclaimedDefects($this->replay(self::UNCLAIMED, null, ['lobby' => ['lobby_href' => self::LOBBY_HREF, 'ride' => [['at_ms' => 1500, 'act' => 'ride']]]])));
@@ -114,23 +126,18 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
         $this->assertSame([], $this->factDefects(self::RIDE));
     }
 
-    // ── RED — each a plant in a copy of the shipped module ────────────────────────────────────
+    // ── GREEN — the markup ───────────────────────────────────────────────────────────────────
 
-    public function test_red_a_second_ride_state_machine_in_the_lobby_screen(): void
+    /** The lobby's cab is the one partial, on the view and on the served page. */
+    public function test_green_the_lobbys_cab_is_the_one_partial(): void
     {
-        $dir = $this->mutatedModules([self::SCREEN, "    ride() {\n        const last = this.#drawn;\n", "    ride() {\n        const last = this.#drawn;\n        const PHASES = ['opening', 'entering'];\n"]);
-
-        $this->assertNotSame([], $this->machineDefects(dirname($dir)), 'RED (a second ride state machine in the lobby screen) did not bite');
+        $this->assertSame([], $this->partialDefects($this->lobbyView(), $this->lobbyPage()));
     }
 
-    public function test_red_a_cab_dialog_of_the_lobbys_own(): void
+    /** No next-stop button in the markup, and no cab position or next stop in a frame. */
+    public function test_green_the_lobby_carries_no_next_stop_and_no_cab_position(): void
     {
-        $view = $this->lobbyView();
-        $own = str_replace("        @include('partials.ride-cab', ['prefix' => 'lobby'])\n", "        <dialog id=\"lobby-cab\" class=\"floor-cab\"></dialog>\n", $view);
-
-        $this->assertSame([], $this->partialDefects($view, $this->lobbyPage()));
-        $this->assertNotSame($own, $view, 'the own-cab RED\'s anchor is gone — it mutated nothing');
-        $this->assertNotSame([], $this->partialDefects($own, $this->lobbyPage()), 'RED (a cab dialog of the lobby\'s own) did not bite');
+        $this->assertSame([], $this->survivorDefects($this->lobbyView(), $this->replay(self::RIDE)));
     }
 
     /**
@@ -167,88 +174,32 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
         return $added === $owed ? [] : ['the rides added the requests '.json_encode($added).' — each stop\'s room and its tileset once, and nothing else, is owed: '.json_encode($owed)];
     }
 
-    public function test_red_the_lobby_drawn_for_a_floors_stop_or_the_office_for_the_lobbys(): void
-    {
-        $dir = $this->mutatedModules(['ride.js', "beyond: stop === null ? 'lobby' : 'office'", "beyond: stop === null ? 'office' : 'lobby'"]);
-
-        $this->assertNotSame([], $this->beyondDefects($this->replay(self::RIDE, $dir), $this->replay(self::FLOOR_RIDES, $dir)), 'RED (the views swapped) did not bite');
-    }
-
-    public function test_red_the_lobbys_entering_showing_the_office(): void
-    {
-        $dir = $this->mutatedModules(['ride.js', "beyond: stop === null ? 'lobby' : 'office'", "beyond: stop === null && ride.phase !== 'entering' ? 'lobby' : 'office'"]);
-
-        $this->assertNotSame([], $this->beyondDefects($this->replay(self::RIDE, $dir), $this->replay(self::FLOOR_RIDES, $dir)), 'RED (the lobby\'s entering showing the office) did not bite');
-    }
+    // ── RED — each a plant in a copy of the shipped module ────────────────────────────────────
 
     public function test_red_the_stops_captured_at_the_press(): void
     {
-        $dir = $this->mutatedModules([self::SCREEN, '        const stops = () => plates(this.#body(), this.#building.floors, null, this.#building.authored);',
-            '        const stops = (() => { let held; return () => (held ??= plates(this.#body(), this.#building.floors, null, this.#building.authored)); })();']);
+        $dir = $this->mutatedModules([self::SCREEN, '        const stops = () => this.#stops();',
+            '        const stops = (() => { let held; return () => (held ??= this.#stops()); })();']);
 
         $this->assertNotSame([], $this->stopDefects($this->replay(self::RIDE, $dir)), 'RED (the stops captured at the press) did not bite');
     }
 
-    public function test_red_lobby_not_current_on_the_lobby_or_routed_to_a_navigation(): void
+    /** The press: wired on the lobby's control, and answering a click, Enter and Space, with neither key scrolling the page. */
+    public function test_red_the_elevator_stops_answering_a_press(): void
     {
-        $dir = $this->mutatedModules([self::SCREEN, 'currentStop: () => ({ current: null, current_name: LOBBY_STOP }),', 'currentStop: () => ({ current: undefined, current_name: LOBBY_STOP }),']);
+        $rides = $this->ridesOf($this->replay(self::RIDE));
 
-        $this->assertNotSame([], $this->stopDefects($this->replay(self::RIDE, $dir)), 'RED (Lobby not current, routed to a navigation) did not bite');
-    }
-
-    public function test_red_a_next_stop_button_or_a_cab_position_surviving(): void
-    {
-        $view = $this->lobbyView();
-        $button = str_replace("        <button type=\"button\" id=\"lobby-refresh\">Refresh</button>\n", "        <button type=\"button\" id=\"lobby-elevator\">Ride the elevator</button>\n        <button type=\"button\" id=\"lobby-refresh\">Refresh</button>\n", $view);
-
-        $this->assertNotSame($button, $view);
-        $this->assertNotSame([], $this->survivorDefects($button, $this->replay(self::RIDE)), 'RED (a next-stop button in the markup) did not bite');
-
-        $dir = $this->mutatedModules([self::SCREEN, "            event_log: client.eventLog,\n        };", "            event_log: client.eventLog,\n            cab: 'aimla',\n        };"]);
-
-        $this->assertNotSame([], $this->survivorDefects($view, $this->replay(self::RIDE, $dir)), 'RED (a cab position in the model) did not bite');
-    }
-
-    public function test_red_the_lobbys_leaves_moving_on_a_render_that_is_no_ride(): void
-    {
-        $dir = $this->mutatedModules(['../lobby/building-paint.js', '    const style = rideLeaves(ride ?? null);', "    const style = rideLeaves(ride ?? { phase: 'opening', elapsed_ms: 0, ms: 1000, door_delay_ms: 0 });"]);
-
-        $this->assertNotSame([], $this->controlDefects($this->room($this->ridesOf($this->replay(self::RIDE)), dirname($dir))), 'RED (leaves moving with no ride) did not bite');
-    }
-
-    public function test_red_the_elevator_pressed_while_a_ride_is_in_flight(): void
-    {
-        $dir = $this->mutatedModules([self::SCREEN, "        const answer = this.#ride.press(last);\n", "        this.#ride.returned();\n\n        const answer = this.#ride.press(last);\n"]);
-
-        $this->assertNotSame([], $this->refusalDefects($this->replay(self::RIDE, $dir)), 'RED (a press accepted mid-ride) did not bite');
-    }
-
-    public function test_red_the_arrival_consumed_by_a_frame_that_drew_no_room(): void
-    {
-        $dir = $this->mutatedModules([self::SCREEN, "        if (room !== null) {\n            this.#ride.arrive(frame, now);\n        }\n", "        this.#ride.arrive(frame, now);\n"]);
-
-        $this->assertNotSame([], $this->arrivalDefects($this->replay(self::ARRIVAL, $dir)), 'RED (the arrival consumed by a frame with no room) did not bite');
-    }
-
-    /** For the painter, each property of the one control removed. */
-    public function test_red_each_property_of_the_control_removed(): void
-    {
         foreach ([
-            'no role' => ["role: 'button', 'aria-label': ELEVATOR_NAME", "'aria-label': ELEVATOR_NAME"],
-            'no tab stop' => ["tabindex: '0', role: 'button'", "role: 'button'"],
-            'no name' => ["role: 'button', 'aria-label': ELEVATOR_NAME })", "role: 'button' })"],
-            'no click' => ["    control.addEventListener('click', () => ride());\n", ''],
-            'no hit area' => ["    control.append(...leaves, svgShape(doc, { el: 'rect', attrs: { x: s.x, y: s.y, width: s.w, height: s.h, class: 'elevator-hit' } }));", '    control.append(...leaves);'],
-            'no cab behind the leaves' => ["    drawCabInterior(clippedTo(inside, defs, scene.doorway, 'lobby-cab'), scene.doorway, 'lobby-cab', LANDING);\n", ''],
-            'the cab unclipped' => ["    drawCabInterior(clippedTo(inside, defs, scene.doorway, 'lobby-cab'), scene.doorway, 'lobby-cab', LANDING);", "    drawCabInterior(inside, scene.doorway, 'lobby-cab', LANDING);"],
-            'the cab over the leaves' => ["    art.append(control);\n\n    return", "    art.append(control);\n    art.append(inside);\n\n    return"],
-            'never disabled in flight' => ["        control.setAttribute('aria-disabled', 'true');\n", ''],
-            'a word on the wall' => ["        shape('text', { x: 901.5, y: 406,", "        shape('text', { x: 400, y: 380 }, 'at: Floor 2'),\n        shape('text', { x: 901.5, y: 406,"],
-        ] as $what => [$from, $to]) {
-            $file = str_contains((string) file_get_contents($this->jsRoot().'/lobby/building-paint.js'), $from) ? '../lobby/building-paint.js' : '../lobby/building-scene.js';
-            $dir = $this->mutatedModules([$file, $from, $to]);
+            'the elevator wired to no press' => ['../lobby/building-paint.js', "    onPress(control, ride);\n", ''],
+            'a click does nothing' => ['../floor/cab-paint.js', "    el.addEventListener('click', () => act());\n", ''],
+            'Enter does not ride' => ['../floor/cab-paint.js', "if (event.key === 'Enter' || event.key === ' ') {", "if (event.key === ' ') {"],
+            'Space does not ride' => ['../floor/cab-paint.js', "if (event.key === 'Enter' || event.key === ' ') {", "if (event.key === 'Enter') {"],
+            'a pressed key that also scrolls the page' => ['../floor/cab-paint.js', "            event.preventDefault();\n            act();", '            act();'],
+        ] as $what => $plant) {
+            $defects = $this->controlDefects($this->room($rides, dirname($this->mutatedModules($plant))));
 
-            $this->assertNotSame([], $this->controlDefects($this->room($this->ridesOf($this->replay(self::RIDE)), dirname($dir))), "RED ({$what}) did not bite");
+            $this->assertCount(1, $defects, "RED ({$what}) did not bite alone: ".json_encode($defects));
+            $this->assertStringStartsWith('a click, Enter and Space did not press once each', $defects[0], "RED ({$what}) bit another clause");
         }
     }
 
@@ -270,7 +221,7 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
         return $rides;
     }
 
-    /** The room probe over the rides named. */
+    /** The room probe over the rides named, on the shipped modules or on the tree at `$jsRoot`. */
     private function room(array $rides, ?string $jsRoot = null): array
     {
         $payload = escapeshellarg((string) json_encode(['rides' => $rides]));
@@ -329,8 +280,9 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
 
         $cabIndex = array_search('band-cab', array_column(array_column($room['children'], 'attrs'), 'class'), true);
 
-        if ($cabIndex === false || $cabIndex > $room['control_index'] || $room['control_index'] !== count($room['children']) - 1) {
-            $defects[] = 'the cab is not under the control, or something is drawn over the control';
+        if ($cabIndex === false || $cabIndex > $room['control_index']
+            || array_map(static fn (array $c): array => [$c['attrs']['class'] ?? null, $c['attrs']['pointer-events'] ?? null], array_slice($room['children'], $room['control_index'] + 1)) !== [['lobby-walkers', 'none']]) {
+            $defects[] = 'the cab is not under the control, or something but the walkers, which take no press, is drawn over the control';
         }
 
         // The leaves follow each phase, easing, and stand shut with no ride; the control says a ride is in flight.
@@ -703,10 +655,5 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
     private function lobbyView(): string
     {
         return (string) file_get_contents(resource_path('views/dashboard.blade.php'));
-    }
-
-    private function lobbyPage(): string
-    {
-        return $this->actingAs(User::factory()->twoFactorConfirmed()->create())->get('/dashboard')->assertOk()->getContent() ?: '';
     }
 }

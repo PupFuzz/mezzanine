@@ -92,6 +92,19 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
             }
         }
 
+        // § 6.2 A29: each room with a seat that needs a person holds its pet's row, which names no seat. This snapshot has one
+        // such seat a room at most, so the object the row's cause names below is the seat the pet faces.
+        [$pet, $needing] = $this->documentRoomRow() ?? $this->fail('§ 6.2 carries no room row (A29) in the form this check reads');
+
+        foreach ($this->snapshotSeats('instrument') as $seat) {
+            if (in_array($seat['render_state'], $needing, true)) {
+                $this->assertArrayNotHasKey("{$seat['install_id']}~pet", $expected, 'the snapshot has two seats a pet could face — which it faces is ThePetFacesWhoeverNeedsAPersonTest\'s');
+                $expected["{$seat['install_id']}~pet"] = $pet;
+            }
+        }
+
+        $this->assertContains($pet, $expected, 'no seat of `fx-snapshot-4` needs a person — the room row below would be vacuous');
+
         $this->assertNotContains(null, $expected,
             'a seat in `fx-snapshot-4` holds no § 6.2 row at all — the expectation below would be silently short');
 
@@ -99,6 +112,14 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
 
         foreach ($rows as $row) {
             $this->assertSame('entered', $row['phase']);
+
+            if ($row['animation_id'] === $pet) {
+                $this->assertNull($row['seat_id'], 'the pet\'s row names a seat, and it belongs to a room');
+                $actual["{$row['install_id']}~pet"] = $row['animation_id'];
+
+                continue;
+            }
+
             $seatKey = $row['seat_id'];
             // The log row names no half of A25 or A26 (§ 11's schema is unchanged); the set enters the seat's half before its
             // interns', so a seat's first A25 row is `~snack` where its own object holds that half, and A26's `~restroom`.
@@ -120,12 +141,14 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
             'the held renders the log carries are not the § 6.2 rows the delivered states predict');
         $this->assertCount(count($expected), $rows, 'the log carries a row beyond the ones the delivered states predict');
 
-        // Each with that seat's own `state_version` as its cause, and each opening a DISTINCT episode.
+        // Each with the `state_version` of the object holding it as its cause, and each opening a DISTINCT episode.
         foreach ($rows as $row) {
-            $key = $row['seat_id'];
+            $who = $row['seat_id'] ?? $row['install_id'];
+            $object = $this->objectNamedBy($row, $this->snapshotSeats('instrument'));
 
-            $this->assertSame($this->snapshotSeats('instrument')[$key]['state_version'], $row['cause'],
-                "[{$key}] the held entry's cause is not the `state_version` of the object holding it");
+            $this->assertNotNull($object, "[{$who}] the held entry's cause is not the `state_version` of the object holding it");
+            $this->assertSame($row['animation_id'], $this->predictedRowFor($object, $row['animation_id']),
+                "[{$who}] the held entry's cause names an object that does not hold its row");
         }
 
         $episodes = array_column($rows, 'episode_id');
@@ -236,47 +259,7 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
     }
 
     /**
-     * ⛔ RED — THE AMBIENT IDLE-BREATHING LOOP, started as a claim-bearing entry THROUGH the log, as
-     * § 11's ruling and AT-D3-1's own RED bullet require: an `animation_id` outside § 6.2's table and
-     * a `null` `cause`. A raw loop that never touches the log writes nothing here and is § 11's own
-     * NOT MECHANIZED limit, not this RED's.
-     *
-     * It fails TWICE OVER, and both are asserted: the id has no § 6.2 row, and the cause is `null`
-     * under either class's rule.
-     */
-    public function test_red_an_ambient_breathing_loop_started_through_the_log_fails_both_ways(): void
-    {
-        $breathing = $this->plantedSet(
-            "        for (const [k, desk] of Object.entries(desks)) {\n            for (const hold of HOLDS) {",
-            "        for (const [k, desk] of Object.entries(desks)) {\n            this.#log.enterHeld({\n"
-            ."                animation_id: 'breathe', cause: null, install_id: desk.install_id,\n"
-            ."                seat_id: desk.seat_id, motion: true, at,\n            });\n\n"
-            .'            for (const hold of HOLDS) {',
-        );
-
-        $rows = $this->deskRun('ages', $breathing)['animation_log'];
-        $table = $this->documentAnimationRows();
-        $outside = array_values(array_filter($rows, static fn (array $r): bool => ! isset($table[$r['animation_id']])));
-
-        $this->assertNotSame([], $outside,
-            'the RED did not bite: an ambient loop was started through the log and every row still had a § 6.2 row');
-        $this->assertNull($outside[0]['cause'],
-            'the planted loop carried a cause, so it would not have failed the second way this test fails it');
-
-        // And the GREEN's own predicate reds on it, which is the point of planting it at all.
-        foreach ($rows as $row) {
-            if (! isset($table[$row['animation_id']])) {
-                $this->assertTrue(true, 'the closed-set clause has a row to reject');
-
-                return;
-            }
-        }
-
-        $this->fail('the closed-set clause had nothing to reject');
-    }
-
-    /**
-     * ⛔ SECOND RED — THE LOOP RATE DRIVEN FROM `open_calls`, a *busier seats type faster* change that
+     * ⛔ RED — THE LOOP RATE DRIVEN FROM `open_calls`, a *busier seats type faster* change that
      * looks like a feature. § 6.1 rule 2 fixes the rate for every claim-bearing loop on the floor and
      * every seat, so the assertion is that the frame interval is CONSTANT across every seat and every
      * fixture. A rate that varies is a quantity the wire never sent (§ 6.3's third forbidden form).
@@ -293,10 +276,10 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
         // therefore reach for the quantity: a *busier seats type faster* edit divides the row's fixed
         // interval by this desk's own `open_calls`.
         $faster = $this->plantedDesk(
-            'const held = heldId === null ? null : heldRendering(heldId, permitted, options.reduce === true);',
+            'const held = heldId === null ? null : heldRendering(heldId, permitted && moves, options.reduce === true);',
             <<<'JS'
             const held = heldId === null ? null : (() => {
-                    const drawn = heldRendering(heldId, permitted, options.reduce === true);
+                    const drawn = heldRendering(heldId, permitted && moves, options.reduce === true);
 
                     return drawn.frame_interval_ms === null ? drawn : {
                         ...drawn,
@@ -357,26 +340,25 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
      * A4's condition**, so asking the table which row the object holds carries that exclusion without
      * a second copy of it, and it is what § 6.2 means by *the held rows this table predicts a single
      * answer rather than two*. The `left` half is not the opposite of this one: it is § 11's
-     * precedence, asserted below.
+     * precedence, asserted below. The object is one this client HELD, out of the run's own records and not the fixture, and
+     * every held row is asked: a desk's own, its side table's, its breaks' (A25, A26) and its room's (A29).
      *
      * @param  array<string, mixed>  $result
      */
     private function assertEveryEntryHoldsItsRow(string $run, array $result): void
     {
-        $conditions = $this->documentHoldConditions();
+        $held = array_merge([], ...array_map(static fn (array $record): array => array_values($record['seats']), $result['records']));
 
         foreach ($result['animation_log'] as $row) {
-            if ($row['class'] !== 'held' || $row['phase'] !== 'entered'
-                || (! isset($conditions[$row['animation_id']]) && $row['animation_id'] !== $this->documentSideTableRow()
-                    && $row['animation_id'] !== $this->documentSnackRow())) {
+            if ($row['class'] !== 'held' || $row['phase'] !== 'entered') {
                 continue;
             }
 
-            $key = $row['seat_id'];
-            $object = $this->seatAtVersion($result, $key, $row['cause']);
+            $object = $this->objectNamedBy($row, $held);
 
             $this->assertNotNull($object,
-                "[{$run}] {$row['animation_id']}'s entered row names `state_version` {$row['cause']}, which this client never held for {$key}");
+                "[{$run}] {$row['animation_id']}'s entered row names `state_version` {$row['cause']}, which this client never held for "
+                .($row['seat_id'] ?? $row['install_id']));
 
             $holds = $this->predictedRowFor($object, $row['animation_id']);
 
@@ -400,9 +382,8 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
      * object and § 2.3 row 5 state, the removals its journal applied, and the rows it wrote. The rows
      * are first asserted to partition the log, so an exit no record owns cannot escape the predicate.
      *
-     * [A18](§ 6.2) is outside the precedence — its exit `cause` is its `thread_ref`, or `stilled` for
-     * a drawn line the floor stills, which AT-D3-8 holds — and its rows carry no seat, which is how
-     * they are told apart here.
+     * The room's row (A29) is the one held row that names no seat, which is how it is told apart here: its exits are asked
+     * of the seat its pet last faced, and `ThePetFacesWhoeverNeedsAPersonTest` holds them.
      *
      * @param  array<string, mixed>  $result
      * @return list<string> the step that named each desk exit checked, for the caller's controls
@@ -694,26 +675,6 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
     }
 
     /**
-     * The object this client HELD for a key at one `state_version`, out of the run's own records — so
-     * the hold predicate is asserted against what the client applied and not against the fixture.
-     *
-     * @param  array<string, mixed>  $result
-     * @return array<string, mixed>|null
-     */
-    private function seatAtVersion(array $result, string $key, int|string|null $version): ?array
-    {
-        foreach ($result['records'] as $record) {
-            $seat = $record['seats'][$key] ?? null;
-
-            if ($seat !== null && $seat['state_version'] === $version) {
-                return $seat;
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * The `seat.delta` one run delivered for a key at a version, out of the checked-in fixture.
      *
      * @return array<string, mixed>|null
@@ -756,11 +717,5 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
         }
 
         return $intervals;
-    }
-
-    /** A copy of the shipped tree with one anchored edit in `wire/animation-set.js`. */
-    private function plantedSet(string $anchor, string $replacement): string
-    {
-        return $this->mutatedModules(['animation-set.js', $anchor, $replacement]);
     }
 }

@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 /**
- * The console's SEAT TOKENS module — card#12331: a signed-in operator issues a seat's reporter token
+ * The console's AGENT TOKENS module — card#12331: a signed-in operator issues a seat's reporter token
  * (and with it the seat), sees it once, and revokes it later, with no shell on the server host.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────

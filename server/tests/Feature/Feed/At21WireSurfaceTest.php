@@ -39,7 +39,7 @@ class At21WireSurfaceTest extends FeedTestCase
         $this->deliver($this->cleanTurn());
         $this->fold();
 
-        $this->assertSame(0, $this->publishedLag($this->snapshotSeat()),
+        $this->assertSame(0, $this->publishedLag($this->firstSnapshotSeatAndTime()),
             'a caught-up seat must publish 0, or a rising number proves nothing');
 
         // ⛔ THE FIXTURE IS THE DEFECT, SO IT HAS TO HAVE BOTH HALVES. The ingest keeps working
@@ -53,7 +53,7 @@ class At21WireSurfaceTest extends FeedTestCase
         $this->deliver($this->heartbeats(1));
         $this->sweep();
 
-        $object = $this->snapshotSeat();
+        $object = $this->firstSnapshotSeatAndTime();
 
         // 1 — THE LAG IS PUBLISHED, IS A NUMBER, AND IS RISING.
         $this->assertGreaterThan(Badges::FOLD_LAG_MS, $this->publishedLag($object));
@@ -122,8 +122,8 @@ class At21WireSurfaceTest extends FeedTestCase
 
     /**
      * § 8.2.4's `max_fold_lag_ms` population, which the section argues in terms: it is "the
-     * maximum over **the same population `seats_total` counts** — every seat not retired more than
-     * 14 days ago, NOT ONLY THE LIVE ONES … a `stale` seat 117 s behind would set `fleet.fold` to
+     * maximum over **the same population `seats_total` counts** — every seat no operator has
+     * retired, NOT ONLY THE LIVE ONES … a `stale` seat 117 s behind would set `fleet.fold` to
      * `lagging` while `max_fold_lag_ms` read `0`."
      *
      * Driven with exactly that seat: one that has gone silent AND is behind.
@@ -185,24 +185,9 @@ class At21WireSurfaceTest extends FeedTestCase
         return $object['derivation']['fold_lag_ms'];
     }
 
-    /** @return array<string, mixed> */
-    private function snapshotSeat(): array
-    {
-        $body = $this->asMachine($this->readToken(), '/api/fleet/snapshot')->assertOk()->json();
-
-        return $body['installs'][0]['seats'][0] + ['server_time' => $body['server_time']];
-    }
-
     /** @return array<string, mixed> § 8.2.4's object, as `GET /api/fleet/health` serves it */
     private function health(): array
     {
         return $this->asMachine($this->readToken(), '/api/fleet/health')->assertOk()->json('fleet');
-    }
-
-    private function wireToMs(string $wire): int
-    {
-        return (int) round((float) \DateTimeImmutable::createFromFormat(
-            'Y-m-d\TH:i:s.v\Z', $wire, new \DateTimeZone('UTC')
-        )->format('U.u') * 1000);
     }
 }

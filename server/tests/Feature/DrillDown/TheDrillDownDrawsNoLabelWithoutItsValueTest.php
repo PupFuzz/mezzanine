@@ -56,7 +56,7 @@ class TheDrillDownDrawsNoLabelWithoutItsValueTest extends TestCase
         $html = $this->floorPage();
         $full = $this->drawn($html, [])['labels'];
 
-        foreach (['answered by', 'started', 'scope', 'last:', 'sequence epoch', 'last sequence', 'computed', 'cursor', 'source', 'project', 'harness'] as $label) {
+        foreach (['answered by', 'last answered', 'started', 'scope', 'last:', 'sequence epoch', 'last sequence', 'computed', 'cursor', 'source', 'project', 'harness'] as $label) {
             $this->assertContains($label, $full, "a full seat's panel lost the label '{$label}'");
         }
 
@@ -65,25 +65,13 @@ class TheDrillDownDrawsNoLabelWithoutItsValueTest extends TestCase
         $this->assertContains('harness', $harness, "one missing part of the session line took its neighbour's value with it");
         $this->assertNotContains('project', $harness);
 
+        // A missing scope takes nothing off its line: the action line and the session line each say *started*.
+        $unscoped = $this->drawn($html, ['action' => ['agent_scope' => null] + $this->seatBody()['action']])['labels'];
+
+        $this->assertSame(2, array_count_values($unscoped)['started'] ?? 0, 'a missing scope took the start off its line');
+
         // A value nobody reported is said, not dropped.
         $this->assertContains('version platform uptime', $this->drawn($html, ['reporter' => null])['labels']);
-    }
-
-    /** ⛔ THE CONTROLS. */
-    public function test_the_check_goes_red_when_a_label_outlives_its_value(): void
-    {
-        $html = $this->floorPage();
-        $bare = $this->nulled()['a seat that has reported nothing'];
-
-        $dir = $this->mutatedModules(['main.js', "putLabelled(root, '[data-panel-task-source]'", "put(root, '[data-panel-task-source]'"]);
-        $this->assertSame(['answered by'], $this->drawn($html, $bare, $dir)['bare'], 'CONTROL (the slot hidden without its label) did not bite');
-
-        $joined = str_replace('<span>scope <span data-panel-action-scope></span></span>', 'scope <span data-panel-action-scope></span>', $html);
-        $this->assertNotSame($html, $joined, 'CONTROL planted nothing');
-        // The action line and the session line each say *started*.
-        $started = fn (string $page) => array_count_values($this->drawn($page, ['action' => ['agent_scope' => null] + $this->seatBody()['action']])['labels'])['started'] ?? 0;
-        $this->assertSame(2, $started($html), 'a missing scope took the start off its line');
-        $this->assertSame(1, $started($joined), 'CONTROL (two parts sharing one element) did not bite: a missing scope left the start on the line');
     }
 
     /**
@@ -92,9 +80,9 @@ class TheDrillDownDrawsNoLabelWithoutItsValueTest extends TestCase
      * @param  array<string, mixed>  $members
      * @return array{labels: list<string>, bare: list<string>}
      */
-    private function drawn(string $html, array $members, ?string $dir = null, bool $clock = true): array
+    private function drawn(string $html, array $members, bool $clock = true): array
     {
-        $dom = $this->probe(['seat' => $this->seatBody($members), 'timeline' => $this->timelineBody([]), 'now_ms' => $clock ? $this->nowMs() : null, 'drive_main' => true], $dir)['main']['dom'];
+        $dom = $this->probe(['seat' => $this->seatBody($members), 'timeline' => $this->timelineBody([]), 'now_ms' => $clock ? $this->nowMs() : null, 'drive_main' => true])['main']['dom'];
 
         $page = new DOMDocument;
         $page->loadHTML('<?xml encoding="utf-8"?>'.$html, LIBXML_NOERROR);

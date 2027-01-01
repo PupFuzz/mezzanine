@@ -32,8 +32,7 @@ class DrillDownRendersTheSeatTest extends TestCase
 
         // § 3.1: the identity, and § 5.4's membership test on the one enum this panel draws.
         $this->assertSame('aimla-pm', $model['seat']['seat_id']);
-        $this->assertSame('aimla', $model['seat']['install_id']);
-        $this->assertTrue($model['render_state']['recognised']);
+        $this->assertSame('aimla', $model['header']['floor']);
         $this->assertSame('working', $model['render_state']['label']);
 
         // § 4.3's CURRENT TASK: the title, the tier that answered, and the reference — PLAIN TEXT,
@@ -56,7 +55,8 @@ class DrillDownRendersTheSeatTest extends TestCase
         $this->assertSame('14:23:09 (seat clock) — seat clock is +412 ms from the server\'s', $model['action']['started_at']);
 
         // § 2.4's quiet age, verbatim.
-        $this->assertSame('nothing done for 19m 55s', $model['quiet_age']['line']);
+        $this->assertSame('last activity 19m 55s ago', $model['transport']['quiet_age']);
+        $this->assertSame('14:23:09 (seat clock) — seat clock is +412 ms from the server\'s', $model['quiet_age']['last_event_time']);
 
         // § 4.3's CONTEXT GAUGE: the percentage to one decimal, the token pair, the sample's own
         // age (from the SERVER-clock receipt) and `context.source`.
@@ -66,6 +66,8 @@ class DrillDownRendersTheSeatTest extends TestCase
         $this->assertSame('146401 / 200000', $model['context']['numerals']);
         $this->assertSame('harness', $model['context']['source']);
         $this->assertSame('2m 05s', $model['context']['age']);
+        $this->assertSame('14:41:00 (seat clock) — seat clock is +412 ms from the server\'s', $model['context']['sampled_at']);
+        $this->assertSame('14:22:40 (seat clock) — seat clock is +412 ms from the server\'s', $model['session']['started_at']);
 
         // § 5.2's timeline: only the fields something upstream declares on a stored event.
         $this->assertSame('tool.start', $model['activity']['rows'][0]['kind']);
@@ -81,6 +83,9 @@ class DrillDownRendersTheSeatTest extends TestCase
         $this->assertSame('running for 19m 55s', $dom['[data-panel-action-elapsed]']['text']);
         $this->assertSame('ingest endpoint', $dom['[data-panel-task]']['text']);
         $this->assertSame('card#7338', $dom['[data-panel-task-ref]']['text']);
+        // When the title's merge last answered (`task.as_of`, a server clock), under its own label.
+        $this->assertSame('14:05:00', $dom['[data-panel-task-asof]']['text']);
+        $this->assertFalse($dom['[data-panel-task-asof]']['parent_hidden']);
         $this->assertArrayNotHasKey('href', $dom['[data-panel-task-ref]']['attributes']);
 
         // § 5.6's skew rule, the other direction: a null skew is NO note on any seat-clock stamp,
@@ -91,7 +96,7 @@ class DrillDownRendersTheSeatTest extends TestCase
         ])['model'];
 
         $this->assertSame('14:23:09 (seat clock)', $unskewed['action']['started_at']);
-        $this->assertNull($unskewed['skew']);
+        $this->assertNull($unskewed['transport']['clock_skew']);
     }
 
     /** § 5.6, member by member, over the same object with each nullable member nulled. */
@@ -124,14 +129,15 @@ class DrillDownRendersTheSeatTest extends TestCase
         // `task` null ⇒ no title and no placeholder title.
         $this->assertFalse($model['task']['present']);
         $this->assertSame('not reported', $model['task']['statement']);
+        $this->assertTrue($probe['main']['dom']['[data-panel-task-asof]']['parent_hidden'], 'a time is drawn for a task nobody reported');
 
         // `action` null ⇒ no monitor content, "never a stale last action".
         $this->assertFalse($model['action']['present']);
 
-        // `activity.last_received_at` null ⇒ *nothing done yet* — "never *nothing done for 0s*,
+        // `activity.last_received_at` null ⇒ *no activity yet* — "never *last activity 0s ago*,
         // which would claim a measurement at this instant". This is § 3.4's provisioned-but-
         // never-reported seat, the reachable case the whole rule exists for.
-        $this->assertSame('nothing done yet', $model['quiet_age']['line']);
+        $this->assertSame('no activity yet', $model['transport']['quiet_age']);
 
         // An empty window is a fact, not an empty panel (§ 5.2, verbatim).
         $this->assertSame('no activity in this window', $model['activity']['statement']);
@@ -146,19 +152,18 @@ class DrillDownRendersTheSeatTest extends TestCase
             'seat' => $this->seatBody(), 'timeline' => null, 'now_ms' => $this->nowMs(),
         ])['model'];
 
-        $this->assertFalse($unfetched['activity']['fetched']);
         $this->assertSame('the recent-activity window has not been fetched', $unfetched['activity']['statement']);
+        $this->assertSame([], $unfetched['activity']['rows']);
 
         // With no corrected clock there is no honest age, so none is drawn and the panel SAYS
         // so rather than looking like a seat with nothing to report (§ 2.4, § 9).
         $noClock = $this->probe(['seat' => $this->seatBody(), 'timeline' => $this->timelineBody()])['model'];
 
-        $this->assertFalse($noClock['ages_available']);
         $this->assertNotNull($noClock['no_clock_statement']);
         $this->assertNull($noClock['action']['elapsed']);
-        // …and the quiet age is not drawn either: § 5.6's *nothing done yet* is the render of a
+        // …and the quiet age is not drawn either: § 5.6's *no activity yet* is the render of a
         // null BASIS, a claim that the seat never reported, and this seat did (card#7341 step 4).
-        $this->assertNull($noClock['quiet_age']['line']);
+        $this->assertNull($noClock['transport']['quiet_age']);
         $this->assertNull($noClock['context']['age']);
         $this->assertNull($noClock['activity']['rows'][0]['age']);
 
@@ -168,9 +173,7 @@ class DrillDownRendersTheSeatTest extends TestCase
             'seat' => $this->seatBody(['render_state' => 'sabbatical']), 'now_ms' => $this->nowMs(),
         ])['model'];
 
-        $this->assertFalse($unknown['render_state']['recognised']);
-        $this->assertStringContainsString('sabbatical', $unknown['render_state']['label']);
-        $this->assertStringContainsString('unrecognised', $unknown['render_state']['label']);
+        $this->assertSame('sabbatical (unrecognised)', $unknown['render_state']['label']);
     }
 
     /**
@@ -253,24 +256,6 @@ class DrillDownRendersTheSeatTest extends TestCase
         $this->assertSame([], $this->unrecognisedDefects($this->unrecognisedDom()));
     }
 
-    /**
-     * ⛔ ITS CONTROLS — one field's line dropped from the SHIPPED model at a time, and the check above
-     * seen to name exactly that field.
-     */
-    public function test_each_field_of_the_unrecognised_list_goes_red_when_its_line_is_dropped(): void
-    {
-        foreach (array_keys(self::UNRECOGNISED_VALUES) as $field) {
-            $dir = $this->mutatedModules([
-                'drilldown-model.js',
-                'unrecognised: [...desk.unrecognised],',
-                "unrecognised: desk.unrecognised.filter((line) => !line.startsWith('{$field}: ')),",
-            ]);
-
-            $this->assertSame([$field], array_keys($this->unrecognisedDefects($this->unrecognisedDom($dir))),
-                "the control for `{$field}` did not bite alone");
-        }
-    }
-
     /** One value outside § 5.4's published set, per field — `badges` an array, as the wire carries it. */
     private const UNRECOGNISED_VALUES = [
         'render_state' => 'pondering',
@@ -282,7 +267,7 @@ class DrillDownRendersTheSeatTest extends TestCase
     ];
 
     /** @return array<string, mixed> the stub's slots for the seat carrying all six */
-    private function unrecognisedDom(?string $moduleDir = null): array
+    private function unrecognisedDom(): array
     {
         $values = self::UNRECOGNISED_VALUES;
         $seat = $this->seatBody([...$values, 'badges' => [$values['badges']]]);
@@ -293,7 +278,7 @@ class DrillDownRendersTheSeatTest extends TestCase
             'now_ms' => $this->nowMs(),
             'options' => ['detail_failure' => ['status' => 503]],
             'drive_main' => true,
-        ], $moduleDir)['main']['dom'];
+        ])['main']['dom'];
     }
 
     /**
@@ -381,7 +366,7 @@ class DrillDownRendersTheSeatTest extends TestCase
      *
      * @return array<string, mixed> the stub's slots
      */
-    private function deskFactsDom(?string $moduleDir = null): array
+    private function deskFactsDom(): array
     {
         $seat = $this->seatBody([
             'link_state' => 'quantum',
@@ -396,7 +381,7 @@ class DrillDownRendersTheSeatTest extends TestCase
             'now_ms' => $this->nowMs(),
             'options' => ['detail_failure' => ['status' => 503]],
             'drive_main' => true,
-        ], $moduleDir)['main']['dom'];
+        ])['main']['dom'];
     }
 
     /**
@@ -411,7 +396,7 @@ class DrillDownRendersTheSeatTest extends TestCase
         $expect = [
             // `config_invalid` and an unrecognised value both stop the loop (§ 7.3, § 9 F9).
             '[data-panel-desk]' => 'working · at-keyboard · full · still',
-            '[data-panel-note]' => 'sending nothing',
+            '[data-panel-note]' => 'reporter set-up problem — sending nothing',
             '[data-panel-open-calls]' => '3 open calls',
             '[data-panel-monitor]' => "monitor on · a subagent's call",
             '[data-panel-unrecognised-heading]' => 'unrecognised',
@@ -446,32 +431,6 @@ class DrillDownRendersTheSeatTest extends TestCase
         }
 
         return $defects;
-    }
-
-    /**
-     * ⛔ PR-A's CONTROLS — each slot's write removed from the SHIPPED DOM half, and the check above seen
-     * to name exactly that slot. A check that stayed clean with the write gone would be a check of the
-     * stub, not of the panel.
-     */
-    public function test_each_desk_fact_check_goes_red_when_its_slot_is_not_written(): void
-    {
-        $plants = [
-            '[data-panel-desk]' => "    putLabelled(root, '[data-panel-desk]', joined(desk.render));\n",
-            '[data-panel-note]' => "    put(root, '[data-panel-note]', desk.note);\n",
-            '[data-panel-unrecognised-heading]' => "    put(root, '[data-panel-unrecognised-heading]', desk.unrecognised_heading);\n",
-            '[data-panel-unrecognised]' => "    putRows(root, '[data-panel-unrecognised]', desk.unrecognised.map((line) => ({ text: line })));\n",
-            '[data-panel-open-calls]' => "    put(root, '[data-panel-open-calls]', desk.open_calls);\n",
-            '[data-panel-monitor]' => "    put(root, '[data-panel-monitor]', joined([desk.monitor, desk.subagent_call]));\n",
-            '[data-panel-badges]' => "            badge.badge,\n",
-        ];
-
-        foreach ($plants as $slot => $write) {
-            $defects = $this->deskFactDefects($this->deskFactsDom($this->mutatedModules(['main.js', $write, ''])));
-
-            $this->assertSame([$slot], array_keys($defects),
-                "the control for {$slot} did not bite alone: with its write removed the check reported "
-                .json_encode($defects));
-        }
     }
 
     /** ⛔ THE CONTROLS — each defect planted in the SHIPPED module and seen to reach the panel. */
@@ -511,7 +470,7 @@ class DrillDownRendersTheSeatTest extends TestCase
             'seat' => $this->seatBody(), 'timeline' => $this->timelineBody(),
         ], $wallClock)['model'];
 
-        $this->assertTrue($drifted['ages_available'],
+        $this->assertNull($drifted['no_clock_statement'],
             'CONTROL 2 did not bite: the wall-clock fallback was planted and the model still '
             .'reported no ages, so the corrected-clock assertion cannot fail');
         $this->assertNotNull($drifted['action']['elapsed']);

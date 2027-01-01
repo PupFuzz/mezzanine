@@ -94,7 +94,7 @@ class AFieldOffItsFormatCostsOneFieldTest extends FoldTestCase
     {
         $call = $this->ulid();
 
-        $this->deliver([$this->toolStart($call, [
+        $this->deliver([$this->toolStart($call, over: [
             'parent_call_id' => strtolower($this->ulid()),
             'harness_call_ref' => 'toolu_'.self::NON_ASCII,
         ])]);
@@ -120,7 +120,7 @@ class AFieldOffItsFormatCostsOneFieldTest extends FoldTestCase
         $synth = $this->ulid();
 
         $this->deliver([
-            $this->toolStart($call, ['tool_name' => 'Bash'.self::NON_ASCII]),
+            $this->toolStart($call, 'Bash'.self::NON_ASCII),
             // A close with no open creates the row from the tool.end alone (§ 10.2), through the
             // second write site of the column.
             $this->event('tool.end', [
@@ -142,7 +142,7 @@ class AFieldOffItsFormatCostsOneFieldTest extends FoldTestCase
         $call = $this->ulid();
 
         $this->deliver([
-            $this->toolStart($call, ['tool_name' => 'Agent']),
+            $this->toolStart($call, 'Agent'),
             $this->event('subagent.spawn', [
                 'call_id' => $call, 'title' => 'audit the fold', 'title_truncated' => false,
                 'subagent_type' => 'coder'.self::NON_ASCII,
@@ -223,16 +223,6 @@ class AFieldOffItsFormatCostsOneFieldTest extends FoldTestCase
         foreach ($refused as $field) {
             $this->assertSame(1, $this->counter('format_refused.'.$field), "`format_refused.{$field}` did not rise by exactly one");
         }
-    }
-
-    /** @param  array<string, mixed>  $over */
-    private function toolStart(string $callId, array $over = []): array
-    {
-        return $this->event('tool.start', $over + [
-            'call_id' => $callId, 'tool_name' => 'Bash', 'descriptor' => null,
-            'descriptor_truncated' => false, 'agent_scope' => 'main', 'parent_call_id' => null,
-            'harness_call_ref' => null, 'open_calls_before' => 0,
-        ]);
     }
 
     private function sessionRow(): object

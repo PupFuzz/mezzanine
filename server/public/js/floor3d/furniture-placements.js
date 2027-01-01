@@ -11,8 +11,8 @@
  * its `facing`, the wall's thickness (`wall`) and its `flag`, which its theme's part list is drawn from.
  * A desk's chair is the one fitted round the body drawn on it where there is one (`chairs`, each measured from the desk's
  * own chair, so it stands where its desk does), else the world's.
- * A placement at a desk also carries the desk's key (`desk`) and its `lighting` (`floor/floor-world.js`'s desk), which
- * `furniture.js` draws it under; a standing piece carries neither.
+ * A placement at a desk also carries the desk's key (`desk`), its `lighting` and its `art_fade` (`floor/floor-world.js`'s
+ * desk), which `furniture.js` draws it under; a standing piece carries none of them.
  *
  * ⛔ A DRESSED PIECE STANDS AS TWO PLACEMENTS: the kit's piece fitted to the height and depth its dressing gives — the
  * theme's 2-D table top, not the tile's height, which holds what stands on it too — and the dressing under
@@ -28,11 +28,11 @@ export function dressingOf(kind) {
 
 /**
  * The inputs a theme's `piece3d()` and `dressing3d()` are called with for a placement: its size, and a picture px's — and
- * a side door's `facing`, `wall` and `flag`. A part list is a function of these alone, so placements with equal inputs
+ * a side door's `facing`, `wall` and `flag`, and the pet's `pose`. A part list is a function of these alone, so placements with equal inputs
  * share one geometry.
  */
 export function inputsOf(p) {
-    return { w: p.w, h: p.h, px: 1 / UNIT, ...(p.facing === undefined ? {} : { facing: p.facing, wall: p.wall, flag: p.flag }) };
+    return { w: p.w, h: p.h, px: 1 / UNIT, ...(p.facing === undefined ? {} : { facing: p.facing, wall: p.wall, flag: p.flag }), ...(p.pose === undefined ? {} : { pose: p.pose }) };
 }
 
 /**
@@ -84,6 +84,7 @@ export function placementsOf(world, dressed, dressing, chairs = new Map()) {
             ...(piece.turn === undefined ? {} : { turn: piece.turn }),
             ...(piece.anchor === undefined ? {} : { anchor: piece.anchor, plan: piece.plan }),
             ...(piece.facing === undefined ? {} : { facing: piece.facing, wall: piece.wall, flag: piece.flag }),
+            ...(piece.pose === undefined ? {} : { pose: piece.pose }),
         };
         const dress = dressed.includes(piece.kind) && dressing !== null ? dressing(piece.kind, inputsOf(p)) : null;
 
@@ -97,8 +98,8 @@ export function placementsOf(world, dressed, dressing, chairs = new Map()) {
 
     for (const desk of world.desks) {
         const { slab, parts } = desk;
-        // Every piece at a desk is lit as its desk is (§ 7.3's treatment, `desk-light.js`), and says which desk it is.
-        const atDesk = (kind, p) => add(kind, { ...p, desk: desk.key, lighting: desk.lighting });
+        // Every piece at a desk is art, lit as its desk's is (§ 7.3's treatment and § 7.4's fade, `desk-light.js`), and says which desk it is.
+        const atDesk = (kind, p) => add(kind, { ...p, desk: desk.key, lighting: desk.lighting, art_fade: desk.art_fade });
         const centre = { x: (slab.left + slab.right) / 2, y: 0, z: (slab.back + slab.front) / 2 };
         const depth = slab.front - slab.back;
 

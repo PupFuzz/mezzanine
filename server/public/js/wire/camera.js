@@ -2,7 +2,8 @@
  * THE CAMERA — `docs/design/FLOOR.md` Appendix B row 15's model: § 4.5's viewport, as a view
  * transform over a scene's space. Zoom and pan, the clamp that keeps what is framed in view, and the
  * fit that frames its whole extent — exposed as data, a frozen value every function below returns a
- * new copy of.
+ * new copy of. The module holds no camera: a screen holds its own, and `heldCameraActs()` states once the
+ * acts every screen gives its page over the camera it holds.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ONE MACHINERY AT TWO SCALES (card#7341's scope addition, operator 2026-08-26: "same one zoom/pan
@@ -10,7 +11,7 @@
  * own coordinates — the floor's scene extent on `/floor/{floor}` (row 15), the lobby's drawn room on `/`
  * (row 24, `lobby/lobby-screen.js`; the cross-section's plates at row 16 until card#12113) — so the second
  * scale is a second caller, never a second camera. What the second caller needed and the first did not —
- * zooming to one rect inside what is framed, the elevator or the directory's board inside the room — is
+ * zooming to one rect inside what is framed, the elevator inside the room — is
  * `focusOn()` here, not a function of its own there.
  *
  * ⛔ A MODEL AND NOT A PAGE, for the reason every renderer in Appendix B keeps the split: there is no
@@ -35,7 +36,8 @@
  * `surface` the drawing's size in CSS px; `bounds` the framed rect in scene px, `null` while nothing
  * is framed; `zoom` CSS px per scene px; `x`, `y` the scene point at the surface's top-left corner;
  * `fitted` whether the viewer has moved since the last fit; `view` the scene rect the surface shows,
- * which is what a painter sets as its `viewBox`.
+ * which is what a painter sets as its `viewBox`; and, only while a card covers part of the surface (`bringIntoView()`),
+ * `inset` the CSS px it covers, with whether the view goes back to the fit once the card has gone (`refit`).
  */
 
 /** One wheel notch's zoom factor — the reference's `1.18`. */
@@ -129,7 +131,9 @@ export function fit(camera) {
         return camera;
     }
 
-    return settle({ ...centredOn(camera, camera.bounds, fitZoom(camera.surface, camera.bounds)), fitted: true });
+    const { inset, ...bare } = camera;
+
+    return settle({ ...centredOn(bare, bare.bounds, fitZoom(bare.surface, bare.bounds)), fitted: true });
 }
 
 /**
@@ -146,7 +150,62 @@ export function focusOn(camera, rect) {
     const r = rectOf(rect);
     const [low, high] = zoomRange(camera);
 
-    return clamp({ ...centredOn(camera, r, Math.min(high, Math.max(low, fitZoom(camera.surface, r)))), fitted: false });
+    return clamp({ ...centredOn(moved(camera), r, Math.min(high, Math.max(low, fitZoom(camera.surface, r)))), fitted: false });
+}
+
+/**
+ * A rect brought into the part of the surface `inset` leaves uncovered — a card standing over it covers the rest: the same
+ * camera when the rect is already wholly there, and otherwise the rect centred in that part at the zoom the camera has.
+ * The camera keeps the inset, so the framed rect's edge may stand at the card's edge rather than behind the card, until
+ * the card goes (`uncover()`) or the viewer fits.
+ *
+ * @param {{x: number, y: number, w: number, h: number}} rect
+ * @param {{right?: number, bottom?: number}} inset  CSS px covered from each edge
+ */
+export function bringIntoView(camera, rect, { right = 0, bottom = 0 }) {
+    const seen = { x: camera.x, y: camera.y, w: (camera.surface.width - right) / camera.zoom, h: (camera.surface.height - bottom) / camera.zoom };
+
+    if (within(seen, rect)) {
+        return camera;
+    }
+
+    return clamp({
+        ...camera,
+        inset: { right, bottom, refit: camera.fitted || camera.inset?.refit === true },
+        x: rect.x + rect.w / 2 - seen.w / 2,
+        y: rect.y + rect.h / 2 - seen.h / 2,
+        fitted: false,
+    });
+}
+
+/**
+ * The card `bringIntoView()` made room for has gone: the framed rect back in the whole surface, at the zoom it has — or at
+ * the fit, where the view was at it before the card and the viewer has not moved it since, whatever size the surface is now.
+ */
+export function uncover(camera) {
+    if (camera.inset === undefined) {
+        return camera;
+    }
+
+    const { inset, ...bare } = camera;
+
+    return inset.refit || bare.zoom <= fitZoom(bare.surface, bare.bounds) ? fit(bare) : clamp(bare);
+}
+
+/** A camera the viewer is moving: what covers the surface stays, and the view no longer goes back to the fit after it. */
+function moved(camera) {
+    return camera.inset === undefined ? camera : { ...camera, inset: { ...camera.inset, refit: false } };
+}
+
+/**
+ * Whether `inner` lies wholly inside `outer`, both scene rects — to within a millionth of a scene px, so the arithmetic
+ * of a camera already on the rect never reads as a rect out of view.
+ */
+export function within(outer, inner) {
+    const e = 1e-6;
+
+    return inner.x >= outer.x - e && inner.y >= outer.y - e
+        && inner.x + inner.w <= outer.x + outer.w + e && inner.y + inner.h <= outer.y + outer.h + e;
 }
 
 /** The camera at `zoom` with the centre of `rect` at the surface's centre — the fit's and the focus's one centring. */
@@ -184,7 +243,7 @@ export function pinch(camera, from, to, factor) {
     const zoom = Math.min(high, Math.max(low, camera.zoom * factor));
     const at = toScene(camera, from);
 
-    return clamp({ ...camera, zoom, x: at.x - to.x / zoom, y: at.y - to.y / zoom, fitted: false });
+    return clamp({ ...moved(camera), zoom, x: at.x - to.x / zoom, y: at.y - to.y / zoom, fitted: false });
 }
 
 /**
@@ -279,7 +338,7 @@ export function panBy(camera, dx, dy) {
         return camera;
     }
 
-    return clamp({ ...camera, x: camera.x - dx / camera.zoom, y: camera.y - dy / camera.zoom, fitted: false });
+    return clamp({ ...moved(camera), x: camera.x - dx / camera.zoom, y: camera.y - dy / camera.zoom, fitted: false });
 }
 
 /**
@@ -305,6 +364,33 @@ export function resize(camera, surface) {
         x: centre.x - size.width / camera.zoom / 2,
         y: centre.y - size.height / camera.zoom / 2,
     });
+}
+
+/**
+ * The viewer's acts over a camera a screen holds: what each screen's start object spreads, so a page holds these and
+ * never the screen's field. Each reads the camera as it stands (`held`), hands the one it leaves to the screen
+ * (`hold`), and renders nothing. `pan` and `zoom` answer `{ camera, consumed }`; every other act answers the camera.
+ * `drag` takes the pointer's offset and an arrow key's alike.
+ *
+ * @param {function(): object} held
+ * @param {function(object): void} hold
+ */
+export function heldCameraActs(held, hold) {
+    const keep = (camera) => {
+        hold(camera);
+
+        return camera;
+    };
+    const keepWheeled = ({ camera, consumed }) => ({ camera: keep(camera), consumed });
+
+    return {
+        pan: (delta) => keepWheeled(pan(held(), delta)),
+        zoom: (point, delta) => keepWheeled(zoom(held(), point, delta)),
+        pinch: (from, to, factor) => keep(pinch(held(), from, to, factor)),
+        zoomStep: (notches) => keep(zoomStep(held(), notches)),
+        drag: (dx, dy) => keep(panBy(held(), dx, dy)),
+        resize: (surface) => keep(resize(held(), surface)),
+    };
 }
 
 /** The scene point under a point on the surface. */
@@ -365,23 +451,25 @@ function clamp(camera) {
  * Where the clamp lets the view's top-left stand at the camera's zoom, per axis, as `[low, high]`: where
  * the view is smaller than the framed rect it stays on the rect, and where it is larger the rect stays
  * wholly inside it. The clamp's one statement, and `pan()`'s edge: a camera at `high` on an axis can pan
- * no further that way.
+ * no further that way. What a card covers (`inset`) lets the view go that much further, so the rect's far edge can be
+ * brought out from behind it.
  */
 function panRange(camera) {
     const b = camera.bounds;
-    const axis = (span, start, length) => {
+    const { right = 0, bottom = 0 } = camera.inset ?? {};
+    const axis = (span, start, length, covered) => {
         const a = start;
         const c = start + length - span;
 
-        return [Math.min(a, c), Math.max(a, c)];
+        return [Math.min(a, c), Math.max(a, c + covered / camera.zoom)];
     };
 
-    return [axis(camera.surface.width / camera.zoom, b.x, b.w), axis(camera.surface.height / camera.zoom, b.y, b.h)];
+    return [axis(camera.surface.width / camera.zoom, b.x, b.w, right), axis(camera.surface.height / camera.zoom, b.y, b.h, bottom)];
 }
 
 /**
  * The zoom at which `bounds` just fits `surface` — the fit's (§ 4.5), and the zoom the lobby's dock bound sizes the
- * directory's face at (`lobby/directory.js`, FLOOR.md § 12's *Directory dock width*).
+ * board's face at (`lobby/directory.js`, FLOOR.md § 12's *Board dock width*).
  *
  * @param {{width: number, height: number}} surface @param {{w: number, h: number}} bounds
  */

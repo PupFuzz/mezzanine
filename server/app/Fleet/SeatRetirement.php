@@ -43,6 +43,10 @@ use Illuminate\Support\Facades\DB;
  * of the last three. "The sweeper's own recompute then AGREES with it on every later pass rather
  * than racing it, because § 4.2 makes `retired` a function of `retired_at`, which by then is set."
  *
+ * ⛔ THE SEAT'S INGEST TOKENS ARE REVOKED IN THE SAME TRANSACTION, FOR GOOD, so its reporter is refused from the
+ * commit on. The write is `App\Fleet\SeatTokens`'s, the one a console revocation makes, with this act's author
+ * and time. Nothing un-retires a seat and a retired seat is issued no token, so nothing gives it back.
+ *
  * The publish is an outbox row enqueued inside `App\Feed\Outbox::transaction()`, which inserts it
  * as the transaction's LAST statement (card#9300) — so "in the transaction" is literal, and a
  * rollback leaves no row for any client to read. `App\Feed\SeatRetired`'s docblock owns that
@@ -270,6 +274,10 @@ final class SeatRetirement
                 return SeatRetirementOutcome::alreadyRetired((string) $already);
             }
 
+            // After the seat's two rows, which is a token row's place in `SeatLock`'s order, and only on the
+            // branch that wrote: a re-run on a retired seat is a no-op and revokes nothing.
+            SeatTokens::revokeSeat($seatRef, $at, $by);
+
             // ⛔ THE BOARD-USER MAPPING GOES WITH THE SEAT, IN THIS TRANSACTION — § 4.10 and
             // § 6.7, ratified on card#7582 (2026-09-12). § 6.7 states the invariant this holds up:
             // a `seat_board_task` row "leaves in exactly two ways", any write of
@@ -326,7 +334,7 @@ final class SeatRetirement
             // IN THE TRANSACTION, WHICH IS WHERE § 4.10 PUTS IT — enqueued here and inserted as the
             // transaction's LAST statement by `Outbox::transaction()` (card#9300), after the delta
             // `forSeat()` above enqueued, at the one version both carry. A rollback leaves neither row.
-            Outbox::enqueue(new SeatRetired($seatRef, $installId, $seatId, $at, $by, $reason, $version));
+            Outbox::enqueue(new SeatRetired($installId, $seatId, $at, $reason, $version));
 
             return SeatRetirementOutcome::retired($at, $version);
         }, self::LOCK_ATTEMPTS);

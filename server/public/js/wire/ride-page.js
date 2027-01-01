@@ -23,10 +23,12 @@
  * (`returned()`).
  *
  * ⛔ THE ARRIVAL IS NOT HERE: the layout head script records it, the page hands it to its screen before its first render,
- * and the page ends the hold on its first drawn room (`wire/ride-arrival.js` says how the halves meet).
+ * and the page ends the hold on its first drawn room (`wire/ride-arrival.js` says how the halves meet), before the
+ * `perform()` whose `arriving` entry starts the arrival's clock.
  */
 
 import { cabPanel } from '../floor/cab-panel.js';
+import { pageElement, sayIn } from './page-element.js';
 import { skipUnlessCabLeaving } from './ride-arrival.js';
 
 /** The phases whose cab is drawn with the doors' view in sight, so a floor model that arrives during one repaints it (card#12987). */
@@ -64,19 +66,7 @@ export function cabIds(prefix) {
  */
 export function ridePage({ prefix, screen, paint, paintCab, elevator, lastRide, timers }) {
     const ids = cabIds(prefix);
-    const el = (id) => {
-        const node = document.getElementById(id);
-
-        if (node === null) {
-            throw new Error(`the page has no #${id}`);
-        }
-
-        return node;
-    };
-    const say = (node, text) => {
-        node.textContent = text ?? '';
-        node.hidden = text === null || text === undefined || text === '';
-    };
+    const el = (id) => pageElement(document, 'the page', id);
     const cab = el(ids.cab);
     const doors = el(ids.doors);
     const panel = el(ids.panel);
@@ -179,8 +169,10 @@ export function ridePage({ prefix, screen, paint, paintCab, elevator, lastRide, 
             });
             after(ride.ms, () => screen().arrived());
         },
-        // The destination's doors close after the cab's snapshot has faded into this page (FLOOR.md § 4.5).
+        // The destination's doors close after the cab's snapshot has faded into this page (FLOOR.md § 4.5). The page has
+        // just ended the hold on this frame, so the phase's clock starts here, with the fade.
         arriving: (ride) => {
+            screen().shown();
             elevator()?.focus({ preventScroll: true });
             after(ride.ms, () => screen().arrived());
         },
@@ -198,11 +190,11 @@ export function ridePage({ prefix, screen, paint, paintCab, elevator, lastRide, 
 
         if (ride !== null) {
             stops.reconcile(ride.stops);
-            say(lines.status, ride.status);
+            sayIn(lines.status, ride.status);
         }
 
-        say(lines.feed, view.feed);
-        say(lines.layout, view.layout);
+        sayIn(lines.feed, view.feed);
+        sayIn(lines.layout, view.layout);
 
         const phase = ride?.phase ?? null;
 

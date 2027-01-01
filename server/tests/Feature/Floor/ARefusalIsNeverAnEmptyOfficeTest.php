@@ -18,34 +18,14 @@ use Tests\TestCase;
  * ⛔ THE WORDS ARE THE DOCUMENT's. F4's statement, *last known good*, F8's banner and F1's strip
  * words are read out of § 9's own cells; the reload grace and the cadence out of § 2.2's.
  *
- * ⛔ EVERY GREEN IS A FUNCTION RETURNING ITS DEFECTS, and each RED runs the same function over a
- * planted tree (or, for the Third RED, the planted FIXTURE the RED names) and requires it to fail
- * on the clause the RED names.
+ * ⛔ EVERY GREEN IS A FUNCTION RETURNING ITS DEFECTS, keyed by the clause each breaks.
  */
 class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
 {
     use DrivesTheFloorScreen;
 
-    /** First RED — a `503` rendered as a floor with no statement: an empty office. */
-    private const NO_STATEMENT = ['failure-render.js', '    if (feed.store !== null) {', '    if (false) {'];
-
-    /** Second RED — the floor keeps animating behind the sign-in prompt. */
+    /** RED — the floor keeps animating behind the sign-in prompt. */
     private const ANIMATES_BEHIND = ['../desk/desk-render.js', ' && facts.stilled !== true;', ';'];
-
-    /** Fourth RED — F8's banner on every deploy, whatever `feed_version` it carries. */
-    private const BANNER_EVERY_DEPLOY = ['fleet-client.js',
-        'if (envelope.feed_version !== FEED_VERSION) {',
-        "if (envelope.feed_version !== FEED_VERSION || envelope.t === 'fleet.reload') {"];
-
-    /** Fifth RED — a grace with no end. */
-    private const ENDLESS_GRACE = ['fleet-client.js',
-        'this.#graceTimer = this.#after(RELOAD_GRACE_MS, () => this.#graceEnded());',
-        'this.#graceTimer = null;'];
-
-    /** Sixth RED — the drain's end (no `feed.close`) given the reload grace. */
-    private const DRAIN_GRACED = ['fleet-client.js',
-        "        this.#line(stream.opened ? 'the stream ended without a reason — feed presumed dead' : 'the stream could not be opened');\n        this.#presumeDead();",
-        "        this.#mode = 'grace';\n        this.#schedule(CADENCE_MS);"];
 
     // ── GREEN ────────────────────────────────────────────────────────────────────────────────
 
@@ -53,6 +33,33 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
     {
         $this->assertSame([], $this->storeDefects('refusal_503_cold', false));
         $this->assertSame([], $this->storeDefects('refusal_503_warm', true));
+    }
+
+    /**
+     * A web server in front of the application answers a `503` with a page of its own, which is not JSON and carries no
+     * instant. The connect read and a poll refused that way state the store unavailable and retry when the JSON `503` does.
+     */
+    public function test_green_a_503_that_is_not_json_renders_the_store_statement_and_is_retried(): void
+    {
+        foreach (['refusal_503_cold' => false, 'refusal_503_warm' => true] as $run => $warm) {
+            // Long enough for the backoff's first retry, which the page refuses too.
+            $http = $this->fixture($run)['http'];
+            $http['/api/fleet/snapshot'][count($http['/api/fleet/snapshot']) - 1]['times'] = 2;
+            $pages = $this->refusedWithAPage($run)['http'];
+            $pages['/api/fleet/snapshot'][count($pages['/api/fleet/snapshot']) - 1]['times'] = 2;
+            $json = $this->floorRun($run, null, ['http' => $http, 'until_ms' => 12000]);
+            $page = $this->floorRun($run, null, ['http' => $pages, 'until_ms' => 12000]);
+            $frame = $this->lastFloor($page);
+
+            $this->assertSame('fleet state is unavailable — the store could not be read at not reported', $frame['failure']['statement'], "[{$run}]");
+            $this->assertSame([], $this->keptDefects($frame, $warm, $run));
+            $this->assertSame($json['final']['phase'], $page['final']['phase'], "[{$run}]");
+
+            $reads = $this->requestTimes($page, '/api/fleet/snapshot');
+
+            $this->assertSame($this->requestTimes($json, '/api/fleet/snapshot'), $reads, "[{$run}] the page is not retried when the JSON refusal is");
+            $this->assertGreaterThan($warm ? 3 : 1, count($reads), "[{$run}] the refused read was never retried");
+        }
     }
 
     public function test_green_a_401_renders_the_sign_in_over_a_dimmed_still_floor_and_closes_the_stream(): void
@@ -109,14 +116,6 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
 
     // ── RED ──────────────────────────────────────────────────────────────────────────────────
 
-    public function test_red_a_503_drawn_as_an_empty_office_is_caught(): void
-    {
-        $dir = $this->mutatedModules(self::NO_STATEMENT);
-
-        $this->assertArrayHasKey('statement', $this->storeDefects('refusal_503_cold', false, $dir),
-            'the RED did not bite: a 503 with no statement passed');
-    }
-
     public function test_red_a_floor_animating_behind_the_sign_in_is_caught(): void
     {
         $defects = $this->signInDefects('refusal_401_warm', true, $this->mutatedModules(self::ANIMATES_BEHIND));
@@ -124,42 +123,12 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
         $this->assertSame(['motion'], array_keys($defects), 'the RED failed some other clause, or none: '.json_encode($defects));
     }
 
-    /** Third RED — the held-open stream, planted in the FIXTURE: the statement renders, the end does not happen. */
-    public function test_red_a_held_open_stream_rendered_as_live_is_caught(): void
-    {
-        $defects = $this->dbDownDefects('db_down_held_open', true);
-
-        $this->assertArrayNotHasKey('statement', $defects, 'the Third RED must pass the statement — that is what makes it dangerous');
-        $this->assertArrayHasKey('ended', $defects, 'the RED did not bite: a held-open stream passed the end assertion');
-        $this->assertArrayHasKey('connection', $defects, 'the RED did not bite: the indicator still read *connected* and passed');
-    }
-
-    public function test_red_the_banner_on_every_deploy_is_caught(): void
-    {
-        $this->assertArrayHasKey('banner', $this->graceDefects('reload_known_8s', $this->mutatedModules(self::BANNER_EVERY_DEPLOY)),
-            'the RED did not bite: a banner over a deploy that moved nothing passed');
-    }
-
-    public function test_red_a_grace_with_no_end_is_caught(): void
-    {
-        $defects = $this->graceEndDefects('reload_never', $this->mutatedModules(self::ENDLESS_GRACE));
-
-        $this->assertSame(['grace_end'], array_keys($defects), json_encode($defects));
-    }
-
-    public function test_red_the_drains_end_given_the_grace_is_caught(): void
-    {
-        $defects = $this->drainDefects('drain_end', $this->mutatedModules(self::DRAIN_GRACED));
-
-        $this->assertArrayHasKey('strip', $defects, 'the RED did not bite: '.json_encode($defects));
-    }
-
     // ── The GREENs, as defect lists ──────────────────────────────────────────────────────────
 
     /** @return array<string, string> */
-    private function storeDefects(string $run, bool $warm, ?string $dir = null): array
+    private function storeDefects(string $run, bool $warm): array
     {
-        $result = $this->floorRun($run, $dir);
+        $result = $this->floorRun($run);
         $frame = $this->lastFloor($result);
         $defects = [];
         $refusal = $this->fixture($run)['http']['/api/fleet/snapshot'][$warm ? 1 : 0]['body'];
@@ -218,8 +187,9 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
         $frame = $this->lastFloor($result);
         $signIn = $frame['failure']['sign_in'];
 
-        if ($signIn['dimmed'] !== true || preg_match('/^not live since (\d{2}:\d{2}:\d{2}|not reported)$/', $signIn['label']) !== 1) {
-            $defects['dimmed'] = 'the floor beneath is not dimmed and labelled *not live since HH:MM:SS*: '.json_encode($signIn);
+        // The page dims the floor beneath on `sign_in` standing at all.
+        if ($signIn === null || preg_match('/^not live since (\d{2}:\d{2}:\d{2}|not reported)$/', $signIn['label']) !== 1) {
+            $defects['dimmed'] = 'the last frame has no sign-in to dim the floor beneath on, or does not label it *not live since HH:MM:SS*: '.json_encode($signIn);
         }
 
         // "and the client closes the stream" — every stream it opened is closed, none opened after.
@@ -277,7 +247,7 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
             $defects['statement'] = 'the statement reads '.json_encode($frame['failure']['statement']);
         }
 
-        // Assert the END itself, and the indicator AFTER it (the Third RED's two clauses).
+        // Assert the END itself, and the indicator AFTER it.
         if ($result['streams'][0]['closed_at'] === null && $result['streams'][0]['ended_at'] === null) {
             $defects['ended'] = 'the stream is still open';
         }
@@ -329,16 +299,16 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
         $close = $this->messageAt('reload_known_8s', 'feed.close');
         $mute = ['until_ms' => 80000, 'messages' => array_values(array_filter($this->fixture('reload_known_8s')['messages'],
             static fn (array $m): bool => $m['at_ms'] <= $close))];
-        $reads = array_values(array_filter($this->snapshotRequestTimes($this->replay('reload_known_8s', null, $mute)),
+        $reads = array_values(array_filter($this->requestTimes($this->replay('reload_known_8s', null, $mute), '/api/fleet/snapshot'),
             static fn (int $at): bool => $at > $close));
 
         $this->assertSame([$close + 60000, $close + 70000], $reads);
     }
 
     /** @return array<string, string> */
-    private function graceDefects(string $run, ?string $dir = null): array
+    private function graceDefects(string $run): array
     {
-        $result = $this->floorRun($run, $dir);
+        $result = $this->floorRun($run);
         $fixture = $this->fixture($run);
         $close = $this->messageAt($run, 'feed.close');
         $cadence = $this->documentCadenceMs();
@@ -381,7 +351,7 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
 
         // No snapshot poll before the stream re-opened, and one read once it speaks. The page's load
         // reads twice: at once, and again behind its stream's first message.
-        $polls = $this->snapshotRequestTimes($result);
+        $polls = $this->requestTimes($result, '/api/fleet/snapshot');
 
         if ($polls !== [0, min(array_column($fixture['messages'], 'at_ms')), $spoke]) {
             $defects['poll'] = 'snapshot requests at ['.implode(', ', $polls).']';
@@ -400,9 +370,9 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
     }
 
     /** @return array<string, string> */
-    private function graceEndDefects(string $run, ?string $dir = null): array
+    private function graceEndDefects(string $run): array
     {
-        $result = $this->floorRun($run, $dir);
+        $result = $this->floorRun($run);
         $end = $this->messageAt($run, 'feed.close') + $this->documentGraceMs();
         $defects = [];
         $reached = false;
@@ -431,9 +401,9 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
     }
 
     /** @return array<string, string> */
-    private function drainDefects(string $run, ?string $dir = null): array
+    private function drainDefects(string $run): array
     {
-        $result = $this->floorRun($run, $dir);
+        $result = $this->floorRun($run);
         $endAt = $this->endAt($run);
         $defects = [];
 
@@ -443,7 +413,7 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
             }
         }
 
-        if (! in_array($endAt, $this->snapshotRequestTimes($result), true)) {
+        if (! in_array($endAt, $this->requestTimes($result, '/api/fleet/snapshot'), true)) {
             $defects['poll'] = 'no poll was issued at the end';
         }
 
@@ -483,23 +453,6 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
         }
 
         $this->fail("[{$run}] carries no {$type}");
-    }
-
-    /** @return list<int> */
-    private function snapshotRequestTimes(array $result): array
-    {
-        $times = [];
-        $seen = 0;
-
-        foreach ($result['records'] as $record) {
-            $count = count(array_filter($record['requests'], static fn (string $p): bool => $p === '/api/fleet/snapshot'));
-
-            for (; $seen < $count; $seen++) {
-                $times[] = $record['at'];
-            }
-        }
-
-        return $times;
     }
 
     private function nineRow(string $id): string

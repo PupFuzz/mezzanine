@@ -7,8 +7,7 @@ use Tests\TestCase;
 
 /**
  * **The tileset reader** — `docs/design/FLOOR.md` Appendix B row 14: Tiled's tileset in both
- * spellings § 10.1 clause 1 admits, `.tsx` and `.tsj`, "its `source` resolved to the URL the asset
- * route below serves it at, which § 10.3 says the client decodes and which nothing decodes yet".
+ * spellings § 10.1 clause 1 admits, `.tsx` and `.tsj`, each tile read for its size and its properties.
  * Gated here because the row's own ATs read the SCENE, and a reader that decoded one spelling wrong
  * would draw a wrong room they cannot tell from a right one.
  *
@@ -19,8 +18,9 @@ use Tests\TestCase;
  * reading of the same bytes, tile by tile. The JSON spelling is then the same tileset re-spelled from
  * that SimpleXML reading, and must decode to the same tiles: two spellings, one tileset.
  *
- * ⛔ AND THE ARITHMETIC A COLLECTION NEVER EXERCISES — a sheet's `margin`, `spacing` and `columns` —
- * is held on a small sheet stated here, against Tiled's own formula.
+ * ⛔ AND THE SHEET, WHICH A COLLECTION NEVER EXERCISES — a tile sized by the tileset's `tilewidth` and
+ * `tileheight`, whatever its `margin` and `spacing`, and no tile past `tilecount` — is held on a small
+ * sheet stated here.
  */
 class TheTilesetReaderReadsBothSpellingsTest extends TestCase
 {
@@ -48,7 +48,7 @@ class TheTilesetReaderReadsBothSpellingsTest extends TestCase
         $this->assertSame([], $this->spellingDefects());
     }
 
-    public function test_a_sheet_tile_is_cut_by_tileds_margin_spacing_and_columns(): void
+    public function test_a_sheet_tile_is_the_tilesets_tile_size_up_to_its_tilecount(): void
     {
         $this->assertSame([], $this->sheetDefects());
     }
@@ -64,18 +64,25 @@ class TheTilesetReaderReadsBothSpellingsTest extends TestCase
         $misread = $this->mutatedModules(['tileset.js', "                    tile.image = image;\n", "                    out.image = image;\n"]);
         $this->assertNotSame([], $this->xmlDefects($misread), 'CONTROL (a tile\'s own image read as the sheet) did not bite');
 
-        $noSpacing = $this->mutatedModules(['tileset.js',
-            'sx: t.margin + (id % t.columns) * (t.tilewidth + t.spacing),',
-            'sx: t.margin + (id % t.columns) * t.tilewidth,']);
-        $this->assertNotSame([], $this->sheetDefects($noSpacing), 'CONTROL (spacing ignored) did not bite');
+        $wrongDimension = $this->mutatedModules(['tileset.js', 'sw: t.tilewidth,', 'sw: t.tileheight,']);
+        $this->assertNotSame([], $this->sheetDefects($wrongDimension), 'CONTROL (a sheet tile\'s width read from its height) did not bite');
+
+        $endless = $this->mutatedModules(['tileset.js', 'if (Number.isInteger(t.tilecount) && id >= t.tilecount) {', 'if (false) {']);
+        $this->assertNotSame([], $this->sheetDefects($endless), 'CONTROL (a tile past the sheet\'s tilecount) did not bite');
 
         $escapes = $this->mutatedModules(['tileset.js',
             "            if (parts.length <= floor) {\n                return null;\n            }\n", '']);
         $this->assertNotSame([], $this->refusalDefects($escapes), 'CONTROL (a path climbing out of the tree) did not bite');
 
+        foreach (['the sheet' => 't.image', 'a tile' => 'tile.image'] as $whose => $image) {
+            $unrefused = $this->mutatedModules(['tileset.js', "if ({$image} !== null && resolvePath(dir, {$image}.source) === null) {", 'if (false) {']);
+            $this->assertNotSame([], $this->refusalDefects($unrefused), "CONTROL ({$whose}'s image outside the asset tree not refused) did not bite");
+        }
+
+        $this->assertSame([], $this->spellingDefects(null, true), 'a .tsj tile\'s own width and height are not its size');
         $jsonBlind = $this->mutatedModules(['tileset.js',
-            'x: t.x ?? null,', 'x: null,']);
-        $this->assertNotSame([], $this->spellingDefects($jsonBlind, true), 'CONTROL (a .tsj sub-rectangle ignored) did not bite');
+            'width: t.width ?? null,', 'width: null,']);
+        $this->assertNotSame([], $this->spellingDefects($jsonBlind, true), 'CONTROL (a .tsj tile\'s own width ignored) did not bite');
     }
 
     // ── The checks ─────────────────────────────────────────────────────────────────────────────
@@ -96,8 +103,8 @@ class TheTilesetReaderReadsBothSpellingsTest extends TestCase
         $json = $this->asTsj($withSubRect);
 
         if ($withSubRect) {
-            // One tile carries Tiled 1.9's sub-rectangle, so the JSON reader's `x` is exercised.
-            $expected[$ids[0]] = ['sx' => 3, 'sw' => $expected[$ids[0]]['sw'] - 3] + $expected[$ids[0]];
+            // One tile carries Tiled 1.9's sub-rectangle, whose size is the tile's and not its image's.
+            $expected[$ids[0]] = ['sw' => $expected[$ids[0]]['sw'] - 3, 'sh' => $expected[$ids[0]]['sh'] - 2] + $expected[$ids[0]];
         }
 
         $read = $this->read([['url' => '/art/floor/tiles/floor-plane.tsj', 'text' => json_encode($json), 'ids' => $ids]], $dir)[0];
@@ -109,26 +116,22 @@ class TheTilesetReaderReadsBothSpellingsTest extends TestCase
 
     private function sheetDefects(?string $dir = null): array
     {
-        // A 3-column sheet, 16 × 16 tiles, 1 px margin and 2 px spacing — Tiled's formula:
-        // sx = margin + (id mod columns) × (tilewidth + spacing), sy likewise over rows.
-        $xml = '<?xml version="1.0"?><tileset name="sheet" tilewidth="16" tileheight="16" spacing="2" margin="1" tilecount="6" columns="3">'
-            .'<image source="sheet.png" width="55" height="37"/></tileset>';
-        $json = ['tilewidth' => 16, 'tileheight' => 16, 'spacing' => 2, 'margin' => 1, 'tilecount' => 6, 'columns' => 3,
-            'image' => 'sheet.png', 'imagewidth' => 55, 'imageheight' => 37];
+        // A 3-column sheet of 16 × 24 tiles, with a margin and a spacing, which place a tile on the
+        // sheet and are no part of its size.
+        $xml = '<?xml version="1.0"?><tileset name="sheet" tilewidth="16" tileheight="24" spacing="2" margin="1" tilecount="6" columns="3">'
+            .'<image source="sheet.png" width="54" height="52"/></tileset>';
+        $json = ['tilewidth' => 16, 'tileheight' => 24, 'spacing' => 2, 'margin' => 1, 'tilecount' => 6, 'columns' => 3,
+            'image' => 'sheet.png', 'imagewidth' => 54, 'imageheight' => 52];
         $defects = [];
 
         foreach ($this->read([
             ['url' => '/art/floor/tiles/sheet.tsx', 'text' => $xml, 'ids' => [0, 4, 6]],
             ['url' => '/art/floor/tiles/sheet.tsj', 'text' => json_encode($json), 'ids' => [0, 4, 6]],
         ], $dir) as $read) {
-            $four = $read['tiles'][4] ?? null;
+            $tile = ['sw' => 16, 'sh' => 24, 'properties' => []];
 
-            if ($four === null || [$four['image'], $four['sx'], $four['sy'], $four['sw'], $four['sh']] !== ['/art/floor/tiles/sheet.png', 1 + 1 * 18, 1 + 1 * 18, 16, 16]) {
-                $defects[] = 'tile 4 of the sheet is not cut by Tiled\'s formula: '.json_encode($four);
-            }
-
-            if (($read['tiles'][0]['sx'] ?? null) !== 1 || $read['tiles'][6] !== null) {
-                $defects[] = 'the sheet\'s first tile or its end was misread';
+            if (! $read['ok'] || $read['tiles'] !== [0 => $tile, 4 => $tile, 6 => null]) {
+                $defects[] = 'the sheet\'s tiles or its end were misread: '.json_encode($read);
             }
         }
 
@@ -138,7 +141,8 @@ class TheTilesetReaderReadsBothSpellingsTest extends TestCase
     private function refusalDefects(?string $dir = null): array
     {
         $cases = [
-            'climbs out of the tree' => '<tileset tilewidth="8" tileheight="8"><tile id="0"><image source="../../../../server/.env" width="8" height="8"/></tile></tileset>',
+            'names a sheet out of the tree' => '<tileset tilewidth="8" tileheight="8" tilecount="1" columns="1"><image source="../../../../server/.env" width="8" height="8"/></tileset>',
+            'names a tile image out of the tree' => '<tileset tilewidth="8" tileheight="8"><tile id="0"><image source="../../../../server/.env" width="8" height="8"/></tile></tileset>',
             'embeds its image' => '<tileset tilewidth="8" tileheight="8"><image width="8" height="8"><data encoding="base64">AAAA</data></image></tileset>',
             'is not a tileset' => '<map tilewidth="8" tileheight="8"/>',
             'is not JSON' => '{"tilewidth": 8,',
@@ -178,8 +182,6 @@ class TheTilesetReaderReadsBothSpellingsTest extends TestCase
 
         foreach ($xml->tile as $tile) {
             $image = $tile->image;
-            $w = (int) $image['width'];
-            $h = (int) $image['height'];
             $properties = [];
 
             foreach ($tile->properties->property ?? [] as $p) {
@@ -187,13 +189,8 @@ class TheTilesetReaderReadsBothSpellingsTest extends TestCase
             }
 
             $expected[(int) $tile['id']] = [
-                'image' => '/art/floor/tiles/'.(string) $image['source'],
-                'iw' => $w,
-                'ih' => $h,
-                'sx' => 0,
-                'sy' => 0,
-                'sw' => $w,
-                'sh' => $h,
+                'sw' => (int) $image['width'],
+                'sh' => (int) $image['height'],
                 'properties' => $properties,
             ];
         }
@@ -213,8 +210,10 @@ class TheTilesetReaderReadsBothSpellingsTest extends TestCase
         $root = simplexml_load_string($this->tsx());
         $tiles = [];
 
-        foreach (array_filter($expected) as $id => $t) {
-            $tile = ['id' => $id, 'image' => substr($t['image'], strlen('/art/floor/tiles/')), 'imagewidth' => $t['iw'], 'imageheight' => $t['ih']];
+        foreach ($root->tile as $element) {
+            $id = (int) $element['id'];
+            $t = $expected[$id];
+            $tile = ['id' => $id, 'image' => (string) $element->image['source'], 'imagewidth' => $t['sw'], 'imageheight' => $t['sh']];
 
             if ($t['properties'] !== []) {
                 $tile['properties'] = array_map(fn ($k, $v) => ['name' => $k, 'type' => 'string', 'value' => $v],
@@ -225,7 +224,7 @@ class TheTilesetReaderReadsBothSpellingsTest extends TestCase
         }
 
         if ($withSubRect) {
-            $tiles[0] += ['x' => 3, 'width' => $expected[$tiles[0]['id']]['sw'] - 3];
+            $tiles[0] += ['x' => 3, 'y' => 2, 'width' => $tiles[0]['imagewidth'] - 3, 'height' => $tiles[0]['imageheight'] - 2];
         }
 
         return [

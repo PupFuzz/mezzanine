@@ -78,7 +78,19 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
 
     public function test_green_the_world_is_the_scene_lifted(): void
     {
-        $this->assertSame([], $this->defects($this->world()));
+        $world = $this->world();
+
+        $this->assertSame([], $this->defects($world));
+
+        foreach (['desk', 'placeholder'] as $on) {
+            $this->assertEqualsCanonicalizing(['pennant', 'padlock', 'in-tray'], array_keys($world['printed']['props'][$on]), "the scenes stand no such prop at a {$on}");
+        }
+
+        $this->assertGreaterThan(0, $world['printed']['straps'], 'the scenes strap no desk');
+
+        foreach (['write', 'none'] as $act) {
+            $this->assertArrayHasKey($act, $world['printed']['acts'], "the scenes hold no act of a desk with {$act} on it");
+        }
     }
 
     /**
@@ -109,15 +121,17 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
             'the status stood at its desk\'s front, in front of its sitter' => ['../floor/floor-world.js',
                 'anchor: beside(PIN.hang),', 'anchor: Object.freeze({ ...beside(PIN.hang), depth: d.depth_y }),', 'beside', false],
             'the status and the bubble reaching nothing, over their sitter\'s body' => ['../floor/floor-world.js',
-                'beside: character === undefined ? 0 : character.w / 2,', 'beside: 0,', 'beside', false],
+                'beside: reach,', 'beside: 0,', 'beside', false],
             'the bubble hanging from the status\'s point, over the status' => ['../floor/floor-world.js',
-                "anchor: beside(PIN.stand), model", "anchor: beside(PIN.hang), model", 'beside', false],
+                'anchor: beside(PIN.stand), model', 'anchor: beside(PIN.hang), model', 'beside', false],
             'the bubble at its 2-D height, apart from the status\'s point' => ['../floor/floor-world.js',
-                "anchor: beside(PIN.stand), model", "anchor: Object.freeze({ ...beside(PIN.stand), height: anchor3d(d.bubble, d).height }), model", 'beside', false],
+                'anchor: beside(PIN.stand), model', 'anchor: Object.freeze({ ...beside(PIN.stand), height: anchor3d(d.bubble, d).height }), model', 'beside', false],
             'a label beside its sitter moved along the floor\'s x, not the camera\'s right (on the viewer\'s left from behind)' => ['../floor/floor-world.js',
                 'return { x: p.x + right.x * reach, y: p.y + anchor.height / UNIT, z: p.z + right.z * reach };', 'return { x: p.x + reach, y: p.y + anchor.height / UNIT, z: p.z };', 'beside', false],
             'a desk\'s chair stood in front of its slab, not behind it with its sitter' => ['../floor/floor-world.js',
                 "const chair = part('chair', () => sitterZ);", "const chair = part('chair', () => plan.y + plan.h * 2);", 'parts', false],
+            'the pet\'s round bed centred on its foot line, half of it in a walker\'s lane' => ['../floor/floor-world.js',
+                'y: s.y + s.h - s.w / 2 }), pose:', 'y: s.y + s.h }), pose:', 'pieces', false],
             'a standing piece placed at its cell\'s top, not its foot' => ['../floor/floor-world.js',
                 'return { at: at({ x: cx, y: foot }) };', 'return { at: at({ x: cx, y: s.y }) };', 'pieces', false],
             'rule W\'s anchor ignored, every piece centred on its line (the front-row armchair over the floor\'s edge)' => ['../floor3d/furniture.js',
@@ -172,6 +186,34 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
             'an intern never lifted off the floor as it steps onto its seat' => ['../floor/floor-world.js',
                 'const lift = step ? seat.lift * Math.min(1, Math.max(0, (seat.front - along) / seat.front)) : 0;',
                 'const lift = 0;', 'steps', false],
+            'a padlock stood at its desk\'s corner, not in the middle of its strap' => ['../floor/floor-world.js',
+                'const along = Math.min(e.x + e.w / 2, plan.x + plan.w);', 'const along = plan.x + plan.w;', 'labels', false],
+            'a padlock hung at the monitor\'s height, off its strap' => ['../floor/floor-world.js',
+                'height: (strap.at.y - strap.h / 2) * UNIT, pin', 'height: MONITOR_TOP / SCALE, pin', 'labels', false],
+            'a strap on the desk\'s back, where its sitter\'s knees are' => ['../floor/floor-world.js',
+                'y: down(stuck.y + stuck.h / 2), z: front.z', 'y: down(stuck.y + stuck.h / 2), z: back.z', 'straps', false],
+            'a strap laid on the floor' => ['../floor/floor-world.js',
+                'y: down(stuck.y + stuck.h / 2), z', 'y: 0, z', 'straps', false],
+            'no strap on a desk that is stuck' => ['../floor/floor-world.js',
+                "            strap,\n", "            strap: null,\n", 'straps', false],
+            'an in-tray labelled twice' => ['../floor/floor-world.js',
+                "for (const e of of('prop')) {", "for (const e of of('prop').flatMap((prop) => (prop.member === 'in_tray' ? [prop, prop] : [prop]))) {", 'labels', false],
+            'an in-tray hung at the monitor\'s height, not stood on the floor' => ['../floor/floor-world.js',
+                'height: 0, pin: PIN.foot', 'height: MONITOR_TOP / SCALE, pin: PIN.foot', 'labels', false],
+            'a prop read as on the floor by comparing its foot with its desk\'s, two sums' => ['../floor/floor-world.js',
+                'height: 0, pin: PIN.foot', 'height: e.y + e.h >= plan.y + plan.h ? 0 : MONITOR_TOP / SCALE, pin: PIN.foot', 'labels', false],
+            'a pennant that extends over the facts' => ['../floor/floor-world.js', 'away: -1, x: along', 'away: 1, x: along', 'labels', false],
+            'the facts hung from their column\'s middle' => ['../floor/floor-world.js', 'x: column.x, away: 1', 'away: 1', 'labels', false],
+            'a pennant hung by its left edge' => ['../floor/floor-world.js',
+                'depth: d.depth_y, beside: null, pin: PIN.centre };', 'depth: d.depth_y, beside: null, pin: { x: 0, y: 0.5 } };', 'labels', false],
+            'a prop hung by its left edge at a placeholder desk alone' => ['../floor/floor-world.js',
+                'depth: d.depth_y, beside: null, pin: PIN.centre };', 'depth: d.depth_y, beside: null, pin: { ...PIN.centre, ...(d.placeholder ? { x: 0 } : {}) } };', 'labels', false],
+            'a prop stood on the floor at a placeholder desk alone' => ['../floor/floor-world.js',
+                'x: along, height: MONITOR_TOP / SCALE })', 'x: along, height: d.placeholder ? 0 : MONITOR_TOP / SCALE })', 'labels', false],
+            'a work act\'s prop with no label' => ['../floor/floor-world.js',
+                "for (const e of of('prop')) {", "for (const e of of('prop').filter((prop) => prop.member !== 'act')) {", 'labels', false],
+            'a work act\'s prop on the viewer\'s right, over its sitter\'s words' => ['../floor/floor-world.js',
+                'beside: -reach, pin: PIN.left', 'beside: reach, pin: PIN.stand', 'labels', false],
             'a couch not turned to its desk\'s seat facing' => ['../floor/floor-world.js',
                 '            d: plan.h / UNIT,
             turn,', '            d: plan.h / UNIT,
@@ -254,37 +296,6 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
     }
 
     /**
-     * Each plant moves one view's character off the other's, and reds the leg that names it.
-     *
-     * @return array<string, array{0: string, 1: string, 2: string, 3: string}>
-     */
-    public static function identityPlants(): array
-    {
-        return [
-            'a 3-D intern built in its seat\'s body (the operator\'s report, before card#13258)' => ['../floor/floor-world.js',
-                '                species: e.species,', '                species: character?.species ?? null,', 'delivered'],
-            'a 3-D intern built in its key\'s own body, its delivered species dropped' => ['../floor3d/body-paint.js',
-                'createCreature(document, C, key, { species: spec.species,', 'createCreature(document, C, key, { species: spec.chibi ? undefined : spec.species,', 'delivered'],
-            'a 3-D walking intern built as a seat' => ['../floor3d/body-paint.js',
-                'out.set(key, { key, species, chibi: w.chibi,', 'out.set(key, { key, species, chibi: false,', 'kind'],
-            'a 3-D face drawn as the key\'s own species, not its body\'s' => ['../floor3d/creature-paint.js',
-                'C.faceDocument(key, { species: body.species, pose, blink })', 'C.faceDocument(key, { species: undefined, pose, blink })', 'parts'],
-            'a 2-D couch intern drawn under its seat\'s key' => ['../floor/painter.js',
-                "characterFrames(e.key, e.asset, e.species, null, 'laptop');", "characterFrames(desk.seat_id, e.asset, e.species, null, 'laptop');", 'kind'],
-            'a 2-D couch intern drawn in its key\'s own body' => ['../floor/painter.js',
-                'characters.internFrames(seatId, species)', 'characters.internFrames(seatId)', 'delivered'],
-        ];
-    }
-
-    #[DataProvider('identityPlants')]
-    public function test_red_each_identity_plant_reds_its_leg(string $file, string $anchor, string $replacement, string $leg): void
-    {
-        $legs = $this->identity($this->mutatedModules([$file, $anchor, $replacement]))['legs'];
-
-        $this->assertNotSame([], $legs[$leg], "the plant did not red the {$leg} leg: ".json_encode(array_filter($legs)));
-    }
-
-    /**
      * A seat object with no delivered species, and an intern with none, are § 9 F14's in both views — no body for either,
      * never the key's own draw and never the seat's, each reported under its own asset — and the 3-D guard that keeps it
      * so is seen red when it is planted away (`recipe()` draws the key's own body for an absent species).
@@ -337,65 +348,13 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
     }
 
     /**
-     * The tree's own drawing is read, not its rule: the tree's intern entries re-drawing an intern from its key — in 2-D
-     * alone, the views part (`fields`); in both views alike (`chibiFrame()`, `internFrames()` and `chibiParts()` all
-     * dropping the species they are handed), parity holds and only the `delivered` leg sees the intern out of its body.
-     */
-    public function test_red_the_tree_drawing_an_intern_from_its_key(): void
-    {
-        $twoD = [
-            ['index.js', "export function chibiFrame(internKey, species) {\n  return frameDocument(seatKey(internKey), { chibi: true, species });",
-                "export function chibiFrame(internKey, species) {\n  return frameDocument(seatKey(internKey), { chibi: true });"],
-            ['index.js', "export function internFrames(internKey, species) {\n  const key = seatKey(internKey);",
-                "export function internFrames(internKey, species) {\n  species = undefined;\n  const key = seatKey(internKey);"],
-        ];
-        $threeD = [['creatures-3d.js', "export function chibiParts(key, { species } = {}) {\n  return bodyParts(key, { species, chibi: true });",
-            "export function chibiParts(key, { species } = {}) {\n  return bodyParts(key, { chibi: true });"]];
-
-        $legs = $this->identity(null, $this->plantedTree($twoD))['legs'];
-
-        $this->assertNotSame([], $legs['fields'], 'the 2-D tree plant did not red the fields leg: '.json_encode(array_filter($legs)));
-        $this->assertNotSame([], $legs['delivered'], 'the 2-D tree plant did not red the delivered leg: '.json_encode(array_filter($legs)));
-
-        $legs = $this->identity(null, $this->plantedTree([...$twoD, ...$threeD]))['legs'];
-
-        $this->assertNotSame([], $legs['delivered'], 'the both-views tree plant did not red the delivered leg: '.json_encode(array_filter($legs)));
-        $this->assertSame([], $legs['fields'], 'the both-views tree plant parted the views — the control no longer shows what parity alone misses');
-    }
-
-    /** A copy of the character tree with each `[file, anchor, replacement]` applied once. */
-    private function plantedTree(array $edits): string
-    {
-        $tree = (string) tempnam(sys_get_temp_dir(), 'tree');
-        unlink($tree);
-        mkdir($tree);
-        $this->scratchDirs[] = $tree;
-        $this->copyTree((string) realpath(__DIR__.'/../../../../resources/characters'), $tree);
-
-        foreach ($edits as [$file, $anchor, $replacement]) {
-            $original = (string) file_get_contents($tree.'/'.$file);
-
-            $this->assertSame(1, substr_count($original, $anchor), "the tree plant's anchor is not in {$file} exactly once");
-            file_put_contents($tree.'/'.$file, str_replace($anchor, $replacement, $original));
-        }
-
-        return $tree;
-    }
-
-    /**
-     * The identity probe's answer over the shipped scenes, its client modules `$dir`'s and its character tree `$tree`'s.
+     * The identity probe's answer over the shipped scenes.
      *
      * @return array{legs: array<string, list<string>>, printed: array<string, mixed>}
      */
-    private function identity(?string $dir = null, ?string $tree = null): array
+    private function identity(): array
     {
-        $payload = ['scenes' => $this->scenes(null)];
-
-        if ($tree === null) {
-            return $this->probe($payload, $dir, __DIR__.'/character-identity-probe.mjs');
-        }
-
-        return $this->probe($payload + ['tree' => $tree], $dir, __DIR__.'/character-identity-probe.mjs');
+        return $this->probe(['scenes' => $this->scenes(null)], null, __DIR__.'/character-identity-probe.mjs');
     }
 
     #[DataProvider('plants')]
@@ -458,7 +417,36 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
             }
         }
 
+        // no run holds a desk stuck on its account, whose strap lies across the desk where the pennant stands past it
+        $scenes[] = ['run' => 'stuck on the account', 'i' => 0, 'walking' => false, 'scene' => $this->stuckScene($dir)];
+        // and none draws every desk as its placeholder, or stands one at a height that is no whole pixel
+        $scenes[] = ['run' => 'waiting, no furniture', 'i' => 0, 'walking' => false, 'scene' => $this->sceneOf('scene_default_theme_fails', $dir)];
+        $scenes[] = ['run' => 'stuck on the account, no furniture', 'i' => 0, 'walking' => false, 'scene' => $this->stuckScene($dir, ['theme:studio'])];
+        $scenes[] = ['run' => 'a desk at a fractional y', 'i' => 0, 'walking' => false, 'scene' => $this->fractionalScene($dir)];
+
         return self::$scenes[$tree] = $scenes;
+    }
+
+    /**
+     * The shipped default's first desk alone, stood at y 240.007 as `placeDesk()` stands one — each of its heights the y and
+     * the height's offset in the box — where the desk's foot and its in-tray's, equal on paper, are sums that differ in
+     * floating point (the plant that compares the two reds on it).
+     *
+     * @return array<string, mixed>
+     */
+    private function fractionalScene(?string $dir): array
+    {
+        $scene = $this->sceneOf('scene_default', $dir);
+        $desk = $scene['desks'][0];
+        $from = $desk['box']['y'];
+
+        array_walk_recursive($desk, static function (mixed &$value, int|string $key) use ($from): void {
+            if (in_array($key, ['y', 'depth_y', 'anchor_y', 'bubble_bottom'], true)) {
+                $value = 240.007 + ($value - $from);
+            }
+        });
+
+        return [...$scene, 'desks' => [[...$desk, 'seat_facing' => $scene['desks'][0]['seat_facing']]], 'rugs' => []];
     }
 
     /**

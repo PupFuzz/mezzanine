@@ -2,6 +2,7 @@
 
 namespace App\Coord;
 
+use App\Ingest\Wire;
 use App\Support\Anchored;
 use App\Support\Slug;
 
@@ -279,14 +280,6 @@ final class Derive
     /** GitHub's ISO-8601 stamp as rfc3339_ms, or null when absent or unreadable. */
     private static function wireTime(mixed $value): ?string
     {
-        if (! is_string($value) || $value === '') {
-            return null;
-        }
-
-        try {
-            return (new \DateTimeImmutable($value))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
-        } catch (\Exception) {
-            return null;
-        }
+        return Wire::parseTimestamp($value)?->format('Y-m-d\TH:i:s.v\Z');
     }
 }

@@ -28,17 +28,16 @@ trait DrivesTheScene
     private static array $lastDrawn = [];
 
     /**
-     * A probe's answer over the last scene each of `$runs` drew (`lastDrawnScenes()`, read once per test class), its
-     * client modules `$dir`'s: `{ legs: { <leg>: [defect, …] }, printed }`.
+     * A probe's answer over the last scene each of `$runs` drew (`lastDrawnScenes()`, read once per test class): `{ legs: { <leg>: [defect, …] }, printed }`.
      *
      * @param  list<string>  $runs
      * @return array{legs: array<string, list<string>>, printed: array<string, mixed>}
      */
-    protected function sceneProbe(string $script, array $runs, ?string $dir = null): array
+    protected function sceneProbe(string $script, array $runs): array
     {
         $scenes = self::$lastDrawn[implode(',', $runs)] ??= $this->lastDrawnScenes($runs);
 
-        return $this->probe(['scenes' => $scenes], $dir, $script);
+        return $this->probe(['scenes' => $scenes], null, $script);
     }
 
     /**
@@ -54,19 +53,6 @@ trait DrivesTheScene
     }
 
     /**
-     * `sceneProbe()` over a copy of the client tree with `$edit` planted reds `$leg`.
-     *
-     * @param  list<string>  $runs
-     * @param  array{0: string, 1: string, 2: string}  $edit  [file, anchor, replacement]
-     */
-    protected function assertPlantRedsLeg(string $script, array $runs, array $edit, string $leg): void
-    {
-        $legs = $this->sceneProbe($script, $runs, $this->mutatedModules($edit))['legs'];
-
-        $this->assertNotSame([], $legs[$leg], "the plant did not red the {$leg} leg: ".json_encode(array_filter($legs)));
-    }
-
-    /**
      * The last scene a run drew.
      *
      * @param  array<string, mixed>  $overrides
@@ -78,18 +64,45 @@ trait DrivesTheScene
     }
 
     /**
+     * The shipped default's last scene with every live seat stuck on its account, so each of their desks wears the strap.
+     *
+     * @param  list<string>  $failed  the assets the painter reports failed
+     * @return array<string, mixed>
+     */
+    protected function stuckScene(?string $dir = null, array $failed = []): array
+    {
+        $run = 'scene_default';
+        $fixture = $this->fixture($run);
+
+        return $this->sceneOf($run, $dir, [
+            'http' => $this->stuckOnTheAccount($fixture['http']),
+            'floor' => [...$fixture['floor'], 'asset_failures' => $failed === [] ? [] : [['at_ms' => 50, 'assets' => $failed]]],
+        ]);
+    }
+
+    /** What a run's `http` serves, every live seat of it stuck on its account. */
+    private function stuckOnTheAccount(array $node): array
+    {
+        if (isset($node['seat_id'], $node['render_state']) && $node['link_state'] === 'live') {
+            $node = [...$node, 'render_state' => 'stalled', 'activity_state' => 'stalled', 'api_error_type' => 'billing_error', 'stalled_since' => '2026-08-23T14:20:00.000Z', 'blocked_since' => null, 'unknown_reason' => null];
+        }
+
+        return array_map(fn (mixed $v): mixed => is_array($v) ? $this->stuckOnTheAccount($v) : $v, $node);
+    }
+
+    /**
      * The last scene each run drew, as the probes over the floor screen's scenes take them: `run`, the render's index `i`
-     * and its `scene`, drawn by the client modules `$dir`'s.
+     * and its `scene`.
      *
      * @param  list<string>  $runs
      * @return list<array{run: string, i: int, scene: array<string, mixed>}>
      */
-    protected function lastDrawnScenes(array $runs, ?string $dir = null): array
+    protected function lastDrawnScenes(array $runs): array
     {
         $scenes = [];
 
         foreach ($runs as $run) {
-            $renders = $this->floorRun($run, $dir)['floor_renders'];
+            $renders = $this->floorRun($run)['floor_renders'];
             $drawn = array_values(array_filter(array_keys($renders), fn (int $i): bool => is_array($renders[$i]['frame']['scene'] ?? null)));
 
             $this->assertNotSame([], $drawn, "[{$run}] no frame drew a scene");
@@ -213,5 +226,11 @@ trait DrivesTheScene
         $this->assertArrayHasKey($role, $m['glyph_w'], "the {$run} fixture's measurer states no {$role} role");
 
         return [$m['glyph_w'][$role], $m['line_h'][$role]];
+    }
+
+    /** What the painter paints for the desks of `painter-probe.mjs`, from the shipped tree or a planted copy. @return array<string, mixed> */
+    protected function painterRun(?string $jsRoot = null): array
+    {
+        return $this->treeProbe(__DIR__.'/painter-probe.mjs', 'the painter probe', $jsRoot);
     }
 }

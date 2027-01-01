@@ -19,10 +19,10 @@
     <form method="POST" action="{{ route('admin.rooms.store') }}">
         @csrf
         <label for="room-key">Key</label>
-        <input id="room-key" name="key" type="text" required value="{{ old('key') }}" maxlength="32">
+        <input id="room-key" name="key" type="text" required value="{{ \App\Support\SubmittedText::old('key') }}" maxlength="32">
 
         <label for="room-name">Name</label>
-        <input id="room-name" name="name" type="text" required value="{{ old('name') }}" maxlength="{{ $nameMax }}">
+        <input id="room-name" name="name" type="text" required value="{{ \App\Support\SubmittedText::old('name') }}" maxlength="{{ $nameMax }}">
 
         <label for="room-floor">Floor</label>
         <select id="room-floor" name="floor">
@@ -48,47 +48,49 @@
 
     <h2>Every room</h2>
 
-    <table>
-        <thead>
-            <tr><th>Key</th><th>Name</th><th>Floor</th><th>Seats</th><th>Map</th><th></th></tr>
-        </thead>
-        <tbody>
-            @forelse ($rooms as $room)
-                <tr>
-                    <td><code>{{ $room['key'] }}</code></td>
-                    <td>
-                        @if ($room['retired_at'] === null)
-                            <form method="POST" action="{{ route('admin.rooms.update', $room['key']) }}">
-                                @csrf
-                                @method('PATCH')
-                                <label for="name-{{ $room['key'] }}">Name</label>
-                                <input id="name-{{ $room['key'] }}" name="name" type="text" required
-                                       maxlength="{{ $nameMax }}" value="{{ $room['name'] ?? $room['key'] }}">
-                                <button type="submit">Rename</button>
-                            </form>
-                        @else
-                            {{ $room['name'] ?? $room['key'] }}
-                        @endif
-                    </td>
-                    <td>{{ $room['floor'] ?? '—' }}</td>
-                    <td>{{ $room['seats'] === [] ? '—' : implode(', ', $room['seats']) }}</td>
-                    <td>{{ $room['map_version'] === null ? 'shipped default' : 'revision '.$room['map_version'] }}</td>
-                    <td>
-                        @if ($room['retired_at'] === null)
-                            <form method="POST" action="{{ route('admin.rooms.retire', $room['key']) }}">
-                                @csrf
-                                <button type="submit">Retire</button>
-                            </form>
-                        @else
-                            retired <x-utc-time :at="$room['retired_at']" />
-                        @endif
-                    </td>
-                </tr>
-            @empty
-                <tr><td colspan="6">No room exists yet.</td></tr>
-            @endforelse
-        </tbody>
-    </table>
+    <div class="table-box">
+        <table>
+            <thead>
+                <tr><th>Key</th><th>Name</th><th>Floor</th><th>Seats</th><th>Map</th><th></th></tr>
+            </thead>
+            <tbody>
+                @forelse ($rooms as $room)
+                    <tr>
+                        <td><code>{{ $room['key'] }}</code></td>
+                        <td>
+                            @if ($room['retired_at'] === null)
+                                <form method="POST" action="{{ route('admin.rooms.update', $room['key']) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <label for="name-{{ $room['key'] }}">Name</label>
+                                    <input id="name-{{ $room['key'] }}" name="name" type="text" required
+                                           maxlength="{{ $nameMax }}" value="{{ $room['name'] ?? $room['key'] }}">
+                                    <button type="submit">Rename</button>
+                                </form>
+                            @else
+                                {{ $room['name'] ?? $room['key'] }}
+                            @endif
+                        </td>
+                        <td>{{ $room['floor'] ?? '—' }}</td>
+                        <td>{{ $room['seats'] === [] ? '—' : implode(', ', $room['seats']) }}</td>
+                        <td>{{ $room['map_version'] === null ? 'shipped default' : 'revision '.$room['map_version'] }}</td>
+                        <td>
+                            @if ($room['retired_at'] === null)
+                                <form method="POST" action="{{ route('admin.rooms.retire', $room['key']) }}">
+                                    @csrf
+                                    <button type="submit">Retire</button>
+                                </form>
+                            @else
+                                retired <x-utc-time :at="$room['retired_at']" />
+                            @endif
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="6">No room exists yet.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
 
     <p>
         Retiring a room is refused while a live seat is in it or a coordination binding is bound to it; it takes the

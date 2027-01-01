@@ -14,6 +14,7 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Fortify\Fortify;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PragmaRX\Google2FA\Google2FA;
+use Tests\Support\DrivesTheAccountForms;
 use Tests\TestCase;
 
 /**
@@ -30,6 +31,7 @@ use Tests\TestCase;
  */
 class RememberedBrowserSettingsTest extends TestCase
 {
+    use DrivesTheAccountForms;
     use RefreshDatabase;
 
     private const FIREFOX_LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0';
@@ -61,17 +63,7 @@ class RememberedBrowserSettingsTest extends TestCase
     private function signedInAndConfirmed(User $user): void
     {
         $this->actingAs($user);
-        $this->post(route('password.confirm.store'), ['password' => UserFactory::password()])
-            ->assertSessionHasNoErrors();
-    }
-
-    private function signOut(): void
-    {
-        if ($this->isAuthenticated()) {
-            $this->post(route('logout'));
-        }
-
-        $this->assertGuest();
+        $this->confirmPassword();
     }
 
     private function postPassword(User $user, string $cookie): TestResponse
@@ -414,7 +406,7 @@ class RememberedBrowserSettingsTest extends TestCase
         $this->actingAs($this->enrolled())
             ->get('/dashboard')
             ->assertOk()
-            ->assertSee('remembered browsers')
+            ->assertSee('Remembered browsers')
             ->assertSee(route('two-factor.codes'));
     }
 }

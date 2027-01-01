@@ -21,13 +21,14 @@
  * reduced-motion form, and § 6.5's "a snapshot never animates" covers the fetch it opened on.
  */
 
+import { pictureIn, sayIn } from '../wire/page-element.js';
+
 /** Text into a slot — hidden when the model left it empty — or nothing when the page has no such slot. */
 function put(root, selector, text) {
     const el = root.querySelector(selector);
 
     if (el !== null) {
-        el.textContent = text ?? '';
-        el.hidden = text === null || text === undefined || text === '';
+        sayIn(el, text);
     }
 
     return el;
@@ -81,9 +82,31 @@ function counterRows(rows) {
 
 /**
  * Render one open panel's model into `root`. The model is `drilldown-panel.js`'s `view()` —
- * `drilldown-model.js`'s `drillDownModel()` over the composed seat.
+ * `drilldown-model.js`'s `drillDownModel()` over the composed seat; `pictureOf` is the page's `floor/agent-picture.js`.
  */
-export function renderDrillDown(root, model) {
+export function renderDrillDown(root, model, pictureOf) {
+    const card = model.card;
+    const portrait = root.querySelector('[data-panel-portrait]');
+
+    if (portrait !== null) {
+        pictureIn(portrait, card === null ? null : pictureOf(card.face));
+    }
+
+    const chip = put(root, '[data-panel-chip]', card?.chip ?? null);
+
+    if (chip !== null) {
+        chip.parentElement.dataset.state = card?.state ?? '';
+    }
+
+    put(root, '[data-panel-plain-line]', card?.line ?? null);
+    putRows(root, '[data-panel-flags]', [
+        ...(card?.warnings ?? []).map((text) => ({ text })),
+        ...(card?.badges ?? []).map(({ id, text }) => ({ data: { badge: id }, text })),
+    ]);
+    put(root, '[data-panel-task-from]', card?.task_from ?? null);
+    put(root, '[data-panel-doing]', card?.doing ?? null);
+    put(root, '[data-panel-details-note]', model.details_note);
+
     put(root, '[data-panel-seat]', model.header.seat_id ?? model.seat.seat_id);
     put(root, '[data-panel-floor]', model.header.floor);
     put(root, '[data-panel-state]', model.render_state.label);
@@ -107,6 +130,7 @@ export function renderDrillDown(root, model) {
     // § 5.2: the reference is PLAIN TEXT, never a link — the slot is not an anchor.
     put(root, '[data-panel-task-ref]', task.present ? task.ref : null);
     put(root, '[data-panel-task-degraded]', task.present ? task.degraded_note : null);
+    putLabelled(root, '[data-panel-task-asof]', task.present ? task.as_of : null);
 
     const step = model.step;
 
@@ -118,9 +142,10 @@ export function renderDrillDown(root, model) {
 
     put(root, '[data-panel-action]', action.present ? (action.descriptor ?? action.tool_name) : action.statement);
     putLabelled(root, '[data-panel-action-started]', action.present ? action.started_at : null);
-    put(root, '[data-panel-action-elapsed]', action.present ? action.elapsed : null);
+    // Drawn under the step's words. A call left open by an agent that is not there is its last step, and nothing is running.
+    put(root, '[data-panel-action-elapsed]', card?.there && action.present && card.step_timed ? action.elapsed : null);
     putLabelled(root, '[data-panel-action-scope]', action.present ? action.agent_scope : null);
-    put(root, '[data-panel-open-calls]', desk.open_calls);
+    put(root, '[data-panel-open-calls]', card?.there ? desk.open_calls : null);
     put(root, '[data-panel-monitor]', joined([desk.monitor, desk.subagent_call]));
 
     putLabelled(root, '[data-panel-last-kind]', joined([model.quiet_age.last_kind, model.quiet_age.last_event_time]));
@@ -159,6 +184,9 @@ export function renderDrillDown(root, model) {
     })));
 
     const activity = model.activity;
+
+    put(root, '[data-panel-activity-clock]', activity.clock);
+    putRows(root, '[data-panel-activity-plain]', activity.plain.map((row) => ({ text: [row.time, row.text].filter((v) => v !== null).join('  ') })));
 
     put(root, '[data-panel-activity-statement]', activity.statement);
     putRows(root, '[data-panel-activity]', activity.rows.map((row) => ({
@@ -279,6 +307,8 @@ export function renderCompose(root, view) {
     block.dataset.enabled = String(view.enabled);
     put(root, '[data-panel-compose-target]', view.target);
     put(root, '[data-panel-compose-receipt]', view.receipt);
+    putLabelled(root, '[data-panel-compose-target-full]', view.target_full);
+    putLabelled(root, '[data-panel-compose-receipt-full]', view.receipt_full);
 
     const text = root.querySelector('[data-panel-compose-text]');
 

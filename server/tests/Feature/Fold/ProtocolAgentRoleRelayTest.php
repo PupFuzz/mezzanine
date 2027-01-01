@@ -18,29 +18,13 @@ use Tests\Feature\Feed\FeedTestCase;
  */
 class ProtocolAgentRoleRelayTest extends FeedTestCase
 {
-    /** @return array<string, mixed> the seat's § 8.2.1 object as a consumer receives it */
-    private function served(): array
-    {
-        return $this->asMachine($this->readToken(), '/api/fleet/seats/'.self::SEAT)
-            ->assertOk()->json();
-    }
-
-    /** @return list<array<string, mixed>> the `seat.delta` messages since `$mark` naming `$member` */
-    private function deltasCarrying(string $member, int $mark): array
-    {
-        return array_values(array_filter(
-            $this->wire->ofTypeFrom('seat.delta', $mark),
-            fn ($d) => in_array($member, $d['payload']['changed'], true),
-        ));
-    }
-
     public function test_a_relayed_role_projects_rides_the_delta_and_clears_on_a_null(): void
     {
         // ── BEFORE THE FIRST HEARTBEAT ──────────────────────────────────────────────────────────
         $this->deliver($this->cleanTurn());
         $this->fold();
 
-        $seat = $this->served();
+        $seat = $this->servedSeat();
         $this->assertArrayHasKey('protocol_agent_role', $seat);
         $this->assertNull($seat['protocol_agent_role'], '§ 8.2.1: `null` before the first heartbeat');
 
@@ -50,7 +34,7 @@ class ProtocolAgentRoleRelayTest extends FeedTestCase
         $this->fold();
 
         $this->assertSame('pm', $this->state()->protocol_agent_role);
-        $this->assertSame('pm', $this->served()['protocol_agent_role'], '§ 8.2.1: the last heartbeat\'s role, verbatim');
+        $this->assertSame('pm', $this->servedSeat()['protocol_agent_role'], '§ 8.2.1: the last heartbeat\'s role, verbatim');
 
         $up = $this->deltasCarrying('protocol_agent_role', $mark);
         $this->assertCount(1, $up, 'the relaying heartbeat emitted no delta carrying `protocol_agent_role` (§ 6.5)');
@@ -87,7 +71,7 @@ class ProtocolAgentRoleRelayTest extends FeedTestCase
         $this->deliver([$beat]);
         $this->fold();
 
-        $seat = $this->served();
+        $seat = $this->servedSeat();
         $this->assertNull($seat['protocol_agent_role'], 'a relayed null left the previous role in place');
         $this->assertSame('checked', $seat['protocol_agent_name_check'],
             'the premise: D1 § 3.1\'s `checked` + `null` reading — the check is unchanged under a null role');
@@ -114,8 +98,8 @@ class ProtocolAgentRoleRelayTest extends FeedTestCase
 
         $this->assertSame(90_000, (int) $this->state()->reporter_uptime_s,
             'the omitting heartbeat never landed, so the assertion below would prove nothing');
-        $this->assertNull($this->served()['protocol_agent_role'], 'an omitted role outlived the heartbeat that dropped it');
-        $this->assertSame('pm', $this->served()['protocol_agent_name'],
+        $this->assertNull($this->servedSeat()['protocol_agent_role'], 'an omitted role outlived the heartbeat that dropped it');
+        $this->assertSame('pm', $this->servedSeat()['protocol_agent_name'],
             'the control: the name the same heartbeat still carried is kept, so the null is the role\'s own');
     }
 
@@ -130,7 +114,7 @@ class ProtocolAgentRoleRelayTest extends FeedTestCase
         $at['data']['protocol_agent_role'] = str_repeat('a', 48);
         $this->deliver([$at]);
         $this->fold();
-        $this->assertSame(str_repeat('a', 48), $this->served()['protocol_agent_role'], 'a role AT the bound was not served verbatim');
+        $this->assertSame(str_repeat('a', 48), $this->servedSeat()['protocol_agent_role'], 'a role AT the bound was not served verbatim');
     }
 
     /**

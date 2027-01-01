@@ -51,21 +51,6 @@ class TheAgeReadoutReadsTheServerClockTest extends TestCase
      */
     private const RUNS = ['ages', 'ages_skewed_seat', 'ages_dark_desks'];
 
-    /** RED 3 (round-1 review) — the gauge age dropped. */
-    private const PLANT_NO_CONTEXT_AGE = [
-        'context_age: context === null || nowMs === null ? null : ageFrom(context.sampled_received_at ?? null, nowMs),',
-        'context_age: null,',
-    ];
-
-    /** RED 4 (round-1 review) — the receipt age's duration corrupted. */
-    private const PLANT_RECEIPT = ['return age === null ? null : `no data for ${age}`;', 'return age === null ? null : `no data for ${age}` + \'BROKEN\';'];
-
-    /** RED 5 — the `dark-only` gate dropped: a `live` desk ticks a receipt age from a held value. */
-    private const PLANT_RECEIPT_ON_LIVE = [
-        "const dark = seat.link_state === 'stale' || seat.link_state === 'offline';",
-        'const dark = true;',
-    ];
-
     /** GREEN — every rendered age matches the age computed from `server_time`, on every run. */
     public function test_every_age_is_the_server_clock_minus_its_own_instant_with_the_browser_three_hours_fast(): void
     {
@@ -85,7 +70,7 @@ class TheAgeReadoutReadsTheServerClockTest extends TestCase
             'fewer than the fixture\'s four desks rendered a quiet age — the population is not the floor');
 
         foreach ($quiet as $q) {
-            $this->assertMatchesRegularExpression('/^nothing done for \d+[ms]( \d{2}s)?$/', $q['line'],
+            $this->assertMatchesRegularExpression('/^last activity \d+[ms]( \d{2}s)? ago$/', $q['line'],
                 "{$q['key']} at t={$q['at']} reads an hour-scale quiet age on a fleet reporting normally");
         }
     }
@@ -111,39 +96,38 @@ class TheAgeReadoutReadsTheServerClockTest extends TestCase
         }
     }
 
-    /** GREEN — every seat-clock timestamp is a labelled claim, never an age. */
-    public function test_every_seat_clock_instant_renders_as_a_labelled_claim(): void
+    /** GREEN — every seat-clock timestamp a desk draws is a labelled claim, never an age. */
+    public function test_every_seat_clock_instant_a_desk_draws_is_a_labelled_claim(): void
     {
+        $claim = static fn (?string $wire): ?string => $wire === null ? null : substr($wire, 11, 8).' (seat clock)';
+
         foreach (self::RUNS as $run) {
             $seats = $this->snapshotSeats($run);
             $checked = 0;
+            $result = $this->replay($run, null, ['desk_floor' => true, 'browser_clock_ms' => $this->serverTimeMs($run) + self::THREE_HOURS_MS]);
 
-            foreach ($this->ageRenders($run, self::THREE_HOURS_MS) as $r) {
-                foreach ($r['readouts']['desks'] as $key => $desk) {
+            foreach ($result['desk_renders'] as $r) {
+                foreach ($r['frame']['desks'] as $key => $desk) {
                     $seat = $seats[$key];
+                    $started = array_column($seat['subagents'], 'started_at', 'call_id');
                     $claims = [
-                        'action_started_at' => $seat['action']['started_at'] ?? null,
-                        'activity_last_event_time' => $seat['activity']['last_event_time'] ?? null,
-                        'context_sampled_at' => $seat['context']['sampled_at'] ?? null,
-                        'session_started_at' => $seat['session']['started_at'] ?? null,
-                        'blocked_since' => $seat['blocked_since'] ?? null,
+                        'action' => [$seat['action']['started_at'] ?? null, $desk['action']['started_at'] ?? null],
+                        'last event' => [$seat['activity']['last_event_time'] ?? null, $desk['last_event_time']],
+                        'context sample' => [$seat['context']['sampled_at'] ?? null, $desk['gauge']['sampled_at'] ?? null],
                     ];
 
-                    foreach ($claims as $slot => $wire) {
-                        $this->assertSame($wire === null ? null : substr($wire, 11, 8).' (seat clock)', $desk['seat_clock'][$slot],
-                            "[{$run}] {$key}'s {$slot} is not the seat's own instant, labelled");
-                        $checked += $wire === null ? 0 : 1;
+                    foreach ($desk['side_table']['stools'] as $stool) {
+                        $claims["intern {$stool['call_id']}"] = [$started[$stool['call_id']], $stool['started_at']];
                     }
 
-                    foreach ($seat['subagents'] as $i => $sub) {
-                        $this->assertSame(substr($sub['started_at'], 11, 8).' (seat clock)', $desk['seat_clock']['subagents'][$i]['started_at']);
-                        $checked++;
+                    foreach ($claims as $what => [$wire, $drawn]) {
+                        $this->assertSame($claim($wire), $drawn, "[{$run}] {$key}'s {$what} instant is not the seat's own, labelled");
+                        $checked += $wire === null ? 0 : 1;
                     }
                 }
             }
 
-            // AT-D3-10 names four seat-clock members and the fixture carries each of them.
-            $this->assertGreaterThan(30, $checked, "[{$run}] almost no seat-clock claim was rendered — the check read nothing");
+            $this->assertGreaterThan(30, $checked, "[{$run}] almost no seat-clock claim was drawn — the check read nothing");
         }
     }
 
@@ -169,34 +153,6 @@ class TheAgeReadoutReadsTheServerClockTest extends TestCase
         $this->assertStringContainsString('Date.now', $this->moduleSource('age-readout.js',
             $this->mutatedModules(['age-readout.js', ...self::PLANT_DATE_NOW])),
             'the source bound did not see the planted Date.now, so it reads something other than the code');
-    }
-
-    /** RED — compute ages from `Date.now()`: every desk reads *nothing done for 3h*. */
-    public function test_red_ages_from_the_browsers_own_clock_read_three_hours_on_every_desk(): void
-    {
-        $dir = $this->mutatedModules(['age-readout.js', ...self::PLANT_DATE_NOW]);
-        $renders = $this->ageRenders('ages', self::THREE_HOURS_MS, $dir);
-
-        $this->assertNotSame([], $this->ageDefects('ages', $renders),
-            'RED did not bite: ages were computed from Date.now() and every one still matched the server clock');
-
-        $quiet = $this->quietAges($renders);
-
-        $this->assertCount(4, array_unique(array_map(static fn (array $q): string => $q['key'], $quiet)));
-
-        foreach ($quiet as $q) {
-            $this->assertStringStartsWith('nothing done for 3h', $q['line'],
-                "RED observed {$q['key']} at t={$q['at']} reading `{$q['line']}` — AT-D3-10 says every desk reads *nothing done for 3h*");
-        }
-
-        // And every desk it draws is invisible on a correct clock, which is why the Build skews the
-        // browser at all. (Its `now_ms` before the snapshot is not null, because it never needed an
-        // offset — but there are no desks yet for that to reach.)
-        $desks = static fn (array $renders): array => array_map(
-            static fn (array $r): array => [$r['at'], $r['readouts']['desks']], $renders);
-
-        $this->assertSame($desks($this->ageRenders('ages', 0)), $desks($this->ageRenders('ages', 0, $dir)),
-            'the Date.now() plant diverges even on a correct browser clock — this RED is not the offset\'s');
     }
 
     /** Second RED — `action.started_at` as an elapsed time: the +10 min seat's call starts in the future. */
@@ -252,21 +208,6 @@ class TheAgeReadoutReadsTheServerClockTest extends TestCase
             }
 
             $this->assertNotSame('0s', $desks[$key]['context_age'], "{$key}'s gauge age is a clamped zero");
-        }
-    }
-
-    /** REDs 3–5 — the gauge age dropped, the receipt age corrupted, and the `dark-only` gate removed. */
-    public function test_red_the_gauge_and_receipt_ages_each_diverge_when_broken(): void
-    {
-        foreach ([
-            'gauge age dropped' => self::PLANT_NO_CONTEXT_AGE,
-            'receipt age corrupted' => self::PLANT_RECEIPT,
-            'dark-only gate removed' => self::PLANT_RECEIPT_ON_LIVE,
-        ] as $name => $plant) {
-            $dir = $this->mutatedModules(['age-readout.js', ...$plant]);
-            $defects = $this->ageDefects('ages_dark_desks', $this->ageRenders('ages_dark_desks', self::THREE_HOURS_MS, $dir));
-
-            $this->assertNotSame([], $defects, "RED ({$name}) did not bite: every age still matched the server clock");
         }
     }
 

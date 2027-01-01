@@ -1,15 +1,16 @@
 /**
  * THE 3-D FLOOR's ROOM — the floor's planes and the slab under them, its walls and the back wall (the band), drawn with
- * Three.js from the floor world (`floor/floor-world.js`), with the doors (`floor3d/room-doors.js`) and the desks' screens
- * (`floor3d/desk-screens.js`) that stand in it. One of the renderer's parts, composed by `floor3d/floor-paint.js`, which
- * owns the frame; `docs/design/plan-13033-stage2-3d-floor.md` §§ 3.4, 3.7 and 14.7.
+ * Three.js from the floor world (`floor/floor-world.js`), with the doors (`floor3d/room-doors.js`), the desks' screens
+ * (`floor3d/desk-screens.js`) and the desks' straps (`floor3d/desk-straps.js`) that stand in it. One of the renderer's
+ * parts, composed by `floor3d/floor-paint.js`, which owns the frame; `docs/design/plan-13033-stage2-3d-floor.md` §§ 3.4, 3.7 and 14.7.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT DECIDES NOTHING ABOUT THE FLOOR: the plane is the theme's `plane()` document and the band the theme's band
- * documents, rasterised as the painter draws them; the clock's hands and the windows' sky are drawn into the band's
- * picture from the scene, as the painter draws them, so A17's room tick is a cut — the picture drawn again.
+ * documents, rasterised as the painter draws them; the clock's hands, the windows' sky and the birdhouse are drawn into
+ * the band's picture from the scene, as the painter draws them, so A17's room tick is a cut — the picture drawn again.
  *
- * ⛔ WHAT MOVES IN THE ROOM IS THE SCENE's, STEPPED FROM THE PAINT, AND EACH PART STATES ITS OWN MOTION: the elevator's
+ * ⛔ WHAT MOVES IN THE ROOM IS THE SCENE's, STEPPED FROM THE PAINT — but for the elevator's leaves on the viewer's ride,
+ * placed at the ride's own clock, read on every frame — AND EACH PART STATES ITS OWN MOTION: the elevator's
  * doorway and the restroom doors are `room-doors.js`'s, the desks' screens `desk-screens.js`'s. Each answers when it next
  * needs a frame, and the soonest is the room's answer.
  *
@@ -38,6 +39,8 @@ import { rasterise, textureOf, textureSize } from './svg-texture.js';
 import { onTerm } from './terms.js';
 import { roomDoors } from './room-doors.js';
 import { deskScreens } from './desk-screens.js';
+import { deskStraps } from './desk-straps.js';
+import { paintBirdhouse } from '../floor/bird.js';
 import { SKY_PAINT } from '../floor/floor-layout.js';
 import { skyMarks } from '../floor/window-light.js';
 
@@ -59,8 +62,9 @@ const TRIM = Object.freeze(['cap', 'skirting', 'rail']);
  * @param {object} ctx.walls the group the walls stand in
  * @param {function(): object} ctx.art the art modules, once the page has them
  * @param {function(): ({frame: string, lamp: string}|null)} ctx.cabPalette the house theme's elevator palette, or `null`
+ * @param {function(): (object|null)} ctx.ride the viewer's ride at the call, or `null` (`wire/ride.js`'s `rideNow()`)
  */
-export function floorRoom({ document, renderer, cssColour, reduce, wake, failed, room, walls: wallGroup, art, cabPalette }) {
+export function floorRoom({ document, renderer, cssColour, reduce, wake, failed, room, walls: wallGroup, art, cabPalette, ride }) {
     // Every page colour the room is painted in, read as the room is made, so one the sheet does not define throws before
     // anything is drawn and never in the middle of a picture.
     const colours = {
@@ -76,8 +80,6 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
         monitorOn: cssColour('--scene-monitor-on'),
     };
     let world = null;
-    /** the viewer's ride as the last paint read it (`scene.ride`), or `null` */
-    let ride = null;
     let paintedAt = 0;
     /** the scene's loop rate, frames a second — the rate the doors' timelines count in */
     let loopFps = 4;
@@ -371,6 +373,12 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
                         g.stroke();
                     }
                 }
+
+                g.save();
+                g.scale(k, k);
+                g.translate(-b.x, -b.y);
+                paintBirdhouse(g, b.portal, b.portal.sky);
+                g.restore();
             });
             band.material.alphaTest = 0.5;
             band.position.set(world.band.x, 0, world.band.z);
@@ -383,16 +391,16 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
 
     const doors = roomDoors({ document, room, colours, cabPalette });
     const screens = deskScreens({ document, room, colours, art });
+    const straps = deskStraps({ document, room, maxTexture: renderer.capabilities.maxTextureSize, art, wake, failed });
 
     return {
         /**
          * The room for a world: the walls and their dress in the theme's colours (`wallColours`, `look.js`'s
          * `wallPaint()`), stood again when the map moves one; the planes and the band, rasterised again when they change;
-         * the doors; the screens.
+         * the doors; the screens; the straps.
          */
         paint(worldIn, sceneIn, wallColours, at) {
             world = worldIn;
-            ride = sceneIn.ride ?? null;
             paintedAt = at;
             loopFps = sceneIn.loop_fps;
 
@@ -413,6 +421,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
             standRoom(sceneIn);
             doors.stand(world);
             screens.stand(world);
+            straps.stand(world);
         },
 
         /**
@@ -425,7 +434,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
             }
 
             const since = now - paintedAt;
-            const waits = [screens.place(since), doors.place(world, ride, since, loopFps)].filter((n) => n !== null);
+            const waits = [screens.place(since), doors.place(world, ride(), since, loopFps)].filter((n) => n !== null);
 
             return waits.length === 0 ? null : Math.min(...waits);
         },
@@ -466,6 +475,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
                     return { id, foot: m.elements[13], y: w.box.y, h: w.h, full: w.box.h, column: w.column.some((c) => walls.get(c)?.column === null && walls.get(c).h < walls.get(c).box.h - 1e-6) };
                 }),
                 ...drawnScreens,
+                straps: straps.inspect(),
                 cab: drawnDoors.cab,
                 // each wall's box, its height now and its dress as drawn — each part's instance read back as a box, `null`
                 // where it has no extent — for the browser leg to hold to `wallTrim()` at that height
@@ -481,7 +491,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
 
                     return { id, box: w.box, h: w.h, drawn: Object.fromEntries(drawn) };
                 }),
-                members: { planes: world === null ? 0 : world.planes.length, band: band === null ? 0 : 1, slab: slab === null ? 0 : 1, screens: drawnScreens.screens.length, restroom: drawnDoors.restroom.length },
+                members: { planes: world === null ? 0 : world.planes.length, band: band === null ? 0 : 1, slab: slab === null ? 0 : 1, screens: drawnScreens.screens.length, straps: straps.inspect().length, restroom: drawnDoors.restroom.length },
             };
         },
     };

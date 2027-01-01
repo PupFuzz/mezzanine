@@ -3,8 +3,8 @@
 namespace Tests\Feature\Floor;
 
 /**
- * The renders of a floor run that drew a scene over the seats the client holds — one helper for every walk test that
- * reads "every drawn frame", where five classes each carried their own copy of it.
+ * The renders of a floor run that drew a scene over the seats the client holds, for every walk test that reads "every
+ * drawn frame", and the desks such a frame draws.
  *
  * ⚠ THE FRAMES BEFORE THE FIRST SEAT IS HELD ARE LEFT OUT. A run's layout answers on a microtask and its snapshot on the
  * scenario clock, so a floor the layout PLACES is drawn once with no seat before the snapshot applies — the frame every
@@ -27,5 +27,23 @@ trait ReadsTheDrawnScenes
         }
 
         return [];
+    }
+
+    /** One desk of a frame's scene. @return array<string, mixed> */
+    private function deskIn(array $frame, string $key): array
+    {
+        foreach ($frame['scene']['desks'] as $desk) {
+            if ($desk['key'] === $key) {
+                return $desk;
+            }
+        }
+
+        $this->fail("the scene draws no desk {$key}");
+    }
+
+    /** @return list<string> the element kinds a desk draws */
+    private function kinds(array $desk): array
+    {
+        return array_column($desk['elements'], 'kind');
     }
 }

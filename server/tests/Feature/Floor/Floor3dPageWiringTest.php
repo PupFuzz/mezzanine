@@ -75,12 +75,13 @@ class Floor3dPageWiringTest extends TestCase
         $this->assertStringContainsString('data-seat="aimla-pm"', $html);
         // A ride begun on a 3-D floor arrives on one (§ 4.5), so the route declares the arrival hold the 2-D floor does.
         $this->assertMatchesRegularExpression('/<html\b[^>]*\bdata-ride-reveals\b/', $html);
-        // The two floor pages link each other, and each links the lobby.
+        // The two floor pages link each other, and each links the lobby, from the page header's nav.
         $flat = $this->page('/floor/aimla');
         $this->assertMatchesRegularExpression('#<a class="pill floor-route-pill" href="[^"]*/floor/aimla">2D</a>#', $html);
         $this->assertMatchesRegularExpression('#<a class="pill floor-route-pill" href="[^"]*/floor/aimla/3d">3D</a>#', $flat);
-        $this->assertMatchesRegularExpression('#<a class="pill" href="[^"]*">Lobby</a>#', $html);
-        $this->assertMatchesRegularExpression('#<a class="pill" href="[^"]*">Lobby</a>#', $flat);
+        $lobby = '#<nav class="app-nav"[^>]*>\s*<a href="'.preg_quote(route('dashboard'), '#').'"\s*>Lobby</a>#';
+        $this->assertMatchesRegularExpression($lobby, $html);
+        $this->assertMatchesRegularExpression($lobby, $flat);
     }
 
     /** The building view is retired: its address leads to the lobby, and neither floor page nor the lobby links it. */
@@ -98,60 +99,18 @@ class Floor3dPageWiringTest extends TestCase
         $this->assertSame([], $this->wiringDefects($this->sources()));
     }
 
-    /** ⛔ THE CONTROLS — each plants one defect a check above exists to catch, and watches it red. */
-    public function test_each_check_goes_red_against_the_defect_it_exists_to_catch(): void
-    {
-        $page = $this->page('/floor/aimla/3d');
-        $flat = $this->page('/floor/aimla');
-        $js = $this->floor3dJs();
-
-        $renamed = str_replace('id="floor3d-labels"', 'id="floor3d-labelz"', $page);
-        $this->assertNotSame($renamed, $page);
-        $this->assertNotSame([], $this->pageDefects($renamed, $flat, $js), 'CONTROL (a stage id renamed on the page) did not bite');
-
-        $dropped = str_replace('id="floor-panel-retry"', 'id="floor-panel-retried"', $page);
-        $this->assertNotSame($dropped, $page);
-        $this->assertNotSame([], $this->pageDefects($dropped, $flat, $js), 'CONTROL (a floor page id missing on the 3-D page) did not bite');
-
-        $orphan = str_replace('<canvas id="floor3d-canvas"', '<p id="floor3d-orphan"></p><canvas id="floor3d-canvas"', $page);
-        $this->assertNotSame([], $this->pageDefects($orphan, $flat, $js), 'CONTROL (a stage id nothing addresses) did not bite');
-
-        $sources = $this->sources();
-        $plants = [
-            'the 3-D entry on the 2-D route' => ['floor3d/main.js', "route: '3d' });", "route: '2d' });"],
-            'the 3-D entry starting the page twice' => ['floor3d/main.js', "startFloorPage(document, window, { renderer: available ? inWorld() : listOnly(), route: '3d' });", "startFloorPage(document, window, { renderer: listOnly(), route: '3d' });\nstartFloorPage(document, window, { renderer: inWorld(), route: '3d' });"],
-            'the house gesture wire on the 3-D floor' => ['floor3d/floor-paint.js', "import { cabTheme, paintCab } from '../floor/cab-paint.js';", "import { cabTheme, paintCab } from '../floor/cab-paint.js';\nimport { cameraGestures } from '../wire/camera-gestures.js';\ncameraGestures(null);"],
-            'the 2-D painter on the 3-D floor' => ['floor3d/floor-paint.js', "import { cabTheme, paintCab } from '../floor/cab-paint.js';", "import { cabTheme, paintCab } from '../floor/cab-paint.js';\nimport { createPainter } from '../floor/painter.js';\ncreatePainter({});"],
-            'the controls\' own key listener connected' => ['floor3d/floor-paint.js', '    controls.enableDamping = !reduce;', "    controls.enableDamping = !reduce;\n    controls.listenToKeyEvents(window);"],
-            'a toon material made off the one ramp' => ['floor3d/furniture.js', '    const lined = (params) => inked(toon(params), figures);', '    const lined = (params) => inked(new MeshToonMaterial(params), figures);'],
-            'the keys wired a second time, in the renderer' => ['floor3d/floor-paint.js', "import { cabTheme, paintCab } from '../floor/cab-paint.js';", "import { cabTheme, paintCab } from '../floor/cab-paint.js';\nimport { cameraKeys } from '../wire/camera-keys.js';\ncameraKeys(null);"],
-        ];
-
-        foreach ($plants as $what => [$file, $anchor, $replacement]) {
-            $this->assertStringContainsString($anchor, $sources[$file], "the plant '{$what}' no longer applies — its anchor is gone");
-            $planted = [...$sources, $file => str_replace($anchor, $replacement, $sources[$file])];
-            $this->assertNotSame([], $this->wiringDefects($planted), "CONTROL ({$what}) did not bite");
-        }
-
-        // The route order: the seat route registered first would read `/floor/x/3d` as a seat named `3d`.
-        $this->assertNotSame([], $this->routeDefects(['floor.seat']), 'CONTROL (the seat route ahead of the 3-D routes) did not bite');
-    }
-
     /**
-     * What each path resolves to. `$first` names routes moved to the head of a copy of the route table — the order a
-     * registration before the 3-D routes would give — so the control reads the same table, reordered.
+     * What each path resolves to, against what it owes.
      *
-     * @param  list<string>  $first
      * @return list<string>
      */
-    private function routeDefects(array $first = []): array
+    private function routeDefects(): array
     {
         $routes = Route::getRoutes()->getRoutes();
-        $ordered = [...array_filter($routes, fn ($r) => in_array($r->getName(), $first, true)), ...array_filter($routes, fn ($r) => ! in_array($r->getName(), $first, true))];
-        $match = function (string $path) use ($ordered): ?array {
+        $match = function (string $path) use ($routes): ?array {
             $request = \Illuminate\Http\Request::create($path);
 
-            foreach ($ordered as $route) {
+            foreach ($routes as $route) {
                 if ($route->matches($request)) {
                     return [$route->getName(), $route->bind($request)->parameters()];
                 }

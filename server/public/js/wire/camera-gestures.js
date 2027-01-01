@@ -30,28 +30,13 @@
  *    which moved nothing, are the browser's too;
  *  · THE WHEEL CHOOSES BY `ctrlKey`: a plain wheel — a mouse's notch, a trackpad's two-finger scroll —
  *    is the screen's `pan()`, carrying the event's `deltaX`, `deltaY` and `deltaMode`, and the cursor on the drawing
- *    as a second argument a 2-D screen's pan does not read; a Ctrl+wheel — a
+ *    as a second argument, which the stats chart's reads and the floor's and the lobby's do not; a Ctrl+wheel — a
  *    mouse's Ctrl+notch, or a trackpad's pinch, which a browser delivers as one — is its `zoom()` about
  *    the cursor, carrying `deltaY` and `deltaMode`. Either takes the event from the page: its scroll, or
  *    the browser's own page zoom — while the act answers that it `consumed` the event. A pan the camera
  *    can make no further the wheel's way is not consumed, and that wheel is the page's scroll, untouched
  *    and showing nothing (the edge, card#11045 Q3, the operator's ruling of 2026-10-01); a zoom over a
  *    framed drawing is always consumed — each the screen's answer, never this file's;
- *  · EVERY WHEEL, CTRL+WHEEL AND PINCH ACT IS HANDED ITS EVENT's `timeStamp` AS ITS LAST ARGUMENT — the input's own time,
- *    which a 2-D screen's acts do not read — an act that times a gesture reads it from this, never from when the
- *    handler runs, which a long task on the page delays;
- *  · ⛔ AN ELEMENT INSIDE THE DRAWING THAT DECLARES IT SCROLLS (`data-camera-scrolls` — the lobby's directory, FLOOR.md
- *    § 4.1, card#12113) HAS THE PAN GESTURE WHILE IT CAN STILL MOVE THE GESTURE's WAY, and the camera has it otherwise —
- *    the edge rule above, one level in. A plain wheel over it is asked of it first: while it can still scroll the
- *    wheel's vertical way it scrolls by the wheel's `deltaY` (`deltaMode` normalised as the camera's `pan()` does) and
- *    the camera does not move; at its end that way the wheel is the camera's, as anywhere on the drawing. A Ctrl+wheel
- *    is always the camera's zoom. A drag decides AT ITS FIRST MOVE, from the element it began over and the direction it
- *    moves — mostly vertical, over a scroller that can move that way, is the scroller's, which this wire scrolls by the
- *    drag's own movement (the scroller is `touch-action: none` like the drawing, so the browser never scrolls it
- *    natively and cancels the stream, § 4.1) — and keeps that owner until it ends, so a drag never flips from scrolling
- *    the list to panning the room half-way. A drag that scrolled is no click either. The floor's drawing declares no
- *    scroller, and nothing there changes. ⚠ The touch half is measured with synthetic pointers only, which bypass
- *    `touch-action` (§ 14 item 39(4)): unverified on a real device;
  *  · only the primary pointer's primary button starts a drag — a right-click's menu never starts a pan
  *    no `pointerup` of its own would end — and a press is a click until it has moved `DRAG_SLOP_PX`,
  *    when the pointer is captured;
@@ -113,10 +98,41 @@
  * Driven under `node` with a stand-in element by `Tests\Feature\Floor\TheCameraWireIsOneForEveryPageTest`.
  */
 
-import { LINE_PX, framesNothing } from './camera.js';
+import { framesNothing } from './camera.js';
 
 /** How far a press must move, in CSS px, before it is a drag and no longer a click. */
 export const DRAG_SLOP_PX = 4;
+
+/**
+ * Watches the presses on `element` and answers, when asked, whether the one held is a tap or a click still: one pointer
+ * alone, never `DRAG_SLOP_PX` from where it went down — a second finger, or a move that far, ends it for good.
+ *
+ * @param {EventTarget} element heard ahead of whatever reads the same events on its document, so the answer is the event's own
+ * @returns {function(): boolean} `false` too while nothing is pressed
+ */
+export function tapHeld(element) {
+    /** Where the press went down, while it is a tap. */
+    let from = null;
+    const end = () => {
+        from = null;
+    };
+
+    element.addEventListener('pointerdown', (event) => {
+        from = event.isPrimary ? { x: event.clientX, y: event.clientY } : null;
+    });
+    element.addEventListener('pointermove', (event) => {
+        if (from !== null && Math.hypot(event.clientX - from.x, event.clientY - from.y) >= DRAG_SLOP_PX) {
+            end();
+        }
+    });
+    element.addEventListener('pointerup', end);
+    element.addEventListener('pointercancel', end);
+
+    return () => from !== null;
+}
+
+/** Whether a pointer moves with no primary button held: nothing presses it any more, whatever the browser has told of its lift. */
+export const unpressed = ({ buttons }) => (buttons & 1) === 0;
 
 /**
  * @param {EventTarget & {getBoundingClientRect: function(): {left: number, top: number},
@@ -146,18 +162,6 @@ export function cameraGestures(element, acts, show) {
 
         return { x: x - r.left, y: y - r.top };
     };
-
-    /** The element inside the drawing that declares it scrolls, from `target` up — `null` when there is none (the header). */
-    const scrollerOf = (target) => {
-        const found = typeof target?.closest === 'function' ? target.closest('[data-camera-scrolls]') : null;
-
-        return found !== null && found !== element && element.contains(found) ? found : null;
-    };
-
-    /** Whether `scroller` can still move by `dy` CSS px — down for a positive `dy`, up for a negative one. */
-    const canScroll = (scroller, dy) => (dy > 0
-        ? scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 0.5
-        : dy < 0 && scroller.scrollTop > 0.5);
 
     /** The two fingers' midpoint on the drawing and their spread. */
     const span = () => {
@@ -198,23 +202,9 @@ export function cameraGestures(element, acts, show) {
             return;
         }
 
-        // A plain wheel over an element that declares it scrolls is its own while it can still move the wheel's way.
-        const scroller = event.ctrlKey ? null : scrollerOf(event.target);
-
-        if (scroller !== null) {
-            const dy = event.deltaY * (event.deltaMode === 2 ? scroller.clientHeight : event.deltaMode === 1 ? LINE_PX : 1);
-
-            if (canScroll(scroller, dy)) {
-                event.preventDefault();
-                scroller.scrollTop += dy;
-
-                return;
-            }
-        }
-
         const { camera, consumed } = event.ctrlKey
-            ? acts.zoom(local(event.clientX, event.clientY), { deltaY: event.deltaY, deltaMode: event.deltaMode }, event.timeStamp)
-            : acts.pan({ deltaX: event.deltaX, deltaY: event.deltaY, deltaMode: event.deltaMode }, local(event.clientX, event.clientY), event.timeStamp);
+            ? acts.zoom(local(event.clientX, event.clientY), { deltaY: event.deltaY, deltaMode: event.deltaMode })
+            : acts.pan({ deltaX: event.deltaX, deltaY: event.deltaY, deltaMode: event.deltaMode }, local(event.clientX, event.clientY));
 
         // The edge (card#11045 Q3): a wheel the act did not consume — the camera can pan no further its way —
         // is the page's scroll, and moves nothing here.
@@ -256,7 +246,7 @@ export function cameraGestures(element, acts, show) {
             return;
         }
 
-        show(acts.pinch(was.at, at, event.scale / was.scale, event.timeStamp));
+        show(acts.pinch(was.at, at, event.scale / was.scale));
     }
 
     for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
@@ -282,8 +272,6 @@ export function cameraGestures(element, acts, show) {
             pinch = { id: event.pointerId, x: event.clientX, y: event.clientY };
             Object.assign(pinch, span());
             drag.moved = true;
-            // A pinch is the camera's, and so is the drag the finger left down carries on.
-            drag.owner = 'camera';
             capture(drag.id);
             capture(event.pointerId);
 
@@ -292,14 +280,13 @@ export function cameraGestures(element, acts, show) {
 
         dragged = false;
         pinch = null;
-        // `over` is the scroller the press began over, if any, and `owner` who the drag is — decided at its first move.
-        drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, captured: [], over: scrollerOf(event.target), owner: null };
+        drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, captured: [] };
         element.style.userSelect = 'none';
         element.style.webkitUserSelect = 'none';
     });
 
     element.addEventListener('pointermove', (event) => {
-        if (drag === null || (event.buttons & 1) === 0) {
+        if (drag === null || unpressed(event)) {
             release();
 
             return;
@@ -330,7 +317,7 @@ export function cameraGestures(element, acts, show) {
             finger.x = event.clientX;
             finger.y = event.clientY;
             Object.assign(pinch, span());
-            show(acts.pinch(was.mid, pinch.mid, was.spread > 0 ? pinch.spread / was.spread : 1, event.timeStamp));
+            show(acts.pinch(was.mid, pinch.mid, was.spread > 0 ? pinch.spread / was.spread : 1));
 
             return;
         }
@@ -345,19 +332,10 @@ export function cameraGestures(element, acts, show) {
         if (!drag.moved) {
             drag.moved = true;
             capture(event.pointerId);
-            // The drag's owner, once, at its first move: a mostly vertical drag over a scroller that can move that way is
-            // the scroller's — a finger moving up scrolls the list down — and every other drag is the camera's.
-            drag.owner = drag.over !== null && Math.abs(dy) >= Math.abs(dx) && canScroll(drag.over, -dy) ? drag.over : 'camera';
         }
 
         drag.x = event.clientX;
         drag.y = event.clientY;
-
-        if (drag.owner !== 'camera') {
-            drag.owner.scrollTop -= dy;
-
-            return;
-        }
 
         show(acts.drag(dx, dy));
     });

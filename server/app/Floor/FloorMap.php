@@ -119,24 +119,11 @@ final class FloorMap
     ) {}
 
     /**
-     * § 3.2's `S` for a stored document, or `null` where there is none to read — a REMOVAL's
-     * `document NULL` (`docs/design/FLEET-STATE.md § 6.11`), a layout revision, or a map from
-     * before a rule tightened.
-     *
-     * ⛔ ONE DERIVATION, and it is here because `S` has one home: the document. The console's
-     * revisions list and its diff both ask it, and a second `try { parse() } catch { null }`
-     * beside either would be a second answer to *how many desks does this revision declare*.
-     */
-    public static function slotsOf(?string $document): ?int
-    {
-        return self::readable($document)?->slots;
-    }
-
-    /**
      * A stored document, parsed — or `null` where there is none to read: a REMOVAL's
-     * `document NULL`, or a map from before a rule tightened. The one place a reader turns a
-     * refusal into *this revision can no longer be read*, so `S` (`slotsOf()`) and the
-     * reservation the console's revisions list shows beside it come from ONE parse.
+     * `document NULL` (`docs/design/FLEET-STATE.md § 6.11`), a layout revision, or a map from before
+     * a rule tightened. The one place a reader turns a refusal into *this revision can no longer be
+     * read*, so § 3.2's `S` in the console's revisions list and in its diff, and the reservation the
+     * list shows beside it, are read the same way.
      */
     public static function readable(?string $document): ?self
     {

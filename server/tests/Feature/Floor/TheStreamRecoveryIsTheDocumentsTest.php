@@ -10,7 +10,7 @@ use Tests\TestCase;
  * § 2.2` and § 9, and D2 § 8.1's `feed_version`. card#7341 step 8.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ A GUARD, NOT A SECOND COPY. `wire/fleet-client.js` must carry these numbers — a browser cannot
+ * ⛔ A GUARD, NOT A SECOND COPY. `wire/fleet-client.js` and `wire/backoff.js` must carry these numbers — a browser cannot
  * read this document — so each is re-derived here from the sentence that states it and compared,
  * and a control plants a drifted constant and watches the comparison red (canon: a copy a program
  * loads gets a guard).
@@ -26,12 +26,12 @@ class TheStreamRecoveryIsTheDocumentsTest extends TestCase
 
     public function test_every_constant_is_the_documents(): void
     {
-        $this->assertSame([], $this->defects((string) file_get_contents($this->moduleDir().'/fleet-client.js')));
+        $this->assertSame([], $this->defects($this->sources()));
     }
 
     public function test_each_comparison_reds_on_a_drifted_constant(): void
     {
-        $source = (string) file_get_contents($this->moduleDir().'/fleet-client.js');
+        $source = $this->sources();
 
         foreach ([
             'FEED_VERSION' => ['export const FEED_VERSION = 4;', 'export const FEED_VERSION = 5;'],
@@ -44,6 +44,12 @@ class TheStreamRecoveryIsTheDocumentsTest extends TestCase
             $this->assertArrayHasKey($name, $this->defects(str_replace($anchor, $plant, $source)),
                 "CONTROL {$name} did not bite: a drifted constant still matched");
         }
+    }
+
+    /** The two modules that carry the constants, one after the other. */
+    private function sources(): string
+    {
+        return file_get_contents($this->moduleDir().'/fleet-client.js').file_get_contents($this->moduleDir().'/backoff.js');
     }
 
     /** @return array<string, string> */

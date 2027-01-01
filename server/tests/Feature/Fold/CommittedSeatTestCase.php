@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\MintsWireValues;
 use Tests\Support\Rooms;
 use Tests\TestCase;
 
@@ -53,6 +54,8 @@ use Tests\TestCase;
  */
 abstract class CommittedSeatTestCase extends TestCase
 {
+    use MintsWireValues;
+
     /** Named connections a subclass runs its actors on; each is a clone of the pinned `mysql` one. */
     protected const FIXTURE = 'committed_fixture';
 
@@ -118,14 +121,11 @@ abstract class CommittedSeatTestCase extends TestCase
             Rooms::place($this->seat(), $this->install());
         });
 
-        $token = DB::connection(self::FIXTURE)->table('ingest_tokens')
+        $this->seatRef = (int) DB::connection(self::FIXTURE)->table('ingest_tokens')
             ->join('seats', 'seats.id', '=', 'ingest_tokens.seat_ref')
             ->whereNull('seats.retired_at')->where('seats.seat_id', $this->seat())
-            ->select(['ingest_tokens.id', 'ingest_tokens.prefix', 'ingest_tokens.seat_ref'])
-            ->first();
-
-        $this->seatRef = (int) $token->seat_ref;
-        $this->binding = new TokenBinding((int) $token->id, $token->prefix, $this->seatRef, $this->seat());
+            ->value('ingest_tokens.seat_ref');
+        $this->binding = new TokenBinding($this->seatRef, $this->seat());
     }
 
     protected function tearDown(): void
@@ -384,11 +384,6 @@ abstract class CommittedSeatTestCase extends TestCase
             ->where('seat_ref', $this->seatRef)->where('name', $name)->value('value') ?? 0);
     }
 
-    protected function advanceServerClock(int $seconds): void
-    {
-        Carbon::setTestNow(Carbon::now()->addSeconds($seconds));
-    }
-
     /** @return array<string, mixed> */
     protected function turnStart(): array
     {
@@ -403,18 +398,6 @@ abstract class CommittedSeatTestCase extends TestCase
             'descriptor_truncated' => false, 'agent_scope' => 'main', 'parent_call_id' => null,
             'harness_call_ref' => null, 'open_calls_before' => 0,
         ]);
-    }
-
-    protected function ulid(): string
-    {
-        $alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-        $out = '';
-
-        for ($i = 0; $i < 26; $i++) {
-            $out .= $alphabet[random_int(0, 31)];
-        }
-
-        return $out;
     }
 
     /**
@@ -436,13 +419,6 @@ abstract class CommittedSeatTestCase extends TestCase
             'session_id' => self::SESSION_ID,
             'data' => $data,
         ];
-    }
-
-    private function wireTime(int $ms): string
-    {
-        return (new \DateTimeImmutable('@'.intdiv($ms, 1000), new \DateTimeZone('UTC')))
-            ->modify('+'.($ms % 1000).' milliseconds')
-            ->format('Y-m-d\TH:i:s.v\Z');
     }
 
     /**

@@ -2,9 +2,10 @@
 
 [`install.js`](install.js) installs, re-checks, upgrades and uninstalls the reporter on a Linux, Windows or
 macOS agent seat, with no root (card#12571; the design is
-[`docs/design/REPORTER-INSTALL.md`](../docs/design/REPORTER-INSTALL.md), D6). It is one node file and the
-only implementation: every step below is a function of it and a subcommand, `node install.js <step>`, so
-the by-hand route and the installer are one code path, and no command on this page is a copy of a step.
+[`docs/design/REPORTER-INSTALL.md`](../docs/design/REPORTER-INSTALL.md), D6). It is the one entry
+point of the only implementation, `install.js` and the modules it requires from `install/`: every step below is
+a function of it and a subcommand, `node install.js <step>`, so the by-hand route and the installer are one
+code path, and no command on this page is a copy of a step.
 [`AGENT-INSTALL.md`](AGENT-INSTALL.md) is the guide a Claude Code agent follows to run it. This page says,
 per step, what `install.js` does on each OS, why, what it prints, and what each exit means.
 
@@ -56,7 +57,7 @@ and nothing catches a refusal but the outermost handler, which prints it and exi
 tool, which runs a command as `eval '<command>' && …`, the exit code is the node process's own, so the
 card#12334 failure — a bash subshell block that carried on past a failed `crontab -l` and installed a
 crontab holding the reporter's block alone — has no layer to recur in. `fleet-reporter.selftest.py` § 24
-holds that property against a planted carry-on.
+holds that property.
 
 **Every line `install.js` prints passes a filter that replaces a token-shaped string with `<redacted>`**,
 its children's output included (the reporter's `selftest`, a `crontab` error). Nothing prints a token on
@@ -89,7 +90,7 @@ given a PowerShell 7 module path can fail to load its own modules.
 
 ### The three forms
 
-The site's *Seat tokens* page saves the token as a file, `mezzanine-reporter-token`; that is **v3**
+The site's *Agent tokens* page saves the token as a file, `mezzanine-reporter-token`; that is **v3**
 (card#13117):
 
 ```
@@ -125,7 +126,7 @@ read. Then:
   from the file's `birthtime` when it is later than the `mtime`, else its `ctime` — never its `mtime`, which a
   copy keeps; and on macOS a copy that keeps an older `mtime` moves the file's birth time back to it (APFS,
   measured on `macos-latest`), so a birth time at or before the `mtime` is read as that clamp — the principals that could read it (the local accounts in its group, and other accounts, from
-  `/etc/group` and `/etc/passwd`), and *revoke this prefix on the Seat tokens page and issue again if you are
+  `/etc/group` and `/etc/passwd`), and *revoke this prefix on the Agent tokens page and issue again if you are
   unsure*. A file nobody else could reach is taken with no warning. ⚠ The account enumeration sees local
   files only: a network-mounted home's other readers are outside it. A path under a known sync root
   (iCloud, OneDrive, Dropbox, Google Drive) gets a second warning, which says it is a heuristic.
@@ -275,8 +276,10 @@ Unset, the field is an honest `null` and the `harness_label_unset` counter recor
 
 ### `descriptors`
 
-`node install.js set-descriptors full|paths|none` rewrites the one key through the writer, its mode kept. Every
-hook reads the config when it fires, so the next tool call uses the new value and nothing restarts:
+`node install.js set-descriptors full|paths|none` rewrites the one key through the writer, its mode kept,
+and [restarts](#holder-and-restart) the flusher. Every hook reads the config when it fires, and the flusher reads it
+once, when it starts: after a change to `"paths"` or `"none"` the restarted flusher clears a to-do title the desk still
+shows. A hand edit of `descriptors` or `enabled` in the config takes full effect only after `node install.js restart`.
 
 | Value | What the seat sends for a tool call |
 |---|---|
@@ -317,7 +320,8 @@ Code asks for permission on a seat set to run without prompts. Claude Code reads
 
 A permission prompt shows the desk as *blocked* through the `Notification` hook. Claude Code sends that once the prompt
 has waited about six seconds, and in a terminal session each keystroke puts it off, so a prompt answered sooner does not
-show (D1 § 6.12).
+show (D1 § 6.12). The desk stays *blocked* until every agent that could have been the one asking has finished what it
+had open or ended its turn, or until you type an instruction into that terminal (D1 § 6.13).
 
 **The command is pinned per OS**: `node <abs path> hook <Hook>` on POSIX; on Windows
 `node "C:/Users/<u>/AppData/Local/fleet-reporter/fleet-reporter.js" hook <Hook>` — forward slashes,
@@ -435,7 +439,7 @@ empty crontab; any other non-zero exit, or a `1` with other text, is a read fail
 never writes. `spawnSync` reports status `1` for both, so the stderr test is the whole distinction: a read of the
 status alone would install a crontab holding the reporter's block and nothing else, which on the sandbox would
 delete `bin/supervision.sh`'s block. The backup and the uninstall read through the same predicate.
-`fleet-reporter.selftest.py` § 24 holds it, against a planted status-only read.
+`fleet-reporter.selftest.py` § 24 holds it.
 
 **Two locks, and they are not redundant.** `flock -n` stops cron stacking a new `node` on its own running copy
 every minute; the reporter's own `flusher.lock` (D1 § 2.3) makes the flusher exclusive across every start,
@@ -477,7 +481,7 @@ the lock makes the extra exit 0) — and the first macOS install measures it.
 
 **Nothing supervises the flusher on Windows** (Option A, the operator's ruling of 2026-10-25, card#12335): no
 Scheduled Task, no cron analogue. The reporter's own hooks are the flusher's start — every hook that finds no
-fresh lock spawns one (`maybeRespawnFlusher`, D1 § 2.3) — so once the flusher stops, at logoff or when the
+fresh lock spawns one, unless a hook started one in the last 90 seconds that has not taken the seat (`maybeRespawnFlusher`, D1 § 2.3) — so once the flusher stops, at logoff or when the
 session that started it ends (unmeasured), the seat reads `offline` until a session's next hook starts another.
 A hook fires around a tool call, not inside one, so inside one `install.js` run no flusher would start, and the
 step therefore spawns `node <artifact> flusher` **unconditionally**, through the reporter's own spawn
@@ -511,7 +515,7 @@ and no wall-clock step can move either side; a different value is another proces
 
 **Otherwise — macOS, Windows, and a Linux lock written by a flusher before 0.6.0, as every upgrading seat's is on
 its first run — a lock names a running flusher when its pid is alive and that process began no later than the
-lock's own `started_at`** (plus 2.5 s, `START_SLACK_MS` in `install.js`: a start time can read up to 2.1 s late on Linux,
+lock's own `started_at`** (plus 2.5 s, `START_SLACK_MS` in `install/supervisor.js`: a start time can read up to 2.1 s late on Linux,
 whose `/proc/stat` boot time is whole seconds, and up to 1 s on macOS, whose `ps -o etime=` is whole seconds;
 Windows' CIM `CreationDate` is exact). The flusher writes the lock itself, with its pid and `started_at`, after its
 process began, so a pid reused by another process is exactly a live process that began after `started_at`. One
@@ -588,14 +592,16 @@ its report and `selftest rc=`. The command probes each site's `ingest_url` with 
 - **`rc=2`**: nothing failed and something is `not_measured`: a site that did not answer, or answered without its
   accepted set. Run again once it answers.
 
-**`health`** asks each site's `GET /api/ingest/health` with that site's token in the header and nowhere else, and
-compares `current_reporter_version` with the installed `REPORTER_VERSION`: `installed <v>, server current <v>:
-current` and `health rc=0`; `NOT CURRENT` (`rc=1`): an installed build older than the server's is behind it and
+**`health`** asks each site's `GET /api/ingest/health` with that site's token in the header and nowhere else, over
+the request the reporter itself makes (through the site's `proxy_url` when it sets one, with its `ca_file` and D1
+§ 3.5's deadlines), and compares `current_reporter_version` with the installed `REPORTER_VERSION`:
+`installed <v>, server current <v>: current` and `health rc=0`; `NOT CURRENT` (`rc=1`): an installed build older than the server's is behind it and
 keeps the `update_required` badge — pull and re-run — and a newer one means the server's operator deploys; `NOT
-MEASURED` (`rc=2`): no version read (`HTTP 401` is a token the site does not resolve; a site with a `proxy_url` is
-not asked, because this check sends nothing through a proxy). The badge clears at the first folded event of a
-batch the new build sent, about a minute after the restart; a counter-raised badge such as `epoch_reset` stays its
-24 h window.
+MEASURED` (`rc=2`): no version read (`HTTP 401` is a token the site does not resolve; `no answer (…)` names what
+stopped the request, a proxy's refusal included; an installed reporter older than `0.11.8` does not carry the
+probe, when the `health` step is run alone from a newer checkout: run `node install.js`). The badge clears at the
+first folded event of a batch the new build sent, about a minute after the restart; a counter-raised badge such as
+`epoch_reset` stays its 24 h window.
 
 **`arrival`** waits up to 150 s — long enough for cron's next minute after a stop — for every site to accept a
 batch **during this run**, and judges nothing from before it. Before its first step the run reads each site's
@@ -638,14 +644,18 @@ Pull the checkout (`git -C ~/.local/src/mezzanine pull --ff-only`, or a fresh cl
 announcement names) and run `node install.js` from it with no arguments. The run is the order above — artifact
 first, then the stop, then the OS's start, then the holder check — and it applies every touch an
 [`UPDATES.md`](UPDATES.md) row can name except `config`, whose row names its own change. A seat several versions
-behind applies the union of the rows newer than the one it runs; one installed before `0.2.0` reads `0.1.0`. The
+behind applies the union of the rows newer than the one it runs; one installed before `0.2.0` reads `0.1.0`. A
+`0.1.0` seat upgrades straight to this version: its first start sends the spool again, up to 8 days of events, the
+site keeps one copy of each and shows `epoch_reset` for a day, and the reporter's running totals are not carried
+over: they start from the counter files still on disk, normally the current hour's. To keep the send position and the totals, upgrade it first to any version from `0.2.0` to `0.11.2`, let its
+flusher start once, then upgrade to this one. The
 upgrade's evidence is the run's own lines: `PASS: the lock holder runs the artifact installed at …`, `selftest
 rc=0`, and each site's `installed <v>, server current <v>: current`. Reply to the announcement with those
 (`UPDATES.md` § Announcing an update).
 
 **The two layouts that exist upgrade with no migration**, because both are D1's paths:
 
-- **A Linux seat installed by `install.sh`**: artifact, config, spool, attempt directories, the `todo-tools-set`
+- **A Linux seat installed by `install.sh`**, the installer before `install.js`: artifact, config, spool, attempt directories, the `todo-tools-set`
   marker and the crontab block are where `install.js` writes them. The first run compares and installs the artifact,
   reads `already wired: nothing applied`, rewrites the crontab block in place to the current line, stops the flusher
   so that line starts the next one, and ends `INSTALLED`. The old attempt directories stay until `--uninstall`.
@@ -653,10 +663,6 @@ rc=0`, and each site's `installed <v>, server current <v>: current`. Reply to th
   `%APPDATA%\fleet-reporter\config.json`, `%LOCALAPPDATA%\fleet-reporter-state`, a `settings.json` in the quoted
   forward-slash form. The first run compares and installs, finds every hook wired by the parsed comparison and
   leaves `settings.json` byte-equal, re-checks the ACLs and starts the flusher.
-
-**`install.sh` is a shim for one release** (the operator's ruling, Q5): it runs `install.js` with its arguments,
-and refuses `--set-token`, naming `--token-file`, because that mode's meaning changed. It ships with reporter
-`0.6.0` and is removed in `0.7.0`.
 
 ## Rotating a site's token
 
@@ -698,7 +704,7 @@ contiguous, its token and URL unchanged.
 `node install.js remove-site <name>` rewrites the config without it through the writer (it refuses the last site:
 uninstall instead) and restarts the flusher; the next start drops the site's `state.json` entry (D1 § 3.1 rule 4),
 and that site sees the seat go `stale`, then `offline`, until its operator retires the desk there. Revoke the
-site's token after the restart.
+site's token after the restart; retiring the desk there revokes it too.
 
 ## Several seats on one account
 
@@ -727,7 +733,7 @@ fixtures and the attempt directories are the account's, shared. **A seat whose f
 other than `~/.claude` gets the per-seat paths even on an account holding no seat yet**, and `~/.claude` stays
 seat-less until something is installed there.
 
-**Add a seat**: issue its token on the Seat tokens page and save the file, then
+**Add a seat**: issue its token on the Agent tokens page and save the file, then
 `node install.js --token-file <path> --claude-config-dir <dir>`, or the same with no `--claude-config-dir` from
 inside that profile's own session. The file's `seat_id` is compared with every config on the account: **a seat
 the account holds** is that seat's [rotation](#rotating-a-sites-token), and the run must target the profile its
@@ -762,9 +768,10 @@ config and its profile before it probes, which is the check; with neither, on an
 **Upgrading**: one artifact serves every seat, so a run for any one seat installs it, then checks every seat's flusher
 and restarts each that still runs the previous build. That run re-applies its own seat's hooks, to-do key and
 supervisor entry only: an update whose `UPDATES.md` row names `hooks` or `supervisor` needs a run for each seat, from
-its profile or with `--seat <seat_id>`. A run from a profile that holds no seat refuses, listing the account's seats,
-unless `--seat` names one. `holder` reads every seat's lock and `restart` restarts every seat, unless `--seat` names
-one.
+its profile or with `--seat <seat_id>`. A run from a profile that holds no seat refuses unless `--seat` names one:
+from a profile of its own it lists the account's seats, and from `~/.claude`, whose seat is the account's first
+whether or not it is installed, it names `--token-file`, as on an account with no seat. `holder` reads every seat's
+lock and `restart` restarts every seat, unless `--seat` names one.
 
 **Uninstalling one seat**: `node install.js --uninstall --seat <seat_id>` (below).
 
@@ -773,11 +780,11 @@ one.
 `node install.js --uninstall`, one process, in this order:
 
 1. **The revoke prefixes are read from the config and printed first**, one line per configured site — *revoke
-   prefix `<mzn_xxxxxxxx>` on `<host>`'s Seat tokens page* — before anything is removed, so a run that fails at a
+   prefix `<mzn_xxxxxxxx>` on `<host>`'s Agent tokens page* — before anything is removed, so a run that fails at a
    later step has still shown them; and the crontab is read (Linux), so a crontab it cannot read refuses before
    anything is removed. The prefix is not secret. Revoking is the operator's act; to take the desk off the floor
    too, the site's operator runs `php artisan mezzanine:retire --seat=<seat_id> --by=<operator>
-   --reason=<why>` (FLEET-STATE § 4.10).
+   --reason=<why>` (FLEET-STATE § 4.10), which also revokes every token of the seat.
 2. **The hooks, removed structurally**: every entry whose command parses as the reporter's for this artifact, the
    `statusLine` deleted when it is the reporter's and the config's `wrapped_statusline` is `null`, or set back to
    it when it is not, and the to-do key removed only when `todo-tools-set` says this install set it and it still
@@ -816,7 +823,8 @@ installer reads. There is no bash copy of a step: a reader who cannot run node h
 `bin/reporter-version-guard.py` holds a PR that changes what an update ships to a `REPORTER_VERSION` bump and an
 `UPDATES.md` row. Its population is `install.js`'s `artifact` region (the files) and `--render-shipping`'s output for
 every platform, diffed between the merge base and the head (the start definitions and the hook commands); its
-docstring owns the rules. The render's input is one JSON object on stdin whose keys are append-only: unknown keys
+docstring owns the rules. It runs the render over `install.js` and `install/*.js` alone, in an empty directory, so
+the render can need no other file. The render's input is one JSON object on stdin whose keys are append-only: unknown keys
 are ignored, and removing one takes two PRs.
 
 ## Windows: what card#12335 learned

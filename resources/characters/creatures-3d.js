@@ -32,7 +32,7 @@ export const BONE_PARENT = Object.freeze({ root: null, body: 'root', head: 'body
 /**
  * THE POSES — each a map bone → `{ rotate: [x, y, z] degrees, at: [x, y, z] frame units }` over the rest pose; a bone a
  * pose does not name stays at rest. The six of `desk/desk-poses.js`'s `DESK` that draw a body (`empty-chair` draws none),
- * the walk's three phases, and the held loops' frames (A3's typing bob, A4's lean, A23's sway).
+ * the walk's three phases, and the held loops' frames (A3's typing bob and work acts, A4's lean, A23's sway).
  */
 const SWAY = INTERN_SWAY_DEG;
 export const POSES = Object.freeze({
@@ -50,6 +50,16 @@ export const POSES = Object.freeze({
   present: Object.freeze({}),
   'type-a': Object.freeze({ armL: { rotate: [-56, 0, 0] }, armR: { rotate: [-68, 0, 0] }, head: { rotate: [8, 0, 0] } }),
   'type-b': Object.freeze({ armL: { rotate: [-68, 0, 0] }, armR: { rotate: [-56, 0, 0] }, head: { rotate: [8, 0, 0] } }),
+  // the work acts (FLOOR.md § 6.9), two poses each, a few degrees apart: both paws up holding something open; one paw at the
+  // eye; one paw forward on what it consults; the head turned to the side table with that arm out to it
+  'read-a': Object.freeze({ armL: { rotate: [-92, 0, 0] }, armR: { rotate: [-92, 0, 0] }, head: { rotate: [12, 0, 0] } }),
+  'read-b': Object.freeze({ armL: { rotate: [-92, 0, 0] }, armR: { rotate: [-101, 0, 0] }, head: { rotate: [12, 0, 0] } }),
+  'search-a': Object.freeze({ armL: { rotate: [-62, 0, 0] }, armR: { rotate: [-128, 0, -18] }, head: { rotate: [11, -6, 0] } }),
+  'search-b': Object.freeze({ armL: { rotate: [-62, 0, 0] }, armR: { rotate: [-128, 0, -18] }, head: { rotate: [11, 6, 0] } }),
+  'consult-a': Object.freeze({ armR: { rotate: [-80, 0, 0] }, head: { rotate: [12, 0, 0] } }),
+  'consult-b': Object.freeze({ armR: { rotate: [-71, 0, 0] }, head: { rotate: [12, 0, 0] } }),
+  'delegate-a': Object.freeze({ armR: { rotate: [-60, 0, 32] }, head: { rotate: [0, 40, 0] } }),
+  'delegate-b': Object.freeze({ armR: { rotate: [-69, 0, 32] }, head: { rotate: [0, 40, 0] } }),
   'lean-back': Object.freeze({ body: { rotate: [-9, 0, 0] }, head: { rotate: [-14, 0, 0] } }),
   'sway-l': Object.freeze({ root: { rotate: [0, 0, SWAY] } }),
   'sway-r': Object.freeze({ root: { rotate: [0, 0, -SWAY] } }),
@@ -78,6 +88,10 @@ export const CLIPS = Object.freeze({
   walk: Object.freeze(['stand', 'step-left', 'stand', 'step-right']),
   work: Object.freeze(['type-a', 'type-b']),
   think: Object.freeze(['lean-back']),
+  read: Object.freeze(['read-a', 'read-b']),
+  search: Object.freeze(['search-a', 'search-b']),
+  consult: Object.freeze(['consult-a', 'consult-b']),
+  delegate: Object.freeze(['delegate-a', 'delegate-b']),
   'intern-type': Object.freeze(['stand', 'sway-l', 'stand', 'sway-r']),
   ...Object.fromEntries(['stand', 'at-keyboard', 'asleep', 'raised-hand', 'head-in-hands', 'present'].map((p) => [p, Object.freeze([p])])),
 });

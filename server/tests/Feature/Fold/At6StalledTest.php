@@ -15,19 +15,6 @@ use Illuminate\Support\Facades\DB;
  */
 class At6StalledTest extends FoldTestCase
 {
-    /** @return list<array<string, mixed>> */
-    private function rateLimitedTurn(?string $sessionId = null): array
-    {
-        return [
-            $this->event('turn.start', ['prompt_chars' => 40], $sessionId),
-            $this->event('turn.end', [
-                'end_reason' => 'api_error', 'api_error_type' => 'rate_limit', 'duration_ms' => 1200,
-                'open_calls_at_end' => 0, 'aborted_call_ids' => [], 'stop_hook_active' => false,
-                'background_tasks_open' => 0, 'tool_calls' => 0, 'failed_calls' => 0,
-            ], $sessionId),
-        ];
-    }
-
     public function test_an_api_error_turn_end_mints_stalled_carrying_its_error_type(): void
     {
         $this->deliver($this->rateLimitedTurn());

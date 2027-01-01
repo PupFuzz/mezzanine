@@ -6,7 +6,10 @@ use App\Fold\Fold;
 use App\Fold\FoldEvent;
 use App\Fold\Projector;
 use App\Fold\StateRecompute;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * card#11573 — a poison event is always either applied or quarantined, and the fold moves on.
@@ -20,7 +23,8 @@ use Illuminate\Support\Facades\DB;
  *
  * The first two tests plant a recompute-side raise: the first through the event (a real write the
  * store refuses, the route card#9346's non-ASCII `harness_label` took), the second through the
- * seat-scoped recompute the quarantine itself runs. The third is the per-attempt `FoldEvent`
+ * seat-scoped recompute the quarantine itself runs. A row the fold cannot even read, because its
+ * stored `data` is not a JSON object, is held to the same rule. The last is the per-attempt `FoldEvent`
  * obligation carried on the card from PR #324's review.
  */
 class AQuarantineDoesNotDependOnTheStepThatFailedTest extends FoldTestCase
@@ -125,21 +129,48 @@ class AQuarantineDoesNotDependOnTheStepThatFailedTest extends FoldTestCase
         $this->assertContains('derivation_error', json_decode($this->state()->server_badges, true));
     }
 
+    /** @return array<string, array{string}> */
+    public static function dataThatIsNotAnObject(): array
+    {
+        return ['an array' => ['[]'], 'a null' => ['null'], 'a string' => ['"private-text"']];
+    }
+
+    #[DataProvider('dataThatIsNotAnObject')]
+    public function test_a_stored_row_whose_data_is_not_an_object_is_quarantined_by_name_and_the_pass_goes_on(string $data): void
+    {
+        $logged = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $m) use (&$logged) {
+            $logged[] = $m;
+        });
+
+        $this->deliver($this->cleanTurn());
+        [$otherToken, $otherSeat] = $this->issueToken(self::INSTALL, 'aimla-impl');
+        $this->deliver($this->cleanTurn(), token: $otherToken, seat: 'aimla-impl');
+
+        // The ingest refuses such a `data`, so the damage is done to the stored row.
+        $damaged = DB::table('events')->where('seat_ref', $this->seatRef)->where('kind', 'tool.end');
+        $damaged->update(['data' => $data]);
+
+        $this->foldPasses(new StateRecompute, passes: 3);
+
+        $this->assertFalse($this->behind(), 'the damaged row wedged the fold');
+        $this->assertSame(1, $this->counter('fold_error'), 'the damaged row was folded as though it said nothing');
+        $this->assertContains('derivation_error', json_decode($this->state()->server_badges, true));
+        $this->assertSame('turn.end', $this->state()->last_activity_kind, 'the event after the damaged row did not apply');
+        $this->assertSame('turn.end', $this->state($otherSeat)->last_activity_kind, 'the damaged row cost another seat its fold');
+
+        $this->assertCount(1, $logged);
+        $this->assertSame((int) $damaged->value('id'), $logged[0]->context['event_ref']);
+        $this->assertSame(\TypeError::class, $logged[0]->context['exception']);
+        $this->assertStringStartsWith('app/Fold/FoldEvent.php:', $logged[0]->context['at']);
+        $this->assertStringNotContainsString('private-text', json_encode($logged[0]->context));
+    }
+
     public function test_a_quarantined_event_writes_no_column_projected_from_it(): void
     {
         // The poison event is the window's LAST, so nothing applied after it can overwrite what a
         // quarantine wrote from it. Its projection raises; its recompute would not.
-        $poison = new class extends Projector
-        {
-            public function apply(FoldEvent $e): void
-            {
-                if ($e->kind === 'turn.end') {
-                    throw new \RuntimeException('unprojectable');
-                }
-
-                parent::apply($e);
-            }
-        };
+        $poison = new ProjectorRaisingOn('turn.end');
 
         $turn = $this->cleanTurn();
         $this->deliver($turn);

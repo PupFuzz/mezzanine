@@ -7,10 +7,14 @@ use App\Fleet\SeatRetirement;
 use App\Fold\Clock;
 use App\Fold\Fold;
 use App\Ingest\SchemaVersions;
+use App\Sweep\Sweep;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Rooms;
+use Illuminate\Testing\TestResponse;
+use Tests\Support\IssuesSeatTokens;
+use Tests\Support\MintsWireValues;
+use Tests\Support\ReadsGlobalCounters;
 use Tests\TestCase;
 
 /**
@@ -27,6 +31,9 @@ use Tests\TestCase;
  */
 abstract class FoldTestCase extends TestCase
 {
+    use IssuesSeatTokens;
+    use MintsWireValues;
+    use ReadsGlobalCounters;
     use RefreshDatabase;
 
     protected const INSTALL = 'aimla';
@@ -88,27 +95,6 @@ abstract class FoldTestCase extends TestCase
         parent::tearDown();
     }
 
-    /** @return array{string, int} */
-    protected function issueToken(string $install, string $seat): array
-    {
-        $this->artisan('mezzanine:ingest-token:issue', ['seat_id' => $seat, '--by' => 'suite'])->assertSuccessful();
-
-        // Issued in no room since card#13117; the fixture's seat is in `$install`'s room.
-        $seatRef = Rooms::place($seat, $install);
-
-        $token = 'mzn_'.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-
-        DB::table('ingest_tokens')->insert([
-            'token_hash' => hash('sha256', $token),
-            'prefix' => substr($token, 0, 12),
-            'seat_ref' => $seatRef,
-            'created_at' => Clock::sql(now()),
-            'created_by' => 'suite',
-        ]);
-
-        return [$token, $seatRef];
-    }
-
     // ── driving ──────────────────────────────────────────────────────────────────────────────
 
     /**
@@ -130,6 +116,28 @@ abstract class FoldTestCase extends TestCase
         ?string $seat = null,
         bool $age = true,
     ): void {
+        $this->postBatch($events, $envelope, $token, $install, $seat)->assertStatus(202);
+
+        // `age: false` leaves the clock where the POST found it, for a test whose subject is the
+        // batch's own age — AT-D2-22's control, a fresh batch folding on the very next pass.
+        if ($age) {
+            $this->advanceServerClock(self::DELIVERY_GAP_S);
+        }
+    }
+
+    /**
+     * POST a batch through the real ingest and answer its response, whatever the status.
+     *
+     * @param  list<array<string, mixed>>  $events
+     * @param  array<string, mixed>  $envelope
+     */
+    protected function postBatch(
+        array $events,
+        array $envelope = [],
+        ?string $token = null,
+        ?string $install = null,
+        ?string $seat = null,
+    ): TestResponse {
         $install ??= self::INSTALL;
         $seat ??= self::SEAT;
 
@@ -162,7 +170,7 @@ abstract class FoldTestCase extends TestCase
             'events' => $events,
         ];
 
-        $response = $this->call(
+        return $this->call(
             'POST', '/api/ingest/events',
             server: [
                 'REMOTE_ADDR' => self::REPORTER_IP,
@@ -171,14 +179,6 @@ abstract class FoldTestCase extends TestCase
             ],
             content: json_encode($body, JSON_UNESCAPED_SLASHES),
         );
-
-        $response->assertStatus(202);
-
-        // `age: false` leaves the clock where the POST found it, for a test whose subject is the
-        // batch's own age — AT-D2-22's control, a fresh batch folding on the very next pass.
-        if ($age) {
-            $this->advanceServerClock(self::DELIVERY_GAP_S);
-        }
     }
 
     /** Run fold passes until the fleet is caught up (bounded, so a wedge fails rather than hangs). */
@@ -200,9 +200,18 @@ abstract class FoldTestCase extends TestCase
         return DB::table('seat_state')->whereColumn('fold_cursor_event_id', '<', 'head_event_id')->exists();
     }
 
-    protected function advanceServerClock(int $seconds): void
+    /** Deliver one batch and fold it whole. @param  list<array<string, mixed>>  $events */
+    protected function deliverAndFold(array $events): void
     {
-        Carbon::setTestNow(Carbon::now()->addSeconds($seconds));
+        $this->deliver($events);
+        $this->fold();
+    }
+
+    /** One sweep pass with the server clock at `$ms`. */
+    protected function sweepAt(int $ms): void
+    {
+        Carbon::setTestNow(Carbon::createFromTimestampMs($ms, 'UTC'));
+        app(Sweep::class)->pass();
     }
 
     // ── event builders ───────────────────────────────────────────────────────────────────────
@@ -228,6 +237,84 @@ abstract class FoldTestCase extends TestCase
             'seat_id' => self::SEAT,
             'session_id' => $kind === 'reporter.heartbeat' ? null : ($sessionId ?? $this->sessionId),
             'data' => $data,
+        ];
+    }
+
+    /**
+     * The five events most fold tests send, each in its ordinary form. A value a test turns on is
+     * written in `$over` at its call, even where it equals the one below.
+     *
+     * @param  array<string, mixed>  $over
+     * @return array<string, mixed>
+     */
+    protected function toolStart(
+        string $call, string $tool = 'Bash', array $over = [], ?string $sessionId = null, ?int $seatClockMs = null,
+    ): array {
+        return $this->event('tool.start', $over + [
+            'call_id' => $call, 'tool_name' => $tool, 'descriptor' => null,
+            'descriptor_truncated' => false, 'agent_scope' => 'main', 'parent_call_id' => null,
+            'harness_call_ref' => null, 'open_calls_before' => 0,
+        ], $sessionId, $seatClockMs);
+    }
+
+    /**
+     * @param  array<string, mixed>  $over
+     * @return array<string, mixed>
+     */
+    protected function toolEnd(
+        string $call, string $tool = 'Bash', array $over = [], ?string $sessionId = null, ?int $seatClockMs = null,
+    ): array {
+        return $this->event('tool.end', $over + [
+            'call_id' => $call, 'tool_name' => $tool, 'outcome' => 'completed',
+            'abort_reason' => null, 'duration_ms' => 1000, 'duration_source' => 'harness',
+            'close_source' => 'post_tool_use', 'match' => 'harness_ref',
+        ], $sessionId, $seatClockMs);
+    }
+
+    /**
+     * @param  array<string, mixed>  $over
+     * @return array<string, mixed>
+     */
+    protected function turnEnd(array $over = [], ?string $sessionId = null): array
+    {
+        return $this->event('turn.end', $over + [
+            'end_reason' => 'stop_hook', 'api_error_type' => null, 'duration_ms' => 4000,
+            'open_calls_at_end' => 0, 'aborted_call_ids' => [], 'stop_hook_active' => false,
+            'background_tasks_open' => 0, 'tool_calls' => 1, 'failed_calls' => 0,
+        ], $sessionId);
+    }
+
+    /** @return array<string, mixed> */
+    protected function sessionStart(string $source, ?string $sessionId = null, ?int $seatClockMs = null): array
+    {
+        return $this->event('session.start', [
+            'source' => $source, 'project_label' => 'mezzanine',
+            'harness_label' => 'claude-code/2.1.240', 'previous_session_id' => null,
+        ], $sessionId, $seatClockMs);
+    }
+
+    /** @return array<string, mixed> */
+    protected function sessionEnd(string $reason, ?string $sessionId = null): array
+    {
+        return $this->event('session.end', [
+            'end_reason' => $reason, 'duration_ms' => 9000, 'turns' => 1, 'aborted_calls' => 0,
+        ], $sessionId);
+    }
+
+    /**
+     * A turn that ends on a rate limit, so its seat is `stalled`.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function rateLimitedTurn(?string $sessionId = null): array
+    {
+        return [
+            $this->event('turn.start', ['prompt_chars' => 40], $sessionId),
+            $this->event('turn.end', [
+                'end_reason' => 'api_error', 'api_error_type' => 'rate_limit', 'duration_ms' => 1200,
+                'open_calls_at_end' => 0, 'aborted_call_ids' => [], 'stop_hook_active' => false,
+                'background_tasks_open' => 0, 'tool_calls' => 0, 'failed_calls' => 0,
+            ], $sessionId),
         ];
     }
 
@@ -467,6 +554,12 @@ abstract class FoldTestCase extends TestCase
         return $events;
     }
 
+    /** @return array<string, mixed> one heartbeat numbered `$seq` */
+    protected function seqEvent(int $seq): array
+    {
+        return array_replace($this->heartbeats(1)[0], ['seq' => $seq]);
+    }
+
     // ── reading ──────────────────────────────────────────────────────────────────────────────
 
     protected function state(?int $seatRef = null): object
@@ -484,28 +577,15 @@ abstract class FoldTestCase extends TestCase
             ->all();
     }
 
-    protected function counter(string $name, ?int $seatRef = null): int
+    /** @return list<string> */
+    protected function serverBadges(): array
     {
-        return (int) (DB::table('seat_counters')
-            ->where('seat_ref', $seatRef ?? $this->seatRef)->where('name', $name)->value('value') ?? 0);
+        return json_decode((string) $this->state()->server_badges, true) ?: [];
     }
 
-    protected function ulid(): string
+    /** The server clock, in ms — every age the server computes is against this. */
+    protected function nowMs(): int
     {
-        $alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-        $out = '';
-
-        for ($i = 0; $i < 26; $i++) {
-            $out .= $alphabet[random_int(0, 31)];
-        }
-
-        return $out;
-    }
-
-    protected function wireTime(int $ms): string
-    {
-        return (new \DateTimeImmutable('@'.intdiv($ms, 1000), new \DateTimeZone('UTC')))
-            ->modify('+'.($ms % 1000).' milliseconds')
-            ->format('Y-m-d\TH:i:s.v\Z');
+        return Clock::toMs(Clock::sql(now()));
     }
 }

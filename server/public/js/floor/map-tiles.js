@@ -9,7 +9,8 @@
  */
 
 import { mapGrid, mapLayers } from './floor-layout.js';
-import { readEmbedded, splitGid, tilesetUrl } from './tileset.js';
+import { PET_AT_REST, PET_BED } from './pet.js';
+import { gidOf, readEmbedded, tilesetUrl } from './tileset.js';
 
 /**
  * FLOOR.md § 10.6 item 6's two classes of tile kind: the PLANE kinds, whose cells are merged into runs by the
@@ -80,7 +81,8 @@ export const DOOR_VIEWS = Object.freeze(['plan', 'flag']);
  * THE INPUT A STANDING PIECE's THEME DOCUMENT IS DRAWN FROM (§ 10.6 items 2 and 6): the cell's kind and size, the
  * grid's seed and the cell's place in its layer (the piece's seeded choices are the cell's) — and, for the restroom
  * door, its rects (§ 12's *Restroom plates*), where the painter draws the field and the theme the rims. Every caller
- * hands the theme's `scenery()` this one shape.
+ * hands the theme's `scenery()` this one shape. The pet's bed is asked for with the pet at rest (`pet.js`), which the
+ * scene alone changes.
  *
  * card#13033: a door's input follows its geometry (`floor-walls.js`'s `restroomDoorGeometry()`; `null`, a door no wall
  * stands against, reads as `back`). A `back` door's is the face-on picture's, whatever the view. A side door's carries its
@@ -95,6 +97,10 @@ export const DOOR_VIEWS = Object.freeze(['plan', 'flag']);
  */
 export function sceneryInput(cell, seed, geometry = null, view = 'plan') {
     const base = { kind: cell.kind, w: cell.w, h: cell.h, seed, index: cell.index };
+
+    if (cell.kind === PET_BED) {
+        return { ...base, ...PET_AT_REST };
+    }
 
     if (cell.kind !== RESTROOM_DOOR.kind) {
         return base;
@@ -119,7 +125,7 @@ export function sceneryInput(cell, seed, geometry = null, view = 'plan') {
  * tests' probe: every `wall` cell and every standing kind's tile, at the rect the floor would draw it, whether or not the
  * theme draws it — less a restroom door set into a side wall (card#13033, § 6.7 item 2), whose wall cells already block
  * its doorway's line, so its tile returns to the floor. `tools/design/verify-floor.py`'s G-scenery leg 4 is the one copy
- * that cannot import this (Python), held to it by `verify-design-docs.selftest.py`'s drift check.
+ * that cannot import this (Python), held to it by `tools/design/restroom-door-drift.py`.
  *
  * @param {list<object>} cells `mapTiles()` cells
  * @param {list<string>} standing the standing kinds (the theme registry's kinds less `PLANE_KINDS`)
@@ -133,8 +139,8 @@ export function obstaclesOf(cells, standing, geometryOf) {
 }
 
 /**
- * Every tile a map draws, in document order bottom first (§ 10.3's `layers[]` row), each cell
- * resolved to its tileset image and source rectangle — an image-collection tile is drawn at its own
+ * Every tile of a map's visible layers, in document order bottom first (§ 10.3's `layers[]` row), each cell
+ * resolved to its tile's kind and properties and its rect on the floor — an image-collection tile at its own
  * size, bottom-aligned to its cell, as Tiled draws one.
  */
 export function mapTiles(map, origin, tilesetFor, owner) {
@@ -149,14 +155,13 @@ export function mapTiles(map, origin, tilesetFor, owner) {
         .map((entry) => ({
             firstgid: entry?.firstgid ?? 1,
             tileset: typeof entry?.source === 'string' ? tilesetFor(tilesetUrl(entry.source)) : safeEmbedded(entry),
-            url: typeof entry?.source === 'string' ? tilesetUrl(entry.source) : null,
         }))
         .sort((a, b) => b.firstgid - a.firstgid);
 
     const out = [];
 
     // § 10.3's layer tree, groups walked, through the one walk `mapDesks()` reads it by too.
-    for (const { layer, offset: here, opacity: alpha, visible } of mapLayers(map)) {
+    for (const { layer, offset: here, visible } of mapLayers(map)) {
         if (!visible || layer.type !== 'tilelayer' || !Array.isArray(layer.data)) {
             continue;
         }
@@ -165,7 +170,7 @@ export function mapTiles(map, origin, tilesetFor, owner) {
 
         layer.data.forEach((cell, i) => {
             // Tiled's flip bits are stripped and never carried: the floor draws every tile unrotated (§ 10.6 item 6).
-            const { gid } = splitGid(cell);
+            const gid = gidOf(cell);
 
             if (gid === 0) {
                 return;
@@ -192,16 +197,6 @@ export function mapTiles(map, origin, tilesetFor, owner) {
                 y: origin.y + here.y + (row + 1) * grid.tileheight - h + offsetY,
                 w,
                 h,
-                image: tile?.image ?? null,
-                // The image's own size, so a sheet tile is drawn as a window onto its sheet.
-                iw: tile?.iw ?? w,
-                ih: tile?.ih ?? h,
-                tileset: set.url,
-                sx: tile?.sx ?? 0,
-                sy: tile?.sy ?? 0,
-                sw: w,
-                sh: h,
-                opacity: alpha,
                 properties: tile?.properties ?? null,
                 // § 10.6 item 6: what the floor's theme draws the tile as — never its image.
                 kind: typeof tile?.properties?.kind === 'string' ? tile.properties.kind : null,

@@ -2,6 +2,7 @@
 
 namespace App\Ingest;
 
+use App\Fold\Clock;
 use App\Fold\FoldWake;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -126,19 +127,18 @@ final class IngestPipeline
 
         try {
             // ── steps 1, 2, 3 — before any identity exists ───────────────────────────────────────
-            $read = $this->bodyReader->read($request);
+            $body = $this->bodyReader->read($request);
 
-            if ($read instanceof Refusal) {
+            if ($body instanceof Refusal) {
                 // No seat may be named: `batchRefused(null, …)` is what turns that into
                 // `unattributed_refusals` rather than a seat counter. The body may well carry a
                 // `batch_id` and an `install_id`; neither is looked at, because at this point they
                 // are an assertion by an unauthenticated caller.
-                Counters::batchRefused(null, $read->error);
+                Counters::batchRefused(null, $body->error);
 
-                return $read->toResponse();
+                return $body->toResponse();
             }
 
-            [$body] = $read;
             $batchId = is_string($body['batch_id'] ?? null) ? $body['batch_id'] : null;
 
             // ── step 4 — authentication, and the one rate limit that lives inside it ─────────────
@@ -285,7 +285,7 @@ final class IngestPipeline
         $row = DB::table('batches')
             ->where('seat_ref', $seatRef)
             ->where('batch_id', $batchId)
-            ->where('received_at', '>=', $now->modify('-24 hours')->format('Y-m-d H:i:s.v'))
+            ->where('received_at', '>=', Clock::sql($now->modify('-24 hours')))
             ->orderByDesc('received_at')
             ->first();
 

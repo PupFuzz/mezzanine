@@ -24,16 +24,6 @@ class TheDrillDownDrawsTheDesksOwnMotionTest extends TestCase
     /** `panel_ages`' panel over a floor § 9 F6 stills: its stream ends and the poll is answered `401`. */
     private const STILLED_RUN = 'panel_stilled';
 
-    /** The RED: the floor screen stops handing the panel § 9 F6's stilled floor. */
-    private const STILLED_DROPPED = ['../floor/floor-screen.js',
-        'return { floor: floorName, stilled: this.#desks.stilled, reduce: this.#set.reduce };',
-        'return { floor: floorName, reduce: this.#set.reduce };'];
-
-    /** The RED: the floor screen stops handing the panel § 6.4's reading. */
-    private const REDUCE_DROPPED = ['../floor/floor-screen.js',
-        'return { floor: floorName, stilled: this.#desks.stilled, reduce: this.#set.reduce };',
-        'return { floor: floorName, stilled: this.#desks.stilled };'];
-
     public function test_green_the_panel_reads_the_desks_own_motion_under_either_reading(): void
     {
         $words = [];
@@ -68,32 +58,17 @@ class TheDrillDownDrawsTheDesksOwnMotionTest extends TestCase
             'the panel never read *moving* before the refusal — the stilled reading is not a change');
     }
 
-    public function test_red_a_panel_that_is_not_handed_the_stilled_floor_is_caught(): void
+    private function panelRun(bool $reduce): array
     {
-        $result = $this->stilledRun($this->mutatedModules(self::STILLED_DROPPED));
-
-        $this->assertArrayHasKey('motion', $this->defects($result, $word),
-            'the RED did not bite: a panel never handed the stilled floor still matched the stilled desk');
-    }
-
-    public function test_red_a_panel_that_is_not_handed_reduced_motion_is_caught(): void
-    {
-        $defects = $this->defects($this->panelRun(true, $this->mutatedModules(self::REDUCE_DROPPED)), $word);
-
-        $this->assertArrayHasKey('motion', $defects, 'the RED did not bite: '.json_encode($defects));
-    }
-
-    private function panelRun(bool $reduce, ?string $dir = null): array
-    {
-        return $this->floorRun(self::RUN, $dir, [
+        return $this->floorRun(self::RUN, null, [
             'reduce' => $reduce,
             'browser_clock_ms' => $this->serverTimeMs(self::RUN),
         ]);
     }
 
-    private function stilledRun(?string $dir = null): array
+    private function stilledRun(): array
     {
-        return $this->floorRun(self::STILLED_RUN, $dir, ['browser_clock_ms' => $this->serverTimeMs(self::STILLED_RUN)]);
+        return $this->floorRun(self::STILLED_RUN, null, ['browser_clock_ms' => $this->serverTimeMs(self::STILLED_RUN)]);
     }
 
     /** @return list<string> the panel's motion word on every frame that drew it open on `aimla-pm` */

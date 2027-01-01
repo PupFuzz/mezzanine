@@ -15,20 +15,13 @@
  *    `{ "op": "glide", "ms" }` — `glideTo(FROM, TO, ms)`;
  *    `{ "op": "frame", "ms" }` — the clock moves `ms` and every frame requested so far runs;
  *    `{ "op": "show" }` — `show(OTHER)`; `{ "op": "glide_other", "ms" }` — `glideTo(FROM, OTHER, …)`;
- *    `{ "op": "gliding" }` — logs `{ "gliding": bool }`, the view's `gliding()`. With `"options": {"between"?: true,
- *    "on_arrive"?: true}` the view is given its options (card#13033): `between` a page's own step, which answers OTHER
- *    until `t` reaches 1 and the destination there, so its steps log as `other`; `on_arrive` a hook logging
- *    `{ "arrived": name }`. Without `options` the view is called with `apply` alone, as the floor and the lobby call it.
+ *    `{ "op": "current" }` — a render's read, `current(FROM)`, logged as `{ "current": name }`.
  *  · `{ "gestures": [event, …], "framed"? }` — `cameraGestures()` on a stand-in element whose box is
  *    at (10, 20), with acts that record their arguments — the wheel's two, `pan` and `zoom`, answering
  *    that they consumed the event, as a framed camera's do off the edge; with `"pan_consumed": false`
  *    the pan answers that it did not, as at an edge (card#11045 Q3); with `"pan_point": true` the pan's show also
  *    carries its second argument as `point` (card#13033: the wheel's cursor), and without it the pan records its
- *    deltas alone, as a 2-D screen's pan reads them; with `"event_time": true` the pan's, the zoom's and the
- *    pinch's shows also carry their last argument as `at` (card#13033: the input event's own `timeStamp`, which an
- *    event spec sets with its `timeStamp` member); with `"scroller": {scrollTop, clientHeight,
- *    scrollHeight}` a stand-in element inside the drawing that declares it scrolls, the target of every event
- *    spec carrying `"over": "scroller"`, its `scrollTop` logged after each event (card#12113) — and a camera
+ *    deltas alone, as the floor's and the lobby's pans read them; and a camera
  *    that frames a scene — or, with
  *    `"framed": false`, frames nothing (`bounds: null`, the uncomposed lobby's). Each event is
  *    `{ "type", …the event's own members }`, dispatched cancelable — except `{ "type": "reframe",
@@ -98,11 +91,7 @@ if (payload.view !== undefined) {
     const same = (a, b) => a.zoom === b.zoom && a.x === b.x && a.y === b.y;
     const name = (camera) => Object.keys(cameras).find((k) => same(cameras[k], camera)) ?? 'between';
     const apply = (camera) => log.push({ applied: name(camera) });
-    const options = payload.options === undefined ? null : {
-        ...(payload.options.between ? { between: (from, to, t) => (t >= 1 ? to : cameras.other) } : {}),
-        ...(payload.options.on_arrive ? { onArrive: (to) => log.push({ arrived: name(to) }) } : {}),
-    };
-    const view = options === null ? cameraView(apply) : cameraView(apply, options);
+    const view = cameraView(apply);
 
     for (const op of payload.view) {
         switch (op.op) {
@@ -115,8 +104,8 @@ if (payload.view !== undefined) {
             case 'show':
                 view.show(cameras.other);
                 break;
-            case 'gliding':
-                log.push({ gliding: view.gliding() });
+            case 'current':
+                log.push({ current: name(view.current(cameras.from)) });
                 break;
             case 'frame': {
                 clock += op.ms;
@@ -192,20 +181,10 @@ if (payload.view !== undefined) {
     element.setPointerCapture = (id) => log.push({ capture: id });
     element.releasePointerCapture = (id) => log.push({ release: id });
 
-    // An element inside the drawing that declares it scrolls (`"scroller": {scrollTop, clientHeight, scrollHeight}`,
-    // the lobby's directory): an event spec with `"over": "scroller"` has it as its target, and the log reads its
-    // `scrollTop` after every event (card#12113).
-    const scroller = payload.scroller === undefined ? null : {
-        ...payload.scroller,
-        closest: (selector) => (selector === '[data-camera-scrolls]' ? scroller : null),
-    };
-
-    element.contains = (node) => node === scroller;
-
     const acts = {
-        pan: (delta, point, at) => ({ camera: { act: 'pan', delta, ...(payload.pan_point === true ? { point } : {}), ...(payload.event_time === true ? { at } : {}) }, consumed: payload.pan_consumed !== false }),
-        zoom: (point, delta, at) => ({ camera: { act: 'zoom', point, delta, ...(payload.event_time === true ? { at } : {}) }, consumed: true }),
-        pinch: (from, to, factor, at) => ({ act: 'pinch', from, to, factor, ...(payload.event_time === true ? { at } : {}) }),
+        pan: (delta, point) => ({ camera: { act: 'pan', delta, ...(payload.pan_point === true ? { point } : {}) }, consumed: payload.pan_consumed !== false }),
+        zoom: (point, delta) => ({ camera: { act: 'zoom', point, delta }, consumed: true }),
+        pinch: (from, to, factor) => ({ act: 'pinch', from, to, factor }),
         zoomStep: (notches) => ({ act: 'zoomStep', notches }),
         drag: (dx, dy) => ({ act: 'drag', dx, dy }),
     };
@@ -221,7 +200,7 @@ if (payload.view !== undefined) {
     }
 
     for (const spec of payload.gestures ?? payload.keys) {
-        const { type, on = 'drawing', over = null, timeStamp = null, ...members } = spec;
+        const { type, on = 'drawing', ...members } = spec;
 
         if (type === 'reframe') {
             bounds = members.framed ? scene : null;
@@ -231,16 +210,6 @@ if (payload.view !== undefined) {
         }
         const event = Object.assign(new Event(type, { cancelable: true }), members);
 
-        // The input's own time, as the platform stamps it — a getter on the event, so it is defined, not assigned.
-        if (timeStamp !== null) {
-            Object.defineProperty(event, 'timeStamp', { value: timeStamp });
-        }
-
-        // An event begun over the scroller has it as its target, as a browser's would.
-        if (over === 'scroller') {
-            Object.defineProperty(event, 'target', { value: scroller });
-        }
-
         targets[on].dispatchEvent(event);
         log.push({
             event: type,
@@ -249,7 +218,6 @@ if (payload.view !== undefined) {
             user_select: element.style.userSelect ?? '',
             // The prefixed property, which WebKit engines read and which the module sets and resets beside it.
             webkit_user_select: element.style.webkitUserSelect ?? '',
-            ...(scroller === null ? {} : { scroll_top: scroller.scrollTop }),
         });
     }
 } else {

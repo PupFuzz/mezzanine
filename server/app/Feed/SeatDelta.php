@@ -19,7 +19,7 @@ namespace App\Feed;
  * seat is folded by one worker at a time (§ 6.5's `FOR UPDATE SKIP LOCKED` claim), each pass's row is
  * inserted in its own COMMIT's last statement, and every stream delivers rows in `id` order as a
  * visible prefix that never moves its cursor past an id still to become visible (AT-D2-25,
- * `App\Feed\VisiblePrefix`).
+ * `Outbox::after()`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⚠ NO COALESCING — ONE DELTA PER `state_version` INCREMENT.
@@ -64,6 +64,7 @@ final class SeatDelta implements FeedMessage
         'activity_state' => 'activity_state',
         'unknown_reason' => 'unknown_reason',
         'api_error_type' => 'api_error_type',
+        'stalled_since' => 'stalled_since',
         'blocked_since' => 'blocked_since',
         'idle_since' => 'idle_since',
         'action' => 'action',

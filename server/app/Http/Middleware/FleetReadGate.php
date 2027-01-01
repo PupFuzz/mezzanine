@@ -9,6 +9,7 @@ use App\Ingest\TokenResolver;
 use App\Read\ReadGrant;
 use App\Read\ReadRefusal;
 use App\Read\ReadTokens;
+use App\Support\ExceptionFacts;
 use App\Support\FixedWindow;
 use Closure;
 use Illuminate\Http\Request;
@@ -82,15 +83,16 @@ class FleetReadGate
     public const FAILED_AUTH_RETRY_AFTER_S = TokenResolver::FAILED_AUTH_RETRY_AFTER_S;
 
     /**
-     * The routes behind this gate that a `mzr_` token may not read: § 8.2's timeline and § 8.7's
-     * building surface, which § 9 makes "browser-only, like the timeline: an `mzr_` token presented to it is refused
+     * The routes behind this gate that a `mzr_` token may not read: § 8.2's timeline and headlines, and
+     * § 8.7's building surface, which § 9 makes "browser-only, like the timeline: an `mzr_` token presented to it is refused
      * `401` exactly as the timeline refuses one".
      *
      * ⚠ A NAME LIST, SO A NEW ROUTE IS OPEN TO A TOKEN UNTIL IT IS ADDED HERE.
      * `TheSeatRoutesAddressASeatByItsIdTest` selects the timeline routes by their ACTION and presents
-     * each one a token, so a timeline route missing from this list reds there.
+     * each one a token, so a timeline route missing from this list reds there; `TheHeadlinesAnswerTheLastDayTest`
+     * presents one to the headlines.
      */
-    public const SESSION_ONLY_ROUTES = ['fleet.seat_timeline', 'building', 'building.room_map'];
+    public const SESSION_ONLY_ROUTES = ['fleet.seat_timeline', 'fleet.headlines', 'building', 'building.room_map'];
 
     /** § 7.2: the counter pair is snapshot-scoped — "a REST snapshot was served / refused". */
     public const COUNTED_ROUTE = 'fleet.snapshot';
@@ -119,9 +121,7 @@ class FleetReadGate
             // § 2.2, read-token verification: the token store unreachable is CLOSED — "`503`,
             // never a cached or assumed grant. There is no posture in which 'we could not check,
             // so we allowed it' is correct."
-            Log::error('mezzanine.read: the token store could not be read; refusing', [
-                'error' => $e->getMessage(),
-            ]);
+            Log::error('mezzanine.read: the token store could not be read; refusing', ExceptionFacts::of($e));
 
             return ReadRefusal::fleetUnavailable();
         }
@@ -255,7 +255,7 @@ class FleetReadGate
             // this counter unwritable — the same reason § 8.2.4 reports `counters: null` rather
             // than zero in that posture. Refusing the response over a failed counter write would
             // turn a legible 503 into a 500.
-            Log::warning('mezzanine.read: could not record '.$name, ['error' => $e->getMessage()]);
+            Log::warning('mezzanine.read: could not record '.$name, ExceptionFacts::of($e));
         }
 
         return $response;

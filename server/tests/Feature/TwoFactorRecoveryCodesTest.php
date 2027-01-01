@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Database\Factories\UserFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\DrivesTheAccountForms;
 use Tests\TestCase;
 
 /**
@@ -24,17 +25,8 @@ use Tests\TestCase;
  */
 class TwoFactorRecoveryCodesTest extends TestCase
 {
+    use DrivesTheAccountForms;
     use RefreshDatabase;
-
-    /**
-     * Satisfy `password.confirm` the way a browser does — through Fortify's own route, not by
-     * writing the session key this application does not own the name of.
-     */
-    private function confirmPassword(): void
-    {
-        $this->post(route('password.confirm.store'), ['password' => UserFactory::password()])
-            ->assertSessionHasNoErrors();
-    }
 
     /**
      * ⛔ THE CARD'S CORE ARM. A user going through enrolment is SHOWN the eight codes. Watched red

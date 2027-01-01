@@ -55,11 +55,9 @@ trait DrivesTheAnimationLogModule
      *
      * @return list<string>
      */
-    protected function documentRowTuple(?string $md = null): array
+    protected function documentRowTuple(): array
     {
-        $md ??= $this->floorMd();
-
-        if (preg_match_all('/a row of\s+`\(([a-z_, ]+)\)`/', $md, $m) !== 1) {
+        if (preg_match_all('/a row of\s+`\(([a-z_, ]+)\)`/', $this->floorMd(), $m) !== 1) {
             return [];
         }
 
@@ -73,8 +71,8 @@ trait DrivesTheAnimationLogModule
      * second caller (card#7341 step 3's determinism bound is the second source-level check of this
      * shape). What is left here is the one thing that is the log's: which file.
      */
-    protected function animationLogSource(?string $moduleDir = null): string
+    protected function animationLogSource(): string
     {
-        return $this->moduleSource('animation-log.js', $moduleDir);
+        return $this->moduleSource('animation-log.js');
     }
 }

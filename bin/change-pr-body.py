@@ -42,14 +42,12 @@ change PR too. `Bundled` and `Release artifacts` come from the row its own IN ta
                         `Design-approved:` — and nothing after them
 
 `CLAUDE.md § PR bodies are judged against the fleet standard` carries the map from this
-repository's former house sections onto that set, and its `change-pr-body:house-map` block is what
-`bin/change-pr-body.selftest.py` holds to the linter's own `ALLOWED_H2`.
+repository's former house sections onto that set, in its `change-pr-body:house-map` block.
 
 ⛔ IT EMITS; IT DOES NOT JUDGE. The verdict on a body is `bin/pr-body-lint.py`'s — upstream's own
 program, vendored — and nothing here re-implements any part of it (canon #5: a second answer to
 "does this body meet the standard" is the divergence that matters, because one of the two would be
-green). The selftest drives the real linter over this generator's real output, so the claim that
-the output complies is measured on every CI run rather than asserted in this paragraph.
+green). Judge the body with that program before opening the pull request.
 
 ⛔ READ THAT CLAIM AT ITS EXACT SCOPE: THE SKELETON PASSES, A BODY BUILT FROM IT IS NOT PROMISED TO.
 `--built`, `--coordinated-in`, `--origin` and `--design-approved` are written VERBATIM and judged
@@ -147,7 +145,7 @@ class Git:
     commit here … fetch it first` from this program: a refusal that sends the author to do
     something that cannot help, with git's actual diagnosis thrown away. Exactly the defect this
     class exists to end, surviving at the one site the fix skipped. A per-site policy is how that
-    happens; there is one policy here and `bin/change-pr-body.selftest.py` drives BOTH sites.
+    happens; there is one policy here, for BOTH sites.
 
     It is APPENDED to the refusal rather than let through to the terminal (`stdout=PIPE` alone):
     the refusal is this program's product, and a caller that redirects or captures streams — CI

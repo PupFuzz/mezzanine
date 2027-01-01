@@ -1,5 +1,5 @@
 @extends('console.layout')
-@section('title', 'Seat tokens')
+@section('title', 'Agent tokens')
 @section('console')
     {{--
         card#12331 · `App\Http\Controllers\Admin\SeatTokenController` owns the argument. The plaintext is
@@ -75,7 +75,7 @@
 
         <label for="seat_id">Seat id</label>
         <input id="seat_id" name="seat_id" type="text" required list="known-seats"
-               pattern="{{ str_replace('-]', '\-]', $seatPattern) }}" value="{{ old('seat_id') }}"
+               pattern="{{ str_replace('-]', '\-]', $seatPattern) }}" value="{{ \App\Support\SubmittedText::old('seat_id') }}"
                autocomplete="off" spellcheck="false">
         <datalist id="known-seats">
             @foreach ($seats as $seat)
@@ -88,54 +88,56 @@
     </form>
 
     <h2>Tokens</h2>
-    <table>
-        <thead>
-            <tr>
-                <th>Seat (room)</th><th>Prefix</th><th>Issued</th><th>By</th><th>Last used</th><th>Revoked</th><th></th>
-            </tr>
-        </thead>
-        @forelse ($tokens->groupBy(fn ($t) => $t->seat_ref) as $rows)
-            @php($seat = $rows->first()->seat_id.' ('.$rows->first()->install_id.')')
-            <tbody>
-                @foreach ($rows as $token)
-                    <tr>
-                        <td>
-                            {{ $seat }}
-                            @if ($token->seat_retired_at !== null) <em>(retired)</em> @endif
-                        </td>
-                        <td><code>{{ $token->prefix }}</code></td>
-                        <td><x-utc-time :at="$token->created_at" /></td>
-                        <td>{{ $token->created_by }}</td>
-                        <td>
-                            @if ($token->last_used_at === null)
-                                never
-                            @else
-                                <x-utc-time :at="$token->last_used_at" />
-                            @endif
-                        </td>
-                        <td>
-                            @if ($token->revoked_at === null)
-                                active
-                            @else
-                                <x-utc-time :at="$token->revoked_at" />
-                                by {{ $token->revoked_by ?? 'not recorded' }}
-                            @endif
-                        </td>
-                        <td>
-                            @if ($token->revoked_at === null)
-                                <form method="POST" action="{{ route('admin.tokens.revoke', $token->prefix) }}">
-                                    @csrf
-                                    <button type="submit">Revoke {{ $token->prefix }}</button>
-                                </form>
-                            @endif
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        @empty
-            <tbody><tr><td colspan="7">No token has been issued on this install yet.</td></tr></tbody>
-        @endforelse
-    </table>
+    <div class="table-box">
+        <table>
+            <thead>
+                <tr>
+                    <th>Seat (room)</th><th>Prefix</th><th>Issued</th><th>By</th><th>Last used</th><th>Revoked</th><th></th>
+                </tr>
+            </thead>
+            @forelse ($tokens->groupBy(fn ($t) => $t->seat_ref) as $rows)
+                @php($seat = $rows->first()->seat_id.' ('.$rows->first()->install_id.')')
+                <tbody>
+                    @foreach ($rows as $token)
+                        <tr>
+                            <td>
+                                {{ $seat }}
+                                @if ($token->seat_retired_at !== null) <em>(retired)</em> @endif
+                            </td>
+                            <td><code>{{ $token->prefix }}</code></td>
+                            <td><x-utc-time :at="$token->created_at" /></td>
+                            <td>{{ $token->created_by }}</td>
+                            <td>
+                                @if ($token->last_used_at === null)
+                                    never
+                                @else
+                                    <x-utc-time :at="$token->last_used_at" />
+                                @endif
+                            </td>
+                            <td>
+                                @if ($token->revoked_at === null)
+                                    active
+                                @else
+                                    <x-utc-time :at="$token->revoked_at" />
+                                    by {{ $token->revoked_by ?? 'not recorded' }}
+                                @endif
+                            </td>
+                            <td>
+                                @if ($token->revoked_at === null)
+                                    <form method="POST" action="{{ route('admin.tokens.revoke', $token->prefix) }}">
+                                        @csrf
+                                        <button type="submit">Revoke {{ $token->prefix }}</button>
+                                    </form>
+                                @endif
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            @empty
+                <tbody><tr><td colspan="7">No token has been issued on this install yet.</td></tr></tbody>
+            @endforelse
+        </table>
+    </div>
 
     <p>
         Revoking is permanent and takes effect on the seat's next request: its reporter is refused

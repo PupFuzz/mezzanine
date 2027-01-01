@@ -8,8 +8,7 @@
  * the same word for the same fact — a gauge with no sample, numerals with no tokens. § 5.6 states
  * one default for every surface ("where the element's own space is drawn unconditionally, it reads
  * ***not reported***"), so three spellings of it are three chances for one of them to drift into
- * *n/a* or *—* while the other two stay right. Both earlier callers import from here and
- * re-export the name, so their published surface is unchanged.
+ * *n/a* or *—* while the other two stay right. Every caller imports the word from here.
  *
  * ⛔ AN ABSENCE IS NEVER A ZERO (§ 7.5's "Zeroed" bullet, AT-D3-14). Nothing in this file is a
  * number, and no caller may substitute one for these words.

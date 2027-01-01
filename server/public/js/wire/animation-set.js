@@ -30,11 +30,9 @@
  * cannot read FLOOR.md, so a restatement a consumer cannot follow a pointer to is DELETED or
  * GUARDED, and the test above re-derives every cell from the document on each run.
  *
- * ⛔ WHICH HELD ROWS LOOP IS DERIVED FROM THOSE CELLS AND IS NOT A SECOND LIST. § 11's *states
- * with no motion by design* are the held rows whose Animation cell names no loop, so `loops()`
- * below reads the cell this file already holds under guard rather than a hand-kept pair of ids
- * that would be free to disagree with it — which is what `desk/desk-render.js` held until this
- * step, unguarded.
+ * ⛔ WHICH HELD ROWS LOOP IS DERIVED FROM THOSE CELLS AND IS NOT A SECOND LIST: `loops()` below reads
+ * the cell this file already holds under guard, rather than a hand-kept list of ids that would be
+ * free to disagree with it.
  *
  * ⚠ NO CLOCK AND NO TIMER. Every `at` is the caller's corrected server-clock instant, as the
  * animation log's is, and the frames a loop runs at are a drawing layer's to schedule — this file
@@ -45,6 +43,8 @@
 import { DESK } from '../desk/desk-poses.js';
 import { deskDrawsCharacter } from '../desk/task-bubble.js';
 import { isRenderState } from '../lobby/render-state.js';
+import { needingPerson } from './needs-person.js';
+import { keyOf } from './seat-key.js';
 
 /**
  * § 6.2's table: each row's class, the Animation cell's words, and the Reduced-motion form cell's
@@ -54,12 +54,12 @@ import { isRenderState } from '../lobby/render-state.js';
 export const ANIMATION_SET = Object.freeze({
     A1: Object.freeze({ class: 'edge', animation: "arrive — the elevator's leaves open on the character standing in the cab, it steps out, walks its routed path to its desk and sits; a seat that leaves again on its way in turns round to the elevator from where it is (card#12466, the walk note's item 6a)", reduced: 'the character is simply present' }),
     A2: Object.freeze({ class: 'edge', animation: 'depart — the character stands, walks its routed path to the call plate by the elevator and presses it, walks on and waits — at a spot of its own, beside or behind the clear lane in front of the doors, never in the doorway — for up to 30 seconds from its press, the leaves open, anyone arriving steps out and clears the lane, it walks to the doorway and steps into the cab in turn with every walker then waiting, each to a place of its own inside, and the leaves close over the last of them, leaving the chair empty; a seat that starts working again on its way out turns back to its desk from where it is, and walks home (card#12466, the walk note\'s item 6a)', reduced: 'the chair is empty and labelled' }),
-    A3: Object.freeze({ class: 'held', animation: 'work — typing at the keyboard, with the eye blink and the gentle in-place wiggle, 4 fps loop', reduced: 'a working pose, static, with the glyph' }),
+    A3: Object.freeze({ class: 'held', animation: 'work — typing at the keyboard, with the eye blink and the gentle in-place wiggle, and beside it on the desk the prop of what the agent is doing, stepping between its two drawings, 4 fps loop; an agent that has asked its user a question sits still beside a question card', reduced: 'a working pose, static, with the glyph and the prop standing still' }),
     A4: Object.freeze({ class: 'held', animation: 'think — leaning back, watching the monitor, with the same blink and wiggle, 4 fps loop', reduced: 'a thinking pose, static' }),
     A5: Object.freeze({ class: 'edge', animation: "tool-swap — the monitor's glyph changes, one 250 ms cross-fade", reduced: 'the glyph changes with no fade' }),
     A6: Object.freeze({ class: 'held', animation: "idle — the character is slumped asleep on the desk (on the 3-D floor, on its chair, slumped forward onto the desk or leaning back in the chair, whichever its body rests by — docs/design/plan-13033-stage2-3d-floor.md § 16.3), the monitor off, with three z's standing above its head, still, and lit in turn — a pulse of brightness that starts at the character and travels up through z1, z2, z3 (ZZz), phase-offset per seat, 4 fps loop", reduced: "the static slumped pose, the three z's drawn once, every one at full brightness, and still" }),
-    A7: Object.freeze({ class: 'held', animation: "attention — a raised hand and a marker above the desk, its glow lit and dark in turn by the sleeper's pulse of brightness, phase-offset per seat, 4 fps loop", reduced: 'a static raised-hand pose and the marker, at full brightness' }),
-    A8: Object.freeze({ class: 'held', animation: 'stalled — head in hands, static, with the api_error_type line', reduced: 'identical' }),
+    A7: Object.freeze({ class: 'held', animation: "attention — a raised hand and a marker above the desk, its glow lit and dark in turn by the sleeper's pulse of brightness, and the desk's pennant waving beside them, phase-offset per seat, 4 fps loop", reduced: 'a static raised-hand pose, the marker at full brightness and the pennant standing still' }),
+    A8: Object.freeze({ class: 'held', animation: "stalled — head in hands, static, with the api_error_type line, and on a desk stuck on its account the star beside the strap's padlock twinkling, slowly fading and brightening, phase-offset per seat, 4 fps loop", reduced: 'the same pose and line, the strap and its padlock standing still with the star at full brightness' }),
     A9: Object.freeze({ class: 'held', animation: "unknown — a question marker over an occupied desk, its glow lit and dark in turn by the sleeper's pulse of brightness, phase-offset per seat, 4 fps loop", reduced: 'the question marker drawn once, at full brightness, and still' }),
     A10: Object.freeze({ class: 'edge', animation: "intern-arrive / intern-leave — the elevator's leaves open on the intern standing in the cab, it steps out and walks its routed path to its stool, sits, and its laptop fades in; or its laptop fades out, it stands, walks its routed path to the low call plate by the elevator and presses it, walks on and waits — at a spot of its own, beside or behind the clear lane in front of the doors, never in the doorway — for up to 30 seconds from its press, the leaves open, anyone arriving steps out and clears the lane, it walks to the doorway and steps in in turn with every walker then waiting, each to a place of its own inside, and they close over the last of them", reduced: 'the stool is simply occupied or empty' }),
     A11: Object.freeze({ class: 'edge', animation: 'badge-raise — a badge appears with a single 250 ms fade', reduced: 'the badge is simply present' }),
@@ -78,8 +78,11 @@ export const ANIMATION_SET = Object.freeze({
     A22: Object.freeze({ class: 'edge', animation: "portal-bird — the bird carries the envelope from a resolved origin desk on this floor to the floor's bird portal and leaves, or arrives from the portal at a resolved destination desk on this floor, for a post whose other end resolves to a desk on another floor of this building", reduced: "a still envelope at the portal or at the desk for the moving form's duration, then gone" }),
     A23: Object.freeze({ class: 'held', animation: 'intern-type — each working intern at the side table types at the laptop on its lap, swaying gently left and right, 4 fps loop', reduced: 'each working intern sits still with its laptop on its lap' }),
     A24: Object.freeze({ class: 'edge', animation: "laptop — an intern's laptop fades in or out over the laptop fade", reduced: 'the laptop is simply present or absent' }),
-    A25: Object.freeze({ class: 'held', animation: "snack — every one to two hours, at a second seeded from the walker's key and its previous break, a character gets up from its desk or its stool, walks its routed path to the floor's snack corner, stands at the table of its own height for a seeded dwell — reaching for its break's seeded cup of coffee or donut, holding it, lifting it in turn to sip or to take a bite, and setting the cup down or finishing the donut — and walks back — a busy one with a food thought in a bubble over its head, and a return thought in it on its way back — and walks home at once, from where it stands, when a delivered change takes it out of its work or its rest; between breaks it draws nothing of its own, and the character at its desk or on its stool stands", reduced: 'no trip: the character stays at its desk or on its stool in its held pose' }),
+    A25: Object.freeze({ class: 'held', animation: "snack — every one to two hours, at a second seeded from the walker's key and its previous break, a character gets up from its desk or its stool, walks its routed path to the floor's snack corner, stands at the table of its own height for a seeded dwell — reaching for its break's seeded cup of coffee or donut, holding it, lifting it in turn to sip or to take a bite, and setting the cup down or finishing the donut — and walks back — a busy one with a food thought in a bubble over its head, and a return thought in it on its way back; two idle ones at one corner's tables at the same time facing each other, a small speech mark passing between them — and walks home at once, from where it stands, when a delivered change takes it out of its work or its rest; between breaks it draws nothing of its own, and the character at its desk or on its stool stands", reduced: 'no trip: the character stays at its desk or on its stool in its held pose' }),
     A26: Object.freeze({ class: 'held', animation: "restroom — every one to five hours, at a second seeded from the walker's key and its previous restroom break, a character gets up from its desk or its stool, walks its routed path to the floor's restroom door with Taking a restroom break in a bubble over its head, waits its turn beside the door, clear of the lane in front of it, if the door is held, and walks to the door once the one inside has come out and walked clear of that lane, stands at the threshold as the leaf opens, is covered as it closes — the slider's field turning occupied — stays inside for a seeded dwell, comes out as the leaf opens again, the field vacant, and walks back, the leaf closing behind it — and walks home at once, from where it is, coming out first if it is inside, when a delivered change takes it out of its work or its rest; between breaks it draws nothing of its own, and the door stands closed and vacant", reduced: 'no trip: the character stays at its desk or on its stool in its held pose, the leaf closed, the field vacant' }),
+    A27: Object.freeze({ class: 'edge', animation: 'burst — a star with a few pieces of confetti flying out from it over the desk, for the length of the finish burst, then gone', reduced: 'a still star over the desk for the same time, then gone — never held' }),
+    A28: Object.freeze({ class: 'edge', animation: "lobby-walk — the agent's own creature crosses the lobby under a tag with its name and its floor's: arriving, it walks from the front of the room to the elevator, the leaves open and it steps in; leaving, the leaves open, it steps out and walks to the front of the room and out of the picture", reduced: 'no walker: the row is written without motion, and the notice board counts the arrival or the departure' }),
+    A29: Object.freeze({ class: 'held', animation: "pet — the small dog in the room's basket sits up, its ears up and a small exclamation mark beside its head, and faces the desk of the seat that has needed a person longest, one that is waiting before one that is stuck; it lies curled and still the rest of the time", reduced: 'identical' }),
 });
 
 /**
@@ -108,6 +111,8 @@ export const ANIMATION_SET = Object.freeze({
  *                   all three (they are drawn BETWEEN desks or between a desk and the birdhouse, and claim
  *                   nothing about one desk), `install_id` is the room of the desk on this floor the edge
  *                   leaves or reaches, and `cause` is the post's own `post_ref`.
+ *   · `room`      — A29, a `held` row over a room's seats rather than one seat: `roomPets()` reads them, and its log
+ *                   row carries the room's `install_id` and no `seat_id`.
  *   · `retired`   — A18 and A21 (card#12239): ids kept and never renumbered, which nothing fires and
  *                   for which the log writes nothing. A retired row has no entry point here at all.
  */
@@ -138,6 +143,9 @@ export const FIRED_BY = Object.freeze({
     A24: 'delta',
     A25: 'desk',
     A26: 'desk',
+    A27: 'delta',
+    A28: 'delta',
+    A29: 'room',
 });
 
 /**
@@ -178,6 +186,12 @@ export const RESTROOM_INTERNS = '~restroom-interns';
 export const SNACK_HELD = Object.freeze(['idle', 'working']);
 
 /**
+ * THE PET's EPISODE KEY (FLOOR.md § 6.8): `<install_id>~pet`. A29 belongs to a room, so its episode is keyed by the room and
+ * its log row carries no `seat_id`.
+ */
+export const PET = '~pet';
+
+/**
  * The held renders one desk carries — the desk's own, its side table's, the snack trip's two halves and the restroom
  * break's two (card#12786) — each with its
  * episode key's suffix, the desk model's member it is, and the member of `held()`'s `conditions` entry that is its prior.
@@ -191,15 +205,8 @@ const HOLDS = Object.freeze([
     Object.freeze({ suffix: RESTROOM_INTERNS, field: 'restroom_interns_held', prior: 'prior_restroom_interns' }),
 ]);
 
-/**
- * A key of the episode map → its seat's key and the hold it is the episode of — the LONGEST suffix that ends the key, so
- * `~snack-interns` is never read as `~interns` (a seat key carries no `~`).
- */
-function holdOf(key) {
-    const hold = HOLDS.filter((h) => h.suffix !== '' && key.endsWith(h.suffix)).sort((a, b) => b.suffix.length - a.suffix.length)[0] ?? HOLDS[0];
-
-    return [key.slice(0, key.length - hold.suffix.length), hold];
-}
+/** The one hold a room carries, in the same shape: `field` is a member of `roomPets()`'s entry for the room. */
+const ROOM_HOLD = Object.freeze({ suffix: PET, field: 'held', prior: 'prior_pet' });
 
 /**
  * § 6.1 rule 2 and § 12's *Loop frame rate* row: **fixed** for every claim-bearing loop on the
@@ -216,13 +223,19 @@ export const HEARTBEAT = 'feed.heartbeat';
 /** § 11's `cause` for A13 fired by the retirement MESSAGE (§ 6.2: "or the `seat.retired` message"). */
 export const RETIRED = 'seat.retired';
 
+/**
+ * The `edge` rows a FLOOR draws: every one but A28, which is the lobby's drawing of the arrival or the departure a floor
+ * draws as A1 or A2, so a floor never logs one delta twice.
+ */
+export const FLOOR_EDGE_ROWS = Object.freeze(Object.keys(ANIMATION_SET).filter((id) => ANIMATION_SET[id].class === 'edge' && id !== 'A28'));
+
 /** The two rows § 11 says belong to no seat — `seat_id` and `install_id` are both `null` on them. */
 export const HEARTBEAT_ROWS = Object.freeze(Object.keys(FIRED_BY).filter((id) => FIRED_BY[id] === 'heartbeat'));
 
 /**
  * Whether a row LOOPS, read off its own § 6.2 Animation cell — the `N fps loop` the cell ends
- * with, at the one rate above. A held row that names no loop is one of § 11's *states with no
- * motion by design*, and that is where the pair comes from rather than a list beside this one.
+ * with, at the one rate above. Every held row of a desk's state names one (§ 11's `motion` row: *no
+ * state is without a loop by design*); the answer comes from the cell rather than a list beside this one.
  */
 export function loops(animationId) {
     return (ANIMATION_SET[animationId]?.animation ?? '').includes(`${LOOP_FPS} fps loop`);
@@ -263,18 +276,11 @@ export function animationForm(animationId, reduce = false) {
 }
 
 /**
- * § 6.4's *identical* — the reduced-motion form of a row that has NO motion to replace, which is
- * the whole of what makes a held row static by design. § 11 names that population in words (*the
- * states with no motion by design*, its count in a word) and this is where it is DERIVED: a row whose reduced form
- * is its ordinary one is a row nothing was removed from.
+ * § 6.4's *identical* — the reduced-motion form of a row that has NO motion to replace: a row whose reduced form is its
+ * ordinary one is a row nothing was removed from, so it is static by design.
  *
- * ⛔ IT IS NOT `loops()`, AND THE DIFFERENCE WAS A18 (retired by card#12239). `loops()` answers *does this row run frames at
- * § 12's rate*, which decides a frame interval; this answers *does this row move at all*. Every
- * held row of § 6.2 was a 4 fps loop or one of those states until A18 — a line whose reduced
- * cell says *drawn static … no travel along it*, so its ordinary form DOES move and it runs no
- * frame loop. Deriving motion from `loops()` drew that line with `motion: false`, which is § 11's
- * claim that one of its reasons applied when none did (card#7341 step 7, the step that first
- * fires the row).
+ * ⛔ IT IS NOT `loops()`, which answers *does this row run frames at § 12's rate*. A row may move without a frame loop, so
+ * this asks its reduced cell whether it moves at all.
  */
 function staticByDesign(animationId) {
     return (ANIMATION_SET[animationId]?.reduced ?? null) === 'identical';
@@ -289,7 +295,7 @@ function staticByDesign(animationId) {
  * `permitted` is the CALLER's half and nothing more: for a held desk render it is the desk
  * render's verdict (`desk/desk-render.js` owns it — § 7.3's currency treatment of a `fold_lag`
  * badge or a `config_invalid` reporter, a value § 9 F9 does not recognise, and a floor § 9 F6
- * stilled), and for an `edge` row there is no treatment to consult and it is simply true.
+ * stilled), and for an `edge` row it is true but for a walker the lobby has no room to draw (A28).
  */
 function motionOf(animationId, permitted, reduce) {
     const cls = classOf(animationId);
@@ -373,12 +379,26 @@ export const emptyChair = (state) => isRenderState(state) && DESK[state]?.pose =
 /** § 7.1's *Desk* column draws a character for it — exported with `emptyChair` for the walk's side (`floor/in-flight.js`). */
 export const staffed = (state) => deskDrawsCharacter(state);
 
+/**
+ * § 6.2 A27's condition. ⛔ THE STATE ALONE IS NOT A TURN'S END: the sweeper reaches the same `working → idle` minutes later,
+ * when it closes a call left open under a clean `turn.end`, and that delta carries no activity event. So the row reads
+ * `activity` in `changed[]` beside its driver, and the event it names.
+ */
+const turnFinished = (before, after, changed) => before.render_state === 'working' && after.render_state === 'idle'
+    && changed.has('activity') && after.activity?.last_kind === 'turn.end';
+
+/**
+ * A1's and A2's conditions, which A28 — the lobby's drawing of either (`FLOOR_EDGE_ROWS`) — reads too.
+ */
+const arrives = (before, after) => emptyChair(before.render_state) && staffed(after.render_state);
+const departs = (before, after) => staffed(before.render_state) && emptyChair(after.render_state);
+
 const DELTA_ROWS = Object.freeze([
     // A1's and A2's exclusions of A13 (§ 6.2) hold by construction rather than by a clause: `retired` is
     // neither staffed nor an empty chair, so each side's own predicate refuses it. Reading either side as
     // the other's complement is the defect that would let a retirement walk in or out too.
-    Object.freeze({ id: 'A1', changed: 'render_state', fires: (before, after) => emptyChair(before.render_state) && staffed(after.render_state) }),
-    Object.freeze({ id: 'A2', changed: 'render_state', fires: (before, after) => staffed(before.render_state) && emptyChair(after.render_state) }),
+    Object.freeze({ id: 'A1', changed: 'render_state', fires: arrives }),
+    Object.freeze({ id: 'A2', changed: 'render_state', fires: departs }),
     Object.freeze({ id: 'A5', changed: 'action', fires: (before, after) => toolName(before) !== toolName(after) }),
     Object.freeze({ id: 'A10', changed: 'subagents', fires: (before, after) => !sameMembers(callIds(before), callIds(after)) }),
     Object.freeze({ id: 'A11', changed: 'badges', fires: (before, after) => gained(badges(before), badges(after)) }),
@@ -386,10 +406,39 @@ const DELTA_ROWS = Object.freeze([
     Object.freeze({ id: 'A13', changed: 'render_state', fires: retiring }),
     // card#12451: a delta that only flips an element's state gains and loses no `call_id`, so it fires A24 and never A10.
     Object.freeze({ id: 'A24', changed: 'subagents', fires: flipped }),
+    Object.freeze({ id: 'A27', changed: 'render_state', fires: turnFinished }),
+    Object.freeze({ id: 'A28', changed: 'render_state', fires: (before, after) => arrives(before, after) || departs(before, after) }),
 ]);
+
+/** Whether the client applied this journal entry as a `seat.delta`: § 6.5, nothing else is an event. */
+const appliedDelta = (entry) => entry.t === 'seat.delta' && entry.outcome === 'applied';
+
+const fires = (row, entry, changed) => changed.has(row.changed) && row.fires(entry.before, entry.after, changed);
+
+/** Whether the delta-driven row `id` fires on a journal entry (`FleetClient#takeWire()`). */
+export function deltaFires(id, entry) {
+    return appliedDelta(entry) && fires(DELTA_ROWS.find((row) => row.id === id), entry, new Set(entry.changed));
+}
 
 /** The `changed[]` member each delta-driven row is gated on — read by the closed-set assertions. */
 export const DELTA_ROW_DRIVERS = Object.freeze(Object.fromEntries(DELTA_ROWS.map((r) => [r.id, r.changed])));
+
+/**
+ * The rooms whose pet sits up (A29, FLOOR.md § 6.8), by `install_id`: each room holding a seat that needs a person, with the
+ * row's rendering and the key of the seat the pet faces — the room's first in the one order every list of them is in.
+ *
+ * @param {function(object): boolean} isConfirmed `needingPerson()`'s
+ * @returns {Record<string, {held: object, faces: string}>}
+ */
+export function roomPets(seats, isConfirmed, reduce) {
+    const rooms = {};
+
+    for (const seat of needingPerson(seats, isConfirmed)) {
+        rooms[seat.install_id] ??= Object.freeze({ held: heldRendering('A29', true, reduce), faces: keyOf(seat) });
+    }
+
+    return Object.freeze(rooms);
+}
 
 /** § 11's literal `cause` for exit (3): § 2.3 row 5's condition drew the empty chair. */
 export const UNCONFIRMED = 'unconfirmed';
@@ -397,10 +446,14 @@ export const UNCONFIRMED = 'unconfirmed';
 /** § 11's literal `cause` for exit (4): § 9 F6/F7 stilled the floor. */
 export const STILLED = 'stilled';
 
+/** § 11's literal `cause` for exit (5): the page can confirm the seat again, and its interns move again. */
+export const CONFIRMED = 'confirmed';
+
 /**
  * The `cause` of one desk episode's `left` row — `docs/design/FLOOR.md § 11`'s precedence, which
- * owns the rule, asked in its order: (1), (2a), (3), (2b), (4). `open` is the episode being left;
- * `conditions` is `held()`'s parameter of that name.
+ * owns the rule, asked in its order: (1), (2a), (3), (2b), (4), (5). `open` is the episode being left;
+ * `conditions` is `held()`'s parameter of that name. The seat asked about is the one the episode was last held by
+ * (`open.seat`): a room's hold can pass from one seat to another without ending.
  *
  * ⛔ THE OBJECT IS ASKED ABOUT UNDER THE PREVIOUS RENDER'S CONDITIONS, which is what `prior` is. An
  * object held unchanged since that render draws exactly what that render drew — the episode, still
@@ -412,7 +465,9 @@ export const STILLED = 'stilled';
  * while the held rendering is a function of the object, row 5's condition, the stilled floor and
  * reduced motion; `null` is the log's mark of a row with nothing behind it, which AT-D3-1 reds on.
  */
-function exitCause(k, open, seats, removed, conditions, hold) {
+function exitCause(open, seats, removed, conditions) {
+    const k = open.seat;
+
     if (!seats.has(k)) {
         // (1): the removal's answer — the retired object's version, which both announcements carry
         // (§ 3.5), or § 2.3 row 4's `snapshot`, which the protocol journals as the removal's cause.
@@ -420,9 +475,10 @@ function exitCause(k, open, seats, removed, conditions, hold) {
     }
 
     const version = seats.get(k).state_version;
-    const { unconfirmed, stilled, [hold.prior]: prior } = conditions.get(k);
+    const { unconfirmed, stilled, recovered, [open.prior]: prior } = conditions.get(k);
 
-    if (prior === null || prior.animation_id !== open.animation_id) {
+    // An object that puts the seat in another room draws no row for the room it left.
+    if (prior === null || prior.animation_id !== open.animation_id || (open.room !== null && seats.get(k).install_id !== open.room)) {
         return version; // (2a)
     }
 
@@ -438,6 +494,10 @@ function exitCause(k, open, seats, removed, conditions, hold) {
         return STILLED; // (4)
     }
 
+    if (recovered) {
+        return CONFIRMED; // (5)
+    }
+
     return null;
 }
 
@@ -447,15 +507,13 @@ export class AnimationSet {
     #reduce;
 
     /**
-     * The `edge` rows this surface draws — every one when the constructing caller names none. The lobby
-     * names `['A17']` (card#7343): its sky behind the building is A17's value and the lobby draws no
-     * other § 6.2 row — no feed pulse, no desk, no thread — so a heartbeat on the lobby writes an A17
-     * row and nothing else, and a delta writes none (§ 6.2 A17: *"On the lobby it is this row or
-     * nothing"*).
+     * The `edge` rows this surface draws — every one when the constructing caller names none. A floor names
+     * `FLOOR_EDGE_ROWS`; the lobby names `['A17', 'A28']`, its window's sky and the agents crossing it, and draws no
+     * other § 6.2 row — no feed pulse, no desk, no thread.
      */
     #edgeRows;
 
-    /** key → the open `held` episode: `{ episode_id, animation_id, motion }`. */
+    /** key → the open `held` episode: `{ episode_id, animation_id, motion, seat, prior, room }`, `seat` the key of the seat that holds it, `room` the room it is held for or `null` for a desk's own. */
     #episodes = new Map();
 
 
@@ -482,8 +540,10 @@ export class AnimationSet {
      *
      * @param {Iterable<object>} journal `FleetClient#takeWire()`'s entries, in handling order
      * @param {number} at § 2.4's corrected server-clock instant these rows are written at
+     * @param {function(object): boolean} [permitted] whether the surface moves the row this delta's journal entry fires — `motionOf()`'s
+     *        `permitted`, asked once per row this surface draws, in handling order; every one by default
      */
-    edges(journal, at) {
+    edges(journal, at, permitted = () => true) {
         for (const entry of journal) {
             if (entry.t === HEARTBEAT) {
                 this.#heartbeat(at);
@@ -508,15 +568,15 @@ export class AnimationSet {
             // per-seat fetch animates NOTHING, and neither does a delta it buffered or discarded
             // — nor any message it did not apply, which is where a `room.map` falls (§ 2.5: "a
             // map is a layout act and not a fleet event, so no § 6.2 row fires").
-            if (entry.t !== 'seat.delta' || entry.outcome !== 'applied') {
+            if (!appliedDelta(entry)) {
                 continue;
             }
 
             const changed = new Set(entry.changed);
 
             for (const row of DELTA_ROWS) {
-                if (changed.has(row.changed) && row.fires(entry.before, entry.after)) {
-                    this.#edge(row.id, entry.state_version, entry.install_id, entry.seat_id, at);
+                if (fires(row, entry, changed)) {
+                    this.#edge(row.id, entry.state_version, entry.install_id, entry.seat_id, at, () => permitted(entry));
                 }
             }
         }
@@ -581,7 +641,7 @@ export class AnimationSet {
      * Every `edge` row goes through here, so `motion` has one answer for the whole class — and so does
      * whether the surface draws the row at all (`#edgeRows`).
      */
-    #edge(animationId, cause, installId, seatId, at) {
+    #edge(animationId, cause, installId, seatId, at, permitted = () => true) {
         if (this.#edgeRows !== null && !this.#edgeRows.has(animationId)) {
             return;
         }
@@ -591,7 +651,7 @@ export class AnimationSet {
             cause,
             install_id: installId,
             seat_id: seatId,
-            motion: motionOf(animationId, true, this.#reduce),
+            motion: motionOf(animationId, permitted(), this.#reduce),
             at,
         });
     }
@@ -603,6 +663,7 @@ export class AnimationSet {
      * ⛔ A DESK CARRIES SIX HOLDS: its own, its side table's A23 under `INTERNS`'s derived key (card#12448), the
      * snack trip's A25 under `SNACK`'s and `SNACK_INTERNS`' (card#12749), and the restroom break's A26 under `RESTROOM`'s
      * and `RESTROOM_INTERNS`' (card#12786), each entered and left by the same rule below against the same seat object.
+     * A ROOM CARRIES ONE: its pet's A29, under the room's `install_id` and `PET`, by the same rule against the seat it faces.
      *
      * ⛔ AN EPISODE IS ONE CONTINUOUS RUN OF ONE RENDER ON ONE SEAT (§ 11). A change of the held
      * row OR of whether motion is drawn leaves one episode and enters another, because two rows
@@ -620,7 +681,7 @@ export class AnimationSet {
      * @param {Map<string, *>} removed key → the `cause` the protocol journalled when it REMOVED the
      *        seat (`seat.removed`, Appendix B step 10): a removed seat has no held object left to read
      *        a version off, so the version that ended its hold travels with the removal instead
-     * @param {Map<string, {prior: ?object, prior_interns: ?object, prior_snack: ?object, prior_snack_interns: ?object, prior_restroom: ?object, prior_restroom_interns: ?object, unconfirmed: boolean, stilled: boolean}>} conditions
+     * @param {Map<string, {prior: ?object, prior_interns: ?object, prior_snack: ?object, prior_snack_interns: ?object, prior_restroom: ?object, prior_restroom_interns: ?object, prior_pet: ?object, unconfirmed: boolean, stilled: boolean, recovered: boolean}>} conditions
      *        key → what § 11's precedence compares with the render before this one, for each seat
      *        held now: `prior`, the held rendering the object held NOW draws with every client
      *        condition at the value it had in the previous render (the desk floor derives it, because
@@ -629,43 +690,47 @@ export class AnimationSet {
      *        (A25, card#12749), and `prior_restroom` and `prior_restroom_interns` for the restroom break's (A26,
      *        card#12786); `unconfirmed`, whether § 2.3 row 5's
      *        condition holds in this render and did not in the previous one; and `stilled`, the same
-     *        for § 9 F6's stilled floor
+     *        for § 9 F6's stilled floor; `recovered`, whether row 5's condition held in the previous render and does
+     *        not in this one; and `prior_pet`, the pet's rendering (A29) this seat held its room's by
+     * @param {Record<string, {held: object, faces: string}>} rooms `roomPets()`: each room whose pet sits up, by `install_id`
      */
-    held(desks, seats, at, removed, conditions) {
-        for (const [key, open] of this.#episodes) {
-            const [k, hold] = holdOf(key);
-            const want = desks[k]?.[hold.field] ?? null;
-
-            if (want === null || want.animation_id !== open.animation_id || want.motion !== open.motion) {
-                this.#log.leaveHeld(open.episode_id, { cause: exitCause(k, open, seats, removed, conditions, hold), at });
-                this.#episodes.delete(key);
-            }
-        }
+    held(desks, seats, at, removed, conditions, rooms) {
+        const wanted = new Map();
 
         for (const [k, desk] of Object.entries(desks)) {
             for (const hold of HOLDS) {
                 const rendering = desk[hold.field] ?? null;
-                const key = k + hold.suffix;
 
-                if (rendering === null || this.#episodes.has(key)) {
-                    continue;
+                if (rendering !== null) {
+                    wanted.set(k + hold.suffix, { rendering, seat: k, prior: hold.prior, room: null, install_id: desk.install_id, seat_id: desk.seat_id });
                 }
-
-                const episodeId = this.#log.enterHeld({
-                    animation_id: rendering.animation_id,
-                    cause: seats.get(k).state_version,
-                    install_id: desk.install_id,
-                    seat_id: desk.seat_id,
-                    motion: rendering.motion,
-                    at,
-                });
-
-                this.#episodes.set(key, {
-                    episode_id: episodeId,
-                    animation_id: rendering.animation_id,
-                    motion: rendering.motion,
-                });
             }
+        }
+
+        for (const [room, pet] of Object.entries(rooms)) {
+            wanted.set(room + ROOM_HOLD.suffix, { rendering: pet[ROOM_HOLD.field], seat: pet.faces, prior: ROOM_HOLD.prior, room, install_id: room, seat_id: null });
+        }
+
+        for (const [key, open] of this.#episodes) {
+            const want = wanted.get(key);
+
+            if (want === undefined || want.rendering.animation_id !== open.animation_id || want.rendering.motion !== open.motion) {
+                this.#log.leaveHeld(open.episode_id, { cause: exitCause(open, seats, removed, conditions), at });
+                this.#episodes.delete(key);
+            } else {
+                open.seat = want.seat;
+            }
+        }
+
+        for (const [key, { rendering, seat, prior, room, install_id, seat_id }] of wanted) {
+            if (this.#episodes.has(key)) {
+                continue;
+            }
+
+            const { animation_id, motion } = rendering;
+            const episodeId = this.#log.enterHeld({ animation_id, cause: seats.get(seat).state_version, install_id, seat_id, motion, at });
+
+            this.#episodes.set(key, { episode_id: episodeId, animation_id, motion, seat, prior, room });
         }
     }
 }

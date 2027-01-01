@@ -35,10 +35,9 @@ class QuiescenceClockTest extends SweepTestCase
     /** A clean `turn.end(stop_hook, [])` with no call aborted and nothing in the background. */
     private function cleanTurnEnd(?string $sessionId = null): array
     {
-        return $this->event('turn.end', [
-            'end_reason' => 'stop_hook', 'api_error_type' => null, 'duration_ms' => 9000,
-            'open_calls_at_end' => 0, 'aborted_call_ids' => [], 'stop_hook_active' => false,
-            'background_tasks_open' => 0, 'tool_calls' => 0, 'failed_calls' => 0,
+        return $this->turnEnd([
+            'end_reason' => 'stop_hook', 'duration_ms' => 9000, 'aborted_call_ids' => [],
+            'background_tasks_open' => 0, 'tool_calls' => 0,
         ], $sessionId);
     }
 

@@ -68,6 +68,23 @@ trait DrivesAShippedClientModule
             ?: $this->fail('server/public/js does not exist — there is no shipped client to drive');
     }
 
+    /** @return list<string> every shipped `.js`, so a sweep over them has a stated population */
+    protected function jsFiles(): array
+    {
+        $out = [];
+        $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->jsRoot(), \FilesystemIterator::SKIP_DOTS));
+
+        foreach ($walk as $entry) {
+            if ($entry->isFile() && $entry->getExtension() === 'js') {
+                $out[] = $entry->getPathname();
+            }
+        }
+
+        sort($out);
+
+        return $out;
+    }
+
     /** D3, read from the repository on every run rather than restated in a fixture. */
     protected function floorMd(): string
     {
@@ -95,8 +112,16 @@ trait DrivesAShippedClientModule
      */
     protected function probe(array $payload, ?string $moduleDir = null, ?string $script = null): array
     {
-        [$status, $stdout, $stderr] = $this->runProbe($payload, $moduleDir, $script);
+        return $this->probeAnswer(...$this->runProbe($payload, $moduleDir, $script));
+    }
 
+    /**
+     * What a probe that ended printed, decoded — the probe having exited clean.
+     *
+     * @return array<string, mixed>
+     */
+    protected function probeAnswer(?int $status, string $stdout, string $stderr): array
+    {
         $this->assertSame(0, $status, "the client probe failed:\n".$stderr);
 
         $decoded = json_decode($stdout, true);
@@ -221,7 +246,43 @@ trait DrivesAShippedClientModule
     }
 
     /**
-     * A copy of the shipped modules with one anchored edit applied — the planted control's
+     * What `node` printed for these already-escaped arguments, decoded — `node` having exited clean, and having printed a
+     * JSON object or list. `$what` names the run in a failure.
+     *
+     * @return array<array-key, mixed>
+     */
+    protected function nodeAnswer(string $args, string $what): array
+    {
+        exec('node '.$args.' 2>&1', $lines, $rc);
+        $out = implode("\n", $lines);
+
+        $this->assertSame(0, $rc, "{$what} failed:\n".$out);
+        $decoded = json_decode($out, true);
+        $this->assertIsArray($decoded, "{$what} printed something that is not JSON:\n".substr($out, 0, 500));
+
+        return $decoded;
+    }
+
+    /** `nodeAnswer()` of a script given as text — an ES module that imports a shipped file and prints what it exports. @return array<array-key, mixed> */
+    protected function evaluated(string $script, string $what): array
+    {
+        return $this->nodeAnswer('--input-type=module -e '.escapeshellarg($script), $what);
+    }
+
+    /** `nodeAnswer()` of a probe file that reads its tree from `--js`: the shipped tree, or a planted copy. @return array<array-key, mixed> */
+    protected function treeProbe(string $script, string $what, ?string $jsRoot = null): array
+    {
+        return $this->nodeAnswer(escapeshellarg($script).($jsRoot === null ? '' : ' --js '.escapeshellarg($jsRoot)), $what);
+    }
+
+    /** How many probes to run at once: the runner's own cores, as `nproc` counts them. */
+    protected function cores(): int
+    {
+        return max(1, (int) trim((string) shell_exec('nproc 2>/dev/null')));
+    }
+
+    /**
+     * A copy of the shipped modules with each anchored edit applied in turn — the planted control's
      * subject. Returns the directory to hand `probe()`.
      *
      * ⛔ IT COPIES THE WHOLE `public/js` TREE, LAYOUT AND ALL, not one directory's `.js`. A
@@ -231,11 +292,10 @@ trait DrivesAShippedClientModule
      * that reds for the wrong reason is not a control.
      *
      * @param  array{0: string, 1: string, 2: string}  $edit  [file, anchor, replacement]
+     * @param  array{0: string, 1: string, 2: string}  ...$more  further edits to the same copy
      */
-    protected function mutatedModules(array $edit): string
+    protected function mutatedModules(array $edit, array ...$more): string
     {
-        [$file, $anchor, $replacement] = $edit;
-
         $dir = (string) tempnam(sys_get_temp_dir(), 'client');
         unlink($dir);
         mkdir($dir);
@@ -249,17 +309,19 @@ trait DrivesAShippedClientModule
         $relative = trim(substr($this->moduleDir(), strlen($root)), DIRECTORY_SEPARATOR);
         $moduleDir = $dir.DIRECTORY_SEPARATOR.$relative;
 
-        $target = $moduleDir.DIRECTORY_SEPARATOR.$file;
-        $original = (string) file_get_contents($target);
+        foreach ([$edit, ...$more] as [$file, $anchor, $replacement]) {
+            $target = $moduleDir.DIRECTORY_SEPARATOR.$file;
+            $original = (string) file_get_contents($target);
 
-        $this->assertSame(
-            1,
-            substr_count($original, $anchor),
-            "the control's anchor is not in {$file} exactly once — it has been renamed, so this "
-            .'control would mutate nothing and pass against unmodified code',
-        );
+            $this->assertSame(
+                1,
+                substr_count($original, $anchor),
+                "the control's anchor is not in {$file} exactly once — it has been renamed, so this "
+                .'control would mutate less than it claims, and could pass against unmodified code',
+            );
 
-        file_put_contents($target, str_replace($anchor, $replacement, $original));
+            file_put_contents($target, str_replace($anchor, $replacement, $original));
+        }
 
         return $moduleDir;
     }

@@ -28,6 +28,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -49,6 +51,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -152,6 +155,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -244,6 +248,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -324,6 +329,7 @@
                       "activity_state": "blocked",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": "2026-08-23T14:19:40.006Z",
                       "idle_since": null,
                       "action": null,
@@ -1034,6 +1040,7 @@
               "activity_state": "working",
               "unknown_reason": null,
               "api_error_type": null,
+              "stalled_since": null,
               "blocked_since": null,
               "idle_since": null,
               "action": {
@@ -1148,8 +1155,7 @@
                     "title": "draft the D1 event schema",
                     "subagent_type": "coder",
                     "activity_state": "working",
-                    "opened_at": "2026-08-23T14:23:31.004Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:23:31.004Z"
                   },
                   {
                     "call_id": "01K3TA4E5F6G7H8J9K0M1N2P3Q",
@@ -1161,8 +1167,7 @@
                     "title": null,
                     "subagent_type": null,
                     "activity_state": null,
-                    "opened_at": "2026-08-23T14:23:09.882Z",
-                    "orphan_due_at": "2026-08-23T14:38:09.882Z"
+                    "opened_at": "2026-08-23T14:23:09.882Z"
                   }
                 ],
                 "attention": null,
@@ -1210,6 +1215,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -1228,6 +1235,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -1246,6 +1255,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -1264,6 +1275,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -1282,6 +1295,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -1293,7 +1308,7 @@
       "until_ms": 120000
     },
     "panel_feed_lives": {
-      "note": "AT-D3-6's panel-half CONTROL: `feed_lives` with the drill-down opened on `aimla-pm` at 1 s. No poll is ever issued, so nothing re-delivers the `fetch-fresh` blocks and their stamp is the detail response's for the whole run.",
+      "note": "AT-D3-6's panel-half CONTROL: `feed_lives` with the drill-down opened on `aimla-pm` at 1 s. No poll is ever issued, so nothing re-delivers the `fetch-fresh` blocks and their stamp is the detail response's for the whole run. The detail answers at the snapshot's `state_version` with a later `task.as_of`: a poll that re-read the same board card in between.",
       "recovery": true,
       "browser_clock_ms": 1787495010000,
       "floor": {
@@ -1319,6 +1334,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -1340,6 +1357,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -1443,6 +1461,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -1535,6 +1554,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -1615,6 +1635,7 @@
                       "activity_state": "blocked",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": "2026-08-23T14:19:40.006Z",
                       "idle_since": null,
                       "action": null,
@@ -2325,6 +2346,7 @@
               "activity_state": "working",
               "unknown_reason": null,
               "api_error_type": null,
+              "stalled_since": null,
               "blocked_since": null,
               "idle_since": null,
               "action": {
@@ -2359,7 +2381,7 @@
                 "title": "ingest endpoint",
                 "source": "board_card",
                 "ref": "card#7338",
-                "as_of": "2026-08-23T14:05:00.000Z",
+                "as_of": "2026-08-23T14:23:10.000Z",
                 "degraded": false
               },
               "context": {
@@ -2439,8 +2461,7 @@
                     "title": "draft the D1 event schema",
                     "subagent_type": "coder",
                     "activity_state": "working",
-                    "opened_at": "2026-08-23T14:23:31.004Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:23:31.004Z"
                   },
                   {
                     "call_id": "01K3TA4E5F6G7H8J9K0M1N2P3Q",
@@ -2452,8 +2473,7 @@
                     "title": null,
                     "subagent_type": null,
                     "activity_state": null,
-                    "opened_at": "2026-08-23T14:23:09.882Z",
-                    "orphan_due_at": "2026-08-23T14:38:09.882Z"
+                    "opened_at": "2026-08-23T14:23:09.882Z"
                   }
                 ],
                 "attention": null,
@@ -2501,6 +2521,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -2519,6 +2541,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -2537,6 +2561,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -2555,6 +2581,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -2573,6 +2601,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -2591,6 +2621,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -2609,6 +2641,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -2627,6 +2661,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -2645,6 +2681,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -2680,6 +2718,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -2701,6 +2741,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -2804,6 +2845,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -2896,6 +2938,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -2976,6 +3019,7 @@
                       "activity_state": "blocked",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": "2026-08-23T14:19:40.006Z",
                       "idle_since": null,
                       "action": null,
@@ -3685,6 +3729,7 @@
               "activity_state": "working",
               "unknown_reason": null,
               "api_error_type": null,
+              "stalled_since": null,
               "blocked_since": null,
               "idle_since": null,
               "action": {
@@ -3799,8 +3844,7 @@
                     "title": "draft the D1 event schema",
                     "subagent_type": "coder",
                     "activity_state": "working",
-                    "opened_at": "2026-08-23T14:23:31.004Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:23:31.004Z"
                   },
                   {
                     "call_id": "01K3TA4E5F6G7H8J9K0M1N2P3Q",
@@ -3812,8 +3856,7 @@
                     "title": null,
                     "subagent_type": null,
                     "activity_state": null,
-                    "opened_at": "2026-08-23T14:23:09.882Z",
-                    "orphan_due_at": "2026-08-23T14:38:09.882Z"
+                    "opened_at": "2026-08-23T14:23:09.882Z"
                   }
                 ],
                 "attention": null,
@@ -3876,6 +3919,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -3897,6 +3942,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -4000,6 +4046,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -4092,6 +4139,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -4172,6 +4220,7 @@
                       "activity_state": "blocked",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": "2026-08-23T14:19:40.006Z",
                       "idle_since": null,
                       "action": null,
@@ -4889,6 +4938,7 @@
               "activity_state": "working",
               "unknown_reason": null,
               "api_error_type": null,
+              "stalled_since": null,
               "blocked_since": null,
               "idle_since": null,
               "action": {
@@ -5003,8 +5053,7 @@
                     "title": "draft the D1 event schema",
                     "subagent_type": "coder",
                     "activity_state": "working",
-                    "opened_at": "2026-08-23T14:23:31.004Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:23:31.004Z"
                   },
                   {
                     "call_id": "01K3TA4E5F6G7H8J9K0M1N2P3Q",
@@ -5016,8 +5065,7 @@
                     "title": null,
                     "subagent_type": null,
                     "activity_state": null,
-                    "opened_at": "2026-08-23T14:23:09.882Z",
-                    "orphan_due_at": "2026-08-23T14:38:09.882Z"
+                    "opened_at": "2026-08-23T14:23:09.882Z"
                   }
                 ],
                 "attention": null,
@@ -5094,6 +5142,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 2,
@@ -5115,6 +5165,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -5176,6 +5227,7 @@
                       "activity_state": "unknown",
                       "unknown_reason": "no_data_yet",
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -5913,6 +5965,7 @@
               "activity_state": "idle",
               "unknown_reason": null,
               "api_error_type": null,
+              "stalled_since": null,
               "blocked_since": null,
               "idle_since": null,
               "action": null,
@@ -6006,6 +6059,7 @@
               "activity_state": "unknown",
               "unknown_reason": "no_data_yet",
               "api_error_type": null,
+              "stalled_since": null,
               "blocked_since": null,
               "idle_since": null,
               "action": {
@@ -6117,8 +6171,7 @@
                     "title": null,
                     "subagent_type": null,
                     "activity_state": "working",
-                    "opened_at": "2026-08-23T14:22:51.000Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:22:51.000Z"
                   },
                   {
                     "call_id": "01K3TC1A2B3C4D5E6F7G8H9J0K",
@@ -6130,8 +6183,7 @@
                     "title": null,
                     "subagent_type": null,
                     "activity_state": null,
-                    "opened_at": "2026-08-23T14:22:50.000Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:22:50.000Z"
                   }
                 ],
                 "attention": null,
@@ -6185,6 +6237,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 1,
@@ -6206,6 +6260,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -6915,6 +6970,7 @@
               "activity_state": "idle",
               "unknown_reason": null,
               "api_error_type": null,
+              "stalled_since": null,
               "blocked_since": null,
               "idle_since": null,
               "action": null,
@@ -7039,6 +7095,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 1,
@@ -7060,6 +7118,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -7780,6 +7839,7 @@
               "activity_state": "working",
               "unknown_reason": null,
               "api_error_type": null,
+              "stalled_since": null,
               "blocked_since": null,
               "idle_since": null,
               "action": {
@@ -7940,8 +8000,7 @@
                     "title": "slice 1",
                     "subagent_type": "coder",
                     "activity_state": "working",
-                    "opened_at": "2026-08-23T14:23:15.400Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:23:15.400Z"
                   },
                   {
                     "call_id": "01K3TD0100000000000000000",
@@ -7953,8 +8012,7 @@
                     "title": "slice 2",
                     "subagent_type": "coder",
                     "activity_state": "working",
-                    "opened_at": "2026-08-23T14:23:16.400Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:23:16.400Z"
                   },
                   {
                     "call_id": "01K3TD0200000000000000000",
@@ -7966,8 +8024,7 @@
                     "title": "slice 3",
                     "subagent_type": "coder",
                     "activity_state": "working",
-                    "opened_at": "2026-08-23T14:23:17.400Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:23:17.400Z"
                   },
                   {
                     "call_id": "01K3TD0300000000000000000",
@@ -7979,8 +8036,7 @@
                     "title": "slice 4",
                     "subagent_type": "coder",
                     "activity_state": "working",
-                    "opened_at": "2026-08-23T14:23:18.400Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:23:18.400Z"
                   },
                   {
                     "call_id": "01K3TD0400000000000000000",
@@ -7992,8 +8048,7 @@
                     "title": "slice 5",
                     "subagent_type": "coder",
                     "activity_state": "working",
-                    "opened_at": "2026-08-23T14:23:19.400Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:23:19.400Z"
                   },
                   {
                     "call_id": "01K3TD0500000000000000000",
@@ -8005,8 +8060,7 @@
                     "title": "slice 6",
                     "subagent_type": "coder",
                     "activity_state": "working",
-                    "opened_at": "2026-08-23T14:23:20.400Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:23:20.400Z"
                   },
                   {
                     "call_id": "01K3TD0600000000000000000",
@@ -8018,8 +8072,7 @@
                     "title": "slice 7",
                     "subagent_type": "coder",
                     "activity_state": "working",
-                    "opened_at": "2026-08-23T14:23:21.400Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:23:21.400Z"
                   },
                   {
                     "call_id": "01K3TD0700000000000000000",
@@ -8031,8 +8084,7 @@
                     "title": "slice 8",
                     "subagent_type": "coder",
                     "activity_state": "working",
-                    "opened_at": "2026-08-23T14:23:22.400Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:23:22.400Z"
                   },
                   {
                     "call_id": "01K3TD0800000000000000000",
@@ -8044,8 +8096,7 @@
                     "title": null,
                     "subagent_type": "coder",
                     "activity_state": "working",
-                    "opened_at": "2026-08-23T14:23:23.400Z",
-                    "orphan_due_at": "2026-08-23T15:23:10.000Z"
+                    "opened_at": "2026-08-23T14:23:23.400Z"
                   },
                   {
                     "call_id": "TQR10T4VZ13040000000000000",
@@ -8057,8 +8108,7 @@
                     "title": null,
                     "subagent_type": null,
                     "activity_state": null,
-                    "opened_at": "2026-08-23T14:23:09.400Z",
-                    "orphan_due_at": "2026-08-23T14:38:09.400Z"
+                    "opened_at": "2026-08-23T14:23:09.400Z"
                   }
                 ],
                 "attention": null,
@@ -8221,6 +8271,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -8242,6 +8294,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -8345,6 +8398,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -8437,6 +8491,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -8517,6 +8572,7 @@
                       "activity_state": "blocked",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": "2026-08-23T14:19:40.006Z",
                       "idle_since": null,
                       "action": null,
@@ -8601,6 +8657,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 3,
@@ -8622,6 +8680,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -8725,6 +8784,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -8817,6 +8877,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -9528,6 +9589,7 @@
               "activity_state": "blocked",
               "unknown_reason": null,
               "api_error_type": null,
+              "stalled_since": null,
               "blocked_since": "2026-08-23T14:19:40.006Z",
               "idle_since": null,
               "action": null,
@@ -9636,6 +9698,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -9713,6 +9777,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -9734,6 +9800,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -9837,6 +9904,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -9929,6 +9997,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -10009,6 +10078,7 @@
                       "activity_state": "blocked",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": "2026-08-23T14:19:40.006Z",
                       "idle_since": null,
                       "action": null,
@@ -10093,6 +10163,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 3,
@@ -10114,6 +10186,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -10217,6 +10290,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -10309,6 +10383,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -11020,6 +11095,7 @@
               "activity_state": "blocked",
               "unknown_reason": null,
               "api_error_type": null,
+              "stalled_since": null,
               "blocked_since": "2026-08-23T14:19:40.006Z",
               "idle_since": null,
               "action": null,
@@ -11128,6 +11204,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 4,
@@ -11198,6 +11276,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -11219,6 +11299,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -11322,6 +11403,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -11414,6 +11496,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -11494,6 +11577,7 @@
                       "activity_state": "blocked",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": "2026-08-23T14:19:40.006Z",
                       "idle_since": null,
                       "action": null,
@@ -12210,6 +12294,7 @@
               "activity_state": "idle",
               "unknown_reason": null,
               "api_error_type": null,
+              "stalled_since": null,
               "blocked_since": null,
               "idle_since": null,
               "action": null,
@@ -12342,6 +12427,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 4,
@@ -12363,6 +12450,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -12466,6 +12554,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -12558,6 +12647,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -12638,6 +12728,7 @@
                       "activity_state": "blocked",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": "2026-08-23T14:19:40.006Z",
                       "idle_since": null,
                       "action": null,
@@ -12722,6 +12813,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 3,
@@ -12743,6 +12836,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -12846,6 +12940,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -12938,6 +13033,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -13647,6 +13743,7 @@
               "activity_state": "working",
               "unknown_reason": null,
               "api_error_type": null,
+              "stalled_since": null,
               "blocked_since": null,
               "idle_since": null,
               "action": {
@@ -13755,6 +13852,8 @@
               "fold": "ok",
               "sweep": "ok",
               "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "stats": "ok",
+              "stats_last_run_at": "2026-08-23T14:23:08.002Z",
               "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
               "max_fold_lag_ms": 117,
               "seats_total": 3,

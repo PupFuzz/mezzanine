@@ -4,7 +4,6 @@ namespace App\Fold;
 
 use App\Fleet\InternSpecies;
 use App\Ingest\Counters;
-use App\Ingest\KindRegistry;
 use App\Ingest\Wire;
 use App\Support\Slug;
 use App\Sweep\Predicates;
@@ -59,35 +58,30 @@ class Projector
     /** D1 § 12.5 — measured from the server's `received_at`, never the seat's `event_time`. */
     private const ORPHAN_ORDINARY_MS = 15 * 60 * 1000;
 
-    private const ORPHAN_DISPATCH_MS = 60 * 60 * 1000;
+    public const ORPHAN_DISPATCH_MS = 60 * 60 * 1000;
 
     /**
-     * `docs/design/FLEET-STATE.md § 4.4`'s activity exit of `blocked` — the kinds that are
-     * "another status update from that agent" (the operator's ruling of 2026-09-14, card#9527).
+     * `docs/design/FLEET-STATE.md § 4.4`'s activity exit of `blocked` — the kinds on which the SERVER
+     * ends a request by its own rule. Each says something no `attention.resolved` can be relied on to
+     * say: a session ended, or a session of the seat started after a harness was killed while waiting.
      *
-     * A REQUEST HAS NO TIMER. It stays open until the session it was raised in reports activity
-     * (or any session on the seat starts — `resolveOnSeatActivity()`), and this is that set: a prompt, a turn ending, a tool finishing, a session starting or ending. It
-     * is a SUBSET of `StateRecompute::ACTIVITY_KINDS`, and each member that set has and this one
-     * does not is left out for a stated reason:
+     * A REQUEST HAS NO TIMER, and every other end of a wait is the reporter's to send. A command
+     * finishing, a turn ending and a prompt arriving are NOT here: each can belong to another agent of
+     * the same session than the one waiting, or be a prompt the harness submitted itself, and nothing
+     * on the event tells the server which.
      *
-     *  - `tool.start` — D1 § 6.13 says the order of `PermissionRequest` against the call it is about
-     *    is undocumented, so the very call awaiting permission can open AFTER the request. Counting
-     *    it would resolve the wait on the event that is waiting. Its `tool.end` is in the set.
-     *  - `subagent.spawn` / `subagent.stop` — each rides a dispatch call's `tool.start` / `tool.end`
-     *    (D1 § 6.7), so the call event already speaks for it.
-     *  - `compaction.*` — the harness reclaiming context, not the agent reporting (§ 4.8).
-     *  - `attention.*` — a second request is not an answer to the first (§ 4.4's NOT-an-exit row),
-     *    and a resolution is its own exit.
+     * `isReporterInference()` and `RESTART_SOURCES` narrow the two kinds further.
      *
-     * `context.sample` and `reporter.heartbeat` are not activity at all (§ 3.2): a heartbeat is the
-     * REPORTER saying it is alive, and a waiting agent's reporter keeps sending one.
-     *
-     * Two events of these kinds are the REPORTER's, not the agent's, and `isReporterInference()`
-     * excludes them at the call site.
+     * The seat's helpers follow the request, here as at the reporter's resolution: they stay while it is
+     * open, and have an hour from its end (`renewHelpersAfterAWait()`).
      */
-    private const SEAT_ACTIVITY_KINDS = [
-        'turn.start', 'turn.end', 'tool.end', 'session.start', 'session.end',
-    ];
+    private const SEAT_ACTIVITY_KINDS = ['session.start', 'session.end'];
+
+    /**
+     * The `session.start` sources that can follow a killed harness. `compact` and `clear` come from a
+     * harness that is running, so neither says anything about a wait in another terminal.
+     */
+    private const RESTART_SOURCES = ['startup', 'resume', 'fork'];
 
     /**
      * § 7.2's `attention_long_wait` threshold: a request whose wait reached it is counted once, when
@@ -107,20 +101,19 @@ class Projector
      * ⛔ NO FABRICATED FALLBACK ON A NOT-NULL WIRE FIELD, AND THE OMISSION IS THE DESIGN.
      *
      * `tool_name`, `attention.request`'s `source` and its `notification_kind` are declared NON-NULL
-     * and REPORTER-MINTED by D1 (§ 6.5, § 6.12), so the ingest already refuses a batch missing one
-     * with a `422 invalid_event` — a null here is a state no conforming producer can reach. An
-     * earlier revision of this class defaulted them anyway (`?? 'INVALID_TOOL_NAME'`,
-     * `?? 'notification_hook'`, `?? 'permission_required'`), and the middle one is why all three
-     * are gone: defaulting `notification_kind` would MINT A `blocked` STATE carrying a notification
-     * kind no seat ever sent, which is the fabrication this whole plane exists to prevent, arriving
-     * through a defensive line rather than through a rule.
+     * and REPORTER-MINTED by D1 (§ 6.5, § 6.12), so no conforming reporter leaves one out. The ingest
+     * does not refuse an event that does: `EventValidator` checks the values that are present and
+     * requires no `data` field, so the event is stored and the fold is the first to meet the null.
+     * None of the three is defaulted here, because defaulting `notification_kind` would MINT A
+     * `blocked` STATE carrying a notification kind no seat ever sent, which is the fabrication this
+     * whole plane exists to prevent.
      *
      * What happens instead is better and is already designed: the column is `NOT NULL`, the insert
      * raises, and § 6.5's poison-event rule quarantines that one event, badges the seat
      * `derivation_error`, LEAVES THE REST OF ITS STATE STANDING, and keeps the event in `events`
      * for replay after a fix. A labelled anomaly on one desk beats a fabricated value on the wire.
      *
-     * `INVALID_TOOL_NAME` was the worst of the three in a second way: D1 § 6.5 defines that literal
+     * `INVALID_TOOL_NAME` would be wrong as a default in a second way: D1 § 6.5 defines that literal
      * as the REPORTER's own substitution for a name that failed its pattern, so reusing it here for
      * a name that never arrived would put two different facts in one value. A name that DID arrive
      * and fails § 6.5's pattern is that same fact, and is written as that literal
@@ -167,38 +160,23 @@ class Projector
     }
 
     /**
-     * An event of an activity kind that no agent act produced — the reporter's own inference — and
-     * so not "another status update from that agent" (card#9527).
-     *
-     * Every `tool.end.close_source` D1 § 6.6 declares, classified against D1 § 8.3's reap table:
-     * `post_tool_use` / `post_tool_use_failure` (the tool ran), `subagent_stop_hook` and
-     * `reap_turn_boundary` (a `Stop` / `StopFailure` / `SubagentStop` hook) and
-     * `reap_session_boundary` (a `SessionEnd` or `SessionStart(clear)` hook) all follow a harness
-     * hook fired by the agent's own session. `reap_reporter_restart` does not: it is the flusher
-     * closing calls older than its own start, so a reporter restart or upgrade under a waiting
-     * prompt would otherwise clear the wait. (`reap_session_boundary` also carries the 16-session
-     * cap's eviction, which no field distinguishes on the `tool.end`; D1 § 8.2 names that case.)
-     *
-     * `session.end(inferred_silence)` is the flusher's inference that a session went quiet
-     * (D1 § 6.2); a waiting session is quiet because it waits.
+     * A session end that is the reporter's own inference: `inferred_silence` is the flusher's reading
+     * that a session went quiet (D1 § 6.2), and a waiting session is quiet because it waits. It ends
+     * no request.
      */
     private function isReporterInference(FoldEvent $e): bool
     {
-        return match ($e->kind) {
-            'tool.end' => $e->str('close_source', 32) === 'reap_reporter_restart',
-            'session.end' => $e->str('end_reason', 32) === 'inferred_silence',
-            default => false,
-        };
+        return $e->kind === 'session.end' && $e->str('end_reason', 32) === 'inferred_silence';
     }
 
     // ── sessions ─────────────────────────────────────────────────────────────────────────────
 
     private function sessionStart(FoldEvent $e): void
     {
-        $ref = $this->sessionRef($e);
+        $ref = $this->ensureSession($e);
         $row = DB::table('sessions')->where('id', $ref)->first();
 
-        $source = $e->enum('source', ['startup', 'resume', 'clear', 'compact', 'fork', 'unknown']);
+        $source = $e->enum('source');
 
         // One session id has a start for each time it is run — a resume keeps the id — and the group
         // describes the NEWEST run, so it is guarded on its own `started_at` like every other group:
@@ -223,7 +201,7 @@ class Projector
 
     private function sessionEnd(FoldEvent $e): void
     {
-        $ref = $this->sessionRef($e);
+        $ref = $this->ensureSession($e);
         $row = DB::table('sessions')->where('id', $ref)->first();
 
         // Guard the close group on `ended_at`, not on the row triple: a re-delivered or superseded
@@ -235,7 +213,7 @@ class Projector
         }
 
         // AN EXIT OLDER THAN THE RESUME AFTER IT ended the run before that resume, and in order the
-        // resume then reopened the session (`sessionRef()`): the session stays open, and nothing below
+        // resume then reopened the session (`ensureSession()`): the session stays open, and nothing below
         // touches a turn, a call, a stall or a request that began after this event. Only a resume gives
         // a session an earlier run. On any other an end stamped before the start is a seat clock that
         // stepped back, and it closes the session and everything open in it.
@@ -250,9 +228,7 @@ class Projector
         if (! $resumed) {
             $update += [
                 'ended_at' => $e->eventTime,
-                'end_reason' => $e->enum('end_reason', [
-                    'clear', 'resume', 'logout', 'prompt_input_exit', 'other', 'inferred_silence',
-                ]),
+                'end_reason' => $e->enum('end_reason'),
                 // The wire said so. § 6.4's other member, `server_offline`, belongs to § 4.6's offline
                 // quiescence — the sweeper's (`Sweep::quiesce`).
                 'closed_by' => 'wire',
@@ -283,35 +259,32 @@ class Projector
 
         // D1 § 8.3 (card#11817): a `/clear` does not end a running subagent — the harness re-homes it
         // to the new session — so the reporter CARRIES its open dispatch call and names it here. Those
-        // calls are the seat's still-running interns, not orphans of this session: both sweeps below
-        // leave them open, and they close on their own `tool.end` under the new session or at the
-        // 60-minute dispatch ceiling. Absent (an older reporter) reads as nothing carried.
+        // calls are the seat's still-running interns, not orphans of this session: the close below
+        // leaves them open, and they close on their own `tool.end` under the new session or at the
+        // dispatch ceiling, 60 minutes after the last command their helper started or after the end of a
+        // wait that kept it. Absent (an older reporter) reads as nothing carried.
         $raw = Wire::field($e->data, 'carried_call_ids');
         $carried = is_array($raw) ? array_values(array_filter($raw, [Wire::class, 'isUlid'])) : [];
+
+        // § 4.3: a `session.end` clears `C`, so every call of the session still open closes with it,
+        // whether or not a turn was open. NOT a helper's call on `inferred_silence`: that end is the flusher's
+        // guess, it reaps no call, and the reporter goes on naming the dispatch in the helper's later commands
+        // (D1 § 6.2). The dispatch ceiling bounds the helper, once the seat waits for nobody.
+        $orphans = DB::table('calls')
+            ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('closed_at')
+            ->when($resumed, $beforeExit)->whereNotIn('call_id', $carried)
+            ->when($this->isReporterInference($e), fn (Builder $open) => $open->where('is_dispatch', false))
+            ->pluck('id');
+
+        ServerClose::calls($orphans, $e->eventTime, $e->receivedAt, 'session_close', 'server_session_close');
+        Counters::seat($e->seatRef, 'session_close_orphans', $orphans->count());
+        $this->recordCallCloses($e, false, $orphans->count());
 
         // § 4.6.1 — the server closes a turn its session closed under, because D1's kind table
         // lists `turn.end` as hook-emitted only and the flusher's `inferred_silence` close is not
         // a hook. Without this, `L` stays null, rule 5 fires, and `session_closed_turn_open` would
         // be an `unknown_reason` member no path can select.
         if ($turnOpen) {
-            $orphans = DB::table('calls')
-                ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('closed_at')
-                ->when($resumed, $beforeExit)->whereNotIn('call_id', $carried)
-                ->get(['id']);
-
-            foreach ($orphans as $call) {
-                DB::table('calls')->where('id', $call->id)->update([
-                    'closed_at' => $e->eventTime,
-                    'closed_received_at' => $e->receivedAt,
-                    'outcome' => 'aborted',
-                    'abort_reason' => 'session_close',
-                    'close_source' => 'server_session_close',
-                ]);
-            }
-
-            Counters::seat($e->seatRef, 'session_close_orphans', $orphans->count());
-            $this->recordCallCloses($e, false, $orphans->count());
-
             $update += [
                 'turn_open' => false,
                 'turn_close_source' => 'session_close',
@@ -321,25 +294,6 @@ class Projector
                 'last_turn_tool_calls' => null,
                 'last_turn_failed_calls' => null,
             ];
-        }
-
-        // Every call of the session still open with NO turn open is closed too: § 4.3 says a
-        // `session.end` clears `T`, `C` and `S`, and a call the boundary reap should have closed
-        // on the wire is the `session_close_orphans` case whether or not a turn was open.
-        if (! $turnOpen) {
-            $orphans = DB::table('calls')
-                ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('closed_at')
-                ->when($resumed, $beforeExit)->whereNotIn('call_id', $carried)
-                ->update([
-                    'closed_at' => $e->eventTime,
-                    'closed_received_at' => $e->receivedAt,
-                    'outcome' => 'aborted',
-                    'abort_reason' => 'session_close',
-                    'close_source' => 'server_session_close',
-                ]);
-
-            Counters::seat($e->seatRef, 'session_close_orphans', $orphans);
-            $this->recordCallCloses($e, false, $orphans);
         }
 
         // Seat-wide, not by `session_ref`: after a second `/clear` a carried row's `session_ref` still
@@ -380,6 +334,7 @@ class Projector
                     ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('resolved_at')
                     ->when($resumed, $beforeExit),
                 $e->eventTime,
+                $e->receivedAt,
                 'session_ended',
                 'session_end',
             );
@@ -400,8 +355,7 @@ class Projector
      *
      * ⚠ THE SERVER-CLOSE BRANCH HAS THREE WRITERS AND THIS IS ONLY ONE OF THEM. The other two are
      * the sweeper's orphan close and its offline quiescence (§ 4.6), which record the same `false`
-     * from `App\Sweep\Sweep`. That is why this is a shared helper rather than an inline call: one
-     * predicate, one branch, three sites, no third spelling of the meaning.
+     * from `App\Sweep\Sweep`.
      */
     private function recordCallCloses(FoldEvent $e, bool $byWire, int $count): void
     {
@@ -409,27 +363,28 @@ class Projector
     }
 
     /**
-     * § 4.4's activity exit: the waiting session's next activity event resolves its request — and
-     * a `session.start` of ANY session on the seat resolves every request still open on it.
+     * § 4.4's activity exit: a session's end resolves its own request, and a `session.start` that can
+     * follow a killed harness (`RESTART_SOURCES`) resolves every request still open on the seat.
      *
-     * ⛔ SESSION-SCOPED, WITH ONE STATED EXCEPTION (card#9527, seat ruling in comment 10579). A seat
-     * running two terminals is two agents, so work in session B is not session A's status update,
-     * and D1 § 6.2's rule that nothing about one session is inferred from another's events holds.
-     * The exception is a session STARTING: a harness killed while waiting sends no `SessionEnd`,
-     * and the next thing the seat ever says about it is a new session — which is when the operator
-     * restarted it. Without the exception that wait would have no exit at all.
+     * ⛔ THE START IS SEAT-WIDE BECAUSE A KILLED HARNESS SENDS NO `SessionEnd`: the next thing the seat
+     * ever says about it is a session starting, under the same id or a new one, and without this that
+     * wait would have no exit at all. A second terminal opening on the seat reads the same, so it ends
+     * the first terminal's wait too.
      *
      * "BEFORE" IS ON THE SEAT CLOCK, the request's own `opened_at` against the event's
      * `event_time` — one seat, one clock, so no skew enters the comparison. Strictly before: an
      * event stamped in the same millisecond as the request is not evidence the wait is over.
      *
      * NO `applied_*` TRIPLE IS WRITTEN, the same as the session close above: this is an INFERENCE,
-     * and the reporter's own `attention.resolved` — which for an ordinary approval is emitted right
-     * after the `tool.end` that lands here first — relabels the row through `attentionResolved()`'s
-     * ordinary LWW path. An observation overrides an inference (D1 § 12.5).
+     * and a reporter's own `attention.resolved` arriving after it relabels the row through
+     * `attentionResolved()`'s ordinary LWW path. An observation overrides an inference (D1 § 12.5).
      */
     private function resolveOnSeatActivity(FoldEvent $e): void
     {
+        if ($e->kind === 'session.start' && ! in_array($e->enum('source'), self::RESTART_SOURCES, true)) {
+            return;
+        }
+
         $open = DB::table('attention_requests')
             ->where('seat_ref', $e->seatRef)->whereNull('resolved_at')
             ->where('opened_at', '<', $e->eventTime);
@@ -441,23 +396,33 @@ class Projector
                 ->where('seat_ref', $e->seatRef)->where('session_id', $e->sessionId)->value('id'));
         }
 
-        $this->resolveRequests($e->seatRef, $open, $e->eventTime, 'seat_activity', 'server_seat_activity');
+        $this->resolveRequests($e->seatRef, $open, $e->eventTime, $e->receivedAt, 'seat_activity', 'server_seat_activity');
     }
 
     /**
      * The one write-site for a SERVER-side resolution — the session close and the seat-activity
      * exit — so the `waited_ms` arithmetic and § 7.2's `attention_long_wait` count are stated once.
      * The wire's resolution has its own path (`attentionResolved()`), because it carries the
-     * reporter's `waited_ms` and the LWW triple; it counts the long wait through the same helper.
+     * reporter's `waited_ms` and the LWW triple; it counts the long wait and renews the helpers through the
+     * same two helpers.
      */
     private function resolveRequests(
         int $seatRef,
         Builder $open,
         string $at,
+        string $receivedAt,
         string $resolution,
         string $source,
     ): void {
-        foreach ($open->get(['id', 'opened_at']) as $request) {
+        $requests = $open->get(['id', 'opened_at', 'opened_received_at']);
+
+        if ($requests->isEmpty()) {
+            return;
+        }
+
+        $lastWait = SignOfLife::lastWait($seatRef);
+
+        foreach ($requests as $request) {
             $waited = max(0, Clock::toMs($at) - Clock::toMs($request->opened_at));
 
             DB::table('attention_requests')->where('id', $request->id)->update([
@@ -468,7 +433,44 @@ class Projector
             ]);
 
             $this->countLongWait($seatRef, $waited);
+            $this->renewHelpersAfterAWait($seatRef, $request, $receivedAt, $lastWait);
         }
+    }
+
+    /**
+     * A request's FIRST resolution gives the seat's helpers an hour from its receipt: the end of a wait is the
+     * last thing the server heard about them. It covers what a hold of the sweep's left, which can be a minute,
+     * and it is how a rebuild, which runs no sweep, reaches the ceiling the live row has (§ 6.6).
+     *
+     * Only a helper with a sign of life since the wait BEFORE this one, so `$lastWait` is read before the
+     * resolution is written. And only one the floor had during this wait:
+     *   - its ceiling had not passed when the request arrived. A replay finds a helper open that the sweep had
+     *     let go before then;
+     *   - it is open, or the seat closed it during the wait. The sweep had moved that row's ceiling past its
+     *     close and a replay had not, and the Stats count to the earlier of the two. One the SERVER let go
+     *     keeps its ceiling, which `Collector::LOOKBACK_MS` needs within an hour of that close.
+     *
+     * `closed_at >= opened_at` changes no figure. It keeps the read to the calls closed since the request.
+     *
+     * @param  object  $request  the request as it was before its resolution
+     * @param  object{began: string, ended: string}|null  $lastWait
+     */
+    private function renewHelpersAfterAWait(int $seatRef, object $request, string $receivedAt, ?object $lastWait): void
+    {
+        $helpers = DB::table('calls')
+            ->where('seat_ref', $seatRef)->where('is_dispatch', true)
+            ->where('orphan_due_at', '>=', $request->opened_received_at)
+            ->where(fn (Builder $had) => $had
+                ->whereNull('closed_at')
+                ->orWhere(fn (Builder $closed) => $closed
+                    ->where('closed_at', '>=', $request->opened_at)
+                    ->whereNotIn('close_source', ServerClose::GUESSES)))
+            ->get(['id', 'call_id', 'opened_at']);
+
+        ServerClose::putOff(
+            SignOfLife::since($lastWait, $seatRef, $helpers),
+            Clock::fromMs(Clock::toMs($receivedAt) + self::ORPHAN_DISPATCH_MS),
+        );
     }
 
     /** § 7.2's `attention_long_wait` — counted on a request's FIRST resolution only. */
@@ -483,7 +485,7 @@ class Projector
 
     private function turnStart(FoldEvent $e): void
     {
-        $ref = $this->sessionRef($e);
+        $ref = $this->ensureSession($e);
         $row = DB::table('sessions')->where('id', $ref)->first();
 
         // Out-of-order, § 10.2. A `turn.start` older than the turn record already stored must not
@@ -510,7 +512,10 @@ class Projector
             // card#9416: the session's console URL, as of its NEWEST turn. Written on every newest
             // turn, `null` included: the reporter sends `null` when the bridge has ended, and that
             // must take the link away.
-            $update['console_url'] = $this->consoleUrl($e);
+            //
+            // ⛔ THE PATTERN IS CHECKED HERE, BEFORE THE STORE: the value becomes an `href` on the
+            // drill-down, and the ingest refuses a byte bound and never a pattern (D1 § 12.1 step 10).
+            $update['console_url'] = $e->conforming('console_url', Wire::CONSOLE_URL);
         }
 
         if (! $superseded) {
@@ -529,19 +534,6 @@ class Projector
 
         DB::table('sessions')->where('id', $ref)->update($update);
         $this->touchApplied($ref, $e);
-    }
-
-    /**
-     * D1 § 6.3's `console_url`, or `null`. ⛔ THE PATTERN IS CHECKED HERE, BEFORE THE STORE, because
-     * nothing upstream does: the ingest refuses a byte bound and never a pattern (§ 12.1 step 10), and
-     * the value becomes an `href` on the drill-down. A value that fails it is not stored and is
-     * counted (`format_refused.console_url`, D2 § 7.2) — a conforming reporter drops it first, so a
-     * count here is a reporter that does not, or a value that did not come from one. It is the case
-     * `FoldEvent::conforming()` was generalised from (card#9346), and it goes through it.
-     */
-    private function consoleUrl(FoldEvent $e): ?string
-    {
-        return $e->conforming('console_url', Wire::CONSOLE_URL);
     }
 
     /**
@@ -565,9 +557,9 @@ class Projector
             return;
         }
 
-        // `sessionRef()` re-opens a session the server closed. One the seat itself ended stays ended,
-        // and a turn left open in it would come back with a later resume.
-        DB::table('sessions')->where('id', $this->sessionRef($e))->whereNull('ended_at')->update([
+        // `ensureSession()` re-opens a session the server closed. One the seat itself ended stays
+        // ended, and a turn left open in it would come back with a later resume.
+        DB::table('sessions')->where('id', $this->ensureSession($e))->whereNull('ended_at')->update([
             'turn_open' => true,
             'turn_close_source' => null,
             'updated_at' => $e->receivedAt,
@@ -576,7 +568,7 @@ class Projector
 
     private function turnEnd(FoldEvent $e): void
     {
-        $ref = $this->sessionRef($e);
+        $ref = $this->ensureSession($e);
         $row = DB::table('sessions')->where('id', $ref)->first();
 
         // AT-D2-11: "a superseded `turn.end` must not overwrite a newer one" — guarded on the time
@@ -588,9 +580,7 @@ class Projector
             return;
         }
 
-        $endReason = $e->enum('end_reason', [
-            'stop_hook', 'api_error', 'session_cleared', 'session_ended',
-        ]);
+        $endReason = $e->enum('end_reason');
 
         $aborted = Wire::field($e->data, 'aborted_call_ids') ?? [];
 
@@ -624,11 +614,7 @@ class Projector
         if ($endReason === 'api_error') {
             $update['stalled_since'] = $e->eventTime;
             $update['stalled_cleared_by'] = null;
-            $update['api_error_type'] = $e->enum('api_error_type', [
-                'rate_limit', 'overloaded', 'server_error', 'authentication_failed',
-                'billing_error', 'invalid_request', 'model_not_found', 'max_output_tokens',
-                'oauth_org_not_allowed', 'account_on_hold', 'unknown', 'unrecognised',
-            ]);
+            $update['api_error_type'] = $e->enum('api_error_type');
         }
 
         // A SESSION CLOSE NEWER THAN THIS EVENT HAS ALREADY BEEN APPLIED (card#11561), so in order
@@ -682,12 +668,12 @@ class Projector
         $call = $this->call($e->seatRef, $callId);
 
         $open = [
-            'session_ref' => $e->sessionId === null ? null : $this->sessionRef($e),
+            'session_ref' => $e->sessionId === null ? null : $this->ensureSession($e),
             'tool_name' => $e->conforming('tool_name', Wire::TOOL_NAME, Wire::INVALID_TOOL_NAME),
             'descriptor' => $e->str('descriptor', 200),
             'descriptor_truncated' => (bool) Wire::field($e->data, 'descriptor_truncated'),
             'purpose' => $e->str('purpose', 120),
-            'agent_scope' => $e->enum('agent_scope', ['main', 'subagent']),
+            'agent_scope' => $e->enum('agent_scope'),
             'parent_call_id' => $e->conforming('parent_call_id', Wire::ULID),
             'harness_call_ref' => $e->conforming('harness_call_ref', Wire::HARNESS_CALL_REF),
             'synthesized' => (bool) Wire::field($e->data, 'synthesized'),
@@ -697,13 +683,19 @@ class Projector
 
         $open['is_dispatch'] = in_array($open['tool_name'], self::DISPATCH_TOOLS, true);
 
-        // § 4.7's MATERIALIZED due-time, written onto the row when the fact opens — so the sweeper
-        // is one indexed range scan, and so that changing the constant later does not retroactively
-        // rewrite history. Measured from `received_at`: a timeout is a statement about how long WE
-        // have waited, and a +10-minute skewed seat's calls must not expire on arrival.
+        // § 4.7's MATERIALIZED due-time, written onto the row by the fold — so the sweeper is one
+        // indexed range scan, and so that changing the constant later does not retroactively
+        // rewrite history. An ordinary call keeps the one written here; a dispatch's is renewed below,
+        // by each command its helper starts, and by a wait for a person (`SignOfLife`). Measured from
+        // `received_at`: a timeout is a statement about how long WE have waited, and a +10-minute
+        // skewed seat's calls must not expire on arrival.
         $open['orphan_due_at'] = Clock::fromMs(
             Clock::toMs($e->receivedAt) + ($open['is_dispatch'] ? self::ORPHAN_DISPATCH_MS : self::ORPHAN_ORDINARY_MS)
         );
+
+        if ($open['parent_call_id'] !== null) {
+            $this->helperStartedACommand($e, $open['parent_call_id']);
+        }
 
         if ($call === null) {
             DB::table('calls')->insert($open + [
@@ -737,6 +729,86 @@ class Projector
         $this->touchCallApplied($call->id, $e);
     }
 
+    /**
+     * A helper's command names the dispatch call it runs under, and its start is the one signal every working
+     * helper sends. It renews an open dispatch's ceiling, which therefore measures silence (§ 4.7), and it puts
+     * back a helper the server let go on a guess (§ 6.5). A call the SEAT closed stays closed, with its ceiling:
+     * a command folded after the helper's stop must not bring it back.
+     *
+     * The new ceiling is counted from the command's receipt, so a rebuild reaches the same one: it runs no sweep,
+     * so it finds open a row the sweep had closed, and only renews it (§ 6.6). The one close of the server's a
+     * replay does make is `server_session_close`, which no command undoes.
+     */
+    private function helperStartedACommand(FoldEvent $e, string $dispatchCallId): void
+    {
+        $dispatch = $this->call($e->seatRef, $dispatchCallId);
+
+        if ($dispatch === null) {
+            return;
+        }
+
+        $ceiling = Clock::fromMs(Clock::toMs($e->receivedAt) + self::ORPHAN_DISPATCH_MS);
+
+        if ($dispatch->closed_at === null) {
+            DB::table('calls')->where('id', $dispatch->id)->update(['orphan_due_at' => $ceiling]);
+        } elseif (in_array($dispatch->close_source, ServerClose::GUESSES, true)) {
+            $this->putHelperBack($e->seatRef, $dispatch, $ceiling);
+        }
+    }
+
+    /**
+     * @param  object  $dispatch  the `calls` row of a dispatch the server closed on a guess
+     */
+    private function putHelperBack(int $seatRef, object $dispatch, string $ceiling): void
+    {
+        // The absence, for the Stats, on the server's clock: the reopened row no longer says there was one.
+        // The floor let a silent helper go at its ceiling, and one whose agent went quiet at the sweep's
+        // close. It has the helper back now, not when an event that waited for the fold was received.
+        DB::table('helper_returns')->insert([
+            'seat_ref' => $seatRef,
+            'call_id' => $dispatch->call_id,
+            'left_at' => $dispatch->close_source === 'server_offline' ? $dispatch->closed_received_at : $dispatch->orphan_due_at,
+            'returned_at' => Clock::sql(now()),
+        ]);
+
+        ServerClose::reopen($dispatch->id, $ceiling);
+    }
+
+    /**
+     * A seat that was out of contact while it waited for a person is back, and so are the helpers quiescence closed
+     * during that wait: a waiting helper starts no command that would bring it back. The heartbeat is the one event
+     * a returning seat always sends.
+     *
+     * It is folded ahead of what the seat spooled meanwhile, so a helper that stopped during the outage is put back
+     * and then closed by its own stop. That close is not `server_offline`, so the next heartbeat leaves it closed.
+     */
+    private function putBackTheHelpersOfAWait(FoldEvent $e): void
+    {
+        $since = DB::table('attention_requests')
+            ->where('seat_ref', $e->seatRef)->whereNull('resolved_at')
+            ->min('opened_received_at');
+
+        if ($since === null) {
+            return;
+        }
+
+        $lost = DB::table('calls')
+            ->where('seat_ref', $e->seatRef)->where('is_dispatch', true)
+            ->where('close_source', 'server_offline')
+            ->where('closed_received_at', '>=', $since)
+            ->get(['id', 'call_id', 'opened_at', 'close_source', 'closed_received_at', 'orphan_due_at']);
+
+        if ($lost->isEmpty()) {
+            return;
+        }
+
+        $ceiling = Clock::fromMs(Clock::toMs($e->receivedAt) + self::ORPHAN_DISPATCH_MS);
+
+        foreach ($lost->whereIn('id', SignOfLife::since(SignOfLife::lastWait($e->seatRef), $e->seatRef, $lost)) as $dispatch) {
+            $this->putHelperBack($e->seatRef, $dispatch, $ceiling);
+        }
+    }
+
     private function toolEnd(FoldEvent $e): void
     {
         $callId = $e->conforming('call_id', Wire::ULID);
@@ -746,30 +818,21 @@ class Projector
         }
 
         $call = $this->call($e->seatRef, $callId);
-        $match = $e->enum('match', [
-            'harness_ref', 'sole_open', 'lifo_tool_name', 'agent_id', 'tombstone_ref',
-            'synthesized', 'reap',
-        ]);
+        $match = $e->enum('match');
 
         $close = [
             'closed_at' => $e->eventTime,
             'closed_received_at' => $e->receivedAt,
-            'outcome' => $e->enum('outcome', ['completed', 'failed', 'aborted']),
-            'abort_reason' => $e->enum('abort_reason', [
-                'session_cleared', 'session_ended', 'turn_boundary', 'api_error', 'interrupted',
-                'reporter_restart',
-            ]),
+            'outcome' => $e->enum('outcome'),
+            'abort_reason' => $e->enum('abort_reason'),
             'duration_ms' => $e->int('duration_ms'),
-            'duration_source' => $e->enum('duration_source', ['harness', 'index', 'none']),
+            'duration_source' => $e->enum('duration_source'),
             'match_kind' => $match,
         ];
 
         // SET rather than defaulted, so § 6.4's own `DEFAULT 'post_tool_use'` is the one home of
         // that default and this class does not carry a second copy of it.
-        $closeSource = $e->enum('close_source', [
-            'post_tool_use', 'post_tool_use_failure', 'reap_session_boundary',
-            'reap_turn_boundary', 'reap_reporter_restart', 'subagent_stop_hook',
-        ]);
+        $closeSource = $e->enum('close_source');
 
         if ($closeSource !== null) {
             $close['close_source'] = $closeSource;
@@ -786,7 +849,7 @@ class Projector
             DB::table('calls')->insert($close + [
                 'seat_ref' => $e->seatRef,
                 'call_id' => $callId,
-                'session_ref' => $e->sessionId === null ? null : $this->sessionRef($e),
+                'session_ref' => $e->sessionId === null ? null : $this->ensureSession($e),
                 'tool_name' => $toolName,
                 'is_dispatch' => in_array($toolName, self::DISPATCH_TOOLS, true),
                 'synthesized' => $match === 'synthesized',
@@ -816,7 +879,7 @@ class Projector
 
         if ($isLateCompletion) {
             $openedIn = $call->session_ref;
-            $arrivingIn = $e->sessionId === null ? null : $this->sessionRef($e);
+            $arrivingIn = $e->sessionId === null ? null : $this->ensureSession($e);
 
             // D1 § 12.5's CROSS-SESSION EXCLUSION (card #7337 Q2): the same close arriving under a
             // different `session_id` is REFUSED and the abort stands. It is not a late observation
@@ -877,7 +940,7 @@ class Projector
             DB::table('calls')->insert([
                 'seat_ref' => $e->seatRef,
                 'call_id' => $callId,
-                'session_ref' => $e->sessionId === null ? null : $this->sessionRef($e),
+                'session_ref' => $e->sessionId === null ? null : $this->ensureSession($e),
                 'tool_name' => 'Agent',
                 'is_dispatch' => true,
                 'opened_at' => $e->eventTime,
@@ -922,18 +985,12 @@ class Projector
         $close = [
             'closed_at' => $e->eventTime,
             'closed_received_at' => $e->receivedAt,
-            'outcome' => $e->enum('outcome', ['completed', 'failed', 'aborted']),
-            'abort_reason' => $e->enum('abort_reason', [
-                'session_cleared', 'session_ended', 'turn_boundary', 'api_error', 'interrupted',
-                'reporter_restart',
-            ]),
+            'outcome' => $e->enum('outcome'),
+            'abort_reason' => $e->enum('abort_reason'),
             'duration_ms' => $e->int('duration_ms'),
         ];
 
-        $closeSource = $e->enum('close_source', [
-            'post_tool_use', 'post_tool_use_failure', 'reap_session_boundary',
-            'reap_turn_boundary', 'reap_reporter_restart', 'subagent_stop_hook',
-        ]);
+        $closeSource = $e->enum('close_source');
 
         if ($closeSource !== null) {
             $close['close_source'] = $closeSource;
@@ -943,7 +1000,7 @@ class Projector
             DB::table('calls')->insert($close + [
                 'seat_ref' => $e->seatRef,
                 'call_id' => $callId,
-                'session_ref' => $e->sessionId === null ? null : $this->sessionRef($e),
+                'session_ref' => $e->sessionId === null ? null : $this->ensureSession($e),
                 'tool_name' => 'Agent',
                 'is_dispatch' => true,
             ] + $this->triple($e));
@@ -969,7 +1026,7 @@ class Projector
      * D1 § 6.15 — the reporter's word on whether a dispatch's subagent is working or idle
      * (card#12451, `docs/design/FLEET-STATE.md § 6.5`'s projection of `subagent.activity`).
      *
-     * ONE FACT ON ONE ROW, AND NOTHING ELSE. It writes `calls.activity_state` on the OPEN DISPATCH row
+     * ONE FACT ON ONE ROW, AND NOTHING ELSE. It writes `calls.activity_state` on the DISPATCH row
      * the event names and moves no seat state: `subagent.activity` is not in § 3.2's activity set
      * (`StateRecompute::ACTIVITY_KINDS`), feeds no rule-4 input and no badge, and a seat whose every
      * intern is idle is still `working` while a dispatch call is open (§ 4.8).
@@ -981,8 +1038,9 @@ class Projector
      * left where the call's own events put it: this event never touches `applied_*`, so it cannot
      * refuse them either (AT-D2-32's seventh seat, both directions).
      *
-     * AN EVENT NAMING NO OPEN DISPATCH PROJECTS NOTHING — a closed call, an ordinary call, or a
-     * `call_id` no row holds. It is stored, it is on the drill-down's timeline, and no row is
+     * AN EVENT NAMING NO DISPATCH THE SEAT STILL HOLDS OPEN PROJECTS NOTHING — a call the seat closed, an
+     * ordinary call, or a `call_id` no row holds. A dispatch the SERVER closed on a guess does take it: a helper
+     * that resumes reports `working` just before the command that brings it back, and does not repeat it. It is stored, it is on the drill-down's timeline, and no row is
      * created: an upsert here would put an intern on the floor that no `tool.start` or spawn ever
      * opened (AT-D2-32's fourth RED). No counter is minted for it — the lost `tool.start` it implies
      * is already `seq_gap`'s or `lossy`'s business.
@@ -995,10 +1053,11 @@ class Projector
             return;
         }
 
-        $state = $e->enum('activity_state', KindRegistry::KINDS['subagent.activity']['enums']['activity_state']['members']);
+        $state = $e->enum('activity_state');
         $call = $this->call($e->seatRef, $callId);
 
-        if ($state === null || $call === null || $call->closed_at !== null || ! $call->is_dispatch) {
+        if ($state === null || $call === null || ! $call->is_dispatch
+            || ($call->closed_at !== null && ! in_array($call->close_source, ServerClose::GUESSES, true))) {
             return;
         }
 
@@ -1022,7 +1081,7 @@ class Projector
 
     private function compactionStart(FoldEvent $e): void
     {
-        $ref = $this->sessionRef($e);
+        $ref = $this->ensureSession($e);
 
         // § 4.8: `compaction.start` refreshes `last_activity_*` — it IS activity, § 3.2 — and sets
         // this column; it mints NO activity state. A compaction is the harness reclaiming context,
@@ -1051,7 +1110,7 @@ class Projector
 
     private function compactionEnd(FoldEvent $e): void
     {
-        $ref = $this->sessionRef($e);
+        $ref = $this->ensureSession($e);
 
         DB::table('sessions')->where('id', $ref)->update([
             'compaction_open_since' => null,
@@ -1082,7 +1141,7 @@ class Projector
             'context_used_pct' => Wire::field($e->data, 'used_pct'),
             'context_used_tokens' => $e->int('used_tokens'),
             'context_total_tokens' => $e->int('total_tokens'),
-            'context_source' => $e->enum('used_pct_source', ['harness', 'computed']),
+            'context_source' => $e->enum('used_pct_source'),
             'context_sampled_at' => $e->eventTime,
             'context_sampled_received_at' => $e->receivedAt,
             'model_label' => $e->str('model_label', 48),
@@ -1095,7 +1154,7 @@ class Projector
      *
      * ⛔ IT RESOLVES NO SESSION ROW, AND THAT IS THE DESIGN (D2 § 6.5, design review r5). The event carries
      * the TRIGGERING record's `session_id` — for a boundary emit the session the reporter just closed — and
-     * `sessionRef()` reopens a session the server holds closed by `inferred_silence`: the reporter's own
+     * `ensureSession()` reopens a session the server holds closed by `inferred_silence`: the reporter's own
      * boundary `null` would reopen the session it reports the end of, a phantom open session with
      * `session_reopened` counted on every silence close.
      *
@@ -1133,7 +1192,7 @@ class Projector
             return;
         }
 
-        $sessionRef = $e->sessionId === null ? null : $this->sessionRef($e);
+        $sessionRef = $e->sessionId === null ? null : $this->ensureSession($e);
 
         if (DB::table('attention_requests')
             ->where('seat_ref', $e->seatRef)->where('request_id', $requestId)->exists()) {
@@ -1155,13 +1214,10 @@ class Projector
             'seat_ref' => $e->seatRef,
             'session_ref' => $sessionRef,
             'request_id' => $requestId,
-            'source' => $e->enum('source', ['permission_request_hook', 'notification_hook']),
-            'notification_kind' => $e->enum('notification_kind', [
-                'permission_required', 'input_awaited', 'elicitation',
-            ]),
+            'source' => $e->enum('source'),
+            'notification_kind' => $e->enum('notification_kind'),
             'call_id' => $e->conforming('call_id', Wire::ULID),
-            // NO CEILING IS MATERIALIZED (card#9527). The request stays open until the seat says
-            // something: § 4.4's exits are all events, and none of them is a clock.
+            // NO CEILING IS MATERIALIZED: § 4.4's exits are all events, and none of them is a clock.
             'opened_at' => $e->eventTime,
             'opened_received_at' => $e->receivedAt,
         ] + $this->triple($e));
@@ -1184,8 +1240,9 @@ class Projector
             // `attention.resolved`, so the row cannot be created here without inventing two enum
             // values — and § 7.2 has no counter for the case, so it cannot even be counted without
             // inventing vocabulary. Nothing is written. The state is still BOUNDED, which is why
-            // this is a hole and not a trapdoor: when the request lands it opens `blocked`, and the
-            // seat's next activity event or the session close resolves it. See the PR body.
+            // this is a hole and not a trapdoor: when the request lands it opens `blocked`, and it
+            // ends on another resolution from the reporter, on the session's end, or on a session of the
+            // seat starting (`resolveOnSeatActivity()`).
             return;
         }
 
@@ -1201,24 +1258,23 @@ class Projector
         $waited = $e->int('waited_ms')
             ?? max(0, Clock::toMs($e->eventTime) - Clock::toMs($request->opened_at));
 
+        $lastWait = $request->resolved_at === null ? SignOfLife::lastWait($e->seatRef) : null;
+
         DB::table('attention_requests')->where('id', $request->id)->update([
             'resolved_at' => $e->eventTime,
-            'resolution' => $e->enum('resolution', [
-                'granted', 'denied', 'human_input', 'session_ended', 'timeout',
-            ]),
-            'resolution_source' => $e->enum('resolution_source', [
-                'permission_denied_hook', 'call_close', 'user_prompt_submit', 'session_end', 'timeout',
-            ]),
+            'resolution' => $e->enum('resolution'),
+            'resolution_source' => $e->enum('resolution_source'),
             'waited_ms' => $waited,
             'applied_event_time' => $e->eventTime,
             'applied_seq_epoch' => $e->seqEpoch,
             'applied_seq' => $e->seq,
         ]);
 
-        // A RELABEL IS NOT A SECOND WAIT: the long wait is counted on the request's first
-        // resolution, whichever path wrote it.
+        // A RELABEL IS NOT A SECOND WAIT: the long wait is counted, and the helpers' hour starts, on the
+        // request's first resolution, whichever path wrote it.
         if ($request->resolved_at === null) {
             $this->countLongWait($e->seatRef, $waited);
+            $this->renewHelpersAfterAWait($e->seatRef, $request, $e->receivedAt, $lastWait);
         }
     }
 
@@ -1305,13 +1361,9 @@ class Projector
             // so a value off the pattern — a non-ASCII one would fail the ASCII column and take the
             // whole heartbeat with it (card#9346) — reaches the column as `null` and is counted
             // `format_refused.<field>`. The pattern is `Slug::AGENT_NAME`, which carries D1 § 6.14's
-            // 48 B bound; the check's member set is READ from the ingest's registry, not restated
-            // here — `EventSchemaDriftTest` holds that registry to D1 § 6.14.
+            // 48 B bound.
             'protocol_agent_name' => $e->conforming('protocol_agent_name', Slug::AGENT_NAME),
-            'protocol_agent_name_check' => $e->enum(
-                'protocol_agent_name_check',
-                KindRegistry::KINDS['reporter.heartbeat']['enums']['protocol_agent_name_check']['members'],
-            ),
+            'protocol_agent_name_check' => $e->enum('protocol_agent_name_check'),
             // card#11144: the roster entry's ROLE the reporter relays (D1 § 3.1), last heartbeat's
             // value verbatim under the same rules as the pair above — heartbeat-only, an omitted key
             // writes `null`, and the name's own slug pattern and bound hold it (D1 § 6.14).
@@ -1319,12 +1371,9 @@ class Projector
             // card#12239: the seat's DECLARED roundtable name and its check against the same config's
             // `cross_project.identity` (D1 § 3.1's *`roundtable_agent_name`*), under exactly the rules
             // of the name pair above — heartbeat-only, an omitted key writes `null`, the name's slug
-            // pattern and bound hold it, and the check's member set is read from the registry.
+            // pattern and bound hold it.
             'roundtable_agent_name' => $e->conforming('roundtable_agent_name', Slug::AGENT_NAME),
-            'roundtable_agent_name_check' => $e->enum(
-                'roundtable_agent_name_check',
-                KindRegistry::KINDS['reporter.heartbeat']['enums']['roundtable_agent_name_check']['members'],
-            ),
+            'roundtable_agent_name_check' => $e->enum('roundtable_agent_name_check'),
             'board_user_declared' => $boardUser,
             'board_fingerprint_declared' => $boardUser === null ? null : $fingerprint,
             'reporter_uptime_s' => $e->int('uptime_s'),
@@ -1345,15 +1394,20 @@ class Projector
             'selftest_failed' => json_encode($failed),
             'reporter_degraded' => json_encode(Wire::field($e->data, 'degraded') ?? []),
         ]);
+
+        // After the write above: a seat back with its reporting off gets none.
+        $this->putBackTheHelpersOfAWait($e);
     }
 
     // ── shared ───────────────────────────────────────────────────────────────────────────────
 
     /**
-     * The session row for this event, created if the events that would have opened it have not
-     * arrived. § 6.4 makes `started_at` nullable exactly for this: "null if never seen".
+     * The id of this event's session row, WRITING the row where the event calls for it. It is created
+     * if the events that would have opened it have not arrived — § 6.4 makes `started_at` nullable
+     * exactly for this: "null if never seen" — and a closed one is re-opened by an event that
+     * disproves the close, counting `session_reopened` when the close was `inferred_silence`.
      */
-    private function sessionRef(FoldEvent $e): int
+    private function ensureSession(FoldEvent $e): int
     {
         $existing = DB::table('sessions')
             ->where('seat_ref', $e->seatRef)->where('session_id', $e->sessionId)

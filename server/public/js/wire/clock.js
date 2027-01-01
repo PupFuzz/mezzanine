@@ -4,11 +4,9 @@
  * (`local-times.js` rewrites each `<time data-utc>` the server emitted).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⚠ HOISTED AT ITS SECOND CALLER (card#8300), not at its Nth. `lobby/lobby-model.js` wrote this
- * for card#7341; `coord/coord-model.js` needs exactly it, and a second copy of one behaviour is
- * a defect rather than a style choice — the first thing two copies do is agree with each other
- * until one of them is edited. Anything a third screen needs of the wire's clock belongs here
- * too rather than beside it.
+ * ⚠ ONE COPY. The lobby, the drill-down and the age readouts import it from here: a second copy of one
+ * behaviour is a defect rather than a style choice — the first thing two copies do is agree with each
+ * other until one of them is edited. Anything another screen needs of the wire's clock belongs here too.
  *
  * ⛔ THE VIEWER'S BROWSER ZONE, AND NOTHING ELSE (card#9446, the operator's ruling of 2026-09-14).
  * Storage and the wire stay UTC; the server emits UTC only; the zone an instant is SHOWN in is
@@ -27,33 +25,46 @@
 
 import { wireMs } from './duration.js';
 
-/** One formatter per zone: the floor re-renders its stamps every second. */
+/** The fields each reading of an instant is made of, by name. */
+const FIELDS = {
+    stamp: {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+        timeZoneName: 'shortOffset',
+    },
+    calendar: {
+        weekday: 'short',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    },
+};
+
+/** One formatter per reading and zone: the floor re-renders its stamps every second. */
 const formatters = new Map();
 
-function parts(ms, zone) {
-    const key = zone ?? '';
+function read(fields, ms, zone) {
+    const key = `${fields} ${zone ?? ''}`;
     let format = formatters.get(key);
 
     if (format === undefined) {
-        format = new Intl.DateTimeFormat('en-GB', {
-            timeZone: zone,
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hourCycle: 'h23',
-            timeZoneName: 'shortOffset',
-        });
+        format = new Intl.DateTimeFormat('en-GB', { timeZone: zone, ...FIELDS[fields] });
         formatters.set(key, format);
     }
 
-    const out = {};
+    return Object.fromEntries(format.formatToParts(new Date(ms)).map(({ type, value }) => [type, value]));
+}
 
-    for (const { type, value } of format.formatToParts(new Date(ms))) {
-        out[type] = value;
-    }
+function parts(ms, zone) {
+    const out = read('stamp', ms, zone);
 
     // ICU writes a zero offset `GMT` or `GMT+0`; it is UTC, and the server's own label says so.
     out.zone = /^GMT(\+0)?$/.test(out.timeZoneName) ? 'UTC' : out.timeZoneName;
@@ -80,10 +91,15 @@ function parts(ms, zone) {
 export function clockTime(wireTime, zone) {
     const ms = wireMs(wireTime);
 
-    if (ms === null) {
-        return null;
-    }
+    return ms === null ? null : clockTimeAt(ms, zone);
+}
 
+/**
+ * `clockTime()`'s form for an instant the page read off the browser's own clock, which no wire value carries.
+ *
+ * @param {number} ms milliseconds since the epoch
+ */
+export function clockTimeAt(ms, zone) {
     const p = parts(ms, zone);
 
     return `${p.hour}:${p.minute}:${p.second}`;
@@ -115,4 +131,27 @@ export function dateTimeLabel(wireTime, zone) {
  */
 export function zoneLabel(ms, zone) {
     return parts(ms, zone).zone;
+}
+
+/**
+ * An instant as a calendar says it in the viewer's zone, for the words of a chart — `{weekday: 'Sat', day: '27',
+ * month: 'Dec', year: '2026', hour: '14', minute: '05'}`. A date with no time (`2026-12-14`, a day the server named) is
+ * the same day in every zone: it is read here at midnight in `UTC`.
+ *
+ * @param {number} ms milliseconds since the epoch
+ */
+export function calendarParts(ms, zone) {
+    const { weekday, day, month, year, hour, minute } = read('calendar', ms, zone);
+
+    return { weekday, day, month, year, hour, minute };
+}
+
+/** The IANA name of the viewer's zone, for the one read that groups by the viewer's own days (`GET /api/stats/series`). */
+export function viewerZone() {
+    return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+/** An instant as the wire writes it (`rfc3339_ms`, D2 § 8.2.1), for a request that names one. */
+export function wireAt(ms) {
+    return new Date(ms).toISOString();
 }

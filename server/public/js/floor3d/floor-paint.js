@@ -19,7 +19,9 @@
  *
  * ⛔ THE CAMERA IS `OrbitControls`, READING THE POINTER ITSELF (the operator's Q2 answer; `FLOOR.md` § 4.5): left-drag or
  * one finger turns, right-drag or two fingers pan ALONG THE FLOOR, the wheel and a pinch dolly, within `limits()` as
- * `view-limits.js`'s `configureControls()` sets them — recomputed on a resize. An Alt + left-drag is taken from the
+ * `view-limits.js`'s `configureControls()` sets them — recomputed on a resize and on a change of the floor's own
+ * size, each of which fits the floor again while nothing the viewer did has moved the view since it was last fitted; the
+ * slip of a click or a tap, less than a drag (`DRAG_SLOP_PX`), is no such move. An Alt + left-drag is taken from the
  * controls before they see it (`stage-gestures.js`): its vertical movement raises or lowers the eye
  * (`camera-acts.js`'s `rise()`). After every update the camera is held in the office by `view-limits.js`'s
  * `confineControls()` — the one clamp, which the keys' acts, the rise and a label's focus reach through the same
@@ -44,7 +46,7 @@
  * surround: frame, leaves, opening and call plates) before any wall, piece of furniture or part of the room calls the page's `ride` once; a
  * body or a bird in front of it does not stand in the way, as the 2-D floor's walkers let the pointer through. Its
  * keyboard route is `floor-labels.js`'s button. The ride's cab is the 2-D floor's — `floor/cab-paint.js`'s `paintCab()`,
- * handed on as the 2-D painter hands it — and the ride's leaves are drawn by `room-doors.js` from `scene.ride`.
+ * handed on as the 2-D painter hands it — and the ride's leaves are drawn by `room-doors.js` from the page's `rideNow`.
  *
  * ⛔ THE CLOCK (plan § 3.5) is `body-paint.js`'s and the CUT-AWAY (plan § 3.7) `room-paint.js`'s; each states its rule.
  *
@@ -82,7 +84,7 @@ import { CSS2DRenderer } from '../vendor/three/examples/jsm/renderers/CSS2DRende
 import { configureControls, confineControls, limits } from './view-limits.js';
 import { SHORTCUTS, cameraActs } from './camera-acts.js';
 import { PLACEHOLDER, createFurniture, loadKitMap } from './furniture.js';
-import { floorLabels } from './floor-labels.js';
+import { floorLabels, middleOf } from './floor-labels.js';
 import { frameLoop } from './frame-loop.js';
 import { floorRoom } from './room-paint.js';
 import { floorBodies } from './body-paint.js';
@@ -96,6 +98,7 @@ import { stageGestures } from './stage-gestures.js';
 import { inspectFloor } from './floor-inspect.js';
 import { floorWorld } from '../floor/floor-world.js';
 import { cabTheme, paintCab } from '../floor/cab-paint.js';
+import { tapHeld } from '../wire/camera-gestures.js';
 
 /**
  * The 3-D floor's renderer.
@@ -170,28 +173,34 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     let character = null;
     /** the pose the clamp last held the camera at — the confinement's `prev` */
     let pose = null;
+    /** what the page is told of a camera that moved: that it did, and whether the keyboard's focus led it there */
+    let moved = null;
+    let turned = false;
+    let led = false;
+    /** whether the view follows the floor's fit: nothing the viewer did has moved it, past a click's slip, since it last stood there */
+    let fitted = true;
+    /** whether the pointer holds the controls, so that a change of theirs is the viewer's own and no coast's or limit's */
+    let steering = false;
+    /** whether the press held is a click or a tap still (`tapHeld()`): the slip it turns the view by is no move of the viewer's */
+    let tapping = null;
 
     /**
      * The world's limits over the stage, re-derived on every resize and every change of the floor's extent. The first
-     * stand the camera at the entry, so none are taken before the stage's size is reported; later ones leave it.
+     * stand the camera at the entry, so none are taken before the stage's size is reported; later ones leave it, but where
+     * `refit` asks for the entry they give.
      */
-    const reLimit = () => {
+    const reLimit = (refit) => {
         if (world === null || character === null || surface.width === 0) {
             return;
         }
 
-        const fresh = view === null;
+        const first = view === null;
 
         view = limits(world.extent, surface, character);
         configureControls(controls, view);
 
-        if (fresh) {
-            const { position, target } = view.entry;
-
-            controls.target.set(target.x, target.y, target.z);
-            camera.position.set(position.x, position.y, position.z);
-            controls.update();
-            pose = { eye: position, target };
+        if (first || refit) {
+            standAtEntry();
         }
     };
 
@@ -208,6 +217,19 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
         clamp,
         bounds: () => bounds,
     });
+
+    /** The camera at the entry pose, which is the fit; the confinement starts from there. */
+    const standAtEntry = () => {
+        pose = { eye: view.entry.position, target: view.entry.target };
+        acts.fit();
+        fitted = true;
+    };
+
+    /** The viewer moves the view — `byFocus` where the keyboard's focus leads it — so a resize leaves it where it is. */
+    const viewerMoves = (byFocus = false) => {
+        led = byFocus;
+        fitted = false;
+    };
 
     // ── the scene graph ────────────────────────────────────────────────────────────────────────
     const roomGroup = onTerm(new Group(), 'fixed');
@@ -247,7 +269,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     const cabPalette = () => art.themes[art.registry?.HOUSE_THEME]?.PALETTE?.elevator ?? null;
 
     // ── the parts, and the one frame ───────────────────────────────────────────────────────────
-    const room = floorRoom({ document, renderer, cssColour, reduce, wake: () => loop.wake(), failed: (ids) => hooks.failed(ids), room: roomGroup, walls: wallGroup, art: () => art, cabPalette });
+    const room = floorRoom({ document, renderer, cssColour, reduce, wake: () => loop.wake(), failed: (ids) => hooks.failed(ids), room: roomGroup, walls: wallGroup, art: () => art, cabPalette, ride: () => hooks.rideNow() });
     const bodies = floorBodies({
         document,
         creatures,
@@ -305,7 +327,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
     /**
      * One frame at `now`: the controls, the clamp, the cut-away, the bodies and their walkers' shade, the room's moving
-     * parts, the birds and the fish, drawn; when the next one is needed — the soonest any of them asks for.
+     * parts, the birds, the desks' props and the fish, drawn; when the next one is needed — the soonest any of them asks for.
      */
     const draw = (now) => {
         if (!alive) {
@@ -318,7 +340,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
         clamp();
 
         const tweening = room.cutaway(now, camera.position, controls.target);
-        const waits = [bodies.place(now), room.place(now), transients.place(now), swimStep(now)].filter((n) => n !== null);
+        const waits = [bodies.place(now), room.place(now), transients.place(now), labels?.step(now - paintAt) ?? null, swimStep(now)].filter((n) => n !== null);
 
         // a walker's shade under its body where this frame placed it
         shade.follow(bodies.foot);
@@ -330,13 +352,31 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
         markRenderer.render(markScene, camera);
         labels?.cull();
 
+        // told once the labels stand where the camera now sees them
+        if (turned) {
+            turned = false;
+            moved(null, led);
+        }
+
         return settling || tweening ? 0 : waits.length === 0 ? null : Math.min(...waits);
     };
 
     const loop = frameLoop(window, draw, { rested: () => room.rested() });
     const wake = loop.wake;
 
-    controls.addEventListener('change', wake);
+    controls.addEventListener('change', () => {
+        fitted = fitted && (!steering || tapping());
+        turned = true;
+        wake();
+    });
+    // A press alone moves nothing, so it is the change it makes that takes the view from the fit.
+    controls.addEventListener('start', () => {
+        led = false;
+        steering = true;
+    });
+    controls.addEventListener('end', () => {
+        steering = false;
+    });
 
     canvas.addEventListener('webglcontextlost', (event) => {
         event.preventDefault();
@@ -419,46 +459,66 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
         markRenderer.setSize(s.width, s.height);
         camera.aspect = s.width / s.height;
         camera.updateProjectionMatrix();
-        reLimit();
+        reLimit(fitted);
         wake();
     };
 
     return {
-        camera(screenIn) {
+        camera(screenIn, movedIn) {
             screen = screenIn;
+            moved = movedIn;
 
             return {
                 /** The camera an act left: the 3-D camera is the controls', so showing one is drawing a frame. */
                 show: () => {
+                    viewerMoves();
                     wake();
                 },
                 /** The camera a paint draws at: the controls' own, so the frame's is passed through untouched. */
                 current: (frameCamera) => frameCamera,
                 /** *Fit the floor*: the entry pose, re-derived for the stage as it stands. */
                 fit: () => {
+                    led = false;
+
                     if (view !== null) {
-                        acts.fit();
+                        standAtEntry();
                     }
 
                     wake();
                 },
+                /** A desk to the middle of what `inset` leaves of the stage; a key nothing is drawn under moves nothing. */
+                focus: (key, inset) => {
+                    const desk = world?.desks.find((drawn) => drawn.key === key);
+
+                    if (desk !== undefined) {
+                        viewerMoves();
+                        acts.lookAt(middleOf(desk.slab), inset);
+                        wake();
+                    }
+                },
+                /** The orbit is held to the room and not to its frame, so a card that goes leaves the view where it is. */
+                uncover: () => {},
                 resize: (s) => {
                     screen.resize(s);
                     resize(s);
                 },
                 /** The pointer on the stage: the controls', an Alt + left-drag the rise's, a click on the doorway the ride's. */
-                gestures: (stage) => stageGestures(stage, controls, {
-                    framed: () => view !== null,
-                    rise: (dy) => {
-                        acts.rise(dy);
-                        wake();
-                    },
-                    click: (clientX, clientY) => {
-                        if (hooks !== null && atDoorway(clientX, clientY)) {
-                            hooks.ride();
-                        }
-                    },
-                }),
+                gestures: (stage) => {
+                    tapping = tapHeld(stage);
+                    stageGestures(stage, controls, {
+                        framed: () => view !== null,
+                        rise: (dy) => {
+                            viewerMoves();
+                            acts.rise(dy);
+                            wake();
+                        },
+                        click: (clientX, clientY) => {
+                            if (hooks !== null && atDoorway(clientX, clientY)) {
+                                hooks.ride();
+                            }
+                        },
+                    });
+                },
                 keys: { acts, shortcuts: SHORTCUTS },
             };
         },
@@ -470,19 +530,15 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                 select: hooks.select,
                 link: hooks.link,
                 focused: (point, what) => {
-                    // Keyboard focus on a desk's name or the elevator: the target to it, the eye moved by the same vector
-                    // — the angles and the distance left as they are (plan § 3.6).
-                    const to = new Vector3(point.x, 0, point.z);
-
-                    camera.position.add(to.clone().sub(controls.target));
-                    controls.target.copy(to);
-                    controls.update();
-                    clamp();
+                    // Keyboard focus on a desk's name or the elevator (plan § 3.6).
+                    viewerMoves(true);
+                    acts.lookAt(point);
                     focusLine.textContent = `looking at ${what}`;
                     wake();
                 },
                 ride: hooks.ride,
-            });
+                failed: hooks.failed,
+            }, { characters: art.characters, props: art.props });
 
             /**
              * The scene a paint was asked for before the kit's kind map answered: the room is drawn whole, so until the
@@ -525,7 +581,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
                     if (extent === null || extent.w !== world.extent.w || extent.d !== world.extent.d) {
                         character = { w: art.characters.SCENE_W, h: art.characters.SCENE_H };
-                        reLimit();
+                        reLimit(fitted);
                     }
 
                     const at = window.performance.now();
@@ -545,6 +601,20 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     transients.paint(world, at);
                     labels.sync(world);
                     labels.riding((sceneIn.ride ?? null) !== null);
+                    wake();
+                },
+
+                /**
+                 * Another prop on the desks of work acts whose dwell has ended (§ 6.9), with no paint between: their labels'
+                 * pictures, and a frame, which starts the loop a moving one steps on. Before the kit has answered nothing is
+                 * drawn to put one on, and the age tick after the held scene's paint puts it there.
+                 */
+                swapProps(changes) {
+                    if (world === null) {
+                        return;
+                    }
+
+                    labels.swap(changes);
                     wake();
                 },
 

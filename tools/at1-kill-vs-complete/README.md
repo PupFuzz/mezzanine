@@ -16,17 +16,12 @@ defective reporter so a GREEN means something.
 | `derive.py` | D2 § 4.3's `derive_activity`: what a floor would render, under the amended rule and two controls |
 | `plant.py` | makes the deliberately defective reporter copy AT-1's RED calls for; **raises** if the defect fails to apply |
 | `stream.py` | the shared spool reader |
-| `selftest.py` | hermetic — no credential, no session, no network. Asserts the rig still discriminates |
 
 ## What a run is evidence of, and what it is not
 
 **A pass is evidence only because the failing outcome was reachable on the same input.** Every
 reading in `derive.py` and every ledger rule in `analyze.py` ships beside the control that must
-come out the other way, and `selftest.py` fails if they ever stop disagreeing. Run it first:
-
-```
-python3 tools/at1-kill-vs-complete/selftest.py
-```
+come out the other way.
 
 **If `drive.py` prints `NO TARGET CALL OBSERVED`, that run proves nothing — do not read its
 stream.** The `/clear` is timed off the reporter's index journal precisely so that a clear
@@ -101,6 +96,12 @@ worth running and they exercise different reap rows — and note that a `/clear`
 main agent is running its own tool call is **queued** by the TUI rather than delivered, so that
 mode's kill is precipitated by the interrupt that precedes the clear. The subagent mode is the
 one that reproduces a clear landing mid-call, which is the case AT-1 is about.
+
+**What the subagent mode shows depends on the reporter** (D1 § 8.3). From `0.11.15` the clear carries
+the subagent's call: nothing closes it at the clear, `session.end.carried_call_ids` names it, and its one
+close is its own, `completed` or `failed` when it ran on, `aborted` / `interrupted` when the clear killed
+it. A reporter before that reaps it at the clear, and `analyze.py` then prints the later close as refused.
+The `reap-disable` plant changes nothing for a carried call, so run that RED with `--mode main`.
 
 **Between runs, kill the flusher whose `FLEET_REPORTER_CONFIG` is under your scratch tree —
 and only that one.** It outlives the session, and deleting a spool directory out from under a

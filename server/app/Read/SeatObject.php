@@ -22,10 +22,12 @@ use Illuminate\Support\Facades\DB;
  *                              freeze with the thing it measures.
  *   `badges` / `badges_since`  `Badges::render()` / `Badges::since()`.
  *   `action` / `step` /        `SeatFacts::action()` / `::step()` / `::longestOpenCall()` / `::session()` /
- *   `longest_open_call` /      `::apiErrorType()` / `::blockedSince()` / `::openSubagents()` —
+ *   `longest_open_call` /      `::stall()` / `::blockedSince()` / `::noDataSince()` / `::openSubagents()` —
  *   `session` /                the same reads the fold's own version-bearing FINGERPRINT is
  *   `api_error_type` /         built from, so the wire object and the thing that decides
- *   `blocked_since` /          whether to emit it cannot disagree.
+ *   `stalled_since` /          whether to emit it cannot disagree.
+ *   `blocked_since` /
+ *   `delivery.no_data_since` /
  *   `subagents`
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -63,6 +65,7 @@ final class SeatObject
         $longest = SeatFacts::longestOpenCall($state);
         $session = SeatFacts::session($state);
         $subagents = SeatFacts::openSubagents($seatRef);
+        $stall = SeatFacts::stall($seatRef, (string) $state->activity_state);
         // § 8.2.1's `idle_nudge_after_s` (card#9418): the horizon this seat resolves to. The contract
         // recorded on the card makes it the RESOLVED per-seat value: a per-seat override where one
         // exists, else the install default, resolved on this side — this install has no per-seat
@@ -82,7 +85,8 @@ final class SeatObject
             'link_state' => (string) $state->link_state,
             'activity_state' => (string) $state->activity_state,
             'unknown_reason' => $state->unknown_reason,
-            'api_error_type' => SeatFacts::apiErrorType($seatRef, (string) $state->activity_state),
+            'api_error_type' => $stall?->api_error_type,
+            'stalled_since' => Clock::wire($stall?->stalled_since),
             'blocked_since' => Clock::wire(SeatFacts::blockedSince($state)),
             // card#9418: the server-clock instant the fold entered `idle`, null on every other
             // state — written on the edge by `StateRecompute`, published here as stored.
@@ -169,13 +173,7 @@ final class SeatObject
             'delivery' => [
                 'last_receipt_at' => Clock::wire($state->last_receipt_at),
                 'last_heartbeat_at' => Clock::wire($state->last_heartbeat_received_at),
-                // § 8.2.1: non-null ONLY when `link_state ∈ {stale, offline}`, and then equal to
-                // `last_receipt_at`. The condition is the whole content of the field — a
-                // `no_data_since` on a live seat would be a claim that data stopped when it did
-                // not.
-                'no_data_since' => in_array($state->link_state, ['stale', 'offline'], true)
-                    ? Clock::wire($state->last_receipt_at)
-                    : null,
+                'no_data_since' => Clock::wire(SeatFacts::noDataSince($state)),
                 'clock_skew_ms' => $state->clock_skew_ms === null ? null : (int) $state->clock_skew_ms,
                 'spool_lag_events' => $state->spool_lag_events === null ? null : (int) $state->spool_lag_events,
                 'oldest_unsent_age_s' => $state->oldest_unsent_age_s === null ? null : (int) $state->oldest_unsent_age_s,
@@ -229,17 +227,17 @@ final class SeatObject
     /**
      * The one seat, joined and built — the shape both the delta and the drill-down need.
      *
-     * @return array<string, mixed>|null null when the seat row is gone (never for a retired seat:
-     *                                   § 4.10's disappearance is a READ FILTER and this is not
-     *                                   it — this read is how the retirement's own delta and
-     *                                   `seat.retired` still carry the seat they announce)
+     * A retired seat is answered too: § 4.10's disappearance is a READ FILTER and this is not it — this
+     * read is how the retirement's own delta carries the seat it announces.
+     *
+     * @return array<string, mixed>
      */
-    public static function forSeatRef(int $seatRef, int $nowMs): ?array
+    public static function forSeatRef(int $seatRef, int $nowMs): array
     {
         $seat = SeatIdentity::byRef($seatRef);
 
         $state = DB::table('seat_state')->where('seat_ref', $seatRef)->first();
 
-        return $seat === null || $state === null ? null : self::build($seat, $state, $nowMs);
+        return self::build($seat, $state, $nowMs);
     }
 }

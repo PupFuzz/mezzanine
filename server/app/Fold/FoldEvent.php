@@ -3,6 +3,7 @@
 namespace App\Fold;
 
 use App\Ingest\Counters;
+use App\Ingest\KindRegistry;
 use App\Ingest\Wire;
 
 /**
@@ -16,24 +17,22 @@ use App\Ingest\Wire;
  * `derivation_error`: a validation rule stricter than the ingest's, applied one plane too late,
  * turns a benign field into a lost event and a yellow desk.
  *
- * ⛔ `data` IS THE WIRE'S OWN SHAPE — A `stdClass` TREE — AND NOT AN ASSOCIATIVE ARRAY (card#9297).
- * Every field read below therefore goes through `App\Ingest\Wire::field()`, the one accessor the
- * ingest reads its twenty § 12.1 fields through, which answers for both shapes. It is the SAME
- * primitive card#9295 used one plane up, deliberately: a second predicate for one question is how
- * the two planes drift apart. The ARRAY arm stays in the union because the rows written before that
- * card decoded associatively hold `[]` where the wire sent `{}`, and those rows still fold —
- * `field()` answers for both shapes, which is the whole reason it is the accessor here.
+ * ⛔ `data` IS THE WIRE'S OWN SHAPE — A `stdClass` TREE — AND NOT AN ASSOCIATIVE ARRAY, and every
+ * field read below goes through `App\Ingest\Wire::field()`, the accessor the ingest reads the same
+ * fields through. The type holds what the store holds: `EventValidator` refuses a `data` that is not a
+ * JSON object, and `BatchWriter`, the only writer of `events`, stores that object. A row that holds
+ * anything else was damaged outside this application, so the tolerance above does not cover it:
+ * `fromRow()` raises, and § 6.5's poison-event rule quarantines the event by name.
  *
  * What is NOT tolerated is a value outside a column's declared ENUM, because that is a write
- * MariaDB refuses. While the suite ran on SQLite (until card#9328) it was also a write the test
- * store silently accepted, which is how such a value could pass every run. `enum()` maps anything
- * unrecognised to `null`, which every one of those columns is declared to hold. A string the store
+ * MariaDB refuses. `enum()` maps anything unrecognised to `null`. An `attention.request`'s `source`
+ * and `notification_kind` have NOT NULL columns, so there the insert still fails and § 6.5's
+ * poison-event rule answers it, as `Projector`'s note on fabricated fallbacks says. A string the store
  * keeps in an ASCII column is the same case — a non-ASCII value is a write MariaDB refuses — and
  * `conforming()` answers it the same way, holding the value to its published format (card#9346).
  */
 final class FoldEvent
 {
-    /** @param array<mixed>|object $data */
     private function __construct(
         public readonly int $id,
         public readonly int $seatRef,
@@ -45,33 +44,12 @@ final class FoldEvent
         public readonly string $seqEpoch,
         public readonly int $seq,
         public readonly ?string $sessionId,
-        public readonly array|object $data,
+        public readonly \stdClass $data,
     ) {}
 
+    /** @throws \TypeError when the row's `data` is not a JSON object */
     public static function fromRow(object $row): self
     {
-        // ⛔ ASSOCIATIVE DECODE IS OFF, AND THAT IS THE WHOLE OF card#9297 — the read half of the
-        // ingest fix card#9295 landed in `BodyReader`. `json_decode($raw, true)` maps BOTH `{}`
-        // and `[]` onto the same PHP value, so a heartbeat's `counters: {}` arrived at
-        // `Projector::heartbeat` as `[]` and was re-encoded into `seat_state.heartbeat_counters`
-        // as the JSON ARRAY `[]`, on a published surface (§ 8.2.3's `detail`), where § 6.4
-        // declares "last heartbeat's counters object, verbatim".
-        //
-        // It is fixed HERE and not at the two encode sites because by then there is nothing left
-        // to fix: after an associative decode `{}` and `[]` are one value (`App\Ingest\Wire`'s own
-        // note measures it), and an `(object)` cast at the encode site would convert a genuine
-        // ARRAY into an object with equal enthusiasm. This is also what makes card#9295's
-        // `events.data` guarantee observable at all — until now no reader on this plane could tell
-        // whether it held.
-        //
-        // ⚠ NO `JSON_THROW_ON_ERROR`, and the difference from `BodyReader`'s spelling is deliberate:
-        // that decoder CATCHES the exception and answers `400 malformed_body`, and this plane has
-        // no such answer. A raise inside `project()` is § 6.5's poison event — the cursor advances
-        // past the event and the seat is badged `derivation_error` — which is exactly the "a
-        // validation rule stricter than the ingest's, applied one plane too late" this class's own
-        // contract forbids. An unreadable `data` yields an empty one, precisely as before.
-        $data = json_decode((string) $row->data, false, 512);
-
         return new self(
             id: (int) $row->id,
             seatRef: (int) $row->seat_ref,
@@ -83,7 +61,10 @@ final class FoldEvent
             seqEpoch: $row->seq_epoch,
             seq: (int) $row->seq,
             sessionId: $row->session_id,
-            data: is_array($data) || Wire::isJsonObject($data) ? $data : [],
+            // Associative decode is off: it maps both `{}` and `[]` onto one PHP value, so a heartbeat's
+            // `counters: {}` would reach `seat_state.heartbeat_counters` as `[]`, where § 6.4 declares
+            // "last heartbeat's counters object, verbatim".
+            data: json_decode((string) $row->data, false),
         );
     }
 
@@ -204,11 +185,13 @@ final class FoldEvent
     private array $refused = [];
 
     /**
-     * @param  list<string>  $members
+     * One of the members `KindRegistry` declares for this kind's `$key`, or `null` for anything else.
+     * The registry is the list the ingest checks the same field against.
      */
-    public function enum(string $key, array $members): ?string
+    public function enum(string $key): ?string
     {
         $value = Wire::field($this->data, $key);
+        $members = KindRegistry::KINDS[$this->kind]['enums'][$key]['members'];
 
         return is_string($value) && in_array($value, $members, true) ? $value : null;
     }

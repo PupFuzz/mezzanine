@@ -3,9 +3,7 @@
 namespace Tests\Feature\Fold;
 
 use App\Fold\Badges;
-use App\Fold\Clock;
-use App\Sweep\Sweep;
-use Illuminate\Support\Carbon;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -123,6 +121,37 @@ class RebuildLeavesCountersUnchangedTest extends FoldTestCase
         $this->assertSame(8, $this->counter('seq_gap'));
     }
 
+    /** A replay that throws ends the silence too: the next live fold counts as before. */
+    public function test_a_rebuild_that_fails_leaves_the_fold_counting(): void
+    {
+        $this->foldEveryCounter();
+
+        $fail = true;
+        DB::listen(function (QueryExecuted $query) use (&$fail): void {
+            // The replay's first projection write; `reset()` only deletes and updates.
+            if ($fail && str_starts_with($query->sql, 'insert into `sessions`')) {
+                $fail = false;
+
+                throw new \RuntimeException('the replay failed');
+            }
+        });
+
+        try {
+            $this->artisan('mezzanine:rebuild', ['--seat' => self::SEAT])->run();
+            $this->fail('the rebuild did not fail');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('the replay failed', $e->getMessage());
+        }
+
+        $collisions = $this->counter('seq_collision');
+
+        $this->deliver([$this->seqEvent(9000)]);
+        $this->deliver([$this->seqEvent(9000)]);
+        $this->fold();
+
+        $this->assertSame($collisions + 1, $this->counter('seq_collision'));
+    }
+
     // ── fixture ──────────────────────────────────────────────────────────────────────────────
 
     private function foldEveryCounter(): void
@@ -160,15 +189,6 @@ class RebuildLeavesCountersUnchangedTest extends FoldTestCase
         $this->fold();
     }
 
-    /** @return array<string, mixed> */
-    private function seqEvent(int $seq): array
-    {
-        $e = $this->heartbeats(1)[0];
-        $e['seq'] = $seq;
-
-        return $e;
-    }
-
     /** @param  array<string, string>  $options */
     private function rebuild(array $options = []): void
     {
@@ -196,22 +216,5 @@ class RebuildLeavesCountersUnchangedTest extends FoldTestCase
         $this->assertArrayHasKey($name, $rows, 'the '.$name.' row is gone');
 
         return $rows[$name];
-    }
-
-    private function sweepAt(int $ms): void
-    {
-        Carbon::setTestNow(Carbon::createFromTimestampMs($ms, 'UTC'));
-        app(Sweep::class)->pass();
-    }
-
-    private function nowMs(): int
-    {
-        return Clock::toMs(Clock::sql(now()));
-    }
-
-    /** @return list<string> */
-    private function serverBadges(): array
-    {
-        return json_decode((string) $this->state()->server_badges, true) ?: [];
     }
 }

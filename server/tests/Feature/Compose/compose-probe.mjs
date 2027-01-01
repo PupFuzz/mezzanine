@@ -15,7 +15,7 @@
  *          and the block is drawn over `later` and then over `seat` again. `desks` — `{ <run>: [ <step>, … ] }`, one panel
  *          moved between the `seats` it names, each step one of `["open", seat]`, `["type", text]` (the whole of what the
  *          box then holds), `["press", seat?]` (the seat open, unless one is named), `["answer", seat, answer]` and `["draw"]`.
- * stdout — JSON: `{ name: { target, button, button_hidden, enabled, text_readonly, text_hidden, in_flight, receipt,
+ * stdout — JSON: `{ name: { target, full, button, button_hidden, enabled, text_readonly, text_hidden, in_flight, receipt,
  *          text_after, request, ended?, back?, settled? } }`, the last three the block as `block()` reads it; and
  *          `__desks`, per run the block after each step and, on a press, the `request` it sent or `null`.
  *
@@ -36,7 +36,7 @@ if (typeof dir !== 'string' || dir === '') {
 const url = (file) => pathToFileURL(join(dir, file)).href;
 const { ComposeBox } = await import(url('compose-box.js'));
 const { renderCompose } = await import(url('main.js'));
-const { SENTENCES } = await import(url('compose-model.js'));
+const { CARD_SAYS, SENTENCES } = await import(url('compose-model.js'));
 
 const payload = JSON.parse(readFileSync(0, 'utf8') || '{}');
 
@@ -57,7 +57,7 @@ function stubRoot() {
 }
 
 // The client's whole sentence map, by key — AT-C8 holds it to exactly the table's keys.
-const out = { __sentence_keys: Object.keys(SENTENCES) };
+const out = { __sentence_keys: Object.keys(SENTENCES), __card_keys: Object.keys(CARD_SAYS) };
 
 for (const c of payload.cases ?? []) {
     let release = null;
@@ -88,6 +88,11 @@ for (const c of payload.cases ?? []) {
     const read = () => ({
         target: root.slot('[data-panel-compose-target]')?.textContent ?? null,
         receipt: root.slot('[data-panel-compose-receipt]')?.hidden ? null : root.slot('[data-panel-compose-receipt]')?.textContent ?? null,
+        full: Object.fromEntries(['target', 'receipt'].map((line) => {
+            const slot = root.slot(`[data-panel-compose-${line}-full]`);
+
+            return [line, slot.hidden || slot.parentElement.hidden ? null : slot.textContent];
+        })),
     });
 
     const block = () => {
@@ -109,6 +114,7 @@ for (const c of payload.cases ?? []) {
     const first = read();
     const result = {
         target: first.target,
+        full: first.full,
         button: root.slot('[data-panel-compose-post]').textContent,
         button_hidden: root.slot('[data-panel-compose-post]').hidden,
         enabled: !root.slot('[data-panel-compose-post]').disabled,
@@ -144,6 +150,7 @@ for (const c of payload.cases ?? []) {
         renderCompose(root, box.view(later));
         result.settled = block();
         result.receipt = read().receipt;
+        result.full = read().full;
         result.text_after = root.slot('[data-panel-compose-text]').value;
 
         // A later render (the panel's 1 s tick) leaves both where they are.

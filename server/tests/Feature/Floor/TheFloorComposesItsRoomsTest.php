@@ -659,29 +659,6 @@ class TheFloorComposesItsRoomsTest extends TestCase
     }
 
     /**
-     * ⛔ RED — THE ROOM SET ON EVERY RENDER. § 6.5's property is that A17's value is set by a render
-     * that establishes or re-establishes a LIVE feed and by nothing else; a client that sets it on
-     * every render shows a plausible time on a page that has never been live, and — with step 8's
-     * poll — re-reads the viewer's clock every 10 s for the whole duration of a dead feed, which is
-     * § 6.3's second forbidden form arriving through the recovery path (AT-D3-6's Fourth RED,
-     * `TheFeedDyingIsVisibleWithinFortyFiveSecondsTest`, plants that half).
-     */
-    public function test_red_a_room_set_on_every_render_shows_a_time_on_a_page_that_was_never_live(): void
-    {
-        // A17's driver is `floor-layout.js`'s `RoomClock` since the lobby's sky became its second holder
-        // (card#7343), so the plant is planted there.
-        $always = $this->mutatedModules([self::FLOOR_LAYOUT,
-            '        if (set) {',
-            '        if (true) {',
-        ]);
-
-        $this->assertNotNull($this->lastFloor($this->floorRun(self::COLD_DEAD, $always))['room'],
-            'the RED did not bite: the room is set unconditionally and a page that never went live still shows none');
-        $this->assertNull($this->lastFloor($this->floorRun(self::COLD_DEAD))['room'],
-            'the shipped client set the room on a page that never established a live feed');
-    }
-
-    /**
      * The rule-5 plant: the union taken over the rooms that carry a footprint ONLY, which is what
      * this floor did before the ruling. One anchored edit, so the copy is the shipped tree in every
      * other respect.

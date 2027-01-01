@@ -34,8 +34,8 @@ use Illuminate\Support\Facades\Schema;
  *
  * ⚠ NO FOREIGN KEY TO `installs`, AND THE REASON IS A READ FILTER RATHER THAN LAXITY. The floor
  * population the console works from is the one the FLOOR renders — `App\Read\Snapshot::seats()`
- * under § 4.10's 14-day filter — and that is not the same set as the rows in `installs`: an
- * install whose every seat retired long ago still has its row and renders nothing. A foreign key
+ * under § 4.10's retirement filter — and that is not the same set as the rows in `installs`: an
+ * install whose every seat is retired still has its row and renders nothing. A foreign key
  * would enforce membership of the wrong set while the set that matters is enforced at the write
  * (`App\Http\Controllers\Admin\FloorController::store()`) and re-checked on the list, where a map
  * for a floor nothing draws is surfaced rather than hidden. `install_id` is therefore stored as

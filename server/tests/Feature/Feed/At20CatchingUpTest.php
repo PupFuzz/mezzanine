@@ -48,7 +48,7 @@ class At20CatchingUpTest extends FeedTestCase
         ]);
         $this->fold();
 
-        $object = $this->snapshotSeat();
+        $object = $this->firstSnapshotSeatAndTime();
 
         // GREEN, the three state members.
         $this->assertSame('catching_up', $object['link_state']);
@@ -121,12 +121,12 @@ class At20CatchingUpTest extends FeedTestCase
     {
         $this->deliver([$this->drainingHeartbeat(self::DRAIN_AGE_S)]);
         $this->fold();
-        $this->assertSame('catching_up', $this->snapshotSeat()['render_state']);
+        $this->assertSame('catching_up', $this->firstSnapshotSeatAndTime()['render_state']);
 
         $this->deliver([$this->drainingHeartbeat(null)]);
         $this->fold();
 
-        $object = $this->snapshotSeat();
+        $object = $this->firstSnapshotSeatAndTime();
         $this->assertSame('live', $object['link_state']);
         $this->assertNull($object['delivery']['oldest_unsent_age_s']);
     }
@@ -139,11 +139,11 @@ class At20CatchingUpTest extends FeedTestCase
     {
         $this->deliver([$this->drainingHeartbeat(Derivation::CATCHING_UP_UNSENT_AGE_S)]);
         $this->fold();
-        $this->assertSame('live', $this->snapshotSeat()['link_state'], '300 s exactly is not yet catching_up');
+        $this->assertSame('live', $this->firstSnapshotSeatAndTime()['link_state'], '300 s exactly is not yet catching_up');
 
         $this->deliver([$this->drainingHeartbeat(Derivation::CATCHING_UP_UNSENT_AGE_S + 1)]);
         $this->fold();
-        $this->assertSame('catching_up', $this->snapshotSeat()['link_state']);
+        $this->assertSame('catching_up', $this->firstSnapshotSeatAndTime()['link_state']);
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────────────────────
@@ -160,20 +160,5 @@ class At20CatchingUpTest extends FeedTestCase
             'counters' => ['batches_sent' => 3], 'counters_omitted' => 0, 'predicates' => [],
             'selftest' => ['spool_writable' => 'pass'], 'config_fingerprint' => '9f2c41a7be03d518',
         ]);
-    }
-
-    /** @return array<string, mixed> the seat object as the FLOOR receives it, through the snapshot */
-    private function snapshotSeat(): array
-    {
-        $body = $this->asMachine($this->readToken(), '/api/fleet/snapshot')->assertOk()->json();
-
-        return $body['installs'][0]['seats'][0] + ['server_time' => $body['server_time']];
-    }
-
-    private function wireToMs(string $wire): int
-    {
-        return (int) round((float) \DateTimeImmutable::createFromFormat(
-            'Y-m-d\TH:i:s.v\Z', $wire, new \DateTimeZone('UTC')
-        )->format('U.u') * 1000);
     }
 }

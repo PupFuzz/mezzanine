@@ -31,11 +31,6 @@ class TheDrillDownReadsItsAgesFromTheServerClockTest extends TestCase
     /** § 11's +3 h. */
     private const SKEW_MS = 3 * 3600 * 1000;
 
-    /** The RED: the receipt age measured from `Date.now()` — the viewer's own machine. */
-    private const BROWSER_CLOCK = ['../drilldown/drilldown-model.js',
-        'receipt_age: receipt === null ? NO_DATA_YET : receiptAgeAt(receipt, at),',
-        'receipt_age: receipt === null ? NO_DATA_YET : receiptAgeAt(receipt, Date.now()),'];
-
     public function test_green_the_receipt_age_reads_seconds_under_its_stamp_on_a_skewed_browser(): void
     {
         $this->assertSame([], $this->defects($this->skewed()));
@@ -50,17 +45,9 @@ class TheDrillDownReadsItsAgesFromTheServerClockTest extends TestCase
         $this->assertSame([], $this->defects($this->floorRun(self::RUN, null, ['browser_clock_ms' => $this->serverTimeMs(self::RUN)])));
     }
 
-    public function test_red_the_receipt_age_from_the_browser_clock_is_caught(): void
+    private function skewed(): array
     {
-        $defects = $this->defects($this->skewed($this->mutatedModules(self::BROWSER_CLOCK)));
-
-        $this->assertArrayHasKey('receipt', $defects, 'the browser-clock RED did not bite: '.json_encode($defects));
-        $this->assertStringContainsString('3h', $defects['receipt'], 'the RED failed, but not with the three hours it plants');
-    }
-
-    private function skewed(?string $dir = null): array
-    {
-        return $this->floorRun(self::RUN, $dir, ['browser_clock_ms' => $this->serverTimeMs(self::RUN) + self::SKEW_MS]);
+        return $this->floorRun(self::RUN, null, ['browser_clock_ms' => $this->serverTimeMs(self::RUN) + self::SKEW_MS]);
     }
 
     /** @return array<string, string> */

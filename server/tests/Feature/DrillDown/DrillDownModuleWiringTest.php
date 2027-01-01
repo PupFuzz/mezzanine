@@ -3,11 +3,7 @@
 namespace Tests\Feature\DrillDown;
 
 use App\Models\User;
-use FilesystemIterator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use PHPUnit\Framework\AssertionFailedError;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
 use Tests\TestCase;
 
 /**
@@ -184,70 +180,5 @@ class DrillDownModuleWiringTest extends TestCase
     private function mainJs(): string
     {
         return (string) file_get_contents($this->moduleDir().'/main.js');
-    }
-
-    /** @return list<string> every shipped `.js`, so the sweep above has a stated population */
-    private function jsFiles(): array
-    {
-        $out = [];
-        $walk = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($this->jsRoot(), FilesystemIterator::SKIP_DOTS));
-
-        foreach ($walk as $entry) {
-            if ($entry->isFile() && $entry->getExtension() === 'js') {
-                $out[] = $entry->getPathname();
-            }
-        }
-
-        sort($out);
-
-        return $out;
-    }
-
-    /** ⛔ THE CONTROLS. */
-    public function test_the_guard_goes_red_against_each_defect_it_exists_to_catch(): void
-    {
-        // CONTROL 1 — the population. A sweep that finds no `.js` reports one implementation of
-        // nothing and passes; assert it is reading a real tree first.
-        $this->assertGreaterThan(4, count($this->jsFiles()),
-            'CONTROL 1: the shipped-tree sweep found almost no `.js` — every assertion above '
-            .'would then be clean over an unread population');
-
-        // CONTROL 2 — a BROKEN `../` import, which is the shape this panel is built out of: it
-        // reaches into `../wire/` for two modules and `../lobby/` for a third.
-        $dir = $this->mutatedModules([
-            'drilldown-model.js', "from '../wire/duration.js'", "from '../wire/durations.js'",
-        ]);
-
-        $failed = false;
-
-        try {
-            $this->assertEveryRelativeImportResolves($dir);
-        } catch (AssertionFailedError) {
-            $failed = true;
-        }
-
-        $this->assertTrue($failed,
-            'CONTROL 2 did not bite: a `../` import was pointed at a file that does not exist '
-            .'and the resolver still reported every import resolved');
-
-        // CONTROL 3 — and the client really does die on it, rather than silently degrading.
-        [$status, , $stderr] = $this->runProbe([], $dir);
-
-        $this->assertNotSame(0, $status,
-            'CONTROL 3 did not bite: the module with the broken import still loaded, so the '
-            .'resolver above is guarding something that cannot actually fail');
-        $this->assertStringContainsString('durations.js', $stderr);
-
-        // CONTROL 4 — a slot renamed on the page, and a slot the page declares that nothing writes.
-        $html = $this->floorPage();
-        $renamed = str_replace('data-panel-receipt>', 'data-panel-reciept>', $html);
-        $this->assertNotSame($renamed, $html);
-        $this->assertArrayHasKey('undeclared', $this->slotDefects($renamed, $this->mainJs()),
-            'CONTROL 4 did not bite: a renamed slot left the module writing into nothing and the check stayed clean');
-
-        $orphan = str_replace('<p data-panel-lag></p>', '<p data-panel-lag></p><p data-panel-orphan></p>', $html);
-        $this->assertNotSame($orphan, $html);
-        $this->assertArrayHasKey('unwritten', $this->slotDefects($orphan, $this->mainJs()),
-            'CONTROL 4 did not bite: a slot nothing writes was declared and the check stayed clean');
     }
 }

@@ -5,6 +5,7 @@ namespace App\Feed;
 use App\Fold\Clock;
 use App\Ingest\Counters;
 use App\Read\FleetHealth;
+use App\Support\ExceptionFacts;
 use Illuminate\Http\StreamedEvent;
 use Illuminate\Support\Facades\Log;
 
@@ -148,9 +149,7 @@ final class FeedStream
         try {
             return FleetHealth::build(Clock::toMs(Clock::sql(now())));
         } catch (\Throwable $e) {
-            Log::error('mezzanine.feed: the store could not be read on stream connect; fleet.health says db=down', [
-                'error' => $e->getMessage(),
-            ]);
+            Log::error('mezzanine.feed: the store could not be read on stream connect; fleet.health says db=down', ExceptionFacts::of($e));
 
             return FleetHealth::down();
         }
@@ -181,7 +180,7 @@ final class FeedStream
     {
         Log::warning('mezzanine.feed: a stream read of the store did not answer; ending it', [
             'reason' => $reason,
-            'error' => $cause->getMessage(),
+            ...ExceptionFacts::of($cause),
         ]);
 
         return $this->close($reason);
@@ -193,7 +192,7 @@ final class FeedStream
         try {
             Counters::global('feed_resync_required');
         } catch (\Throwable $e) {
-            Log::warning('mezzanine.feed: could not count feed_resync_required', ['error' => $e->getMessage()]);
+            Log::warning('mezzanine.feed: could not count feed_resync_required', ExceptionFacts::of($e));
         }
     }
 }

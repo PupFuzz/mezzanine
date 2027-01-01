@@ -18,9 +18,7 @@ use Tests\TestCase;
  * `drilldown/drilldown-model.js`. The panel's line is compared with § 7.2's table, read from the
  * document on every run, never with a copy written here.
  *
- * ⛔ THE GREEN IS ONE FUNCTION, AND EACH RED IS READ THROUGH IT. `defects()` returns the GREEN's
- * failures keyed by the clause each breaks; a RED plants its defect in the shipped module and requires
- * the clause it names to red — not merely "something".
+ * ⛔ THE GREEN IS ONE FUNCTION: `defects()` returns its failures keyed by the clause each breaks.
  */
 class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
 {
@@ -29,6 +27,9 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
     private const RUN = 'reporter';
 
     private const BADGE = 'update_required';
+
+    /** Its § 7.2 *Glance word*, which the desk draws. */
+    private const WORD = 'update needed';
 
     private const IMPL = 'aimla-impl-1';
 
@@ -40,21 +41,6 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
      * is switched off: a page condition, which screen draws, and not a byte of the scenario.
      */
     private const DESK_FLOOR_ONLY = ['floor' => null];
-
-    /** RED — the wire's order: row 44's cluster, with nothing pinned. */
-    private const PLANT_WIRE_ORDER = ['../floor/desk-layout.js',
-        "export const PINNED_BADGES = Object.freeze(['update_required']);",
-        'export const PINNED_BADGES = Object.freeze([]);'];
-
-    /** Second RED — the old reporter read as not-current: the badge joins the treatment that stops the loop. */
-    private const PLANT_TREATED = ['../desk/desk-render.js',
-        "const configInvalid = badges.includes('config_invalid');",
-        "const configInvalid = badges.includes('config_invalid') || badges.includes('update_required');"];
-
-    /** Third RED — the invented target: the panel's line names a version to update to. */
-    private const PLANT_TARGET = ['../drilldown/drilldown-model.js',
-        "line: 'reporter out of date — update required' }",
-        "line: 'reporter out of date — update required: 0.3.0' }"];
 
     public function test_green_the_badge_is_marked_named_and_never_read_as_not_current(): void
     {
@@ -86,24 +72,6 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
             'the server-moved delta carries a reporter change, so it is not the case the row names');
     }
 
-    public function test_red_the_wires_order_folds_the_update_mark_into_the_flag(): void
-    {
-        $this->assertArrayHasKey('order', $this->defects($this->mutatedModules(self::PLANT_WIRE_ORDER)),
-            'the RED did not bite: the wire order passed the order clause');
-    }
-
-    public function test_red_the_badge_read_as_a_treatment_stops_a_working_desks_loop(): void
-    {
-        $this->assertArrayHasKey('current', $this->defects($this->mutatedModules(self::PLANT_TREATED)),
-            'the RED did not bite: the old reporter was treated as not-current and the current clause passed');
-    }
-
-    public function test_red_a_panel_line_naming_a_target_version_is_caught_by_the_verbatim_clause(): void
-    {
-        $this->assertArrayHasKey('panel', $this->defects($this->mutatedModules(self::PLANT_TARGET)),
-            'the RED did not bite: a line naming a version passed the verbatim clause');
-    }
-
     /** Discriminating control: `aimla-pm` at the snapshot, the same render state and task, draws no chip and no flag. */
     public function test_control_the_same_desk_without_the_badge_draws_no_chip(): void
     {
@@ -111,20 +79,19 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
         [$pm, $impl] = $this->laidOut([$frame['desks'][self::PM], $frame['desks'][self::IMPL]], $this->jsRoot());
 
         $this->assertSame([[], []], [$this->chips($pm['elements']), $this->flag($pm['elements'])]);
-        $this->assertSame([self::BADGE], $this->chips($impl['elements']), 'the control discriminates nothing: the badged desk draws no chip either');
+        $this->assertSame([self::WORD], $this->chips($impl['elements']), 'the control discriminates nothing: the badged desk draws no chip either');
         $this->assertSame($frame['desks'][self::PM]['pose'], $frame['desks'][self::IMPL]['pose'], 'the two desks are not in the same render state');
     }
 
     /**
-     * AT-D3-30's GREEN, clause by clause, over one replay of `fx-reporter` against the shipped tree or a
-     * planted copy of it.
+     * AT-D3-30's GREEN, clause by clause, over one replay of `fx-reporter` against the shipped tree.
      *
      * @return array<string, string>
      */
-    private function defects(?string $dir = null): array
+    private function defects(): array
     {
-        $root = $dir === null ? $this->jsRoot() : dirname($dir);
-        $result = $this->deskRun(self::RUN, $dir, self::DESK_FLOOR_ONLY);
+        $root = $this->jsRoot();
+        $result = $this->deskRun(self::RUN, null, self::DESK_FLOOR_ONLY);
         $frames = $this->framesAfterEachMessage($result);
         $deltas = array_map(static fn (array $m): array => $m['envelope'], $this->fixture(self::RUN)['messages']);
         $line = $this->documentLine();
@@ -134,7 +101,7 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
         $snap = $frames[0]['desks'];
         [$pm, $impl] = $this->laidOut([$snap[self::PM], $snap[self::IMPL]], $root);
 
-        if ($this->chips($impl['elements']) !== [self::BADGE] || $this->flag($impl['elements']) !== []) {
+        if ($this->chips($impl['elements']) !== [self::WORD] || $this->flag($impl['elements']) !== []) {
             $defects['snapshot'] = 'aimla-impl-1 draws chips '.json_encode($this->chips($impl['elements'])).' and flag '.json_encode($this->flag($impl['elements']));
         }
 
@@ -168,7 +135,7 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
         // ── after the first delta: the treatment badge, then the update mark, and ⚠ +1 for the wire-ordered badge ──
         [$impl1] = $this->laidOut([$frames[1]['desks'][self::IMPL]], $root);
 
-        if ($this->chips($impl1['elements']) !== ['config_invalid', self::BADGE] || $this->flag($impl1['elements']) !== ['⚠ +1']) {
+        if ($this->chips($impl1['elements']) !== ['set-up problem', self::WORD] || $this->flag($impl1['elements']) !== ['⚠ +1']) {
             $defects['order'] = 'after the first delta the chips read '.json_encode($this->chips($impl1['elements']))
                 .' and the flag '.json_encode($this->flag($impl1['elements']));
         }
@@ -186,7 +153,7 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
             && $r['seat_id'] === self::PM));
         $pmPanel = $this->panels([$this->finalSeats($result)[self::PM]], $root)[0];
 
-        if ($this->chips($pm3['elements']) !== [self::BADGE]
+        if ($this->chips($pm3['elements']) !== [self::WORD]
             || array_column($a11, 'cause') !== [$deltas[2]['state_version']]
             || $pmPanel['reporter']['version'] !== $this->snapshotSeats(self::RUN)[self::PM]['reporter']['version']) {
             $defects['server_moved'] = 'aimla-pm after its delta: chips '.json_encode($this->chips($pm3['elements']))

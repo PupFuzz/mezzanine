@@ -318,18 +318,20 @@ recovery point beside the every-64th rule.
 ### 5.4 The drain
 
 **When.** Once at flusher start, **before** the `reporter_restart` reap in `flusherMain()`: that reap
-closes every call opened before the flusher started, and completions waiting in the tray must be
+closes every call opened before the flusher started (from reporter `0.11.6`, before the machine did; card#16156), and completions waiting in the tray must be
 applied first. Then at the start of every pass, before the flusher's own fold and judgments. Then on
 every wake from a watch on the tray, 100 ms after a file lands. The spool's watch then sends what the drain wrote: at once
 after a quiet spell, and at most every two seconds to each site while the agent is busy (D1 § 11.5).
 
-**Config.** `flusherMain()` loads the config once today, while `INSTALL.md` promises that
+**Config.** The flusher loads the config once today, in `claimSeat()`, while `INSTALL.md` promises that
 `set-descriptors` takes effect at *"the next tool call … and nothing restarts"*, because every hook
 reads the config. The drain keeps the promise: it re-reads the config when the file's modification
 time or size has changed, and interprets with what it read. When `enabled` is `false` the drain deletes
 waiting files without interpreting them, which is what a hook does today. **When the re-read fails**
 (the file is missing, unreadable or invalid), the drain interprets nothing and deletes nothing: the
 files wait and the next drain tries again. It never falls back to the previous config.
+*(2026-12-30, card#15490: `set-descriptors` now restarts the flusher, because its seat pass still loads the config
+once, and `INSTALL.md` says so; the drain's re-read stands, for a hand edit.)*
 
 **Each drain:**
 
@@ -480,6 +482,12 @@ else is refused).
   open until the turn ends, and the defence is a second lock and a drain inside every Node hook.
 - **Several seats on one account.** Each seat's tray is named by its `seat_id`; nothing is shared.
 
+> **Later change (card#16177, 2026-12-30).** Across a `/clear` a late close did not heal itself before reporter `0.11.15`: a
+> helper's command reaped at the clear finished under the new session, the server refused that finish, and the record stayed
+> *aborted*. `tombstone_late_close` rose with every helper out at a `/clear`, on a light seat and on any other. From that version the
+> command is carried, so the trial's clause on `tombstone_late_close` (§ 12's pass mark and § 18's *No notes lost*) is read
+> on seats at or after it.
+
 ## 9. Work in flight
 
 | Work | Relation to this design |
@@ -518,7 +526,7 @@ not draining); a process running as the seat's own account, which can already re
   further call site is added ahead of the restart reap.
 - **Clock reads inside a section:** `grep -n "now()" fleet-reporter/fleet-reporter.js`, walked from
   `handleHook()` (§ 5.4).
-- **Readers of the config in the flusher:** every use of `config` after `flusherMain()`'s one load;
+- **Readers of the config in the flusher:** every use of `config` after `claimSeat()`'s one load;
   the drain's re-read covers interpretation only, and the lanes' transport keys keep today's behaviour.
 - **Seats:** eligible Linux seats. How many seats there are, and which are eligible, was not read: this
   design ran nothing against a real seat's config.
@@ -548,7 +556,8 @@ Tests, each seen to fail before it is trusted:
    a drain, then finishes: the event arrives once. Seen failing with unlink-before-parse.
 4. **A restart loses no completion.** A call is opened, the flusher stopped, the completion delivered,
    the flusher started: the call closes `completed`, not `reporter_restart`. Seen failing with the
-   drain after the reap.
+   drain after the reap. *(2026-12-30, card#16156: from reporter `0.11.6` that reap closes only what a machine
+   restart ended, so the case restarts the machine.)*
 5. **Config takes effect at the next action.** `set-descriptors none`, then one action, with no
    restart: the event carries no descriptor. `enabled: false`: waiting files are deleted, nothing is
    emitted. Seen failing with the config loaded once.
@@ -683,7 +692,7 @@ wrong. Where the second review changed a closure, the row says so.
 | B3 | Unlink before parse lost a file still being written; `parsePayload()` turned broken input into `{}`, which closed an unrelated call | `parsePayload()` returns `{}`; `matchClose()` with no reference and one open call returns it as `sole_open` | Strict parse before unlink, `parsePayload()` excluded (§ 5.4). Rename was measured (+2.6 ms, a second process) and not chosen, because a partial JSON object can never pass a strict parse |
 | B4 | `journal()` stamps its own `now()` | `journal()`; also `touchSession()` | One delivery time is the section's clock for the journal, the index and the emitter; later context samples are ignored (§ 5.4) |
 | B5 | The restart reap ran before the first drain | `flusherMain()`: the `reporter_restart` reap precedes the loops | A drain runs before that reap (§ 5.4) |
-| B6 | The flusher loads its config once | `flusherMain()`; `INSTALL.md` promises the next tool call uses a new `descriptors` value | The drain re-reads on change; `enabled: false` deletes waiting files uninterpreted (§ 5.4) |
+| B6 | The flusher loads its config once | `claimSeat()`; `INSTALL.md` promises the next tool call uses a new `descriptors` value | The drain re-reads on change; `enabled: false` deletes waiting files uninterpreted (§ 5.4) |
 | B7 | Only `SessionStart` could replace a frozen flusher | `maybeRespawnFlusher()` runs in every hook today; cron's `flock -n` does nothing while the lock is held | Every 64th waiting file starts one `rouse`, which does today's check (§ 5.2, § 5.5); the second review replaced a rule that started Node for every event past 128. The remaining difference is stated there |
 | B8 | "Shippable alone" contradicted its prerequisites | `watchSpool()` in #647 filters to bucket files | Prerequisites listed; the tray watch is in step 1 (§ 9, § 12) |
 

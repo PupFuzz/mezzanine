@@ -6,6 +6,7 @@ use App\Fleet\InternSpecies;
 use App\Fold\Fold;
 use App\Fold\FoldWake;
 use App\Ingest\Counters;
+use App\Support\ExceptionFacts;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -79,16 +80,16 @@ class FoldCommand extends Command
         try {
             $written = InternSpecies::seed();
         } catch (\Throwable $e) {
-            Log::error('mezzanine.fold: the intern species seed failed, so any open intern it did not reach has no '
-                .'species and renders as missing art (F14); the fold proceeds: '.$e->getMessage());
+            rescue(fn () => Log::error('mezzanine.fold: the intern species seed failed, so any open intern it did not reach has no '
+                .'species and renders as missing art (F14); the fold proceeds', ExceptionFacts::of($e)), report: false);
             Counters::global(InternSpecies::SEED_FAILED);
 
             return;
         }
 
         if ($written['open'] !== [] || $written['closed'] > 0) {
-            Log::info(sprintf('mezzanine.fold: the intern species seed gave %d open and %d closed dispatch call(s) a species.',
-                count($written['open']), $written['closed']));
+            rescue(fn () => Log::info(sprintf('mezzanine.fold: the intern species seed gave %d open and %d closed dispatch call(s) a species.',
+                count($written['open']), $written['closed'])), report: false);
         }
     }
 }

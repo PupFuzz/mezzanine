@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\ByOption;
 use App\Console\SecretLine;
 use App\Fleet\SeatTokenRefusal;
 use App\Fleet\SeatTokens;
@@ -11,7 +12,7 @@ use Illuminate\Console\Command;
  * Issue a seat token, and with it the seat — the SHELL surface of `App\Fleet\SeatTokens::issue()`.
  *
  * ⚠ THE ACT ITSELF IS NOT HERE ANY MORE (card#12331). It moved into `App\Fleet\SeatTokens` when
- * the admin console's *Seat tokens* page became its second caller, so the page and this command
+ * the admin console's *Agent tokens* page became its second caller, so the page and this command
  * write the same rows; this file is argument parsing, messages and an exit code. Its output is
  * unchanged except one case the act added: a RETIRED seat is refused a token (a sentence and a
  * non-zero exit) where it used to be issued one silently. The paragraphs below describe the act and
@@ -57,7 +58,7 @@ class IssueIngestToken extends Command
     {
         $result = SeatTokens::issue(
             (string) $this->argument('seat_id'),
-            (string) ($this->option('by') ?: (get_current_user() ?: 'unknown')),
+            ByOption::author($this->option('by')),
         );
 
         if ($result instanceof SeatTokenRefusal) {

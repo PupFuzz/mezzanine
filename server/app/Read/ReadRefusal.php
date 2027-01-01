@@ -3,6 +3,7 @@
 namespace App\Read;
 
 use App\Fold\Clock;
+use App\Stats\StatsRefused;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -25,7 +26,7 @@ final class ReadRefusal
         public readonly string $error,
         public readonly string $message,
         public readonly int $status,
-        /** @var array<string, string|int|null> extra members § 8.6 declares for THIS error only */
+        /** @var array<string, string|int|bool|null> extra members § 8.6 declares for THIS error only */
         private readonly array $extra = [],
     ) {}
 
@@ -117,6 +118,19 @@ final class ReadRefusal
                 .'e.g. 2026-08-23T14:23:14.201Z,48219 — a timestamp alone does not name a row',
             JsonResponse::HTTP_UNPROCESSABLE_ENTITY,
         );
+    }
+
+    /**
+     * A stats request outside its lists or limits (`docs/design/plan-16028-stats.md § 9.3`).
+     *
+     * @param  StatsRefused  $e  its message names what is allowed and repeats nothing the request said, so it cannot
+     *                           carry an agent's name here; beside it goes which of the Stats page's buttons would help
+     */
+    public static function badStatsQuery(StatsRefused $e): self
+    {
+        return new self('bad_stats_query', $e->getMessage(), JsonResponse::HTTP_UNPROCESSABLE_ENTITY, [
+            'longer_step' => $e->longerStep, 'every_agent' => $e->everyAgent,
+        ]);
     }
 
     public static function rateLimited(int $retryAfterS, int $limit, int $windowS): self

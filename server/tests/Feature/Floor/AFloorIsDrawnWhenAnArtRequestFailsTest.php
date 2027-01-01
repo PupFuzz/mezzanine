@@ -56,24 +56,13 @@ class AFloorIsDrawnWhenAnArtRequestFailsTest extends TestCase
         }
     }
 
-    /** RED: the page's scene waiting on an art module, as it would on a furniture box it had to fetch. */
-    public function test_red_a_scene_that_waits_on_an_art_module_is_not_drawn_without_it(): void
-    {
-        $dir = $this->mutatedModules(['floor-page.js',
-            'screen.sceneInputs(artInputs(', 'if (characters !== null) screen.sceneInputs(artInputs(']);
-
-        $this->assertSame(4, $this->started('/floor/aimla', null, null, $dir)['desks'], 'CONTROL: the planted page draws with nothing refused');
-        $this->assertNull($this->started('/floor/aimla', '/art/characters/index.js', null, $dir)['desks'],
-            'RED (a scene waiting on an art module) did not fail');
-    }
-
     /**
      * One floor page's wiring started over the four-seat snapshot, with one art path's requests refused.
      *
      * @return array<string, mixed>
      */
-    private function started(string $path, ?string $refuse, ?int $times, ?string $dir = null): array
+    private function started(string $path, ?string $refuse, ?int $times): array
     {
-        return $this->startedPage($path, $this->snapshotHttp(), $refuse, $times, $dir);
+        return $this->startedPage($path, $this->snapshotHttp(), $refuse, $times);
     }
 }

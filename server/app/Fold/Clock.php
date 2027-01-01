@@ -15,6 +15,8 @@ final class Clock
 {
     public const FORMAT = 'Y-m-d H:i:s.v';
 
+    private const WIRE = 'Y-m-d\TH:i:s.v\Z';
+
     public static function sql(\DateTimeInterface $at): string
     {
         return $at->format(self::FORMAT);
@@ -82,21 +84,31 @@ final class Clock
      */
     public static function fromWire(string $wire): string
     {
-        $dt = \DateTimeImmutable::createFromFormat(
-            '!Y-m-d\TH:i:s.v\Z', $wire, new \DateTimeZone('UTC'),
-        );
+        return self::sql(self::strict(self::WIRE, $wire)
+            ?? throw new \InvalidArgumentException('not an rfc3339_ms value: '.$wire));
+    }
 
-        if ($dt === false) {
-            throw new \InvalidArgumentException('not an rfc3339_ms value: '.$wire);
+    /**
+     * The UTC time `$given` names, or null unless it is written exactly as `$format` writes it.
+     *
+     * PHP's parser alone is looser: it carries 31 February over to March and takes one digit where the
+     * format has two, so what it read is written out again and compared.
+     */
+    public static function strict(string $format, string $given): ?\DateTimeImmutable
+    {
+        try {
+            $at = \DateTimeImmutable::createFromFormat('!'.$format, $given, new \DateTimeZone('UTC'));
+        } catch (\ValueError) {
+            return null;          // a NUL byte in the value
         }
 
-        return $dt->format(self::FORMAT);
+        return $at !== false && $at->format($format) === $given ? $at : null;
     }
 
     public static function wireFromMs(int $ms): string
     {
         return (new \DateTimeImmutable('@'.intdiv($ms, 1000), new \DateTimeZone('UTC')))
             ->modify('+'.($ms % 1000).' milliseconds')
-            ->format('Y-m-d\TH:i:s.v\Z');
+            ->format(self::WIRE);
     }
 }

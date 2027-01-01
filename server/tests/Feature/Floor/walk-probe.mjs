@@ -22,32 +22,20 @@
  *                lattice's straight steps), its couch footprint `COUCH_FOOTPRINT` laid along that facing round the stool's
  *                foot, on an open floor; the intern's walk out to a far corner and back, each with its cells and drawn
  *                polyline, the seat's front cell as the lattice reads it, the foot, the facing and the couch.
+ *   `stool-returns` — a route home for an intern turned back on its walk out, from every place that walk can
+ *                have reached: for each stool of each desk of the map at `map`, from the centre of every sixth lattice cell of
+ *                its walks to the low call plate, on to each of the first eight waiting spots and from each of those to the
+ *                threshold, and from both ends of each. The count of starts, and the ones with no route, each `{ desk, stool, from }`.
  *   `points`   — `pointAt(effect, t)` for each `{ effect, times }` (H8, H15, H20).
+ *   `chats`    — `snackChats(visitors)` for each `{ visitors, at }`, walker key → what `chatAt()` answers at each instant of `at`
+ *                (ms on the page's clock), or `null` (AT-D3-32).
  *   `stack`    — `floorStackOrder(desks, walkers)` for each `{ desks, walkers }` (H11, H16, H18).
- *   `draw`     — `resources/characters/seed.js`'s `draw(key, field)` for each `[key, field]` — the seeded draw H4 re-derives
- *                a departure's wait from, read from the character tree itself.
- *   `snack-chain` — card#12785: each key's chain of snack breaks as `trips.js`'s `snackBreaks()` derives it, over whole
- *                days and over the window a page at each given instant reads (AT-D3-32).
- *   `restroom` / `restroom-chain` — card#12786: the restroom's constants and the waiting spots from a given threshold
- *                (card#12841: none in a given `lane`, as the scene calls it); each key's restroom chain and snack chain
- *                over whole days (AT-D3-33, AT-D3-35). card#13033: each door placed, with its geometry (`facing`, `face`,
- *                `draw`) and its threshold by the test's restatement of § 12's rule, and the obstacle list's length — the
- *                map at `map` (a repo path), mirrored in x where `mirror` is set, the door's tile carrying
- *                `door_properties` where given, its doors on a layer of their own dragged by `door_offset` ([dx, dy] px)
- *                where given; each door's `doorway` and the rows of the wall bodies in its column (`walls`), and the flag's
- *                `plate` and `sign` the theme's `plan` document is handed (`map-tiles.js`'s `sceneryInput()`, `plan`).
- *   `spots`    — card#12793: the elevator lane and the elevator queue's spots on the shipped default with the slots
- *                `open` names left open, with the lane and without it, and the lattice they were searched on (AT-D3-34).
- *   `lattice`  — H6's tileset and registry legs at the scene: `buildScene()` over one drawn frame and its rows twice —
- *                a tileset `pending` then held, the theme registry absent then held — each pair's lattice keys, and
- *                whether `EffectsInFlight` cancels the first scene's walk at a render carrying the second's key.
- *   `turn-touched` — card#12466 (AT-D3-36): a seat's walk and the turn-round a later scene drew from it, handed to
- *                `EffectsInFlight` over a render touching the seat by its row and side alone and by each other clause of
- *                the walk note's item 6 as well — whether the turn is held, per clause.
- *   `turn-blind` — card#12466 (AT-D3-36): each case's walk handed to `walks.js`'s `turnRound()` at each of its instants, both
- *                ways, as drawn and with every label stripped (each leg's `why` and `plate`, the queue part, `leg_kind`, the
- *                animation id, the cause), over stand-in straight routes — every pair of answers that differ, and how many
- *                cases turned a figure on the floor, in the cab and inside a restroom door.
+ *   `restroom` — card#12786: the restroom's constants and the waiting spots from a given threshold (card#12841: none in a
+ *                given `lane`, as the scene calls it) (AT-D3-33). card#13033: each door placed, with its geometry (`facing`,
+ *                `face`, `draw`) and its threshold by the test's restatement of § 12's rule, and the obstacle list's length —
+ *                the map at `map` (a repo path), mirrored in x where `mirror` is set; each door's `doorway` and the rows of
+ *                the wall bodies in its column (`walls`), and the flag's `plate` and `sign` the theme's `plan` document is
+ *                handed (`map-tiles.js`'s `sceneryInput()`, `plan`).
  *
  * argv: `<module-dir>` — the client tree's `wire/` (a mutated copy's, for a plant). stdout: the mode's answer.
  */
@@ -73,17 +61,21 @@ if (input.mode === 'points') {
     answer(input.cases.map(({ effect, times }) => times.map((t) => pointAt(effect, t))));
 }
 
-if (input.mode === 'draw') {
-    const { draw } = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
+if (input.mode === 'chats') {
+    const { chatAt, snackChats } = await mod('floor/snack-act.js');
 
-    answer(input.cases.map(([key, field]) => draw(key, field)));
+    answer(input.cases.map(({ visitors, at }) => {
+        const chats = snackChats(visitors);
+
+        return Object.fromEntries(visitors.map(({ key, effect }) => [key, at.map((t) => chatAt({ ...effect, chats: chats.get(key) }, t - effect.started_at))]));
+    }));
 }
 
 if (input.mode === 'stack') {
     answer(input.cases.map(({ desks, walkers }) => floorStackOrder(desks, walkers).map((o) => ({ kind: o.kind, key: o.key }))));
 }
 
-const { PLANE_KINDS, backWall, internsOf, mapTiles, slotOrigin, threshold, buildScene, walkerSize } = await mod('floor/scene.js');
+const { PLANE_KINDS, backWall, internsOf, mapTiles, slotOrigin, threshold, walkerSize } = await mod('floor/scene.js');
 const { backWallBand, mapDesks, mapGrid } = await mod('floor/floor-layout.js');
 const { readTileset, tilesetUrl } = await mod('floor/tileset.js');
 const { SEAT_FACING, characterCentre, deskAnchor, seatSolid } = await mod('floor/desk-layout.js');
@@ -159,27 +151,6 @@ const read = (map) => {
     const geometryOf = (c) => restroomDoorGeometry(c, g, walls, T);
 
     return { grid, extent, cells, walls, geometryOf, obstacles: obstaclesOf(cells, STANDING, geometryOf) };
-};
-
-/**
- * card#13033 — a COPY of `map` whose restroom doors stand on a tile layer of their own dragged by `[dx, dy]` px (Tiled's
- * `offsetx` / `offsety`), every other tile where it was: an author's door layer moved off the cell grid.
- */
-const doorDragged = (map, [dx, dy]) => {
-    const copy = structuredClone(map);
-    const doors = read(map).cells.filter((c) => c.kind === 'restroom-door');
-    const layer = { type: 'tilelayer', name: 'door-dragged', width: copy.width, height: copy.height, opacity: 1, visible: true, offsetx: dx, offsety: dy, data: new Array(copy.width * copy.height).fill(0) };
-
-    for (const c of doors) {
-        const from = copy.layers.find((l) => l.name === c.layer);
-
-        layer.data[c.index] = from.data[c.index];
-        from.data[c.index] = 0;
-    }
-
-    copy.layers.push(layer);
-
-    return copy;
 };
 
 /**
@@ -415,6 +386,56 @@ if (input.mode === 'walks') {
     answer({ cell: grids.seat.cell, extent: f.extent, threshold: f.door, bodies, obstacles: f.obstacles(), desks, spots, facing: door === null ? null : f.geometryOf(door).facing, walks });
 }
 
+if (input.mode === 'stool-returns') {
+    const { INTERN_SIZE, callPoint, elevatorLane, inLane, queueSpacing } = await mod('floor/scene.js');
+    const { stoolSlots } = await mod('floor/desk-layout.js');
+    const { spotsNear } = await mod('floor/route.js');
+    const f = floorOf(input.map);
+    const band = backWall(backWallBand(f.extent), null);
+    const plate = (which) => callPoint(band, CHARACTER, which).at;
+    const lane = elevatorLane(band, CHARACTER);
+    // the spots a departure waits at, as the scene finds them: on the seat walker's lattice, whose body is the widest
+    const spotAt = spotsNear(f.latticeFor(walkerSize(CHARACTER)), f.door, queueSpacing(CHARACTER), [plate('main'), plate('low')], (p) => inLane(lane, p));
+    const spots = Array.from({ length: 8 }, (_, k) => spotAt(k)).filter((spot) => spot !== null);
+    const g = f.latticeFor(INTERN_SIZE);
+    const missing = [];
+    let starts = 0;
+
+    for (const d of f.desks) {
+        for (const s of stoolSlots(f.box, CHARACTER)) {
+            const foot = { x: d.box.x + s.x + s.w / 2, y: d.box.y + s.y + s.h };
+            const walker = { key: d.key, anchor: foot };
+            const crossed = new Map();
+            const cross = (from, to) => {
+                const cells = route(g, from, to, walker)?.cells ?? null;
+
+                if (cells === null) {
+                    throw new Error(`no walk out from stool ${s.index} of ${d.key} — the mode's premise is broken`);
+                }
+
+                cells.filter((_, i) => i % 6 === 0 || i === cells.length - 1).forEach((c) => crossed.set(c.join(), cellCentre(g, c)));
+            };
+
+            cross(foot, plate('low'));
+
+            for (const spot of spots) {
+                cross(plate('low'), spot.at);
+                cross(spot.at, f.door);
+            }
+
+            for (const from of crossed.values()) {
+                starts++;
+
+                if (route(g, from, foot, walker) === null) {
+                    missing.push({ desk: d.key, stool: s.index, from });
+                }
+            }
+        }
+    }
+
+    answer({ stools: f.desks.length * stoolSlots(f.box, CHARACTER).length, spots: spots.length, starts, missing });
+}
+
 if (input.mode === 'seat-facing') {
     const { COUCH_FOOTPRINT, STOOL_H, STOOL_W } = await mod('floor/desk-layout.js');
     const { depth, front, arm } = COUCH_FOOTPRINT;
@@ -439,146 +460,6 @@ if (input.mode === 'seat-facing') {
     const seat = g.desks[0].interns.seats[0];
 
     answer({ foot, facing: f, couch, front: seat.front === null ? null : cellCentre(g, seat.front), cell: g.cell, walks: [walk('out', foot, far), walk('in', far, foot)] });
-}
-
-if (input.mode === 'lattice') {
-    const { EffectsInFlight, walkSide } = await mod('floor/in-flight.js');
-    const { themeInputs } = await mod('floor/painter.js');
-    const { harnessMeasurer } = await import(pathToFileURL(join(REPO, 'server', 'tests', 'Feature', 'Support', 'harness-measurer.mjs')).href);
-    const map = JSON.parse(readFileSync(join(REPO, 'resources', 'floor', 'default.tmj'), 'utf8'));
-    const url = tilesetUrl(map.tilesets[0].source);
-    const themes = Object.fromEntries(registry.THEMES.map((name) => [name, {}]));
-    const frame = input.frame;
-    const sceneOf = ({ tileset, withRegistry }) => buildScene(frame, {
-        box: FURNITURE_BOX,
-        measure: harnessMeasurer(input.measurer),
-        character: CHARACTER,
-        draw: characters.draw,
-        themes: themeInputs(withRegistry ? registry : null, withRegistry ? themes : {}),
-        maps: new Map(frame.rooms.map((room) => [room.install_id, map])),
-        hallway: null,
-        tilesets: new Map([[url, tileset ? { tileset: readTileset(TSX, url) } : { pending: true }]]),
-        layout_version: input.layout_version ?? 0,
-        failed: new Set(),
-        reduce: false,
-        effects: input.rows,
-        previous: new Map(),
-    });
-    const leg = (before, after) => {
-        const a = sceneOf(before);
-        const b = sceneOf(after);
-        const walk = a.effects.find((e) => e.animation_id === 'A1' || e.animation_id === 'A2');
-        const holder = new EffectsInFlight(1000 / 4);
-        const ctx = (scene) => ({
-            journal: [],
-            anchors: new Map(Object.entries(scene.anchors)),
-            threshold: threshold(scene.band),
-            unconfirmed: () => false,
-            stilled: false,
-            side: (key) => walkSide(frame.desks.desks[key]?.render_state?.value),
-            lattice_key: scene.lattice_key,
-        });
-
-        holder.render(a.effects, 0, ctx(a));
-
-        return {
-            keys_differ: a.lattice_key !== b.lattice_key,
-            walk_routed: walk?.route ?? null,
-            cancelled: holder.render([], 500, ctx(b)),
-        };
-    };
-
-    answer({
-        tileset: leg({ tileset: false, withRegistry: true }, { tileset: true, withRegistry: true }),
-        registry: leg({ tileset: true, withRegistry: false }, { tileset: true, withRegistry: true }),
-    });
-}
-
-// card#12466 (AT-D3-36): which touches let a seat's turn-round replace the walk it turns from. The holder is handed the walk
-// a run's scene drew and, `at` ms later, the turn the next scene drew, over a render that touches the seat by its row and
-// its side alone (`none`) or by one more of item 6's clauses as well — and answers, per clause, whether the turn is held.
-if (input.mode === 'turn-touched') {
-    const { EffectsInFlight } = await mod('floor/in-flight.js');
-    const { walk, turn, key, anchor, door, lattice_key: latticeKey, at } = input;
-    const base = (side) => ({
-        journal: [],
-        anchors: new Map([[key, anchor]]),
-        threshold: door,
-        unconfirmed: () => false,
-        stilled: false,
-        side: () => side,
-        lattice_key: latticeKey,
-    });
-    const clauses = {
-        none: (c) => c,
-        journal: (c) => ({ ...c, journal: [{ outcome: 'applied', t: 'seat.insert', install_id: walk.install_id, seat_id: key }] }),
-        lattice: (c) => ({ ...c, lattice_key: `${latticeKey} moved` }),
-        stilled: (c) => ({ ...c, stilled: true }),
-        unconfirmed: (c) => ({ ...c, unconfirmed: () => true }),
-        anchor: (c) => ({ ...c, anchors: new Map([[key, { x: anchor.x + 1, y: anchor.y }]]) }),
-        threshold: (c) => ({ ...c, threshold: { x: door.x + 1, y: door.y } }),
-    };
-
-    answer(Object.fromEntries(Object.entries(clauses).map(([name, touch]) => {
-        const holder = new EffectsInFlight(1000 / 4);
-
-        holder.render([walk], 0, base(walk.side));
-        holder.render([turn], at, touch(base(turn.side)));
-
-        return [name, holder.walks(at).get(key)?.effect.leg_kind === 'turn'];
-    })));
-}
-
-// card#12466 (AT-D3-36): THE TURN READS NO LABEL. Each case is a walk a run drew, its anchor and the threshold; at each of its
-// instants, both ways (an intern only to the elevator), `turnRound()` is handed the walk as drawn and the same walk with every
-// label stripped — each leg's `why` and `plate`, the queue part, `leg_kind`, the animation id, the cause — over one stand-in
-// geometry whose routes are straight lines, and the two answers must be the same bytes. The stand-in routes answer for any
-// point, so a case turns wherever the real map would; what is compared is only what the turn decided from the walk.
-if (input.mode === 'turn-blind') {
-    const { turnRound } = await mod('floor/scene.js');
-    const strip = (fx) => {
-        const { queue, leg_kind: legKind, animation_id: id, cause, turned_in: turnedIn, turned_at: turnedAt, from_trip: fromTrip, ...rest } = fx;
-
-        return { ...rest, legs: fx.legs.map(({ why, plate, ...leg }) => leg) };
-    };
-    const differ = [];
-    const turned = { floor: 0, cab: 0, inside: 0 };
-    let compared = 0;
-
-    for (const c of input.cases) {
-        const lead = c.intern ? [{ kind: 'seat', start: 0, frames: 2, at: c.anchor, laptop_from: 1, laptop_to: 0 }] : [];
-
-        for (const to of c.intern ? ['elevator'] : ['desk', 'elevator']) {
-            const way = {
-                to,
-                door: c.door,
-                anchor: c.anchor,
-                lead,
-                home: (p) => ({ points: [p, c.anchor], tier: 'probe' }),
-                out: (p, legs) => ({
-                    legs: [...legs, { kind: 'walk', start: Math.max(0, ...legs.map((l) => l.start + l.frames)), frames: 1, points: [p, c.door], length: 0 }],
-                    door: { start: 0, frames: 1 },
-                    queue: { from: p },
-                    tier: 'probe',
-                }),
-            };
-
-            for (const t of c.times) {
-                const drawn = JSON.stringify(turnRound({ effect: c.effect, elapsed_ms: t }, way));
-                const blind = JSON.stringify(turnRound({ effect: strip(c.effect), elapsed_ms: t }, way));
-
-                compared++;
-
-                if (drawn !== blind) {
-                    differ.push(`${c.name} to the ${to} at ${t} ms: ${drawn.slice(0, 160)} — stripped: ${blind.slice(0, 160)}`);
-                } else if (drawn !== 'null') {
-                    turned[pointAt(c.effect, t).where]++;
-                }
-            }
-        }
-    }
-
-    answer({ compared, turned, differ: differ.slice(0, 20), differ_count: differ.length });
 }
 
 // card#12749 (AT-D3-32): the snack corner's constants as the scene declares them, and the spots `spotsNear()` finds on a
@@ -624,21 +505,6 @@ if (input.mode === 'snack') {
     });
 }
 
-// card#12785 (AT-D3-32): each key's chain of breaks as the scene derives it — `snackBreaks()` over whole days from
-// `from_day`, and over the window a page at each instant of `at` reads (`snackBreaks(key, t − gap max, t + gap max)`), so
-// the test holds the chain's gaps to § 12 and a page loaded at any instant to the same breaks.
-if (input.mode === 'snack-chain') {
-    const scene = await mod('floor/scene.js');
-    const { draw } = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
-    const D = scene.SNACK_DAY_S;
-    const G = scene.SNACK_GAP_S.max;
-
-    answer(Object.fromEntries(input.keys.map((key) => [key, {
-        days: scene.snackBreaks(draw, key, input.from_day * D, (input.from_day + input.days) * D - 1),
-        at: (input.at ?? []).map((t) => scene.snackBreaks(draw, key, t - G, t + G)),
-    }])));
-}
-
 // card#12786 (AT-D3-33): the restroom's constants as the scene declares them, and the waiting spots `spotsNear()` finds on the
 // seat's lattice from a threshold the TEST derived from § 12's rule, clear of the snack spot 0s it names — so the test holds
 // the scene's visits to both. `desks` as the `snack` mode's. card#12841: with a `lane` (the test's § 12 *Restroom lane*),
@@ -648,8 +514,7 @@ if (input.mode === 'restroom') {
     const scene = await mod('floor/scene.js');
     const { sceneryInput } = await mod('floor/map-tiles.js');
     const { CLEARANCE, spotsNear, cellAt, blockedFor } = await mod('floor/route.js');
-    const loaded = loadMap(input.map, input.mirror === true);
-    const map = input.door_offset === undefined ? loaded : doorDragged(loaded, input.door_offset);
+    const map = loadMap(input.map, input.mirror === true);
     const { grid, extent, cells, walls, geometryOf, obstacles } = read(map);
     const desks = input.desks ?? mapDesks(map).map((o) => {
         const slot = { x: o.x, y: o.y, w: o.width, h: o.height };
@@ -678,9 +543,7 @@ if (input.mode === 'restroom') {
         // card#13033: each door, its geometry (the scene's primitive) and its threshold by the TEST's restatement of § 12's
         // rule over the lattice above (`thresholdOn()`)
         placed: cells.filter((c) => c.kind === scene.RESTROOM_DOOR.kind).map((c) => {
-            // `door_properties`: tile properties laid over the door's cell first — the facing is the wall's, never a property
-            const geometry = geometryOf(input.door_properties === undefined ? c : Object.freeze({ ...c, properties: { ...c.properties, ...input.door_properties } }));
-
+            const geometry = geometryOf(c);
             // `walls`: the rows of the wall bodies in the doorway's column, which its doorway must be cut from
             const column = geometry.doorway === null ? [] : walls.filter((w) => w.x === geometry.doorway.x).map((w) => w.y);
             const plan = sceneryInput(c, 'probe', geometry, 'plan');
@@ -709,82 +572,6 @@ if (input.mode === 'restroom') {
     });
 }
 
-// card#12786 (AT-D3-33): each key's chain of restroom breaks as the scene derives it — `snackBreaks()` under `RESTROOM_CHAIN`
-// over whole days from `from_day` — and its snack chain over the same days, so the test holds the two apart.
-if (input.mode === 'restroom-chain') {
-    const scene = await mod('floor/scene.js');
-    const { draw } = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
-    const D = scene.SNACK_DAY_S;
-
-    answer(Object.fromEntries(input.keys.map((key) => [key, {
-        days: scene.snackBreaks(draw, key, input.from_day * D, (input.from_day + input.days) * D - 1, scene.RESTROOM_CHAIN),
-        snack: scene.snackBreaks(draw, key, input.from_day * D, (input.from_day + input.days) * D - 1),
-    }])));
-}
-
-// card#12793 (AT-D3-34): the elevator queue's spots on the shipped default for a stated set of OPEN slots (`open`, slot
-// indices of `mapDesks()`; every other slot held), on the seat's lattice as the scene builds it — the scene's
-// `elevatorLane()`, and `spotsNear()` from the threshold clear of both call points, with the lane as `avoid` (the
-// scene's call) and without it (as the snack corner calls it) — and the lattice those spots were searched on: its cells,
-// the tier the threshold's cell is open at, which cells are blocked at that tier and each cell's centring, so the test
-// restates the search itself.
-if (input.mode === 'spots') {
-    const scene = await mod('floor/scene.js');
-    const { CLEARANCE, CLEARANCE_TIERS, spotsNear, cellAt, blockedFor } = await mod('floor/route.js');
-    const map = loadMap(null);
-    const { grid, extent, obstacles } = read(map);
-    const box = FURNITURE_BOX;
-    const open = input.open ?? [];
-    const desks = mapDesks(map).filter((_, slot) => !open.includes(slot)).map((o) => {
-        const slot = { x: o.x, y: o.y, w: o.width, h: o.height };
-        const at = slotOrigin(slot, box);
-
-        return {
-            key: `desk-${o.id}`,
-            rects: [slot, { x: at.x, y: at.y, w: box.width, h: box.height }],
-            seat: {
-                anchor: { x: at.x + characterCentre(box, CHARACTER), y: at.y + deskAnchor(box, CHARACTER).y },
-                solid: seatSolid(box, CHARACTER).map((r) => ({ x: at.x + r.x, y: at.y + r.y, w: r.w, h: r.h })),
-            },
-        };
-    });
-    const body = walkerSize(CHARACTER);
-    const g = lattice({ extent, cell: Math.min(grid.tilewidth, grid.tileheight), obstacles, desks, body });
-    const band = backWall(backWallBand(extent), null);
-    const door = threshold(band);
-    const lane = scene.elevatorLane(band, CHARACTER);
-    const calls = ['main', 'low'].map((plate) => scene.callPoint(band, CHARACTER, plate).at);
-    const spacing = scene.queueSpacing(CHARACTER);
-    const count = input.count ?? 6;
-    const first = (avoid) => {
-        const at = spotsNear(g, door, spacing, calls, avoid);
-
-        return Array.from({ length: count }, (_, k) => at(k)?.at ?? null);
-    };
-    const start = cellAt(g, door);
-    const tier = CLEARANCE_TIERS.find((t) => blockedFor(g, { key: null, anchor: door }, t)[start[1] * g.cols + start[0]] === 0) ?? null;
-
-    answer({
-        threshold: door,
-        elevator: band.elevator,
-        body,
-        margin: CLEARANCE.margin,
-        lane,
-        calls,
-        spacing,
-        spots: { lane: first((p) => scene.inLane(lane, p)), none: first(null) },
-        lattice: tier === null ? null : {
-            cols: g.cols,
-            rows: g.rows,
-            origin: g.origin,
-            cell: g.cell,
-            tier,
-            blocked: [...blockedFor(g, { key: null, anchor: door }, tier)],
-            extra: [...g.tier(tier).centring],
-        },
-    });
-}
-
-if (!['points', 'draw', 'stack', 'shipped', 'walks', 'seat-facing', 'lattice', 'turn-touched', 'turn-blind', 'snack', 'snack-chain', 'restroom', 'restroom-chain', 'spots'].includes(input.mode)) {
+if (!['points', 'chats', 'stack', 'shipped', 'walks', 'stool-returns', 'seat-facing', 'snack', 'restroom'].includes(input.mode)) {
     throw new Error(`unknown mode ${input.mode}`);
 }

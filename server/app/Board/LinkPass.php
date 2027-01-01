@@ -367,9 +367,7 @@ final class LinkPass
     /** A seat as the log names it: its `seat_id`, which alone identifies it since card#13117. */
     public static function label(int $seatRef): string
     {
-        $seatId = DB::table('seats')->where('id', $seatRef)->value('seat_id');
-
-        return $seatId === null ? 'seat '.$seatRef : (string) $seatId;
+        return DB::table('seats')->where('id', $seatRef)->value('seat_id');
     }
 
     /**

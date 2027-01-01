@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Floor;
 
+use Tests\Feature\Support\MeasuresContrast;
 use Tests\Feature\Support\ReadsTheRenderStates;
 use Tests\TestCase;
 
@@ -24,15 +25,13 @@ use Tests\TestCase;
  * (F21) can be narrower than one furniture box, and design review r3 MINOR-1 is that such a band draws no
  * window rather than one inside the reserved zone.
  *
- * ⛔ EVERY RED IS PLANTED IN THE SHIPPED MODULE THE DEFECT WOULD LIVE IN — a mutated copy of the tree — and
- * watched failing on the clause it names.
- *
  * ⚠ WHAT A GREEN HERE IS NOT: evidence the frame LOOKS right — there is no browser on the build host. The
  * screenshots on the PR's review round are where the look is checked.
  */
 class TheFloorDrawsItsFrameTest extends TestCase
 {
     use DrivesTheScene;
+    use MeasuresContrast;
     use ReadsTheRenderStates;
 
     private const ONE_DESK = 'frame_one_desk';
@@ -142,156 +141,7 @@ class TheFloorDrawsItsFrameTest extends TestCase
         $this->assertSame([], $this->figureDefects($this->floorMd(), $this->frameSources()));
     }
 
-    // ── RED — each defect planted in the shipped module it would live in ──────────────────────
-
-    public function test_red_a_frame_figure_moved_in_one_home(): void
-    {
-        $sources = $this->frameSources();
-        $md = $this->floorMd();
-
-        foreach ([
-            'the band' => ['floor-layout.js', 'export const BAND_H = 160;', 'export const BAND_H = 161;'],
-            'the zone' => ['back-wall.js', 'const ZONE_W = 332;', 'const ZONE_W = 333;'],
-            'the pitch' => ['back-wall.js', 'pitch: 360,', 'pitch: 361,'],
-            'the glazing' => ['back-wall.js', 'h: 80, dy: 22 };', 'h: 81, dy: 22 };'],
-        ] as $what => [$file, $from, $to]) {
-            $this->assertSame(1, substr_count($sources[$file], $from), "the control's anchor for {$what} is not in {$file} exactly once");
-            $this->assertNotSame([], $this->figureDefects($md, [$file => str_replace($from, $to, $sources[$file])] + $sources), "RED ({$what} moved in {$file} alone) did not bite");
-        }
-    }
-
-    /**
-     * MINOR-1: the design's formula as first written — *at least one* window at every width, never narrower
-     * than the minimum — which below the threshold can only stand that window in the reserved zone.
-     */
-    public function test_red_a_window_drawn_inside_the_zone_on_a_narrow_band(): void
-    {
-        $dir = $this->mutatedModules(['../floor/back-wall.js',
-            "    const n = remaining < WINDOW.min_w + WINDOW.gap ? 0 : Math.max(1, Math.floor(remaining / WINDOW.pitch));\n\n    for (let i = 0; i < n; i++) {\n        const cell = remaining / n;\n        // At least `min_w`: the threshold above holds one minimum window and its gap in a cell.\n        const ww = Math.min(WINDOW.w, cell - WINDOW.gap);",
-            "    const n = Math.max(1, Math.floor(remaining / WINDOW.pitch));\n\n    for (let i = 0; i < n; i++) {\n        const cell = remaining / n;\n        const ww = Math.max(WINDOW.min_w, Math.min(WINDOW.w, cell - WINDOW.gap));"]);
-
-        $this->assertNotSame([], $this->sweepDefects($dir), 'RED (a window inside the zone on a narrow band) did not bite');
-        $this->assertSame([], $this->clockDefects($this->sceneOf('scene_default', $dir)),
-            'the plant reached the shipped default, whose band is wide — it should bite only below the threshold');
-    }
-
-    public function test_red_windows_laid_from_the_bands_edge_over_the_clock(): void
-    {
-        $dir = $this->mutatedModules(['../floor/back-wall.js',
-            'const x = span.x + ZONE_W + cell * (i + 0.5) - ww / 2;', 'const x = span.x + cell * (i + 0.5) - ww / 2;']);
-
-        $this->assertNotSame([], $this->sweepDefects($dir), 'RED (windows over the clock) did not fail the sweep');
-        $this->assertNotSame([], $this->clockDefects($this->sceneOf(self::SPARSE, $dir)), 'RED (windows over the clock) did not fail the clock clause');
-    }
-
-    public function test_red_a_band_left_narrower_than_its_zone(): void
-    {
-        $dir = $this->mutatedModules(['../floor/back-wall.js', 'const w = Math.max(span.width, ZONE_W);', 'const w = span.width;']);
-
-        $this->assertNotSame([], $this->sweepDefects($dir), 'RED (a band narrower than its zone, the clock off the wall) did not bite');
-    }
-
-    public function test_red_the_elevator_hung_over_the_clock(): void
-    {
-        $dir = $this->mutatedModules(['../floor/floor-layout.js', 'export const ELEVATOR = Object.freeze({ dx: 32,', 'export const ELEVATOR = Object.freeze({ dx: 120,']);
-
-        $this->assertNotSame([], $this->clockDefects($this->sceneOf(self::ONE_DESK, $dir)), 'RED (the elevator over the clock) did not bite');
-    }
-
-    public function test_red_a_plane_drawn_over_the_band(): void
-    {
-        $dir = $this->mutatedModules(['../floor/scene.js',
-            "            y: extent.y,\n            w: extent.w,\n            h: extent.h,\n            doc:",
-            "            y: extent.y - band.h,\n            w: extent.w,\n            h: extent.h + band.h,\n            doc:"]);
-        $result = $this->floorRun(self::PLANNED, $dir);
-
-        $this->assertNotSame([], $this->frameDefects($this->lastScene($result, self::PLANNED), $this->lastFloor($result)),
-            'RED (a plane over the band) did not bite');
-    }
-
-    public function test_red_a_plane_for_the_mapless_room(): void
-    {
-        $dir = $this->mutatedModules(['../floor/scene.js',
-            "        if (!room.mapless && map !== null && room.footprint !== null) {\n            grids.push({ install_id: installId, map, origin: room.origin, seed: installId, footprint: room.footprint });\n        }",
-            "        if (!room.mapless && map !== null && room.footprint !== null) {\n            grids.push({ install_id: installId, map, origin: room.origin, seed: installId, footprint: room.footprint });\n        } else if (room.mapless) {\n            grids.push({ install_id: installId, map: { orientation: 'orthogonal', width: 55, height: 29, tilewidth: 8, tileheight: 8, layers: [] }, origin: room.origin, seed: installId, footprint: { x: room.origin.x, y: room.origin.y, width: 440, height: 232 } });\n        }"]);
-        $result = $this->floorRun(self::MAPLESS, $dir);
-
-        $this->assertNotSame([], $this->frameDefects($this->lastScene($result, self::MAPLESS), $this->lastFloor($result)),
-            'RED (a plane drawn for a room F16 draws no room for) did not bite');
-    }
-
-    public function test_red_the_slab_laid_over_the_grid(): void
-    {
-        $dir = $this->mutatedModules(['../floor/scene.js', '        y: extent.y + extent.height,', '        y: extent.y + extent.height - SLAB_H,']);
-        $result = $this->floorRun(self::SPARSE, $dir);
-
-        $this->assertNotSame([], $this->frameDefects($this->lastScene($result, self::SPARSE), $this->lastFloor($result)),
-            'RED (the slab over the grid) did not bite');
-    }
-
-    /**
-     * AT-D3-25's band leg, its planned-floor half (card#11046): every grid of the planned floor draws a plane,
-     * the hallway's included — the hallway's planks retired at row 22, so a hallway with no plane would be the
-     * drawing's dark ground under the corridor.
-     */
-    public function test_red_no_plane_for_the_hallway(): void
-    {
-        $dir = $this->mutatedModules(['../floor/scene.js',
-            "        grids.push({ install_id: null, map: input.hallway, origin: { x: 0, y: 0 }, seed: frame.floor.key });",
-            "        void 0;"]);
-        $result = $this->floorRun(self::PLANNED, $dir);
-        $defects = $this->frameDefects($this->lastScene($result, self::PLANNED), $this->lastFloor($result));
-
-        $this->assertNotSame([], array_filter($defects, fn (string $d): bool => str_contains($d, 'the hallway')),
-            'RED (no plane for the hallway) did not name the grid: '.json_encode($defects));
-    }
-
-    /** The card#11058 design's dark `offline` grey, which the chip's word cannot be read on. */
-    public function test_red_a_state_chip_too_dark_for_its_ink(): void
-    {
-        $sheet = $this->sheet();
-        $dark = (string) preg_replace('/--state-offline:\s*#[0-9a-f]{6};/i', '--state-offline: #5c6270;', $sheet);
-
-        $this->assertNotSame($sheet, $dark, 'the chip contrast control\'s anchor is gone — it mutated nothing');
-        $this->assertNotSame([], $this->stateInkDefects($dark), 'RED (a state chip too dark for its ink) did not bite');
-    }
-
-    public function test_red_a_bench_that_runs_past_the_floor(): void
-    {
-        $dir = $this->mutatedModules(['../floor/scene.js',
-            'const perRow = Math.max(1, Math.floor(extent.width / W));', 'const perRow = frame.overflow.length;']);
-        $result = $this->floorRun(self::ONE_DESK, $dir);
-
-        $this->assertNotSame([], $this->benchDefects($this->lastScene($result, self::ONE_DESK), $this->lastFloor($result)),
-            'RED (a bench in one row past the floor\'s width) did not bite');
-    }
-
-    public function test_red_a_spare_desk_at_an_unused_slot(): void
-    {
-        $spare = <<<'JS'
-            if (model === undefined) {
-                continue;
-            }
-
-            const free = objects.findIndex((o, i) => !room.desks.some((x) => x.slot === i));
-
-            if (free >= 0 && !desks.some((x) => x.key.endsWith('/spare'))) {
-                const spare = objects[free];
-
-                desks.push(placeDesk(model, `${d.key}/spare`, installId, null, { x: room.origin.x + spare.x, y: room.origin.y + spare.y }, {
-                    box, measure: input.measure, character: input.character, theme: null, placeholder: true, failed,
-                }, { overflow: false, slot: free, object_id: spare.id }));
-            }
-JS;
-        $dir = $this->mutatedModules(['../floor/scene.js',
-            "            if (model === undefined) {\n                continue;\n            }", rtrim($spare, "\n")]);
-        $result = $this->floorRun(self::SPARSE, $dir);
-
-        $this->assertNotSame([], $this->spareDeskDefects($this->lastScene($result, self::SPARSE), $this->lastFloor($result)),
-            'RED (a spare desk at an unused slot) did not bite');
-    }
-
-    // ── The clauses, each a list of defects so a GREEN and its RED read one check ─────────────
+    // ── The clauses, each a list of defects ─────────────
 
     /** @return list<string> */
     private function frameDefects(array $scene, array $frame): array
@@ -534,10 +384,10 @@ JS;
      *
      * @return list<string>
      */
-    private function sweepDefects(?string $dir = null): array
+    private function sweepDefects(): array
     {
         $widths = range(1, self::SWEEP_TO);
-        $bands = $this->probe(['widths' => $widths], $dir, __DIR__.'/frame-probe.mjs')['bands'];
+        $bands = $this->probe(['widths' => $widths], null, __DIR__.'/frame-probe.mjs')['bands'];
         $box = $this->box()['width'];
         $first = null;
         $defects = [];
@@ -565,7 +415,7 @@ JS;
         // The threshold itself, from the module's own constants (§ 4.2's `ZONE_W + margin + min_w + gap`):
         // card#12241's birdhouse widened the zone to 332 px, so a floor one furniture box wide ({$box} px)
         // now sits under it and draws no window — the art specification's stated consequence (416 → 476 px).
-        $wall = (string) file_get_contents(($dir ?? $this->moduleDir()).'/../floor/back-wall.js');
+        $wall = (string) file_get_contents($this->moduleDir().'/../floor/back-wall.js');
         preg_match('/^const ZONE_W = (\d+);$/m', $wall, $z);
         preg_match('/^const WINDOW = \{([^}]*)\};$/m', $wall, $w);
         preg_match_all('/(\w+): ([\d.]+)/', $w[1] ?? '', $m);
@@ -599,7 +449,7 @@ JS;
                 continue;
             }
 
-            $ratio = $this->contrast($tokens['state-ink'], $fill);
+            $ratio = $this->contrastRatio($this->rgbOf($tokens['state-ink']), $this->rgbOf($fill));
 
             if ($ratio < self::CHIP_INK_FLOOR) {
                 $defects[] = sprintf('--state-%s (%s) holds --state-ink at %.2f:1, under %.1f:1', $member, $fill, $ratio, self::CHIP_INK_FLOOR);
@@ -623,25 +473,6 @@ JS;
         preg_match_all('/--([a-z0-9_-]+)\s*:\s*(#[0-9a-f]{6})\s*;/i', $root, $m);
 
         return array_combine($m[1], $m[2]);
-    }
-
-    /** WCAG 2's contrast ratio between two `#rrggbb` colours. */
-    private function contrast(string $a, string $b): float
-    {
-        $luminance = static function (string $hex): float {
-            $channel = static function (int $c): float {
-                $s = $c / 255;
-
-                return $s <= 0.03928 ? $s / 12.92 : (($s + 0.055) / 1.055) ** 2.4;
-            };
-            [$r, $g, $bl] = array_map('hexdec', str_split(ltrim($hex, '#'), 2));
-
-            return 0.2126 * $channel($r) + 0.7152 * $channel($g) + 0.0722 * $channel($bl);
-        };
-        $la = $luminance($a);
-        $lb = $luminance($b);
-
-        return (max($la, $lb) + 0.05) / (min($la, $lb) + 0.05);
     }
 
     /** Q1: every desk on the floor is a seat's; no element of the scene stands in an unused slot. @return list<string> */

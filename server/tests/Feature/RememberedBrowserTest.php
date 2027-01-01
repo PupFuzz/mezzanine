@@ -17,6 +17,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PragmaRX\Google2FA\Google2FA;
 use ReflectionProperty;
 use Symfony\Component\HttpFoundation\Cookie;
+use Tests\Support\DrivesTheAccountForms;
 use Tests\TestCase;
 
 /**
@@ -34,6 +35,7 @@ use Tests\TestCase;
  */
 class RememberedBrowserTest extends TestCase
 {
+    use DrivesTheAccountForms;
     use RefreshDatabase;
 
     private function enrolled(string $email = 'ops@example.com'): User
@@ -47,17 +49,6 @@ class RememberedBrowserTest extends TestCase
         $secret = Fortify::currentEncrypter()->decrypt($user->fresh()->two_factor_secret);
 
         return $engine->oathTotp($secret, $engine->getTimestamp() + $periodsAhead);
-    }
-
-    private function signOut(): void
-    {
-        // Only when signed in: a guest's POST to `logout` is refused by `auth`, which stores the
-        // previous URL as the intended one and so moves where the next sign-in lands.
-        if ($this->isAuthenticated()) {
-            $this->post(route('logout'));
-        }
-
-        $this->assertGuest();
     }
 
     private function postPassword(User $user, ?string $cookie): TestResponse

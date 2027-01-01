@@ -5,6 +5,7 @@ namespace App\Fold;
 use App\Feed\Outbox;
 use App\Ingest\Counters;
 use App\Ingest\IngestPipeline;
+use App\Support\ExceptionFacts;
 use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -410,6 +411,7 @@ final class Fold
 
         foreach ($this->readable($seatRef, $cursor) as $row) {
             $ok = false;
+            $cause = null;
 
             // "Retried ALONE ONCE" — two attempts, and only the second failure quarantines. One
             // attempt would quarantine a transient failure (a lost connection) as though the event
@@ -422,9 +424,12 @@ final class Fold
                 // row inside this attempt's transaction: an attempt that rolls back takes its count
                 // with it and leaves the instance's memory standing, so an instance shared with
                 // attempt 2 landed the event counted zero times.
-                $event = FoldEvent::fromRow($row);
-
+                //
+                // INSIDE THE `try`: a row whose `data` is not a JSON object raises here, and outside it
+                // that raise would leave `pass()` and stop the fold of every seat.
                 try {
+                    $event = FoldEvent::fromRow($row);
+
                     Outbox::transaction(function () use ($event, $seatRef, $cursor, $row) {
                         if (! $this->lockSeatOrYield($seatRef)) {
                             throw new SeatLockYielded;
@@ -456,6 +461,7 @@ final class Fold
                     }
 
                     // Attempt 1 falls through and retries; attempt 2 falls out to the quarantine.
+                    $cause = $e;
                 }
             }
 
@@ -464,6 +470,7 @@ final class Fold
             } else {
                 try {
                     $this->quarantine($seatRef, $cursor, $row);
+                    $this->logQuarantined($seatRef, $row, $cause);
                 } catch (CursorRaced) {
                     return $applied;
                 } catch (SeatLockYielded) {
@@ -488,6 +495,25 @@ final class Fold
         }
 
         return $applied;
+    }
+
+    /**
+     * Log why the event in `$row` was quarantined: the one record of what to fix before a rebuild.
+     * Called after the quarantine has committed, so a quarantine that yielded and is retried on a later
+     * pass logs once. The event's ids find the stored event, whose own text is not in the line.
+     *
+     * The call is rescued: a log that cannot be written would otherwise end the process, and the fold of
+     * every seat with it.
+     */
+    private function logQuarantined(int $seatRef, object $row, \Throwable $cause): void
+    {
+        rescue(fn () => Log::error('fold: an event raised twice and is quarantined; fix the cause, then rebuild the seat', [
+            'seat_ref' => $seatRef,
+            'event_ref' => (int) $row->id,
+            'event_id' => $row->event_id,
+            'kind' => $row->kind,
+            ...ExceptionFacts::of($cause),
+        ]), report: false);
     }
 
     /**
@@ -590,11 +616,11 @@ final class Fold
 
                 Counters::seat($seatRef, 'fold_quarantine_recompute_error');
 
-                Log::error('fold: the quarantine recompute raised; the event is quarantined without its transition row', [
+                rescue(fn () => Log::error('fold: the quarantine recompute raised; the event is quarantined without its transition row', [
                     'seat_ref' => $seatRef,
                     'event_ref' => (int) $row->id,
-                    'exception' => $e,
-                ]);
+                    ...ExceptionFacts::of($e),
+                ]), report: false);
             }
         });
     }

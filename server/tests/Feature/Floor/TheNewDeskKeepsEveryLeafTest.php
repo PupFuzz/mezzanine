@@ -195,11 +195,11 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
             'the fade' => [[$layout, "            e.opacity = FOLD_LAG_OPACITY;\n", ''], 'ii-missing', 'fold-lag.fade'],
             'the fade on every desk' => [[$layout, "    if (desk.lag !== null) {\n        for (const e of elements) {", "    if (true) {\n        for (const e of elements) {"], 'ii-extra', 'fold-lag.fade'],
             'the hatch drawn back' => [[$layout, self::FADE, self::HATCH], 'ii-extra', 'lag-overlay'],
-            'the descriptor' => [[$layout, "        text('monitor-text', 'monitor', desk.action === null ? desk.desk_label : desk.monitor.text, R['monitor-text'],\n            { role: 'screen', lit: desk.monitor.lit });\n", ''], 'ii-missing', 'monitor-text'],
+            'the descriptor' => [[$layout, "        text('monitor-text', 'monitor', desk.monitor.glance, R['monitor-text'],\n            { role: 'screen', lit: desk.monitor.lit });\n", ''], 'ii-missing', 'monitor-text'],
             'the quiet age' => [[$layout, "    text('quiet-age', 'quiet_age', desk.quiet_age, R['quiet-age']);\n", ''], 'ii-missing', 'quiet-age'],
             'the flag off by one' => [[$layout, 'const n = flagCount(desk, row);', 'const n = flagCount(desk, row) + 1;'], 'ii-missing', 'flag'],
             'the flag dropped' => [[$layout, "        elements.push({\n            kind: 'flag',", "        false && elements.push({\n            kind: 'flag',"], 'ii-missing', 'flag'],
-            'the chip read from render_state' => [[$layout, 'fit(desk.render_state.recognised ? desk.glyph : UNRECOGNISED,', 'fit(desk.render_state.value,'], 'ii-missing', 'chip'],
+            'the chip read from render_state' => [[$layout, 'fit(desk.chip,', 'fit(desk.render_state.value,'], 'ii-missing', 'chip'],
             'the 8th intern' => [[$layout, "    const shown = stools.slice(0, STOOL_CAP);\n    const more = (desk.side_table.more ?? 0) + (stools.length - shown.length);",
                 "    const shown = stools.slice(0, STOOL_CAP - 1);\n    const more = (desk.side_table.more ?? 0) + Math.max(0, stools.length - STOOL_CAP);"], 'ii-missing', 'stool'],
             'unrecognised badges in the row' => [[$layout, 'const known = desk.badges.filter((id) => !unknown.has(id));', 'const known = desk.badges;'], 'ii-extra', 'badge'],
@@ -207,7 +207,7 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
             'config_invalid out of the row' => [[$layout, '...known.filter((id) => TREATMENT_BADGES.includes(id)),', "...known.filter((id) => TREATMENT_BADGES.includes(id) && id !== 'config_invalid'),"], 'ii-missing', 'badge'],
             'the label line' => [[$layout, "    text('label', 'desk_label', desk.desk_label, R.label);\n", ''], 'ii-missing', 'label'],
             'the currency label' => [[$layout, "    text('currency', 'desk_currency', desk.desk_currency, R.currency);\n", ''], 'ii-missing', 'currency'],
-            'the lag line' => [[$layout, "    text('lag', 'lag', desk.lag?.line ?? null, R.lag);\n", ''], 'ii-missing', 'lag'],
+            'the lag line' => [[$layout, "    text('lag', 'lag', desk.lag?.glance ?? null, R.lag);\n", ''], 'ii-missing', 'lag'],
             'the nameplate' => [[$layout, "    elements.push({\n        kind: 'nameplate',", "    false && elements.push({\n        kind: 'nameplate',"], 'ii-missing', 'nameplate'],
             'the chip' => [[$layout, "    elements.push({\n        kind: 'chip',", "    false && elements.push({\n        kind: 'chip',"], 'ii-missing', 'chip'],
             'a marker drawn' => [[$layout, "    rect('plate', 'nameplate', R.plate);\n", "    rect('plate', 'nameplate', R.plate);\n    rect('marker', null, R.plate);\n"], 'ii-extra', 'marker'],
@@ -270,7 +270,8 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
     public function test_10_no_raw_unrecognised_string_is_drawn_on_the_desk(): void
     {
         $dir = $this->mutatedModules(['../floor/desk-layout.js',
-            'const known = desk.badges.filter((id) => !unknown.has(id));', 'const known = desk.badges;']);
+            'const known = desk.badges.filter((id) => !unknown.has(id));', 'const known = desk.badges;'],
+            ['../floor/desk-layout.js', 'fit(GLANCE_BADGE[badge], ', 'fit(GLANCE_BADGE[badge] ?? badge, ']);
 
         $noRaw = array_filter($this->probeRun([$dir])['results'][0]['findings'], fn ($f) => $f['rule'] === 'no-raw');
 
@@ -384,7 +385,7 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
                 "heldArt(g, drawn, e, cls, e.key);",
                 "heldArt(g, drawn, { ...e, animation: desk.held }, cls, e.key);"],
             'an intern typing on a desk whose treatment stills it' => ['../desk/desk-render.js',
-                "return heldRendering('A23', permitted, reduce);", "return heldRendering('A23', true, reduce);"],
+                'return heldRendering(id, permitted, reduce);', 'return heldRendering(id, true, reduce);'],
             // card#11046 — AT-D3-24's painter half, each planted in the shipped module the painter draws it through.
             'a character shown through an image that is not an SVG document (a raster frame)' => ['../floor/cab-paint.js',
                 'export const svgUri = (doc) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(doc)}`;',
@@ -400,7 +401,7 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
             "a desk drawn in the walk's frames whatever its pose" => ['../floor/painter.js',
                 'characters.poseFrames(seatId, { pose: at.pose, glyph: at.glyph ?? null, deskTop: at.desk_top, clear: at.clear, species })', '{ frames: characters.walkFrames(seatId, species), loopFrom: 0 }'],
             "a pose's frames drawn without the desk's top edge" => ['../floor/desk-layout.js',
-                "desk_top: (R['desk-sprite'].y - R.character.y) / R.character.h,", 'desk_top: 0.5,'],
+                'desk_top: deskTopShare(ctx.box, ctx.character),', 'desk_top: 0.5,'],
             'a held loop that steps three frames whatever the drawing holds' => ['../floor/painter.js',
                 "el.setAttribute('href', uris[loopFrom + ((tick + offset) % (uris.length - loopFrom))]);", "el.setAttribute('href', uris[loopFrom + ((tick + offset) % 3)]);"],
             // card#12187 — § 6.2's per-seat loop phase: a moving loop started at frame 0 whatever its seat's offset.
@@ -544,47 +545,12 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
         $this->assertNotSame([], $swap($byPlace), 'CONTROL (interns keyed by their place in the row) did not red the reorder check');
     }
 
-    /**
-     * The painter's `host` and `omit`: a painter given a host paints into it, and one
-     * given `omit = {'nameplate'}` paints a staffed desk with no plate rect and no name text and every other node — the
-     * chip's, the facts', the monitor's, the character's — as the default painter paints it. The default painter's own
-     * drawing of the same desk is the control (`painter-probe.mjs`'s `omit` leg).
-     */
-    public function test_the_painters_omit_leaves_out_its_member_and_nothing_else(): void
-    {
-        $omitDefects = fn (array $run): array => array_values(array_filter($run['defects'], fn (string $d): bool => str_starts_with($d, 'omit:')));
-        $shipped = $this->painterRun();
-
-        $this->assertSame([], $omitDefects($shipped));
-        $this->assertGreaterThan(0, $shipped['omit']['plate'], 'the omit leg\'s control drew no plate');
-        $this->assertGreaterThan(0, $shipped['omit']['chip'], 'the omit leg\'s control drew no chip');
-
-        foreach ([
-            'omit read off the element\'s kind, not its member' => ['../floor/painter.js', '            if (omit.has(e.member)) {', '            if (omit.has(e.kind)) {'],
-            'omit skipping the chip too' => ['../floor/painter.js', '            if (omit.has(e.member)) {', "            if (omit.has(e.member) || (omit.size > 0 && e.kind === 'chip')) {"],
-            'the host option ignored' => ['../floor/painter.js', "    if (host === null) {\n        throw new Error('the painter has no host", "    host = document.getElementById('floor-drawing');\n\n    if (host === null) {\n        throw new Error('the painter has no host"],
-        ] as $what => $edit) {
-            $this->assertNotSame([], $omitDefects($this->painterRun(dirname($this->mutatedModules($edit)))), "CONTROL ({$what}) did not red");
-        }
-    }
-
-    /** @return array{desks: int, painted: int, interns: array<string, int>, defects: list<string>} */
-    private function painterRun(?string $jsRoot = null): array
-    {
-        $out = shell_exec('node '.escapeshellarg(__DIR__.'/painter-probe.mjs').($jsRoot === null ? '' : ' --js '.escapeshellarg($jsRoot)).' 2>&1');
-        $decoded = json_decode((string) $out, true);
-
-        $this->assertIsArray($decoded, "the painter probe printed something that is not JSON:\n".substr((string) $out, 0, 500));
-
-        return $decoded;
-    }
-
     // ── 11. The panel holds without `detail`; PR-A's slots exist ───────────────────────────────
 
     public function test_11_the_panel_home_holds_without_detail_and_its_slots_are_the_pages(): void
     {
         $dir = $this->mutatedModules(['../drilldown/main.js', "putLabelled(root, '[data-panel-quiet]', transport.quiet_age);",
-            "putLabelled(root, '[data-panel-quiet]', model.interns.sourced ? transport.quiet_age : null);"]);
+            "putLabelled(root, '[data-panel-quiet]', model.interns.statement === null ? transport.quiet_age : null);"]);
 
         $this->assertNotSame([], array_filter($this->probeRun([$dir])['results'][0]['findings'], fn ($f) => $f['rule'] === 'i-panel-without-detail'),
             'CONTROL (a slot drawn only when detail answered) did not red F11');

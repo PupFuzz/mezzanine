@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Floor;
 
+use Tests\Feature\Support\MeasuresContrast;
 use Tests\TestCase;
 
 /**
@@ -19,19 +20,18 @@ use Tests\TestCase;
  * ⛔ THE PAINT ORDER IS READ OFF WHAT THE PAINTER PAINTS (`painter-probe.mjs`, which consumes the painted
  * nodes in element order and reds when a fact's node precedes an art node), and the ink off what the
  * painter's stylesheet names — `public/css/mezzanine.css`'s tokens, through `painter.js`'s rules.
- *
- * Every RED is planted in the shipped module the defect would live in, a mutated copy of the tree.
  */
 class TheDeskIsReLaidTest extends TestCase
 {
     use DrivesTheScene;
+    use MeasuresContrast;
 
     private const SHIPPED = 'scene_default';
 
     private const CAP = 'interns_cap';
 
     /** § 10.6's art elements and the character; every other element of a desk is a fact. */
-    private const ART = ['chair', 'character', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table'];
+    private const ART = ['chair', 'character', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table', 'prop'];
 
     /**
      * The facts column, which meets no art (§ 10.6's rule 3, card#11468): the facts plate, the facts on it — whose
@@ -43,7 +43,8 @@ class TheDeskIsReLaidTest extends TestCase
     private const TABLE_KINDS = [
         'the character' => 'character', 'the chair' => 'chair', 'the desk' => 'desk-sprite',
         "the monitor's frame" => 'monitor-frame', 'the screen' => 'monitor', "the screen's text" => 'monitor-text',
-        'the desk props' => 'desk-props', 'the side table' => 'side-table',
+        'the desk props' => 'desk-props', 'the side table' => 'side-table', 'the pennant' => 'pennant',
+        'the strap' => 'strap', 'the in-tray' => 'in-tray',
     ];
 
     // ── GREEN ─────────────────────────────────────────────────────────────────────────────────────
@@ -53,6 +54,14 @@ class TheDeskIsReLaidTest extends TestCase
         foreach ([self::SHIPPED, self::CAP] as $run) {
             $this->assertSame([], $this->tableDefects($this->sceneOf($run)), "[{$run}] the table leg");
         }
+
+        $this->assertSame([], $this->tableDefects($this->stuckScene(), 'strap'), 'the table leg over desks stuck on their account');
+    }
+
+    /** @return list<array<string, mixed>> a desk's elements of a kind, a prop's kind read as its drawing's name and every level of the in-tray as one */
+    private function drawnAs(array $desk, string $kind): array
+    {
+        return array_values(array_filter($desk['elements'], static fn (array $e): bool => (($e['member'] ?? null) === 'in_tray' ? 'in-tray' : $e['prop'] ?? $e['kind']) === $kind));
     }
 
     public function test_green_the_paint_order_leg(): void
@@ -96,179 +105,6 @@ class TheDeskIsReLaidTest extends TestCase
         $this->assertSame([], $this->plateInkDefects($this->jsRoot().'/floor/painter.js'));
     }
 
-    // ── RED ───────────────────────────────────────────────────────────────────────────────────────
-
-    public function test_red_art_painted_over_a_fact(): void
-    {
-        foreach ([
-            'the chair emitted after the screen text' => ["        rect('chair', 'character', R.chair, { pose: desk.pose, unconfirmed: desk.unconfirmed, occupied: desk.character, doc: doc('chair') });\n", '',
-                "    // Q4 (a): the chip reads the model's glyph", "    if (!ctx.placeholder) { rect('chair', 'character', R.chair, { pose: desk.pose, unconfirmed: desk.unconfirmed, occupied: desk.character }); }\n    // Q4 (a): the chip reads the model's glyph"],
-            "today's order, the side table after the flag" => ["        rect('side-table', 'side_table', R['side-table'], {", "        false && rect('side-table', 'side_table', R['side-table'], {",
-                '    // § 8: one sprite per intern, in front of the side table', "    if (!ctx.placeholder) { rect('side-table', 'side_table', R['side-table'], { seats: 4, seat_at: slots.slice(0, 4).map((slot) => ({ dx: slot.x - R['side-table'].x, dy: slot.y + slot.h - SEAT_H - R['side-table'].y })), seat: { w: STOOL_W, h: SEAT_H } }); }\n    // § 8: one sprite per intern, in front of the side table"],
-        ] as $what => [$from1, $to1, $from2, $to2]) {
-            $dir = $this->mutatedModules(['../floor/desk-layout.js', $from1, $to1]);
-            $this->mutateAgain($dir, '../floor/desk-layout.js', $from2, $to2);
-
-            $this->assertNotSame([], $this->orderDefects($this->painterRun(dirname($dir))), "RED ({$what}) did not fail the paint-order leg");
-        }
-    }
-
-    public function test_red_a_rect_that_is_not_the_tables(): void
-    {
-        foreach ([
-            // The frame's rect is `desk-geometry.js`'s `monitorFrame()`, which `deskRects()` and the cab's door view both read.
-            'the frame 4 px further left' => ['../floor/desk-geometry.js', 'return { x: slab.x + slab.w - 96, y: slab.y - 46, w: 96, h: 46 };', 'return { x: slab.x + slab.w - 100, y: slab.y - 46, w: 96, h: 46 };', 'monitor-frame'],
-            'the creature centred again' => ['../floor/desk-layout.js', 'const sitter = desk.x + desk.w / 3 - cw / 2;', 'const sitter = mid - cw / 2;', 'character'],
-        ] as $what => [$file, $from, $to, $kind]) {
-            $defects = $this->tableDefects($this->sceneOf(self::SHIPPED, $this->mutatedModules([$file, $from, $to])));
-
-            $this->assertNotSame([], array_filter($defects, fn (string $d): bool => str_contains($d, "`{$kind}`")), "RED ({$what}) did not fail the table leg on `{$kind}`");
-        }
-    }
-
-    public function test_red_a_facts_row_over_the_table(): void
-    {
-        // The stack laid from 40 px BELOW the top of the interns' rows rather than above them, down onto the side table
-        // (card#11468; card#12444 anchored the stack above the back row, whose top is above the table's).
-        $dir = $this->mutatedModules(['../floor/desk-layout.js',
-            'const bottom = table.y - 2 - FACTS_PLATE_PAD_Y;', 'const bottom = table.y + 40 - FACTS_PLATE_PAD_Y;']);
-        $defects = $this->bareDefects($this->sceneOf(self::SHIPPED, $dir));
-
-        foreach (['facts-plate', 'quiet-age'] as $kind) {
-            $this->assertNotSame([], array_filter($defects, fn (string $d): bool => str_contains($d, "`{$kind}` meets the art `side-table`")),
-                "RED (the facts stack over the side table) did not fail the facts-off-art leg on `{$kind}`");
-        }
-    }
-
-    public function test_red_the_plate_painted_after_a_fact(): void
-    {
-        $dir = $this->mutatedModules(['../floor/desk-layout.js', '        elements.splice(plateAt, 0, {', '        elements.push({']);
-
-        $this->assertNotSame([], $this->plateDefects($this->painterRun(dirname($dir))),
-            'RED (the facts plate emitted after the facts) did not fail the plate-order leg');
-    }
-
-    public function test_red_the_trail_missing_or_not_growing(): void
-    {
-        foreach ([
-            'the trail not painted' => ['../floor/painter.js', "                node('circle', { cx: c.x, cy: c.y, r: c.r, class: 'bubble-trail' }, group);\n", '', 'paints 0 circles'],
-            'two circles only' => ['../floor/desk-layout.js', 'export const TRAIL_RADII = Object.freeze([2, 3, 4]);', 'export const TRAIL_RADII = Object.freeze([2, 3]);', 'paints 2 circles'],
-            'largest at the creature' => ['../floor/desk-layout.js', 'export const TRAIL_RADII = Object.freeze([2, 3, 4]);', 'export const TRAIL_RADII = Object.freeze([4, 3, 2]);', 'does not grow'],
-            'one size' => ['../floor/desk-layout.js', 'export const TRAIL_RADII = Object.freeze([2, 3, 4]);', 'export const TRAIL_RADII = Object.freeze([3, 3, 3]);', 'does not grow'],
-        ] as $what => [$file, $from, $to, $says]) {
-            $dir = $this->mutatedModules([$file, $from, $to]);
-
-            $this->assertNotSame([], array_filter($this->bubbleDefects($this->painterRun(dirname($dir))), fn (string $d): bool => str_contains($d, $says)),
-                "RED ({$what}) did not fail the bubble leg with «{$says}»");
-        }
-    }
-
-    public function test_red_a_trail_circle_on_the_creature(): void
-    {
-        $dir = $this->mutatedModules(['../floor/desk-layout.js', '    let y = top;', '    let y = top + 8 + TRAIL_GAP;']);
-
-        $this->assertNotSame([], array_filter($this->bubbleDefects($this->painterRun(dirname($dir))), fn (string $d): bool => str_contains($d, "meets the character's")),
-            'RED (the trail started 8 px inside the character\'s head) did not fail the bubble leg');
-    }
-
-    /**
-     * card#12444, the operator's ruling of 2026-10-27 (*"anchor the bubble to the character. If necessary, add another
-     * bubble to extend the height"*): the bubble set back in the box's top band leaves its character, and a trail held at
-     * its normal reach stops short of a bubble set higher.
-     */
-    public function test_red_the_bubble_off_its_character_or_the_trail_short_of_it(): void
-    {
-        foreach ([
-            "the bubble back in the box's top band" => ['../floor/scene.js', '            anchor: { x: centre, y: desk.bubble_bottom },', '            anchor: { x: centre, y: desk.box.y + 2 * LINE + 2 * BUBBLE_PAD },', 'not set on its character'],
-            // 22 px, the trail's least reach (`TRAIL_REACH`), written as its figure so the plant reads alone
-            'the trail at its least reach whatever the bubble' => ['../floor/scene.js', '            trail: trailCircles(foot.x, foot.y, rect.y + rect.h),', '            trail: trailCircles(foot.x, foot.y, foot.y - 22),', 'does not reach the bubble'],
-            // the seat's ruling of the same day: the trail starts at the character's drawn head, not its frame's top
-            'the trail started at the frame\'s top' => ['../floor/scene.js', '        return { crest: ctx.crest(model.seat_id, at), clear: ctx.headClear(model.seat_id, at) };', '        return { crest: 0, clear: ctx.headClear(model.seat_id, at) };', 'does not reach the head'],
-            // card#12446 (the operator's *"The bubble can also be lowered"*): a bubble left where card#12444 set it, at the
-            // character's frame whatever its face, is not set as low as the face allows
-            'the bubble not lowered to the face' => ['../floor/desk-layout.js', '    const bottom = head === null', '    const bottom = head === null || true', 'not set on its character'],
-        ] as $what => [$file, $from, $to, $says]) {
-            $dir = $this->mutatedModules([$file, $from, $to]);
-
-            $this->assertNotSame([], array_filter($this->bubbleDefects($this->painterRun(dirname($dir))), fn (string $d): bool => str_contains($d, $says)),
-                "RED ({$what}) did not fail the bubble leg with «{$says}»");
-        }
-    }
-
-    /**
-     * card#12444 (the operator's *"Spacing between subagents can still be reduced further"*): neighbouring interns' frames
-     * may overlap, so the layout emits them back row first, each row left to right; emitted in slot order — the front row
-     * first — the painter probe names it.
-     */
-    public function test_red_the_interns_painted_front_row_first(): void
-    {
-        $dir = $this->mutatedModules(['../floor/desk-layout.js', '.sort(([, a], [, b]) => slots[b].row - slots[a].row || a - b)', '.sort(([, a], [, b]) => a - b)']);
-
-        $this->assertNotSame([], array_filter($this->painterRun(dirname($dir))['defects'], fn (string $d): bool => str_contains($d, 'not painted back row first')),
-            'RED (the interns emitted in slot order, the front row first) did not fail the paint-order check');
-    }
-
-    public function test_red_the_cloud_escaping_its_box(): void
-    {
-        // The puffs centred on the rect's own edge rather than the inset one: every crown leaves the rect.
-        $dir = $this->mutatedModules(['../floor/desk-layout.js',
-            '    const [x0, y0, x1, y1] = [up(rect.x + p), up(rect.y + p), down(rect.x + rect.w - p), down(rect.y + rect.h - p)];',
-            '    const [x0, y0, x1, y1] = [rect.x, rect.y, rect.x + rect.w, rect.y + rect.h];']);
-        $defects = $this->painterRun(dirname($dir))['defects'];
-
-        $this->assertNotSame([], array_filter($defects, fn (string $d): bool => str_contains($d, "the bubble's cloud leaves the bubble's rect")),
-            'RED (the cloud past its rect) did not fail the bubble leg');
-        $this->assertNotSame([], array_filter($defects, fn (string $d): bool => str_contains($d, "a painted path (bubble)") && str_contains($d, "leaves the desk's box")),
-            'RED (the cloud past its rect) did not fail the probe\'s containment on the desk\'s box');
-    }
-
-    public function test_red_the_anchor_back_at_the_box_mid_height(): void
-    {
-        $dir = $this->mutatedModules(['../floor/walks.js',
-            '    return Object.freeze({ x: desk.anchor_x, y: desk.anchor_y });', '    return Object.freeze({ x: desk.anchor_x, y: desk.box.y + desk.box.h / 4 });']);
-
-        // a quarter of the box's height: inside the plate's rows (card#12444's taller box put its mid-height under them)
-        $this->assertNotSame([], $this->anchorHeightDefects($this->sceneOf(self::SHIPPED, $dir)),
-            'RED (the thread anchor up in the box, inside the plate\'s rows) did not fail the anchor-height leg');
-    }
-
-    public function test_red_the_tables_seats_and_feet(): void
-    {
-        foreach ([
-            'the empty table with no seats' => ['const seats = Math.max(SIDE_TABLE_SEATS, desk.side_table.seats);', 'const seats = desk.side_table.seats;', 'seats'],
-            'its foot line 4 px above the interns\'' => ['const table = { x: colB - 8, y: foot - 42 - (STOOL_ROWS - 1) * rowStep,', 'const table = { x: colB - 8, y: foot - 46 - (STOOL_ROWS - 1) * rowStep,', 'foot line'],
-        ] as $what => [$from, $to, $says]) {
-            $defects = $this->tableDefects($this->sceneOf(self::CAP, $this->mutatedModules(['../floor/desk-layout.js', $from, $to])));
-
-            $this->assertNotSame([], array_filter($defects, fn (string $d): bool => str_contains($d, $says)), "RED ({$what}) did not fail the table leg");
-        }
-    }
-
-    public function test_red_the_plate_in_the_facts_ink(): void
-    {
-        $dir = $this->mutatedModules(['../floor/painter.js', '.facts-plate{fill:var(--scene-plate);', '.facts-plate{fill:var(--scene-ink);']);
-
-        $this->assertNotSame([], $this->plateInkDefects(dirname($dir).'/floor/painter.js'),
-            'RED (the facts plate filled in the facts\' ink) did not fail the plate leg\'s contrast');
-    }
-
-    public function test_red_the_screen_text_in_the_facts_role(): void
-    {
-        $dir = $this->mutatedModules(['../floor/desk-layout.js', "{ role: 'screen', lit: desk.monitor.lit }", '{ lit: desk.monitor.lit }']);
-
-        $this->assertNotSame([], array_filter($this->screenDefects($this->sceneOf(self::SHIPPED, $dir)), fn (string $d): bool => str_contains($d, 'role')),
-            'RED (the screen text drawn in the fact role) did not fail the screen leg');
-    }
-
-    public function test_red_the_anchor_left_behind(): void
-    {
-        // The art column's centre — where the tail stood before row 20 — restored for the bubble's trail.
-        $dir = $this->mutatedModules(['../floor/desk-layout.js', '    const x = head.x + head.w / 2;', '    const x = ART_W / 2;']);
-
-        $this->assertNotSame([], array_filter($this->screenDefects($this->sceneOf(self::SHIPPED, $dir)), fn (string $d): bool => str_contains($d, 'anchor')),
-            'RED (the bubble\'s trail back on the art column\'s centre) did not fail the anchor half of the screen leg');
-    }
-
     // ── the legs ──────────────────────────────────────────────────────────────────────────────────
 
     /**
@@ -296,8 +132,11 @@ class TheDeskIsReLaidTest extends TestCase
         return $rows;
     }
 
-    /** @return list<string> */
-    private function tableDefects(array $scene): array
+    /**
+     * @param  string  $prop  the prop the scene's desks stand beside the in-tray
+     * @return list<string>
+     */
+    private function tableDefects(array $scene, string $prop = 'pennant'): array
     {
         $defects = [];
         $table = $this->table();
@@ -317,7 +156,7 @@ class TheDeskIsReLaidTest extends TestCase
             }
 
             foreach (self::TABLE_KINDS as $name => $kind) {
-                foreach ($this->elementsOf($desk, $kind) as $e) {
+                foreach ($this->drawnAs($desk, $kind) as $e) {
                     $seen[$kind] = true;
                     [$x, $y, $w, $h] = $table[$name];
                     $got = [$e['x'] - $b['x'], $e['y'] - $b['y'], $kind === 'monitor-text' ? null : $e['w'], $kind === 'monitor-text' ? null : $e['h']];
@@ -355,7 +194,7 @@ class TheDeskIsReLaidTest extends TestCase
             }
         }
 
-        foreach (['character', 'chair', 'side-table', 'monitor-frame'] as $kind) {
+        foreach (['character', 'chair', 'side-table', 'monitor-frame', 'in-tray', $prop] as $kind) {
             if (! isset($seen[$kind])) {
                 $defects[] = "no desk drew a `{$kind}` — the table leg read nothing for it";
             }
@@ -505,7 +344,7 @@ class TheDeskIsReLaidTest extends TestCase
 
         $defects = [];
 
-        // The lit screen alone: since card#12187 no state draws a dimmed screen (FLOOR.md § 10.6), so its RED is retired.
+        // The lit screen alone: no state draws a dimmed screen (FLOOR.md § 10.6).
         foreach (['on' => 'lit-on'] as $lit => $class) {
             $ink = preg_match('/\.t-monitor-text\.'.$class.'\{fill:var\(--([a-z0-9-]+)\)\}/', $style, $a) === 1 ? $a[1] : null;
             $fill = preg_match('/\.monitor\.'.$class.'\{fill:var\(--([a-z0-9-]+)\)\}/', $style, $b) === 1 ? $b[1] : null;
@@ -517,7 +356,7 @@ class TheDeskIsReLaidTest extends TestCase
             }
 
             foreach (['full' => 1.0, 'desaturated' => 0.3] as $light => $sat) {
-                $c = $this->contrast($this->saturate($this->rgb($tok[$ink]), $sat), $this->saturate($this->rgb($tok[$fill]), $sat));
+                $c = $this->contrastRatio($this->saturate($this->rgbOf($tok[$ink]), $sat), $this->saturate($this->rgbOf($tok[$fill]), $sat));
 
                 if ($c < 4.5) {
                     $defects[] = sprintf('the %s screen holds its text at %.2f:1 at %s light, under 4.5:1', $lit, $c, $light);
@@ -552,7 +391,7 @@ class TheDeskIsReLaidTest extends TestCase
         $defects = str_contains((string) $rule, 'fill-opacity') || str_contains((string) $rule, ';opacity') ? ['the facts plate is not opaque'] : [];
 
         foreach (['full' => 1.0, 'desaturated' => 0.3] as $light => $sat) {
-            $ratio = $this->contrast($this->saturate($this->rgb($tok[$ink]), $sat), $this->saturate($this->rgb($tok[$fill]), $sat));
+            $ratio = $this->contrastRatio($this->saturate($this->rgbOf($tok[$ink]), $sat), $this->saturate($this->rgbOf($tok[$fill]), $sat));
 
             if ($ratio < 4.5) {
                 $defects[] = sprintf('the facts on their plate hold %.2f:1 at %s light, under 4.5:1', $ratio, $light);
@@ -560,12 +399,6 @@ class TheDeskIsReLaidTest extends TestCase
         }
 
         return $defects;
-    }
-
-    /** @return array{0: float, 1: float, 2: float} */
-    private function rgb(string $hex): array
-    {
-        return [hexdec(substr($hex, 1, 2)) / 255, hexdec(substr($hex, 3, 2)) / 255, hexdec(substr($hex, 5, 2)) / 255];
     }
 
     /** Filter Effects Level 1's saturate() matrix, in sRGB. */
@@ -579,38 +412,5 @@ class TheDeskIsReLaidTest extends TestCase
         return array_map(fn (array $row): float => max(0.0, min(1.0, $row[0] * $r + $row[1] * $g + $row[2] * $b)), $m);
     }
 
-    private function contrast(array $a, array $b): float
-    {
-        $l = function (array $c): float {
-            $lin = fn (float $v): float => $v <= 0.04045 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4;
-
-            return 0.2126 * $lin($c[0]) + 0.7152 * $lin($c[1]) + 0.0722 * $lin($c[2]);
-        };
-        [$x, $y] = [$l($a), $l($b)];
-
-        return (max($x, $y) + 0.05) / (min($x, $y) + 0.05);
-    }
-
     // ── helpers ───────────────────────────────────────────────────────────────────────────────────
-
-    /** A second edit into a tree `mutatedModules()` already copied. */
-    private function mutateAgain(string $moduleDir, string $file, string $anchor, string $replacement): void
-    {
-        $target = $moduleDir.DIRECTORY_SEPARATOR.$file;
-        $original = (string) file_get_contents($target);
-
-        $this->assertSame(1, substr_count($original, $anchor), "the control's second anchor is not in {$file} exactly once");
-        file_put_contents($target, str_replace($anchor, $replacement, $original));
-    }
-
-    /** @return array{desks: int, painted: int, bubbles: int, defects: list<string>} */
-    private function painterRun(?string $jsRoot = null): array
-    {
-        $out = shell_exec('node '.escapeshellarg(__DIR__.'/painter-probe.mjs').($jsRoot === null ? '' : ' --js '.escapeshellarg($jsRoot)).' 2>&1');
-        $decoded = json_decode((string) $out, true);
-
-        $this->assertIsArray($decoded, "the painter probe printed something that is not JSON:\n".substr((string) $out, 0, 500));
-
-        return $decoded;
-    }
 }

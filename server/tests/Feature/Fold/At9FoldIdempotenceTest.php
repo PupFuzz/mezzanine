@@ -94,17 +94,7 @@ class At9FoldIdempotenceTest extends FoldTestCase
         // desk, AND THAT DESK SAYS SO."
         $this->deliver($this->cleanTurn());
 
-        $poison = new class extends Projector
-        {
-            public function apply(FoldEvent $e): void
-            {
-                if ($e->kind === 'tool.end') {
-                    throw new \RuntimeException('unprojectable');
-                }
-
-                parent::apply($e);
-            }
-        };
+        $poison = new ProjectorRaisingOn('tool.end');
 
         (new Fold($poison, new StateRecompute))->pass();
         (new Fold($poison, new StateRecompute))->pass();

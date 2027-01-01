@@ -70,8 +70,8 @@ class DeskCharacterSetMatchesTheDocumentTest extends TestCase
      */
     public function test_the_guard_goes_red_against_each_defect_it_exists_to_catch(): void
     {
-        // CONTROL 1 — the parse itself. Renaming § 7.1's closing anchor is the trap the
-        // floor-preview selftest documents: a miss silently widens the slice, and a parser that
+        // CONTROL 1 — the parse itself. Renaming § 7.1's closing anchor is a trap:
+        // a miss silently widens the slice, and a parser that
         // then finds "ten members somewhere in there" reports agreement over the wrong
         // population.
         $moved = str_replace(self::S71_CLOSE, '### 7.2b Badges', $this->floorMd());

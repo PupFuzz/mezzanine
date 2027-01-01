@@ -68,6 +68,7 @@ let deskListLines;
 let drillDownModel;
 let renderDrillDown;
 let deskAgeReadout;
+let GLANCE_BADGE;
 
 async function load(js) {
     const mod = async (p) => import(pathToFileURL(join(js, p)).href);
@@ -79,6 +80,7 @@ async function load(js) {
     ({ drillDownModel } = await mod('drilldown/drilldown-model.js'));
     ({ renderDrillDown } = await mod('drilldown/main.js'));
     ({ deskAgeReadout } = await mod('wire/age-readout.js'));
+    ({ GLANCE_BADGE } = await mod('desk/state-words.js'));
 }
 
 let findings = [];
@@ -180,31 +182,6 @@ const TREATMENT = ['config_invalid', 'fold_lag'];
 const PINNED = ['update_required'];
 const BADGES_ON_DESK = 2;
 const INTERN_CAP = 8;
-const rawOf = (m, field) => m.unrecognised.find((u) => u.startsWith(`${field}: `))?.slice(field.length + 2) ?? null;
-
-/** The label line with no raw unrecognised string (Q0 read literally): the non-raw forms of design § 2.2. */
-function nonRawLabel(m) {
-    if (!m.render_state.recognised) {
-        return 'unrecognised';
-    }
-
-    if (m.label_line !== null && rawOf(m, 'api_error_type') !== null && m.render_state.value === 'stalled') {
-        return 'API error — unrecognised';
-    }
-
-    if (m.label_line !== null && rawOf(m, 'unknown_reason') !== null && m.render_state.value === 'unknown') {
-        return 'unknown — unrecognised reason';
-    }
-
-    return m.label_line;
-}
-
-/** The currency label with no raw `activity_state` (Q0): `was: unrecognised (…)`. */
-function nonRawCurrency(m) {
-    const raw = rawOf(m, 'activity_state');
-
-    return m.currency_label !== null && raw !== null ? m.currency_label.replace(`was: ${raw}`, 'was: unrecognised') : m.currency_label;
-}
 
 /** Q1 (B) + row 75 + Q0: the badge row's ORDER — treatment badges, then `PINNED`, then recognised badges in the wire's order. */
 function badgeOrder(m) {
@@ -226,10 +203,18 @@ const flagN = (m) => m.unrecognised.length + badgeOrder(m).length - Math.min(BAD
 
 const internsMore = (m) => (m.side_table.more ?? 0) + Math.max(0, m.side_table.stools.length - INTERN_CAP);
 const art = (v) => !v.placeholder;
+/** § 6.9's acts with nothing on the desk: leaning back is the whole of one, and typing of the other. */
+const BARE = ['think', 'work'];
+/** § 5.1's pennant and strap and § 6.9's act: a desk is waiting, stuck on its account or at work, never two of them. */
+const propOf = (m) => (m.asking ? 'pennant' : m.account_stuck ? 'strap' : BARE.includes(m.act) ? null : m.act);
+/** Every prop the desk stands, in paint order: that one, and § 5.1's in-tray wherever the gauge is drawn. */
+const propsOf = (m) => [propOf(m), m.gauge.reported ? `tray-${m.in_tray}` : null].filter((prop) => prop !== null);
+/** The art pass's `prop` elements: an act's slot is laid whether or not the act has a prop. */
+const propSlots = (m) => [...(propOf(m) !== null || m.act !== null ? ['prop'] : []), ...(m.gauge.reported ? ['prop'] : [])];
 /** § 7.4's fade (card#12346): the art pass a `fold_lag` desk draws faded — § 10.6's art kinds, or F14's placeholder and the character it leaves. */
 const fadedArt = (m, v) => (art(v)
-    ? ['chair', ...(m.character ? ['character'] : []), 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table']
-    : ['placeholder', ...(m.character ? ['character'] : [])]).join(' ');
+    ? ['chair', ...(m.character ? ['character'] : []), 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table', ...propSlots(m)]
+    : ['placeholder', ...(m.character ? ['character'] : []), ...propSlots(m)]).join(' ');
 
 export const EXPECTED = [
     { kind: 'placeholder', when: (m, v) => v.placeholder, value: () => 'present', ruling: '§ 9 F14 — the placeholder stands in for the furniture\'s images only (spec)' },
@@ -244,24 +229,26 @@ export const EXPECTED = [
     { kind: 'desk-sprite', when: (m, v) => art(v), value: () => 'present', ruling: 'furniture — the desk itself (§ 10.4)' },
     { kind: 'monitor-frame', when: (m, v) => art(v), value: () => 'present', ruling: '§ 10.6 — the monitor\'s frame, the art round the screen' },
     { kind: 'desk-props', when: (m, v) => art(v), value: () => 'present', ruling: '§ 10.6 — the desk props, the desk\'s left third' },
+    { kind: 'prop', when: (m) => propsOf(m).length > 0, value: propsOf, ruling: '§ 5.1 — the pennant a waiting desk stands, or the strap of one stuck on its account; § 6.9 — the prop of what a working one is doing; § 5.1 — the in-tray at the gauge\'s level' },
+    { kind: 'prop.motion', when: (m) => propsOf(m).length > 0, value: (m) => propsOf(m).map((prop) => (prop === propOf(m) && m.character && m.held?.motion === true ? 'moving' : 'still')), ruling: '§ 6.2 A7 — the pennant waves with the raised hand, § 6.2 A8 — the star on the strap twinkles beside its character, and the in-tray never moves; § 6.9 — an act\'s prop moves with the character at work' },
     { kind: 'monitor.lit', when: () => true, value: (m) => m.monitor.lit, ruling: 'Q1 (B) — the monitor; § 7.1 — disabled\'s monitor is off' },
     {
         kind: 'monitor-text',
-        when: (m) => m.monitor.lit !== 'off' && (m.action === null ? nonRawLabel(m) : m.monitor.text) !== null,
-        value: (m) => (m.action === null ? nonRawLabel(m) : m.monitor.text),
+        when: (m) => m.monitor.lit !== 'off' && (m.action === null || !m.character ? m.desk_label : m.monitor.text) !== null,
+        value: (m) => (m.action === null || !m.character ? m.desk_label : m.monitor.text),
         ruling: 'Q1 (B) — the monitor\'s task text; Q0 — never a raw string',
     },
     { kind: 'plate', when: () => true, value: () => 'present', ruling: 'Q0 (a) — the name; Q2 — the nameplate' },
     { kind: 'nameplate', when: () => true, value: (m) => m.seat_id, ruling: 'Q0 (a) — the name; Q2 — the nameplate' },
-    { kind: 'chip', when: () => true, value: (m) => (m.glyph.startsWith('unrecognised') ? 'unrecognised' : m.glyph), ruling: 'Q4 (a) — the chip shows the model\'s glyph; Q0 — the fixed word for a raw one' },
-    { kind: 'label', when: (m) => nonRawLabel(m) !== null, value: nonRawLabel, ruling: 'the desk\'s state text — Q1 (B)\'s carrier of the state (FLAGGED for the operator at B1\'s checkpoint); Q0 — non-raw' },
-    { kind: 'currency', when: (m) => nonRawCurrency(m) !== null, value: nonRawCurrency, ruling: 'Q0 (a) — warning treatments: § 7.3\'s currency label (FLAGGED for the operator at B1\'s checkpoint)' },
-    { kind: 'lag', when: (m) => (m.lag?.line ?? null) !== null, value: (m) => m.lag.line, ruling: 'Q0 (a) — warning treatments: § 7.4\'s lag line (FLAGGED for the operator at B1\'s checkpoint)' },
+    { kind: 'chip', when: () => true, value: (m) => m.chip, ruling: 'Q4 (a) — the chip shows the model\'s state; § 13 row 127 — in the roster\'s word' },
+    { kind: 'label', when: (m) => m.desk_label !== null, value: (m) => m.desk_label, ruling: 'the desk\'s state text — Q1 (B)\'s carrier of the state (FLAGGED for the operator at B1\'s checkpoint); Q0 — non-raw' },
+    { kind: 'currency', when: (m) => m.desk_currency !== null, value: (m) => m.desk_currency, ruling: 'Q0 (a) — warning treatments: § 7.3\'s currency label (FLAGGED for the operator at B1\'s checkpoint)' },
+    { kind: 'lag', when: (m) => (m.lag?.glance ?? null) !== null, value: (m) => m.lag.glance, ruling: 'Q0 (a) — warning treatments: § 7.4\'s lag line (FLAGGED for the operator at B1\'s checkpoint)' },
     { kind: 'fold-lag.fade', when: (m) => m.lag !== null, value: fadedArt, ruling: 'Q0 (a) — warning treatments: § 7.4\'s fade of the art (the operator\'s ruling of 2026-10-25, card#12346)' },
     { kind: 'group.lighting', when: () => true, value: (m) => m.lighting, ruling: 'Q0 (a) — warning treatments: § 7.3\'s dimming' },
     { kind: 'gauge-bar', when: (m) => m.gauge.reported, value: (m) => String(m.gauge.bar), ruling: 'Q1 (B) — the context bar' },
     { kind: 'gauge-pct', when: (m) => m.gauge.reported, value: (m) => m.gauge.pct, ruling: 'Q1 (B) — the context % (the model\'s own string, criterion 8)' },
-    { kind: 'badge', when: (m) => badgeOrder(m).length > 0, value: (m) => badgeOrder(m).slice(0, BADGES_ON_DESK), ruling: 'Q1 (B) — up to two badges, treatment first; row 75 — `update_required` next; Q0 (a) — the two treatment badges; no unrecognised id' },
+    { kind: 'badge', when: (m) => badgeOrder(m).length > 0, value: (m) => badgeOrder(m).slice(0, BADGES_ON_DESK).map((id) => GLANCE_BADGE[id]), ruling: 'Q1 (B) — up to two badges, treatment first; row 75 — `update_required` next; Q0 (a) — the two treatment badges; no unrecognised id; § 7.2 — each by its glance word' },
     { kind: 'flag', when: (m) => flagN(m) > 0, value: (m) => `⚠ +${flagN(m)}`, ruling: 'Q0 (a) — one flag ⚠ +N for anything else unusual (N as design § 2.2 defines it)' },
     {
         kind: 'side-table',
@@ -274,7 +261,7 @@ export const EXPECTED = [
     { kind: 'quiet-age', when: (m) => m.quiet_age !== null, value: (m) => m.quiet_age, ruling: 'Q5 (b) — the quiet age stays on the desk' },
     {
         kind: 'facts-plate',
-        when: (m) => nonRawLabel(m) !== null || nonRawCurrency(m) !== null || (m.lag?.line ?? null) !== null || m.gauge.reported
+        when: (m) => m.desk_label !== null || m.desk_currency !== null || (m.lag?.glance ?? null) !== null || m.gauge.reported
             || badgeOrder(m).length > 0 || flagN(m) > 0 || m.quiet_age !== null,
         value: () => 'present',
         ruling: 'card#11468 — the operator\'s "A is fine" (2026-10-07): the facts column on one plate, drawn when the desk carries a row of it',
@@ -314,6 +301,12 @@ function adapt(desk, m) {
             case 'side-table':
                 add('side-table', e.seats);
                 break;
+            case 'prop':
+                if (e.prop !== null) {
+                    add('prop', e.prop);
+                    add('prop.motion', e.animation?.motion === true ? 'moving' : 'still');
+                }
+                break;
             case 'desk-sprite':
             case 'plate':
             case 'facts-plate':
@@ -323,10 +316,6 @@ function adapt(desk, m) {
             case 'monitor':
                 add('monitor.lit', e.lit);
                 break;
-            case 'badge':
-                // The id is the value; the text as drawn rides along for the cut check below.
-                out.push(['badge', String(e.badge), e.text]);
-                break;
             case 'gauge-bar':
                 add('gauge-bar', e.pct);
                 break;
@@ -335,7 +324,7 @@ function adapt(desk, m) {
                 break;
             default:
                 // monitor-text, label, currency, lag, gauge-pct, flag, stool-more, quiet-age, nameplate,
-                // chip — and anything else the layout draws, which the expected set then names extra.
+                // chip, badge — and anything else the layout draws, which the expected set then names extra.
                 add(e.kind, typeof e.text === 'string' ? e.text : 'present');
         }
     }
@@ -408,7 +397,7 @@ function ruleTwo(where, m, v, desk) {
 
         used[i] = true;
 
-        const drawn = actual[i][2] ?? actual[i][1];
+        const drawn = actual[i][1];
 
         if (drawn !== value && drawn.endsWith('…') && TEXT_W[kind] !== undefined && measure(value, roleOf(kind)).w <= TEXT_W[kind]) {
             finding({ rule: 'ii-cut-fits', kind, value, where, drawn, ruling: RULING[kind] });
@@ -455,7 +444,7 @@ function fakeRoot() {
     const slot = () => ({
         ...element(),
         attrs: {},
-        parentElement: { hidden: false },
+        parentElement: { hidden: false, dataset: {} },
         setAttribute(k, v) { this.attrs[k] = v; },
         removeAttribute(k) { delete this.attrs[k]; },
         replaceChildren(...c) { this.children = c; },
@@ -676,7 +665,7 @@ function renderedPanel(seat, v, withDetail) {
     });
     const root = fakeRoot();
 
-    renderDrillDown(root, pm);
+    renderDrillDown(root, pm, () => null);
 
     const texts = [];
 
@@ -705,8 +694,8 @@ function renderedList(m) {
 /**
  * THE BASELINE's LEAVES A LATER RULING RE-VALUED — each by its kind, its exact old value and the seats it applies to,
  * citing the ruling. The fact is still owed by the panel and the list; what is owed is the value the ruling gave it (`to`,
- * or `null` for a leaf owed nowhere, with the reason beside it), and `panel_only` where the ruling took the fact off the
- * desk and its list row and left it to the panel. A leaf not named here is owed as the baseline recorded it.
+ * or `null` for a leaf owed nowhere, with the reason beside it), `panel_only` where the ruling took the fact off the
+ * desk and its list row and left it to the panel, and `list_only` where it left it to the list. A leaf not named here is owed as the baseline recorded it.
  */
 const RULED_SINCE = [
     // card#12187, FLOOR.md decision 71: an `idle` desk's monitor is off, so its list row and drill-down read *monitor
@@ -730,6 +719,17 @@ const RULED_SINCE = [
     { kind: 'bubble.source', from: null, to: (seat, value) => value, panel_only: true, applies: () => true },
     ...['bubble', 'bubble.degraded'].map((kind) => ({
         kind, from: null, to: (seat, value) => value, panel_only: true, applies: (seat, value, m) => seat.task.source === 'telemetry' && m.bubble === null,
+    })),
+    // FLOOR.md § 4.3's *current action* row: with nobody at the desk the agent card says neither how long its last call has
+    // run nor how many are open — the call's start time is still the panel's, and both are still the list's.
+    ...['action-elapsed', 'open-calls'].map((kind) => ({
+        kind, from: null, to: (seat, value) => value, list_only: true, applies: (seat, value, m) => !m.character,
+    })),
+    // FLOOR.md § 2.4 and § 13 row 127: the quiet age is worded *last activity 8s ago* and its absence *no activity yet*, on its own
+    // row and inside the `idle` label line, which a screen with no call open drew too.
+    ...['quiet-age', 'label', 'monitor-text'].map((kind) => ({
+        kind, from: null, applies: (seat, value) => value.includes('nothing done'),
+        to: (seat, value) => value.replace(/nothing done for (.+)$/, 'last activity $1 ago').replace('nothing done yet', 'no activity yet'),
     })),
     { kind: 'character.motion', from: 'still', to: 'moving', applies: (seat, value, m) => seat.render_state === 'unknown' && m.held?.motion === true },
 ];
@@ -776,7 +776,7 @@ function ruleOne(key, entry) {
         }
 
         const typed = homesOf(kind, member);
-        const homes = ruled?.panel_only === true ? { panel: typed.panel, list: null } : typed;
+        const homes = ruled?.panel_only === true ? { panel: typed.panel, list: null } : ruled?.list_only === true ? { panel: null, list: typed.list } : typed;
         const k = `${JSON.stringify(homes)}\u0000${member}\u0000${value}`;
         const g = groups.get(k) ?? { kinds: new Map(), member, value, homes, kind };
 
@@ -823,7 +823,7 @@ function ruleOne(key, entry) {
                 continue;
             }
 
-            if (!carried(panel, g.homes.panel, g.value)) {
+            if (g.homes.panel !== null && !carried(panel, g.homes.panel, g.value)) {
                 const withDetail = carried(renderedPanel(seat, v, true), g.homes.panel, g.value);
 
                 finding({ rule: withDetail ? 'i-panel-without-detail' : 'i-panel', kind: kinds, member: g.member, value: g.value, homes: g.homes.panel, where });

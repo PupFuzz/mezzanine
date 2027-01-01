@@ -12,7 +12,7 @@ use Tests\Feature\Board\BoardTaskTestCase;
  * On the board rig because one leg needs a real tier-1 row from a real poll, and the sweeper's because the
  * quiescence leg ARRIVES through a sweep pass. Every RED the AT names is held by a GREEN assertion here, and
  * each was seen to fail by planting it in the code under test (the build record lists them): a 30-minute clock
- * on tier 4, a clear in the `session.end` projection, `sessionRef()` resolved in the projection, `reset()`
+ * on tier 4, a clear in the `session.end` projection, `ensureSession()` resolved in the projection, `reset()`
  * skipping the triple, `task_degraded` set on tier 4 without reading tier 1, and no version gate.
  *
  * ⚠ WHAT IT CANNOT SEE: that the REPORTER emits the `null` at the right boundary — D1's AT-30, in
@@ -107,7 +107,7 @@ class TheTodoTierIsSetAndEndedByItsEventsTest extends BoardTaskTestCase
         $row = DB::table('sessions')->where('seat_ref', $this->seatRef)->where('session_id', $sid)->first();
         $this->assertNotNull($row->ended_at, 'the reporter\'s boundary event reopened the session it reports the end of');
         $this->assertSame($reopenedBefore, (int) $row->reopened);
-        $this->assertSame(0, $this->seatCounter('session_reopened'));
+        $this->assertSame(0, $this->counter('session_reopened'));
         $this->assertNull($this->state()->todo_title);
     }
 

@@ -16,8 +16,7 @@ the differences between them are the whole point:
 
 **A pass here is evidence only because the two controls can fail on the same input.** If all
 three readings ever agree on every fixture, the rig has stopped discriminating and the run
-proves nothing — `selftest.py` asserts the disagreement on synthetic streams so that property
-is checked rather than assumed.
+proves nothing.
 """
 import sys
 

@@ -31,11 +31,9 @@
 
 import {
     Bone,
-    CanvasTexture,
     CylinderGeometry,
     Float32BufferAttribute,
     PlaneGeometry,
-    SRGBColorSpace,
     Skeleton,
     SkinnedMesh,
     Uint16BufferAttribute,
@@ -44,7 +42,7 @@ import {
 import { mergeGeometries } from '../vendor/three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toon } from './toon.js';
 import { deskLight } from './desk-light.js';
-import { rasterise } from './svg-texture.js';
+import { rasterise, textureOf } from './svg-texture.js';
 import { DETAIL, paintVertices, partGeometry } from './part-geometry.js';
 
 /** The face atlas's side, px, by default — § 6's 256 bucket; the near bucket (512) is the caller's to ask for. */
@@ -305,14 +303,7 @@ export async function createCreature(document, characters, key, { species, chibi
     const geometry = groups.length === 1 ? groups[0] : mergeGeometries(groups, true);
 
     // ---- the material: one for the body and its face, one for the laptop, one per snack prop; one texture image ----
-    const texture = (canvas) => {
-        const t = new CanvasTexture(canvas);
-
-        t.colorSpace = SRGBColorSpace;
-
-        return t;
-    };
-    const open = texture(sheets.open), shut = texture(sheets.shut), paint = texture(paintCanvas);
+    const open = textureOf(sheets.open), shut = textureOf(sheets.shut), paint = textureOf(paintCanvas);
     const material = toon({ map: open, vertexColors: true, alphaTest: 0.35 });
 
     wearPaint(material, paint);
@@ -407,7 +398,7 @@ export async function createCreature(document, characters, key, { species, chibi
                 materials[1].opacity = opacity;
             }
         },
-        /** Draw the body under its desk's `lighting` (§ 7.3's member, `floor3d/desk-light.js`). */
+        /** Draw the body under its desk's `lighting` (§ 7.3's member) and, a sitter's, its `art_fade` (`floor3d/desk-light.js`). */
         light: lighting.set,
         /** The `[fade, saturation]` the body is drawn under. */
         lit: lighting.read,

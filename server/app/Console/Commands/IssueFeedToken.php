@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\ByOption;
 use App\Console\SecretLine;
 use App\Read\ReadTokens;
 use Illuminate\Console\Command;
@@ -38,7 +39,7 @@ class IssueFeedToken extends Command
 
         $token = ReadTokens::issue(
             $name,
-            (string) ($this->option('by') ?: (get_current_user() ?: 'unknown')),
+            ByOption::author($this->option('by')),
         );
 
         $this->newLine();

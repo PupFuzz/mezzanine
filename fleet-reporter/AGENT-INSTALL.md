@@ -15,11 +15,11 @@ process running. [`INSTALL.md`](INSTALL.md) is the reference for what each step 
 ## The token is the one secret, and it never passes through you
 
 The site issues the seat a token, `mzn_…`, that authenticates everything the seat sends. The user saves it
-as a file from the site's *Seat tokens* page, and you pass the installer **the file's path**, nothing else.
+as a file from the site's *Agent tokens* page, and you pass the installer **the file's path**, nothing else.
 Never ask the user to paste the token, never put it in a command, an environment variable or a file of
 your own, and never open the token file with your Read tool or print it: the installer is the only thing
 that reads it, and it removes the file once the token is in the config.
-If a reply from the user holds a string that starts `mzn_`, the token has passed through you: run nothing, tell the user so, and ask them to revoke its prefix on the Seat tokens page and issue another.
+If a reply from the user holds a string that starts `mzn_`, the token has passed through you: run nothing, tell the user so, and ask them to revoke its prefix on the Agent tokens page and issue another.
 
 ## 1. Check the machine and get the code
 
@@ -53,7 +53,7 @@ lower-cased (`hostname`); in a profile other than `~/.claude`, the host name, a 
 name without its leading dot (`myhost-claude-b` for `~/.claude-b`), since every seat on the site needs its own id.
 The user may type another. The admin console places the seat in a room; the installer never asks for one.
 
-> One thing I need from you: on your Mezzanine site, open **Admin → Seat tokens**, issue a token for this
+> One thing I need from you: on your Mezzanine site, open **Admin → Agent tokens**, issue a token for this
 > seat — seat id `<seat id>`, unless you want another name — click **Save token
 > file**, and tell me where you saved or copied the file on this machine (usually
 > `~/Downloads/mezzanine-reporter-token`). Please don't paste the token itself: the installer reads the
@@ -96,8 +96,10 @@ Tell the user the desk is on the floor as `<seat id>` (in the room the admin con
 before the install, this one included, reports its tool calls once it is restarted. **On Windows** add that
 nothing keeps the background process running when no Claude Code session is open, so the desk reads
 offline then (the operator's ruling, Option A). An `exit 2` installed the reporter and could not measure a
-check (the site did not answer in time): run step 5's re-check a minute later. An `exit 1` refused or
-failed, and its last `install.js:` line says why; the table below reads the common ones.
+check: its lines say why. When the site did not answer in time, run step 5's re-check a minute later; a line naming
+`proxy` is about the site's `proxy_url`, so have the user check that proxy and that config key first. On a site that sets
+`proxy_url`, `connect deadline` also means check the proxy first: a proxy that accepts the connection and never answers
+prints that. An `exit 1` refused or failed, and its last `install.js:` line says why; the table below reads the common ones.
 
 **If you run the installer again after the token file was taken**, run it with **no `--token-file`**. A run
 that failed before the config was written left the file in the config directory, and the re-run uses it
@@ -110,7 +112,7 @@ needs none. A second `--token-file` run finds the original path gone and refuses
 with no `--token-file`; it ends `ALREADY CURRENT` on a current seat and changes nothing.
 [`UPDATES.md`](UPDATES.md) lists what each reporter version changes; a version whose row lists a `config`
 touch names the change it needs. **Uninstalling** is the same command with `--uninstall` in place of
-`--token-file <path>`; its first lines name each token prefix, which the user revokes on that site's Seat
+`--token-file <path>`; its first lines name each token prefix, which the user revokes on that site's Agent
 tokens page. On an account holding several seats, add `--seat <seat id>` to uninstall one.
 
 ## When a run does not end in `INSTALLED`
