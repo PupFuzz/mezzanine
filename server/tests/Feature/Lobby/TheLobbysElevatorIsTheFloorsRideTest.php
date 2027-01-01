@@ -184,6 +184,25 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
         $this->assertNotSame([], $this->stopDefects($this->replay(self::RIDE, $dir)), 'RED (the stops captured at the press) did not bite');
     }
 
+    /** The press: wired on the lobby's control, and answering a click, Enter and Space, with neither key scrolling the page. */
+    public function test_red_the_elevator_stops_answering_a_press(): void
+    {
+        $rides = $this->ridesOf($this->replay(self::RIDE));
+
+        foreach ([
+            'the elevator wired to no press' => ['../lobby/building-paint.js', "    onPress(control, ride);\n", ''],
+            'a click does nothing' => ['../floor/cab-paint.js', "    el.addEventListener('click', () => act());\n", ''],
+            'Enter does not ride' => ['../floor/cab-paint.js', "if (event.key === 'Enter' || event.key === ' ') {", "if (event.key === ' ') {"],
+            'Space does not ride' => ['../floor/cab-paint.js', "if (event.key === 'Enter' || event.key === ' ') {", "if (event.key === 'Enter') {"],
+            'a pressed key that also scrolls the page' => ['../floor/cab-paint.js', "            event.preventDefault();\n            act();", '            act();'],
+        ] as $what => $plant) {
+            $defects = $this->controlDefects($this->room($rides, dirname($this->mutatedModules($plant))));
+
+            $this->assertCount(1, $defects, "RED ({$what}) did not bite alone: ".json_encode($defects));
+            $this->assertStringStartsWith('a click, Enter and Space did not press once each', $defects[0], "RED ({$what}) bit another clause");
+        }
+    }
+
     // ── the measurements ───────────────────────────────────────────────────────────────────────
 
     /** The distinct `scene.ride`s a run's frames carry, and `null` — what the room's leaves are painted under. */
@@ -202,12 +221,12 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
         return $rides;
     }
 
-    /** The room probe over the rides named. */
-    private function room(array $rides): array
+    /** The room probe over the rides named, on the shipped modules or on the tree at `$jsRoot`. */
+    private function room(array $rides, ?string $jsRoot = null): array
     {
         $payload = escapeshellarg((string) json_encode(['rides' => $rides]));
         $out = [];
-        exec('echo '.$payload.' | node '.escapeshellarg(self::ROOM_PROBE).' 2>&1', $out, $rc);
+        exec('echo '.$payload.' | node '.escapeshellarg(self::ROOM_PROBE).($jsRoot === null ? '' : ' --js '.escapeshellarg($jsRoot)).' 2>&1', $out, $rc);
 
         $this->assertSame(0, $rc, "the room probe failed:\n".implode("\n", $out));
 

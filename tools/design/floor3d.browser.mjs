@@ -795,23 +795,32 @@ const ROWS = {
   },
 
   'no-webgl': {
-    what: 'without WebGL 2, and again with a colour the floor is painted in gone from the stylesheet, the page shows its statement — why, and the link — withdraws the stage and the camera, and its list view still lists every desk — never a redirect',
+    what: 'without WebGL 2, with a colour the floor is painted in gone from the stylesheet, and with the drawn floor\'s WebGL context lost, the page shows its statement — why, and the link — withdraws the stage and the camera, and its list view still lists every desk — never a redirect; only a lost context says to reload, and a restored one withdraws the statement',
     base: { run: 'floor_rides', args: ['--disable-3d-apis'] },
     plants: [['the statement never shown', { plant: [P('js/floor3d/main.js', "    document.getElementById('floor3d-webgl').hidden = available;", "    document.getElementById('floor3d-webgl').hidden = true;")] }],
       ['a missing colour read as none, and the floor drawn without it', { plant: [P(PAINT, "        if (colour === '') {", '        if (false) {')] }],
-      ['a missing colour\'s failure not caught, and the page never started', { plant: [P('js/floor3d/main.js', '        webgl(false);\n\n        return listOnly();', '        throw error;')] }]],
+      ['a missing colour\'s failure not caught, and the page never started', { plant: [P('js/floor3d/main.js', '        webgl(false);\n\n        return listOnly();', '        throw error;')] }],
+      ['a lost context said to be a browser without WebGL 2', { plant: [P('js/floor3d/main.js', '            lost,', '            lost: () => webgl(false),')] }]],
     async run(chrome, c) {
       const d = [];
       const f = {};
+      const LOST = 'context lost';
+      const RELOAD = 'If the 3-D view does not come back by itself, reload this page.';
       const colourless = { ...c, args: [], plant: [...(c.plant ?? []), P('css/mezzanine.css', '    --restroom-vacant: #5f9a62;', '')] };
-      for (const [leg, conditions, why] of [['no WebGL 2', c, 'This browser offers no WebGL 2,'], ['no colour', colourless, 'The page\'s stylesheet defines no --restroom-vacant colour,']]) {
+      for (const [leg, conditions, why] of [['no WebGL 2', c, 'This browser offers no WebGL 2,'], [LOST, { ...c, args: [] }, 'This browser lost the 3-D graphics it was drawing with,'], ['no colour', colourless, 'The page\'s stylesheet defines no --restroom-vacant colour,']]) {
         const s = await serve(conditions);
         const b = await browser(chrome, 1280, 800, 'never', { args: conditions.args });
         try {
           await b.page('Page.navigate', { url: `${s.base}/floor/aimla/3d` });
+          if (leg === LOST) {
+            const until = async (what) => { for (let t = 0; t < 200; t++) { if (await b.evaluate(what).catch(() => false)) return true; await sleep(100); } return false; };
+            if (!await until(`document.getElementById('floor3d-canvas')?.inspect?.()?.frames > 0`)) { d.push(`CONTROL: ${leg}: the floor was never drawn`); continue; }
+            await b.evaluate(`void (window.loseContext = document.getElementById('floor3d-canvas').getContext('webgl2').getExtension('WEBGL_lose_context')).loseContext()`);
+            if (!await until(`document.getElementById('floor').dataset.webgl === 'none'`)) { d.push(`${leg}: the page took no notice`); continue; }
+          }
           let r = null;
           for (let t = 0; t < 200; t++) {
-            r = await b.evaluate(`document.getElementById('floor3d-webgl') === null ? null : ({ path: location.pathname, statement: !document.getElementById('floor3d-webgl').hidden, text: document.getElementById('floor3d-webgl').textContent, link: document.querySelector('#floor3d-webgl a')?.getAttribute('href') ?? null, stage: getComputedStyle(document.getElementById('floor-drawing')).visibility, desks: document.querySelectorAll('#floor-desks > li > a').length })`).catch(() => null);
+            r = await b.evaluate(`document.getElementById('floor3d-webgl') === null ? null : ({ path: location.pathname, statement: !document.getElementById('floor3d-webgl').hidden, text: document.getElementById('floor3d-webgl').innerText, link: document.querySelector('#floor3d-webgl a')?.getAttribute('href') ?? null, stage: getComputedStyle(document.getElementById('floor-drawing')).visibility, desks: document.querySelectorAll('#floor-desks > li > a').length })`).catch(() => null);
             if (r !== null && r.desks > 0) break;
             await sleep(100);
           }
@@ -819,10 +828,17 @@ const ROWS = {
           if (r === null) { d.push(`${leg}: the page never loaded`); continue; }
           if (!r.statement) d.push(`${leg}: the statement is not shown`);
           if (!r.text.startsWith(why)) d.push(`${leg}: the statement reads "${r.text}", not "${why} …"`);
+          if (r.text.endsWith(RELOAD) !== (leg === LOST)) d.push(`${leg}: the statement ${leg === LOST ? 'does not say' : 'says'} to reload: "${r.text}"`);
           if (!/\/floor\/aimla$/.test(r.link ?? '')) d.push(`${leg}: the statement links ${r.link}, not the 2-D floor`);
           if (r.stage !== 'hidden') d.push(`${leg}: the stage is not withdrawn`);
           if (r.desks === 0) d.push(`${leg}: the list view lists no desk`);
           if (r.path !== '/floor/aimla/3d') d.push(`${leg}: the page left for ${r.path}`);
+          if (leg === LOST) {
+            await b.evaluate('window.loseContext.restoreContext()');
+            let back = false;
+            for (let t = 0; t < 100 && !back; t++) { await sleep(100); back = await b.evaluate(`document.getElementById('floor').dataset.webgl === 'ready' && document.getElementById('floor3d-webgl').hidden`); }
+            if (!back) d.push(`${leg}: the statement still stands after the context is restored`);
+          }
         } finally { b.close(); s.close(); }
       }
       return { defects: d, facts: f };
