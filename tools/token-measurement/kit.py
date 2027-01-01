@@ -31,6 +31,9 @@ print("paused 45 seconds")
 # An enclosing session's variables would tie the measured session to it; the ones that say how to sign in stay.
 SIGN_IN = ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_")
 
+# Names `clean_environment` drops beside the `OTEL_` and `CLAUDE_CODE_` ones: session marks, then beta tracing.
+ENCLOSING = ("CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "BETA_TRACING_ENDPOINT", "ENABLE_BETA_TRACING_DETAILED")
+
 
 def write_private(path, text):
     """Create `path` with `text`, readable by this account alone."""
@@ -79,7 +82,7 @@ def session_settings(directory):
 def clean_environment():
     """This process's environment without an enclosing session's variables or any telemetry setting."""
     return {k: v for k, v in os.environ.items()
-            if not k.startswith("OTEL_") and k not in ("CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT")
+            if not k.startswith("OTEL_") and k not in ENCLOSING
             and (not k.startswith("CLAUDE_CODE_") or k.startswith(SIGN_IN))}
 
 

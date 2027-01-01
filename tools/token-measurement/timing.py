@@ -9,6 +9,7 @@ CPU is the user and system time of the process and of every child it waited for.
 added to DIR/timing/results.jsonl. `harness` starts real sessions and spends tokens; the other two do not.
 """
 import argparse
+import hashlib
 import json
 import os
 import resource
@@ -84,8 +85,9 @@ def harness(directory, port, repeats=3):
     with Listener(directory / "timing" / "otlp", port, refuse=0, hold=0) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         for _ in range(repeats):
+            before = server.count
             off.append(harness_run(directory, None))
-            if server.count > sum(r["requests"] for r in on):
+            if server.count > before:
                 sys.exit("a session with telemetry off sent a request: no figure is written")
             before = server.count
             run = harness_run(directory, port)
@@ -110,7 +112,8 @@ def statusline(directory, reporter, repeats=200):
             for _ in range(repeats)]
     if not any(b"context.sample" in f.read_bytes() for f in (place / "spool").rglob("*") if f.is_file()):
         sys.exit("the reporter wrote no sample, so it did not do the work this measures: no figure is written")
-    publish(directory, "statusline", {"reporter": str(reporter), **spread(runs)})
+    digest = hashlib.sha256(reporter.read_bytes()).hexdigest()
+    publish(directory, "statusline", {"reporter": f"{reporter.name} sha256:{digest[:12]}", **spread(runs)})
 
 
 def helper(directory, repeats=50):

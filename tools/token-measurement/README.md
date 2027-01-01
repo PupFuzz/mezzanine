@@ -127,8 +127,7 @@ Then `/exit` the session, and stop the listener with Ctrl-C in the first termina
 
 ## What to know about the method
 
-- **The status line is captured with a setting for that one session**, not with the seat's `wrapped_statusline` as the
-  plan first put it. The script receives the same payload, and no other session on the machine is changed.
+- **The status line is captured with a setting for that one session**, not with the seat's `wrapped_statusline`. The script receives the same payload, and no other session on the machine is changed.
 - **The measured session leaves out your own settings**, so its model is your account's default and your plug-ins are
   off. M4(a) compares two such sessions with each other.
 - **Fork mode is off in the measured session.** With it on, which is the default, an interactive session cannot wait for

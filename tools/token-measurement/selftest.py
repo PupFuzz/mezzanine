@@ -70,6 +70,7 @@ class KitTest(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(lambda: (server.shutdown(), thread.join(), server.server_close()))
+        self.assertEqual("127.0.0.1", server.server_address[0])
         return server.server_port
 
     def post(self, port, body, timeout=10, **options):
@@ -126,6 +127,7 @@ class KitTest(unittest.TestCase):
 
     def test_session_gets_the_kit_and_no_enclosing_session(self):
         outer = {"CLAUDE_CODE_SESSION_ID": "outer", "OTEL_METRICS_EXPORTER": "console", "OTEL_LOGS_EXPORTER": "console",
+                 "ENABLE_BETA_TRACING_DETAILED": "1", "BETA_TRACING_ENDPOINT": "http://127.0.0.1:9",
                  "CLAUDE_CODE_OAUTH_TOKEN": "sign-in"}
         self.addCleanup(os.chdir, os.getcwd())
         with mock.patch.dict(os.environ, outer), mock.patch("os.execvpe") as started:
@@ -136,7 +138,7 @@ class KitTest(unittest.TestCase):
         self.assertIn("--continue", command)
         self.assertEqual(("otlp", "sign-in", "0"), tuple(env[k] for k in (
             "OTEL_METRICS_EXPORTER", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_FORK_SUBAGENT")))
-        self.assertEqual(set(), {"CLAUDE_CODE_SESSION_ID", "OTEL_LOGS_EXPORTER"} & set(env))
+        self.assertEqual(set(), (set(outer) - {"CLAUDE_CODE_OAUTH_TOKEN", "OTEL_METRICS_EXPORTER"}) & set(env))
 
     def drive(self):
         """The whole drive of the runbook, invented."""
@@ -180,6 +182,7 @@ class KitTest(unittest.TestCase):
             timing.helper(self.dir, repeats=3)
         for row in report.lines(self.dir / "timing" / "results.jsonl"):
             self.assertEqual(3, row["runs"])
+            self.assertNotIn(str(kit.HERE.parents[1]), json.dumps(row))
             self.assertGreater(row["cpu_ms"]["min"], 1)
         self.assertEqual([], list(self.dir.rglob("flusher.lock")))
 
@@ -188,7 +191,7 @@ class KitTest(unittest.TestCase):
             timing.timed(["false"])
 
     def test_timing_harness_runs_off_and_on_in_turn(self):
-        """A stand-in `claude` that sends one request when telemetry is on."""
+        """A stand-in `claude` that sends one request when telemetry is on; the measurement is then repeated."""
         place = self.dir / "bin"
         place.mkdir()
         fake = place / "claude"
@@ -197,11 +200,14 @@ class KitTest(unittest.TestCase):
                         "    u.urlopen(os.environ['OTEL_EXPORTER_OTLP_ENDPOINT'] + '/v1/metrics', b'{}')\n"
                         "print('{\"num_turns\": 5}')\n")
         fake.chmod(0o700)
-        with mock.patch.dict(os.environ, {"PATH": f"{place}:{os.environ['PATH']}"}), \
+        with mock.patch.dict(os.environ, {"PATH": f"{place}:{os.environ['PATH']}",
+                                          "OTEL_METRICS_EXPORTER": "console"}), \
                 contextlib.redirect_stdout(io.StringIO()):
-            timing.harness(self.dir, kit.free_port(), repeats=2)
-        row, = report.lines(self.dir / "timing" / "results.jsonl")
-        self.assertEqual(([5, 5], [1, 1]), ([r["turns"] for r in row["off"]], [r["requests"] for r in row["on"]]))
+            for _ in range(2):
+                timing.harness(self.dir, kit.free_port(), repeats=2)
+        rows = report.lines(self.dir / "timing" / "results.jsonl")
+        self.assertEqual([([5, 5], [1, 1])] * 2,
+                         [([r["turns"] for r in row["off"]], [r["requests"] for r in row["on"]]) for row in rows])
 
     def test_remove_deletes_only_what_prepare_made(self):
         other = self.dir.parent / "other"
