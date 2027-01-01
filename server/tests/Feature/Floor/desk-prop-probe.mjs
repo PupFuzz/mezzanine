@@ -10,7 +10,8 @@
  * - `three_d`: the frames the 3-D label showed at each quarter second, and the wait it asked for each time;
  * - `body`: how many drawings the 2-D painter's image of the character showed over those ticks (0: no character);
  * - `layers` (but for a working desk's act): the class of each `<image>` the 2-D painter drew, bottom first;
- * - `light`: the treatment each floor draws that prop under — `two_d` the painter's own rule for its desk's group, `three_d` what the
+ * - `light`: the treatment each floor draws that prop under — `two_d` the painter's own rule for its desk's group, its
+ *   opacity times the `g.fold-lag`'s the prop lies in, `three_d` what the
  *   label's element carries, written over a held label whose desk stood in another lighting before;
  * - `swapped` (the acts alone): the frames `two_d` reads, after `swapProps()` put each other prop in turn in the slot the
  *   case was painted with, by that prop's name, and `none` for an act with no prop;
@@ -76,7 +77,10 @@ async function placed(over, facts, options, { away = false, placeholder = false 
 /** Every image a painted tree holds, bottom first; `cls` for those of one class. */
 const images = (node, cls = null) => [...(node.name === 'image' && (cls === null || node.getAttribute('class') === cls) ? [node] : []), ...node.children.flatMap((c) => images(c, cls))];
 
-/** What the painter's style sheet says of the class its desk group wears: `{ opacity, filter }`, `''` for one it leaves alone. */
+/**
+ * What a desk's prop is drawn under: the painter's style sheet's rule for the class its desk group wears, the opacity times
+ * that of the `g.fold-lag` the prop lies in — `{ opacity, filter }`, `''` for one left alone.
+ */
 function treatment(node) {
     const all = (n) => [n, ...n.children.flatMap(all)];
     const nodes = all(node);
@@ -85,7 +89,10 @@ function treatment(node) {
     const rule = new RegExp(`\\.${/lighting-[a-z]+/.exec(group.getAttribute('class'))[0]}\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
     const of = (property) => new RegExp(`(?:^|;)${property}:([^;]+)`).exec(rule)?.[1] ?? '';
 
-    return { opacity: of('opacity'), filter: of('filter') };
+    const faded = nodes.find((n) => n.name === 'g' && n.getAttribute('class') === 'fold-lag' && images(n, 'prop').length > 0);
+    const opacity = Number(of('opacity') || 1) * Number(faded?.getAttribute('opacity') ?? 1);
+
+    return { opacity: opacity === 1 ? '' : String(opacity), filter: of('filter') };
 }
 
 /** The frame of the desk's own prop an image shows, read off the document in its URI. */
@@ -155,10 +162,11 @@ function pictureShown(element) {
 function labelled(desk, tree, failed) {
     const container = new Element('div');
     const labels = floorLabels(container, new Group(), { select() {}, link: () => '', focused() {}, ride() {}, failed: (ids) => failed.push(...ids) }, tree);
-    const sync = (lighting) => labels.sync({
+    const artFade = desk.elements.find((e) => e.opacity !== undefined)?.opacity ?? 1;
+    const sync = (lighting, art_fade) => labels.sync({
         slab: floorSlab({ x: 0, y: 160, w: 1200, h: 900 }),
         band: null,
-        desks: [{ key: desk.key, seat_id: desk.seat_id, lighting, slab: { left: -1, right: 1, back: 0, front: 1, top: 0.75 } }],
+        desks: [{ key: desk.key, seat_id: desk.seat_id, lighting, art_fade, slab: { left: -1, right: 1, back: 0, front: 1, top: 0.75 } }],
         effects: [],
         labels: desk.elements.filter((e) => e.kind === 'prop').map(({ member, prop, asset, animation }) => ({
             // the 3-D floor's label of a strap is its padlock (`floor/floor-world.js`)
@@ -166,8 +174,8 @@ function labelled(desk, tree, failed) {
         })),
     });
 
-    sync(desk.lighting === 'dark' ? 'desaturated' : 'dark');
-    sync(desk.lighting);
+    sync(desk.lighting === 'dark' ? 'desaturated' : 'dark', artFade === 1 ? 0.5 : 1);
+    sync(desk.lighting, artFade);
 
     // the first prop with a picture, an act's slot standing empty for one with none
     const stood = container.children.filter((e) => e.dataset.kind === 'prop');
@@ -251,6 +259,7 @@ const CASES = {
     'tray, catching up': [{ ...work, ...at(97), render_state: 'catching_up', link_state: 'catching_up' }, {}, {}, {}, loaded],
     'tray, stale': [{ ...work, ...at(97), render_state: 'stale', link_state: 'stale' }, {}, {}, {}, loaded],
     'tray, offline': [{ ...work, ...at(97), render_state: 'offline', link_state: 'offline' }, {}, {}, {}, loaded],
+    'tray, stale, lagged': [{ ...work, ...at(97), render_state: 'stale', link_state: 'stale', badges: ['fold_lag'] }, {}, {}, {}, loaded],
     'tray, no furniture': [{ ...work, ...at(97) }, {}, {}, { placeholder: true }, loaded],
     'tray, no characters': [{ ...work, ...at(97) }, {}, {}, {}, { characters: null, props }],
     'tray, no drawings': [{ ...work, ...at(97) }, {}, {}, {}, { characters, props: null }],

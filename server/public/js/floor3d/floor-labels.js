@@ -47,9 +47,9 @@
  * `elapsed_ms` in the past) — a CSS animation, so it draws no frame of the canvas — once per row; under reduced motion
  * the row has no frames and the badge is simply there.
  *
- * ⛔ A PROP IS DRAWN UNDER ITS DESK's LIGHTING (`FLOOR.md` § 7.3), as the 2-D floor draws it inside its desk's group: its
- * element takes the desk's fade as its opacity and the desk's saturation (`lightOf()`), written on every `sync()`, so a held
- * prop follows a desk that goes dark or comes back.
+ * ⛔ A PROP IS DRAWN UNDER ITS DESK's LIGHTING (`FLOOR.md` § 7.3) AND FOLD-LAG FADE (§ 7.4), as the 2-D floor draws it inside
+ * its desk's group: its element takes their product as its opacity and the desk's saturation (`lightOf()`), written on every
+ * `sync()`, so a held prop follows a desk that goes dark, falls behind or comes back.
  *
  * ⛔ A PRESS ON A LABEL IS THE LABEL's: the container stops a pointer press from reaching the camera's controls, which
  * would otherwise capture the pointer and swallow the link's click.
@@ -263,9 +263,9 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
         }
     };
 
-    /** A prop's drawing under its desk's `lighting`; a desk in full light leaves its element untreated. */
-    const light = ({ style }, lighting) => {
-        const [fade, saturation] = lightOf(lighting);
+    /** A prop's drawing under its desk's `lighting` and `art_fade`; a desk in full light and unfaded leaves its element untreated. */
+    const light = ({ style }, lighting, artFade) => {
+        const [fade, saturation] = lightOf(lighting, artFade);
 
         style.opacity = fade === 1 ? '' : String(fade);
         style.filter = saturation === 1 ? '' : `saturate(${saturation})`;
@@ -351,7 +351,7 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
 
                 if (label.kind === 'prop') {
                     stand(entry, label);
-                    light(entry.element, desk.lighting);
+                    light(entry.element, desk.lighting, desk.art_fade);
                 } else if (!DRAWINGS.includes(label.kind)) {
                     write(entry, label);
                 }

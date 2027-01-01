@@ -84,7 +84,7 @@ import { swimPose } from './swim.js';
 import { toon } from './toon.js';
 import { LOOK } from './look.js';
 import { inkFigures, inked, marked } from './ink.js';
-import { lightAttribute, treatEachInstance } from './desk-light.js';
+import { lightAttribute, lightOf, treatEachInstance } from './desk-light.js';
 import { dressingOf, inputsOf, placementsOf } from './furniture-placements.js';
 import { COUCH } from '../floor/floor-world.js';
 import { furnitureAsset } from '../floor/desk-layout.js';
@@ -454,7 +454,7 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
                 drawn.setAttribute(name, attribute);
             }
 
-            drawn.setAttribute('deskLight', lightAttribute(atDesks.map((p) => p.lighting)));
+            drawn.setAttribute('deskLight', lightAttribute(atDesks.map((p) => lightOf(p.lighting, p.art_fade))));
             views.push(drawn);
         }
 

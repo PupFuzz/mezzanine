@@ -3,10 +3,12 @@
  * `resources/floor/acts.js`'s `STRAP_BAND` on a plane on the desk's front face, where `floor/floor-world.js` lays it. Its
  * padlock and its star are the desk's label (`floor3d/floor-labels.js`), so they are seen from every side; the band never moves.
  *
- * ⛔ IT CARRIES NO DESK LIGHTING (`floor3d/desk-light.js`): only a stalled desk has a strap, and § 7.1 lights that one in full.
+ * ⛔ EACH STRAP WEARS ITS OWN MATERIAL, of one picture, drawn under its desk's lighting (`floor3d/desk-light.js`): a stalled
+ * desk is lit in full (§ 7.1), and a lagging one's strap fades with the rest of its art (§ 7.4).
  */
 
 import { Mesh, PlaneGeometry } from '../vendor/three/three.module.js';
+import { deskLight } from './desk-light.js';
 import { rasterise, textureOf, textureSize } from './svg-texture.js';
 import { onTerm } from './terms.js';
 import { toon } from './toon.js';
@@ -31,9 +33,9 @@ const OFF_FRONT = 0.01;
  */
 export function deskStraps({ document, room, maxTexture, art, wake, failed }) {
     const plane = new PlaneGeometry(1, 1);
-    /** desk key → its strap's mesh, all of one geometry and one material */
+    /** desk key → its strap, `{ mesh, light }` — all of one geometry, each of its own material under its desk's lighting */
     const straps = new Map();
-    /** the one material every strap wears, made for the first */
+    /** the material each strap's is a copy of, sharing its picture, made for the first */
     let material = null;
 
     const striped = (asset) => {
@@ -58,29 +60,35 @@ export function deskStraps({ document, room, maxTexture, art, wake, failed }) {
     return {
         /** A strap on the front of every desk of the world that has one; none where the drawings did not load, which the label reports. */
         stand(world) {
-            const wanted = new Map(art().props === null ? [] : world.desks.filter((d) => d.strap !== null).map((d) => [d.key, d.strap]));
+            const wanted = new Map(art().props === null ? [] : world.desks.filter((d) => d.strap !== null).map((d) => [d.key, d]));
 
-            for (const [key, mesh] of straps) {
+            for (const [key, { mesh }] of straps) {
                 if (!wanted.has(key)) {
                     room.remove(mesh);
+                    mesh.material.dispose();
                     straps.delete(key);
                 }
             }
 
-            for (const [key, strap] of wanted) {
+            for (const [key, { strap, lighting, art_fade: artFade }] of wanted) {
                 material ??= striped(strap.asset);
 
                 if (!straps.has(key)) {
-                    straps.set(key, onTerm(new Mesh(plane, material), 'fixed'));
-                    room.add(straps.get(key));
+                    const light = deskLight();
+
+                    straps.set(key, { mesh: onTerm(new Mesh(plane, light.treat(material.clone())), 'fixed'), light });
+                    room.add(straps.get(key).mesh);
                 }
 
-                straps.get(key).position.set(strap.at.x, strap.at.y, strap.at.z + OFF_FRONT);
-                straps.get(key).scale.set(strap.w, strap.h, 1);
+                const { mesh, light } = straps.get(key);
+
+                light.set(lighting, artFade);
+                mesh.position.set(strap.at.x, strap.at.y, strap.at.z + OFF_FRONT);
+                mesh.scale.set(strap.w, strap.h, 1);
             }
         },
 
-        /** What the browser leg reads: each strap's desk and its centre. */
-        inspect: () => [...straps].map(([desk, mesh]) => ({ desk, at: mesh.position.toArray() })),
+        /** What the browser leg reads: each strap's desk, its centre and the `[fade, saturation]` it is drawn under. */
+        inspect: () => [...straps].map(([desk, { mesh, light }]) => ({ desk, at: mesh.position.toArray(), light: light.read() })),
     };
 }
