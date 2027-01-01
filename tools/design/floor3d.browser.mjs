@@ -224,6 +224,15 @@ const panelUntil = async (p, done) => {
   for (let t = 0; t < 50 && !done(s); t++) { await sleep(100); s = await panelState(p); }
   return s;
 };
+/**
+ * How far the eye and the target of the inspection `i` stand from the pose that fits its floor on the `stage` as measured,
+ * world units; the floor's extent is the eye's bound's sides and back less the gap.
+ */
+const offTheFit = (i, stage) => {
+  const extent = { w: -2 * (i.limits.bound.eye.min.x - i.limits.bound.gap), d: -2 * (i.limits.bound.eye.min.z - i.limits.bound.gap) };
+  const { position, target } = L.limits(extent, { width: stage.w, height: stage.h }, { w: CHARACTERS.SCENE_W, h: CHARACTERS.SCENE_H }).entry;
+  return Math.max(...['x', 'y', 'z'].flatMap((k, n) => [Math.abs(position[k] - i.eye[n]), Math.abs(target[k] - i.target[n])]));
+};
 /** Whether the camera's target or distance differs between the inspections `a` and `b`. */
 const cameraMoved = (a, b) => Math.hypot(...a.target.map((v, k) => v - b.target[k])) > 1e-3 || Math.abs(a.distance - b.distance) > 1e-3;
 
@@ -701,7 +710,7 @@ const ROWS = {
     what: 'the page draws: no uncaught exception, a WebGL 2 canvas, the bodies, the furniture and the labels; the entry pose at the home tilt; every label one element in reading order, each name a link; the kit\'s files requested once each',
     base: { run: lateDesk() },
     plants: [
-      ['the entry pose not set from its spherical figures (the camera left at the origin)', { plant: [P(PAINT, '            camera.position.set(position.x, position.y, position.z);\n            controls.update();\n            pose = { eye: position, target };', '            controls.update();\n            pose = { eye: position, target };')] }],
+      ['the entry pose not set from its spherical figures (the camera left at the origin)', { plant: [P(PAINT, '        if (first || refit) {', '        if (false) {')] }],
       ['the entry fitted to the stage before its first measure', { plant: [P(PAINT, '        view = limits(world.extent, surface, character);', '        view = limits(world.extent, { width: 1, height: 1 }, character);')] }],
       ['a label appended after the render rather than inserted at its place', { plant: [P('js/floor3d/floor-labels.js', '                if (container.children[first + i] !== entry.element) {', '                if (false) {')] }],
       ['an in-tray stood twice, at two levels', { plant: [P('js/floor/desk-layout.js', "        rect('prop', 'in_tray', R['in-tray'], { prop, asset: propAsset(prop), animation: null });", "        for (const p of [prop, 'tray-empty']) rect('prop', 'in_tray', R['in-tray'], { prop: p, asset: propAsset(p), animation: null });")] }],
@@ -720,12 +729,9 @@ const ROWS = {
         if (webgl !== 'ready') d.push(`the page reads data-webgl=${webgl}, not a WebGL 2 canvas`);
         if (!i.desks.some((x) => x.key === LATE)) d.push('CONTROL: the late desk never arrived — the order after a late desk was not measured');
         if (Math.abs(deg(i.polar) - deg(HOME_POLAR)) > 0.5 || Math.abs(i.azimuth) > 1e-3) d.push(`the entry pose is polar ${deg(i.polar).toFixed(2)}°, azimuth ${deg(i.azimuth).toFixed(2)}° — not ${deg(HOME_POLAR)}° from the front`);
-        // the entry's distance the one that frames the room on this stage as measured (the floor's extent is the eye's
-        // bound's sides and back less the gap), not one fitted before the stage was
-        const extent = { w: -2 * (i.limits.bound.eye.min.x - i.limits.bound.gap), d: -2 * (i.limits.bound.eye.min.z - i.limits.bound.gap) };
-        const { position: ep, target: et } = L.limits(extent, { width: p.stage.w, height: p.stage.h }, { w: CHARACTERS.SCENE_W, h: CHARACTERS.SCENE_H }).entry;
-        const fits = Math.hypot(ep.x - et.x, ep.y - et.y, ep.z - et.z);
-        if (Math.abs(i.distance - fits) > 1e-6 * fits) d.push(`the entry stands ${i.distance.toFixed(4)} from its target — not ${fits.toFixed(4)}, the distance that frames the room on the ${p.stage.w} × ${p.stage.h} stage`);
+        // the entry the pose that frames the room on this stage as measured, not one fitted before the stage was
+        const off = offTheFit(i, p.stage);
+        if (off > 1e-4) d.push(`the entry stands ${off.toFixed(4)} off the pose that frames the room on the ${p.stage.w} × ${p.stage.h} stage`);
         const labels = await p.ev(LABELS);
         d.push(...orderDefects(labels, i.desks));
         const ids = labels.map(([k, kind]) => `${k}/${kind}`);
@@ -1170,6 +1176,52 @@ const ROWS = {
         await touch('touchEnd');
         f.tapped = await rode(10000);
         if (!f.tapped) d.push('one finger\'s tap on the doorway after the two-finger touches did not open the elevator');
+        return { defects: d, facts: f };
+      } finally { p.close(); }
+    },
+  },
+
+  resize: {
+    what: 'a phone turned on its side and back: the floor fits the stage each time while the viewer has not moved the view, a view they dragged stays where it is, and after Fit the floor fits the stage again',
+    base: { run: quiet(), media: REDUCE },
+    plants: [
+      ['a resize that fits nothing again', { plant: [P(PAINT, '        reLimit(fitted);', '        reLimit(false);')] }],
+      ['a resize that fits a view the viewer moved', { plant: [P(PAINT, '        reLimit(fitted);', '        reLimit(true);')] }],
+    ],
+    async run(chrome, c) {
+      const [upright, sideways] = [[390, 844], [844, 390]];
+      const p = await open(chrome, c, { w: upright[0], h: upright[1] });
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const d = [];
+        const f = {};
+        const turn = async ([width, height]) => {
+          const was = await p.measured();
+          await p.b.page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+          const i = await rested(p);
+          const stage = await p.measured();
+          if (stage.w === was.w) d.push(`CONTROL: turned to ${width} × ${height}, the stage kept its width`);
+          return [i, stage];
+        };
+        const fits = async (when, size) => {
+          const [i, stage] = await turn(size);
+          const off = offTheFit(i, stage);
+          f[when] = `${off.toFixed(5)} off on ${stage.w} × ${stage.h}`;
+          if (off > 1e-4) d.push(`${when}: the camera stands ${off.toFixed(3)} off the pose that fits the floor on the ${stage.w} × ${stage.h} stage`);
+        };
+        await fits('as it opened, turned on its side', sideways);
+        await fits('as it opened, turned back', upright);
+        await turn(sideways);
+        // turned a little off the front, by the pointer: the limits open out from a stage on its side to one upright
+        const before = await p.inspect();
+        await p.drag(40, 0);
+        const moved = await rested(p);
+        if (Math.abs(moved.azimuth - before.azimuth) < 1e-3) d.push('CONTROL: the drag turned nothing');
+        const [kept] = await turn(upright);
+        f.kept = Math.max(...moved.eye.map((v, k) => Math.abs(v - kept.eye[k])), ...moved.target.map((v, k) => Math.abs(v - kept.target[k])));
+        if (f.kept > 1e-4) d.push(`a view the viewer turned jumped ${f.kept.toFixed(3)} as the phone was turned`);
+        await p.ev(`document.getElementById('floor-fit').click()`);
+        await fits('after Fit, turned on its side', sideways);
         return { defects: d, facts: f };
       } finally { p.close(); }
     },
