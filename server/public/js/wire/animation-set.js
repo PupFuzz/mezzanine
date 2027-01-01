@@ -234,8 +234,8 @@ export const HEARTBEAT_ROWS = Object.freeze(Object.keys(FIRED_BY).filter((id) =>
 
 /**
  * Whether a row LOOPS, read off its own § 6.2 Animation cell — the `N fps loop` the cell ends
- * with, at the one rate above. A held row that names no loop is one of § 11's *states with no
- * motion by design*, and that is where the pair comes from rather than a list beside this one.
+ * with, at the one rate above. Every held row of a desk's state names one (§ 11's `motion` row: *no
+ * state is without a loop by design*); the answer comes from the cell rather than a list beside this one.
  */
 export function loops(animationId) {
     return (ANIMATION_SET[animationId]?.animation ?? '').includes(`${LOOP_FPS} fps loop`);
