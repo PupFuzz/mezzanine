@@ -264,6 +264,17 @@ const pinch = ({ stage }) => {
     for (const at of [stage, page]) point(at, 'pointerup', 300, 200, second);
 };
 
+/** A notch of the wheel over the stage. */
+const wheel = ({ stage }) => point(stage, 'wheel', 200, 200, { deltaY: -100, deltaMode: 0 });
+
+/** A touch that slips 3 px and that the browser then takes for its own, so it is never let go. */
+const cancelled = ({ stage }) => {
+    const touch = { pointerType: 'touch' };
+
+    point(stage, 'pointerdown', 200, 200, touch);
+    for (const type of ['pointermove', 'pointercancel']) for (const at of [stage, page]) point(at, type, 203, 200, touch);
+};
+
 /** A key pressed on the stage, which the page's keys wire hears. */
 const key = ({ stage }, name) => stage.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: name, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }));
 
@@ -278,7 +289,9 @@ const MOVES = {
     'a drag begun in steps of a slip': (f) => press(f, [[3, 0], [6, 0]]),
     'a right-drag': (f) => press(f, [[60, 0]], { button: 2 }),
     'an Alt + drag': (f) => press(f, [[0, 60]], { altKey: true }),
-    'a wheel': ({ stage }) => point(stage, 'wheel', 200, 200, { deltaY: -100, deltaMode: 0 }),
+    'a wheel': wheel,
+    'a slipped tap, then a wheel': (f) => { press(f, [[3, 0]], { pointerType: 'touch' }); wheel(f); },
+    'a touch the browser cancelled, then a wheel': (f) => { cancelled(f); wheel(f); },
     'a touch pinch': pinch,
     'a desk brought into view': ({ view }, scene) => view.focus(scene.desks[0].key, {}),
     'a name\'s focus': ({ labels }) => labels.children.find((e) => e.dataset.kind === 'name').dispatchEvent(new Event('focus')),

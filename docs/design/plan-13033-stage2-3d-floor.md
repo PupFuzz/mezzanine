@@ -613,7 +613,7 @@ controls are configured with, and the probe reads it):
   figures, never by a library fit (`camera-controls`'s fit rounds to an axis view; `OrbitControls` has none). *Fit the
   floor* is the same pose, re-derived on resize, and a resize, a phone's rotation or a change of the floor's own size takes it again while
   the viewer has not turned, panned, zoomed or raised the view or gone to a desk since (the slip of a click or a tap, less than
-  a drag, is none of these); a view they moved stays where it is. A setting, no glide (§ 6.5), and it ends a glide under way. The browser leg asserts the polar angle
+  a drag, is none of these, but an Alt + left press raises the view and counts from its first pixel); a view they moved stays where it is. A setting, no glide (§ 6.5), and it ends a glide under way. The browser leg asserts the polar angle
   is 50° ± 0.5° at entry and after *Fit*. The pose is first taken once the stage's size is reported and a floor is painted, never
   before: a tab opened in the background paints the floor and measures nothing until it is shown. ⚠ **As built (card#15491): the entry's polar is 36°** — the operator's choice
   among rendered angles (`FLOOR.md` § 12's *Floor 3-D camera*) — and the browser leg reads `HOME_POLAR`. ⚠ **As built (card#13033, the operator's *"fit the entire floor in the full

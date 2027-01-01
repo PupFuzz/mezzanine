@@ -45,6 +45,8 @@ class TheThreeDFloorKeepsItsCameraAcrossAContextLossTest extends TestCase
             "the pointer's moves not heard" => [$paint, $heard, '', 'moved', ['a drag', 'a right-drag', 'a wheel', 'a touch pinch']],
             'a second finger leaving the first a tap' => ['camera-gestures.js', 'from = event.isPrimary ? { x: event.clientX, y: event.clientY } : null;', 'from ??= { x: event.clientX, y: event.clientY };', 'moved', ['a touch pinch']],
             'a slip measured from the last step' => ['camera-gestures.js', "            end();\n        }\n", "            end();\n        } else if (from !== null) {\n            from = { x: event.clientX, y: event.clientY };\n        }\n", 'moved', ['a drag begun in steps of a slip']],
+            'a tap held on past its release' => ['camera-gestures.js', "    element.addEventListener('pointerup', end);\n", '', 'moved', ['a slipped tap, then a wheel']],
+            'a tap held on past its cancel' => ['camera-gestures.js', "    element.addEventListener('pointercancel', end);\n", '', 'moved', ['a touch the browser cancelled, then a wheel']],
             'the keys, the zoom buttons, the rise, a desk and a focus not heard' => [$paint, "        led = byFocus;\n        fitted = false;", '        led = byFocus;', 'moved',
                 ["a key's turn", 'Page Up', 'Page Down', 'the zoom-in button', 'the zoom-out button', 'an Alt + drag', 'a desk brought into view', "a name's focus"]],
         ] as $plant => [$file, $from, $to, $leg, $named]) {

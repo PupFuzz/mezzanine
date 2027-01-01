@@ -1955,7 +1955,8 @@ floor segment now names another floor opens that floor and reads this notice (op
   while the viewer has not moved the view since it opened or was last fitted — on the 3-D floor as on the flat one — and
   keeps a view they moved. A press that moves less than a drag (`DRAG_SLOP_PX`, **4** CSS px, `wire/camera-gestures.js`, the one
   figure on every page) is a click or a tap and no such move: on the flat floor it moves nothing, and on the 3-D floor, where it
-  turns or slides the view by the slip, the view still counts as not moved. **The 3-D floor is fitted again on the same terms when
+  turns or slides the view by the slip, the view still counts as not moved — except under Alt + the left button, whose drag raises
+  the view and counts as a move from its first pixel. **The 3-D floor is fitted again on the same terms when
   the floor itself changes size**, as when another room's map arrives; the flat floor then keeps its zoom and place, held to the
   new extent.
 - **The floor is drawn at every viewport size — there is no minimum and no substitute view.** Operator
