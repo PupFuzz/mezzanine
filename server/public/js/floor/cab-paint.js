@@ -5,9 +5,9 @@
  * (`paintCab()`), its colours (`cabTheme()`), the ride's leaf motion (`rideLeaves()` and `rideLeafLevel()`, one table for
  * both floors' band leaves, and `cabLeaves()`), the classes all of them paint with (`CAB_STYLE`), the one URI a drawn
  * document is shown by (`svgUri`, which the floor's painter imports), the lobby's theme loader (`loadThemes()`) and the
- * scene's themes input (`themeInputs()`, which the floor's painter re-exports). And what the 2-D and the 3-D floor share of
- * a door and a drawn control: the elevator's name (`ELEVATOR_NAME`), how narrow an open leaf is (`LEAF_OPEN`), the press
- * of a drawn button (`onPress()`), and how long a walker's elevator leaves take (`ELEVATOR_DOOR`).
+ * scene's themes input (`themeInputs()`, which the floor's painter re-exports). And what the 2-D floor, the 3-D floor and
+ * the lobby share of a door and a drawn control: the elevator's name (`ELEVATOR_NAME`), how narrow an open leaf is
+ * (`LEAF_OPEN`), the press of a drawn button (`onPress()`), and how long a walker's elevator leaves take (`ELEVATOR_DOOR`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT HAS NO STATIC IMPORT, AND ITS ONLY DYNAMIC ONES ARE THE ASSET ROUTE's: `loadThemes()` loads the theme registry
