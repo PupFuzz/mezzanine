@@ -271,6 +271,7 @@ export class DeskFloor {
                 prior_pet: needsPerson(seat, !wasMissing) ? heldRendering('A29', true, this.#options.reduce === true) : null,
                 unconfirmed: now.missing && !wasMissing,
                 stilled: now.stilled && !before.stilled,
+                recovered: wasMissing && !now.missing,
             });
         }
 

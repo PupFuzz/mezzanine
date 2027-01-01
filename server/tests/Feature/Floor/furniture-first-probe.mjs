@@ -20,7 +20,7 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { furnitureKit, furnitureOptions, inertPage, standFurniture, wireThree } from './stood-furniture.mjs';
+import { InertPath2D, furnitureKit, furnitureOptions, inertPage, standFurniture, wireThree } from './stood-furniture.mjs';
 
 const wire = process.argv[2];
 const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
@@ -70,6 +70,7 @@ const idDefects = (what, got, want) => (JSON.stringify([...got].sort()) === JSON
 
 let decodes = true;
 
+globalThis.Path2D = InertPath2D;
 globalThis.Image = class {
     decode() {
         return decodes ? Promise.resolve() : Promise.reject(new Error('undecodable'));

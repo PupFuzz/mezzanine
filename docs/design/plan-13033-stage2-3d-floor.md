@@ -598,7 +598,8 @@ controls are configured with, and the probe reads it):
   unchanged and moves it along the floor — is the browser leg's (§ 8 item 5);
 - **Distance**: `minDistance` = **1.2 units** (one character's height: closer than that the near plane cuts a head),
   `maxDistance` = 1.5 × the fit distance of the extent — stage 1's `fitDistance()`, which takes the stage's aspect
-  and is therefore **recomputed on every resize** (the limits and the entry pose with it); far enough to see the
+  and is therefore **recomputed on every resize**, as on every change of the extent (the limits and the entry pose with it), the camera moved to the
+  new entry pose only while the viewer has not moved it since it was last there; far enough to see the
   whole floor with a margin, not so far that it is a dot. **At the dolly limit the wheel is released to the page**
   (the 2-D pages' rule at the drawing's edge, `FLOOR.md` § 4.5): a wheel that would move the camera no closer or no
   farther scrolls the page instead — to confirm in slice 4 against the library's wheel handling; the test: a wheel at
@@ -610,7 +611,9 @@ controls are configured with, and the probe reads it):
 - **Entry (B2)**: the target at the extent's centre, the camera at azimuth 0 (in front) and **polar 50°** — stage
   1's home tilt, so the floor opens as the slab showed it — at the fit distance: set directly from those spherical
   figures, never by a library fit (`camera-controls`'s fit rounds to an axis view; `OrbitControls` has none). *Fit the
-  floor* is the same pose, re-derived on resize; a setting, no glide (§ 6.5). The browser leg asserts the polar angle
+  floor* is the same pose, re-derived on resize, and a resize, a phone's rotation or a change of the floor's own size takes it again while
+  the viewer has not turned, panned, zoomed or raised the view or gone to a desk since (the slip of a click or a tap, less than
+  a drag, is none of these, but an Alt + left press raises the view and counts from its first pixel); a view they moved stays where it is. A setting, no glide (§ 6.5), and it ends a glide under way. The browser leg asserts the polar angle
   is 50° ± 0.5° at entry and after *Fit*. The pose is first taken once the stage's size is reported and a floor is painted, never
   before: a tab opened in the background paints the floor and measures nothing until it is shown. ⚠ **As built (card#15491): the entry's polar is 36°** — the operator's choice
   among rendered angles (`FLOOR.md` § 12's *Floor 3-D camera*) — and the browser leg reads `HOME_POLAR`. ⚠ **As built (card#13033, the operator's *"fit the entire floor in the full
@@ -1145,7 +1148,9 @@ on the last only when the operator has read the sandbox. Every slice: its plants
    (i) the house theme's `piece3d()` no longer draws the restroom door's leaf: `FLOOR.md` § 6.7 item 2 makes the leaf and
    the slider's field the renderer's at the scene's rects, which the world lifts (`restroom_doors`); the field is a
    material's colour, vacant or occupied, not a texture; (j) the birds fly the chord between their ends lifted by the 2-D
-   arc's lift (`arcLift()`) as a height, a desk's end its top and the birdhouse's its picture row; `HOP_SCALE` moves to
+   arc's lift (`arcLift()`) as a height, a desk's end its top and the birdhouse's its perch's picture row, and at its
+   hole the bird is centred on the hole; the birdhouse is painted into the band's picture, one draw call with it (`floor/bird.js`'s `paintBirdhouse()`, the 2-D
+   floor's shapes, its hole the windows' sky); `HOP_SCALE` moves to
    `floor/bird.js` at its second caller; (k) **§ 6's transient term is re-derived to 20**: A20's singing bird, perched
    on the origin desk while the ring runs, is a call the derivation above did not count — 1 (the ring) + 1 (the singer) +
    2 × 6 (a bird and its envelope a desk) + 6 (a cross-fade a desk) — and the total's bound is unchanged; the browser

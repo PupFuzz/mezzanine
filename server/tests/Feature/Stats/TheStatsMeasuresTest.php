@@ -227,7 +227,7 @@ class TheStatsMeasuresTest extends TestCase
     public function test_a_panels_table_and_readout_say_every_bucket_drawn(): void
     {
         $charts = $this->charts($this->threeHours(['turns' => [8, null, 2], 'tool_calls' => [100, null, 0], 'tool_calls_failed' => [5, null, 0]]));
-        $out = $this->probe(['table' => ['panelTable', $charts['panels'][0]], 'newest' => ['panelReadout', $charts['panels'][0], null], 'gap' => ['panelReadout', $charts['panels'][0], 1]]);
+        $out = $this->probe(['table' => ['panelTable', $charts['panels'][0]], 'newest' => ['panelReadout', $charts['panels'][0], 2], 'gap' => ['panelReadout', $charts['panels'][0], 1]]);
 
         $this->assertSame(['Time', 'turns', 'tool calls', 'tool calls that failed', 'Note'], $out['table']['heads']);
         $this->assertSame([
