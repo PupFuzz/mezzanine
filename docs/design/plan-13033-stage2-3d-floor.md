@@ -2413,6 +2413,7 @@ tool is put in the night phase was not read for this design; the night-glow row 
 - **AT-D3-5**, the *frozen fold* RED: *"on either floor"*, naming the `lag` row.
 - `docs/changelog.d/15935.md`: one sentence added to its line — *on the 3-D floor a desk that is running behind is now
   faded, as it is on the 2-D floor.*
+- `tools/design/README.md`: the `lag` row joins `floor3d.browser.mjs`'s list of rows.
 - This section's first line loses *"not yet built"*.
 
 ### 17.9 What could falsify it, and what is not defended
