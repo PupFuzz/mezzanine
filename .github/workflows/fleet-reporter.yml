@@ -35,6 +35,9 @@ on:
       # change to either side must run the suite that holds them together.
       - 'server/app/Ingest/**'
       - 'server/app/Fold/StateRecompute.php'
+      # The token measurement kit times the reporter, and runs the capture script beside it.
+      - 'tools/token-measurement/**'
+      - 'tools/at1-kill-vs-complete/capture.py'
   push:
     branches: [main]
     paths:
@@ -51,6 +54,9 @@ on:
       # change to either side must run the suite that holds them together.
       - 'server/app/Ingest/**'
       - 'server/app/Fold/StateRecompute.php'
+      # The token measurement kit times the reporter, and runs the capture script beside it.
+      - 'tools/token-measurement/**'
+      - 'tools/at1-kill-vs-complete/capture.py'
 
 # A newer run for the same pull request cancels the older one. Every other event gets a group of its
 # own (`github.run_id`), so a push run is never cancelled.
@@ -112,7 +118,7 @@ jobs:
       - name: Latency gate (P-5, asserted — runs alone so the measurement is about the code)
         run: FLEET_REPORTER_PERF=1 python3 fleet-reporter/fleet-reporter.selftest.py
 
-  # THE INSTALLER'S SUITE ON LINUX, and the two checks too short to need a machine of their own.
+  # THE INSTALLER'S SUITE ON LINUX, and the checks too short to need a machine of their own.
   install-suite-linux:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -162,6 +168,9 @@ jobs:
       # under /dev/shm, and the flusher's drain of it. Its docstring owns what it proves.
       - name: Light hook suite (hermetic — throwaway seats, no network)
         run: python3 fleet-reporter/light-hook.selftest.py
+
+      - name: Token measurement kit selftest (hermetic — invented input, loopback only, no session started)
+        run: python3 tools/token-measurement/selftest.py
 
   # THE INSTALLER ON WINDOWS AND macOS (card#12571, D6 § 3.3 and § 7). `install.js` is one implementation for
   # three operating systems, and its Windows legs (the owner-only ACL through PowerShell and icacls, the
