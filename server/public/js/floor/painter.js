@@ -370,8 +370,8 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
      * A character's frames as image URIs with where its held loop starts in them, `{ uris, loopFrom }`, made once per
      * asset and drawing: a desk's frames for its pose — the tree's `poseFrames()`, `uris[0]` the pose's static form and
      * `uris[loopFrom ..]` its held loop (§ 10.4's frame contract: the sleeper's for `asleep` and the marker's pulse for a
-     * pose with a marker, each its still ahead of the loop, the walk's for every other pose) — a walker's walk frames
-     * (`at` null, `loopFrom` 0), or an intern's — `intern` `'laptop'`, its `internFrames()`: its laptop still, then its
+     * pose with a marker, each its still ahead of the loop, `head-in-hands`'s one still, the walk's for every other pose) — a walker's
+     * walk frames (`at` null, `loopFrom` 0), or an intern's — `intern` `'laptop'`, its `internFrames()`: its laptop still, then its
      * typing sway from `loopFrom` 1; `intern` `'chibi'` (card#12451), its `chibiFrame()` alone, an idle intern's drawing
      * with no laptop, still — the tree handed the intern key (`internKey()`) in the seat's place. `loopFrom`
      * is kept beside the URIs because a property on the list `.map()` returns is lost. The cache key is the asset with

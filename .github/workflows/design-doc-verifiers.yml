@@ -86,7 +86,7 @@
 #       way (card#11795): absent for the same reason. Its `starts` row is the `browser-smoke` job.
 #   `sleeper-zs.browser.mjs`'s full scan and `--selftest` — run by hand for their length: they rasterise a hundred keys of
 #       every species and variant, once per control. Its reduced run is the `browser-smoke` job's.
-#   `floor3d.browser.mjs --selftest`, its `url`, `panel-over`, `camera`, `cutaway`, `loop`, `labels`, `name-press`, `face`, `budget`, `acts`, `burst`, `strap`, `churn` and
+#   `floor3d.browser.mjs --selftest`, its `url`, `panel-over`, `camera`, `resize`, `cutaway`, `loop`, `labels`, `name-press`, `face`, `budget`, `acts`, `burst`, `strap`, `churn` and
 #       `first` and `furnished` rows — the same browser (card#13033 stage 2): each times a gesture, a tween, a frame rate or a load on
 #       the shell, which nobody has measured on a runner. Its `still` and `no-webgl` rows are the `browser-smoke` job's.
 #
@@ -237,8 +237,9 @@ jobs:
 
       # card#13033 stage 2: the 3-D floor (`/floor/{floor}/3d`) draws in this pinned Chromium — no uncaught exception, a
       # WebGL 2 context, the entry pose at the home tilt, every label one element in reading order after a desk that
-      # arrives late, each kit file fetched once — and without WebGL 2 is its statement and its list. Its two static rows
-      # only, with their planted controls; its rows that time a gesture, a tween or a frame rate are run by hand.
+      # arrives late, each kit file fetched once — and without WebGL 2, or with its context lost, is its statement
+      # and its list. Its two static rows only, with their planted controls; its rows that time a gesture, a tween or a
+      # frame rate are run by hand.
       # `!cancelled()`: independent of the row above.
       - name: The 3-D floor draws its world and labels, and is its statement and list without WebGL 2, with the rows' own planted controls
         if: ${{ !cancelled() }}

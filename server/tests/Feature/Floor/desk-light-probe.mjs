@@ -10,7 +10,8 @@
  *   opacity of the member's `fade` and a `saturate()` of its `saturation`, and no class for a member that changes nothing;
  * - `furniture` — over every drawn scene, its desks given every lighting in turn, the shipped `floor3d/furniture.js`
  *   stands the world's furniture and every instance standing at a desk carries that desk's figures in its `deskLight`
- *   attribute, every desk has such an instance, and a desk's lighting changed and painted again is carried too;
+ *   attribute, a desk's lighting changed and painted again is carried too, and each desk has as many such instances as
+ *   the pieces placed at it — desk, chair, monitor, lamp, couches — are drawn in: one a primitive of each one's kit file;
  * - `shader` — a toon material treated per instance and a basic material under one desk's uniform each patch Three's own
  *   shader source: the treatment is applied after the colour-space conversion (on the pixel as shown, where the 2-D
  *   floor's opacity and `saturate()` act), from the attribute or the uniform the material was patched for, and found by
@@ -26,7 +27,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { standFurniture } from './stood-furniture.mjs';
+import { furnitureKit, kitPrimitives, standFurniture } from './stood-furniture.mjs';
 
 const wire = process.argv[2];
 const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
@@ -40,6 +41,7 @@ const { DESK, LIGHTING } = await import(js('desk/desk-poses.js'));
 const { STYLE } = await import(js('floor/painter.js'));
 const { floorWorld } = await import(js('floor/floor-world.js'));
 const { deskLight, lightOf, showFloor, treatEachInstance, treatment } = await import(js('floor3d/desk-light.js'));
+const { placementsOf } = await import(js('floor3d/furniture-placements.js'));
 const { toon } = await import(js('floor3d/toon.js'));
 
 const legs = { table: [], furniture: [], shader: [] };
@@ -82,6 +84,19 @@ if (Object.keys(printed.classes).length === 0) legs.table.push('CONTROL: no ligh
 
 // ── furniture: every instance at a desk carries its desk's figures ──
 const members = Object.keys(LIGHTING);
+const { FILES } = (await furnitureKit()).KITMAP;
+/** desk key → how many instances its furniture is drawn in: every primitive of the kit file of each piece placed at it. */
+const instancesAt = (world) => {
+    const out = new Map(world.desks.map((d) => [d.key, 0]));
+
+    for (const [kind, placements] of placementsOf(world, [], null)) {
+        for (const { desk } of placements.filter((p) => p.desk !== undefined)) {
+            out.set(desk, out.get(desk) + kitPrimitives(FILES[kind]));
+        }
+    }
+
+    return out;
+};
 /** `scene` with its desks lit in turn through every member, starting at `shift`. */
 const lit = (scene, shift) => ({ ...scene, desks: scene.desks.map((d, i) => ({ ...d, lighting: members[(i + shift) % members.length] })) });
 
@@ -111,8 +126,11 @@ for (const { run, scene } of scenes) {
             }
         }
 
-        for (const d of world.desks) {
-            if (!instances.some((x) => x.desk === d.key)) legs.furniture.push(`[${run}] paint ${shift + 1}: desk ${d.key} stands no furniture lit as it is`);
+        for (const [key, want] of instancesAt(world)) {
+            const got = instances.filter((x) => x.desk === key).length;
+
+            if (want === 0) legs.furniture.push(`CONTROL: [${run}] no piece is placed at desk ${key}`);
+            if (got !== want) legs.furniture.push(`[${run}] paint ${shift + 1}: desk ${key} stands ${got} instances lit as it is — not the ${want} its furniture is drawn in`);
         }
 
         if (world.desks.length === 0) legs.furniture.push(`CONTROL: [${run}] the scene holds no desk`);

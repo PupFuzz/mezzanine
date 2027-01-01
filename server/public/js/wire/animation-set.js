@@ -234,8 +234,8 @@ export const HEARTBEAT_ROWS = Object.freeze(Object.keys(FIRED_BY).filter((id) =>
 
 /**
  * Whether a row LOOPS, read off its own § 6.2 Animation cell — the `N fps loop` the cell ends
- * with, at the one rate above. A held row that names no loop is one of § 11's *states with no
- * motion by design*, and that is where the pair comes from rather than a list beside this one.
+ * with, at the one rate above. Every held row of a desk's state names one (§ 11's `motion` row: *no
+ * state is without a loop by design*); the answer comes from the cell rather than a list beside this one.
  */
 export function loops(animationId) {
     return (ANIMATION_SET[animationId]?.animation ?? '').includes(`${LOOP_FPS} fps loop`);
@@ -446,9 +446,12 @@ export const UNCONFIRMED = 'unconfirmed';
 /** § 11's literal `cause` for exit (4): § 9 F6/F7 stilled the floor. */
 export const STILLED = 'stilled';
 
+/** § 11's literal `cause` for exit (5): the page can confirm the seat again, and its interns move again. */
+export const CONFIRMED = 'confirmed';
+
 /**
  * The `cause` of one desk episode's `left` row — `docs/design/FLOOR.md § 11`'s precedence, which
- * owns the rule, asked in its order: (1), (2a), (3), (2b), (4). `open` is the episode being left;
+ * owns the rule, asked in its order: (1), (2a), (3), (2b), (4), (5). `open` is the episode being left;
  * `conditions` is `held()`'s parameter of that name. The seat asked about is the one the episode was last held by
  * (`open.seat`): a room's hold can pass from one seat to another without ending.
  *
@@ -472,7 +475,7 @@ function exitCause(open, seats, removed, conditions) {
     }
 
     const version = seats.get(k).state_version;
-    const { unconfirmed, stilled, [open.prior]: prior } = conditions.get(k);
+    const { unconfirmed, stilled, recovered, [open.prior]: prior } = conditions.get(k);
 
     // An object that puts the seat in another room draws no row for the room it left.
     if (prior === null || prior.animation_id !== open.animation_id || (open.room !== null && seats.get(k).install_id !== open.room)) {
@@ -489,6 +492,10 @@ function exitCause(open, seats, removed, conditions) {
 
     if (stilled) {
         return STILLED; // (4)
+    }
+
+    if (recovered) {
+        return CONFIRMED; // (5)
     }
 
     return null;
@@ -674,7 +681,7 @@ export class AnimationSet {
      * @param {Map<string, *>} removed key → the `cause` the protocol journalled when it REMOVED the
      *        seat (`seat.removed`, Appendix B step 10): a removed seat has no held object left to read
      *        a version off, so the version that ended its hold travels with the removal instead
-     * @param {Map<string, {prior: ?object, prior_interns: ?object, prior_snack: ?object, prior_snack_interns: ?object, prior_restroom: ?object, prior_restroom_interns: ?object, prior_pet: ?object, unconfirmed: boolean, stilled: boolean}>} conditions
+     * @param {Map<string, {prior: ?object, prior_interns: ?object, prior_snack: ?object, prior_snack_interns: ?object, prior_restroom: ?object, prior_restroom_interns: ?object, prior_pet: ?object, unconfirmed: boolean, stilled: boolean, recovered: boolean}>} conditions
      *        key → what § 11's precedence compares with the render before this one, for each seat
      *        held now: `prior`, the held rendering the object held NOW draws with every client
      *        condition at the value it had in the previous render (the desk floor derives it, because
@@ -683,7 +690,8 @@ export class AnimationSet {
      *        (A25, card#12749), and `prior_restroom` and `prior_restroom_interns` for the restroom break's (A26,
      *        card#12786); `unconfirmed`, whether § 2.3 row 5's
      *        condition holds in this render and did not in the previous one; and `stilled`, the same
-     *        for § 9 F6's stilled floor; and `prior_pet`, the pet's rendering (A29) this seat held its room's by
+     *        for § 9 F6's stilled floor; `recovered`, whether row 5's condition held in the previous render and does
+     *        not in this one; and `prior_pet`, the pet's rendering (A29) this seat held its room's by
      * @param {Record<string, {held: object, faces: string}>} rooms `roomPets()`: each room whose pet sits up, by `install_id`
      */
     held(desks, seats, at, removed, conditions, rooms) {

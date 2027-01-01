@@ -1,16 +1,14 @@
 /**
- * The words § 7.1's Label cells and § 7.6's `api_error_type` table fix — `docs/design/FLOOR.md` — and the
- * two lines composed from them that more than one surface speaks: the `blocked` sentence and § 7.6's
- * composed API-error line.
+ * The words an agent's state is said in — `docs/design/FLOOR.md`: § 7.1's Label cells and § 7.6's `api_error_type` table,
+ * the lines composed from them, and the glance words the chip, the roster, the peek card and the lobby say in their place.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⚠ HOISTED OUT OF `desk/desk-render.js` AT ITS SECOND CALLER (card#12113). The lobby's directory
- * plaque names a seat that needs a look in the desk's own words (§ 4.1's attention line: "*waiting on a
- * human since 14:31 (seat clock)*", and § 7.6's composed line "by reference"), and the lobby may not
- * import the desk render: that module reaches `wire/animation-set.js`, and the lobby page's import graph
- * admits the set by one path alone (`Tests\Feature\Floor\TheBuildingCameraMovesTheViewerAndNeverTheFleetTest`).
- * So the words moved here, a module that imports no animation, and `desk-render.js` imports and
- * re-exports them — one copy, read by both surfaces.
+ * ⚠ THIS MODULE IMPORTS NO ANIMATION, WHICH IS WHY THE WORDS ARE NOT IN `desk/desk-render.js`. The lobby names an agent
+ * that needs a look in these words, and it may not import the desk render: that module reaches `wire/animation-set.js`,
+ * and the lobby page's import graph admits the set by one path alone
+ * (`Tests\Feature\Floor\TheBuildingCameraMovesTheViewerAndNeverTheFleetTest`). So there is one copy of the words, and
+ * every surface reads it here. `blockedLine()` and `apiErrorLine()`, which splice the wire's raw values into the Label
+ * line, are the desk render's alone: the lobby says `needsYouLine()` and `glanceReason()`.
  *
  * ⛔ THE STRINGS RESTATE PUBLISHED TABLES AND ARE GUARDED, NOT TRUSTED — by
  * `Tests\Feature\Desk\TheDeskSpeaksTheDocumentsWordsTest`, which re-derives each from the document on

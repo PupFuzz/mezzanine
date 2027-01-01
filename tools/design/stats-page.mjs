@@ -93,6 +93,9 @@ export const statsPlants = ([upright, side]) => {
     'stats-finger': [css, '    touch-action: pan-y;\n    cursor: grab;', '    touch-action: none;\n    cursor: grab;', [upright, side]],
     'stats-finger auto': [css, '    touch-action: pan-y;\n    cursor: grab;', '    touch-action: auto;\n    cursor: grab;', [upright, side]],
     'stats-one': ['js/stats/stats-sheet.js', '            if (narrow.matches) {\n                filter.open = false;\n            }\n', '', [upright]],
+    'stats-keys stop': ['js/stats/stats-moves.js', 'others.timed.forEach(', 'others.timed.slice(1).forEach('],
+    'stats-keys': ['js/stats/stats-moves.js', 'step: (by) => pointAt(number() + by),', 'step: (by) => on.svg === chart && pointAt(number() + by),'],
+    'stats-keys sight': ['js/stats/stats-card.js', "            el('plot').scrollIntoView({ block: 'nearest' });\n", ''],
     'stats-turned': ['js/stats/stats-sheet.js', "    [narrow, short].forEach((size) => size.addEventListener('change', shutCard));\n", '', [upright, side]],
   };
 };
@@ -157,7 +160,7 @@ async function tap(b, selector) {
 }
 
 async function key(b, name, text) {
-  const code = { key: name, code: name, windowsVirtualKeyCode: { Enter: 13, Escape: 27 }[name] };
+  const code = { key: name, code: name, windowsVirtualKeyCode: { Tab: 9, Enter: 13, Escape: 27, ArrowLeft: 37 }[name] };
   await b.page('Input.dispatchKeyEvent', { type: 'keyDown', ...code, ...(text ? { text } : {}) });
   await b.page('Input.dispatchKeyEvent', { type: 'keyUp', ...code });
   await b.evaluate(DRAWN);
@@ -315,6 +318,46 @@ async function turnedDefects(b, { w, h, isNarrow }) {
   return out;
 }
 
+/**
+ * Every chart walked to by Tab from the first: each is met once, ArrowLeft puts its readout on another bucket, and Enter on a
+ * smaller one shows the bucket's card, from which Escape leads back to it. What was met is a chart's `aria-label`.
+ */
+async function keyDefects(b) {
+  const out = [];
+  const on = () => b.evaluate(`(() => { const e = document.activeElement; const card = e.closest('.stats-card'); return e.matches('svg.stats-chart') ? { name: e.getAttribute('aria-label'), says: card.querySelector('.stats-readout').textContent, seen: e.getBoundingClientRect().top < innerHeight && e.getBoundingClientRect().bottom > 0 } : null; })()`);
+  const charts = await b.evaluate(`[...document.querySelectorAll('svg.stats-chart')].map((svg) => svg.getAttribute('aria-label'))`);
+  const met = [];
+
+  // A desktop's window, where the card stands beside its bar.
+  await b.page('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await b.evaluate(DRAWN);
+  await focusOn(b, '#stats-chart');
+  for (let i = 0; i < charts.length * 4; i += 1) {
+    const chart = await on();
+    // After the last stop of the page Tab starts again at its first.
+    if (met.length > 0 && chart?.name === met[0]) break;
+    if (chart !== null) {
+      met.push(chart.name);
+      await key(b, 'ArrowLeft');
+      if ((await on())?.says === chart.says) out.push(['stats-keys', `${chart.name}: an arrow moves nothing`]);
+    }
+    await key(b, 'Tab');
+  }
+  if (met.join() !== charts.join()) out.push(['stats-keys', `Tab meets ${met.length} charts of ${charts.length}: ${met.join('; ')}`]);
+
+  // The second chart from the end is the last over time: the page is scrolled far below the main chart.
+  const name = charts.at(-2);
+  await b.evaluate(`document.querySelectorAll('svg.stats-chart')[${charts.length - 2}].focus()`);
+  await key(b, 'Enter', '\r');
+  const card = await boxOf(b, '#stats-drill');
+  if (!await cardOpen(b) || card.top < 0 || card.top > 400) out.push(['stats-keys', `Enter on "${name}" leaves its bar's card at y ${card.top.toFixed(0)}`]);
+  await key(b, 'Escape');
+  const back = await on();
+  if (back?.name !== name || !back.seen) out.push(['stats-keys', `Escape on the card does not lead back to "${name}"`]);
+
+  return out;
+}
+
 /** A week of hours, and every table open. */
 async function weekDefects(b) {
   await b.evaluate(`document.querySelectorAll('#stats-ranges button')[1].click()`);
@@ -364,6 +407,8 @@ export async function statsDefects(chrome, url, { phones, widths, ...sizes }) {
   try {
     await b.load(url);
     say(`${widths[0]}x800`, await hintDefects(b, false));
+    say('1280x800', await keyDefects(b));
+    await b.load(url);
 
     for (const width of widths) {
       await b.page('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });

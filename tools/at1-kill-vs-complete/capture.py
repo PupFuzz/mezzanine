@@ -6,7 +6,9 @@ that does not depend on the reporter under test. When the question is "did the r
 close hook or did the harness never send one", a capture written by the reporter cannot answer
 it.
 
-Contract: hook name as argv[1], payload on stdin, destination in $CAPTURE_FILE. Exits 0 and
+`tools/token-measurement/` runs it as the status-line command too, where printing nothing leaves the line blank.
+
+Contract: hook name (or `statusline`) as argv[1], payload on stdin, destination in $CAPTURE_FILE. Exits 0 and
 prints nothing, always — a hook that writes to stdout injects text into the driven session
 (D1 § 2.2, P-1/P-2).
 """

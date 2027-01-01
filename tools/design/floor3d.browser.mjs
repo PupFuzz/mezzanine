@@ -19,6 +19,8 @@
 //                                                      1,400 × 1,000, and a desk's
 //                                                      status beside its sitter from in front of the desk and from
 //                                                      behind it
+//   …--row look --theme <name>                         the look row over the same floor in another theme of the registry, its
+//                                                      pictures named for it (`floor3d-look-<theme>-<phase>…`)
 //   …and --chrome <path> or $CHROME, as every browser tool here.
 //
 // ⛔ THE PAGE IS READ THROUGH ITS OWN INSTRUMENT: `#floor3d-canvas`'s `inspect()` (`floor3d/main.js`) — the camera, the
@@ -61,6 +63,7 @@ const { LOOK, glowLevel, poolShows, wallTrim } = await import(pathToFileURL(join
 const { skyPhase } = await import(pathToFileURL(join(JS, 'floor', 'floor-layout.js')).href);
 const CHARACTERS = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
 const { BUBBLE_SLOTS } = await import(pathToFileURL(join(JS, 'desk', 'task-bubble.js')).href);
+const { HOUSE_THEME, THEMES } = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', 'index.js')).href);
 const REDUCE = [{ name: 'prefers-reduced-motion', value: 'reduce' }];
 /**
  * The face row's patch, a strip along the eyes' line through the face's point: a share of the body's height each side
@@ -156,6 +159,13 @@ const LONG_TASK_MS = 1500;
  *  in UTC), so the hour is set in the run and the page opened in UTC; nothing reads the host's clock. */
 const atHour = (run, hour) => ({ ...run, floor: { ...run.floor, local_hours: hour, local_minutes: 0 } });
 
+/** `run` with every floor of the building's layout naming `theme`, as an installer's layout names one (`floor/floor-theme.js`). */
+const inTheme = (run, theme) => {
+  const themed = structuredClone(run);
+  for (const { body } of themed.http['/api/building']) for (const floor of body.layout.floors) floor.theme = theme;
+  return themed;
+};
+
 /** For a picture only: the camera's target moved to a desk (its name focused) and the eye zoomed in `notches` steps. */
 const closeUp = async (p, key, notches) => {
   await p.ev(`document.querySelector('.floor3d-name[data-key="${key}"]')?.focus()`);
@@ -223,6 +233,15 @@ const panelUntil = async (p, done) => {
   let s = await panelState(p);
   for (let t = 0; t < 50 && !done(s); t++) { await sleep(100); s = await panelState(p); }
   return s;
+};
+/**
+ * How far the eye and the target of the inspection `i` stand from the pose that fits its floor on the `stage` as measured,
+ * world units; the floor's extent is the eye's bound's sides and back less the gap. The page reads its stage in whole px.
+ */
+const offTheFit = (i, stage) => {
+  const extent = { w: -2 * (i.limits.bound.eye.min.x - i.limits.bound.gap), d: -2 * (i.limits.bound.eye.min.z - i.limits.bound.gap) };
+  const { position, target } = L.limits(extent, { width: Math.round(stage.w), height: Math.round(stage.h) }, { w: CHARACTERS.SCENE_W, h: CHARACTERS.SCENE_H }).entry;
+  return Math.max(...['x', 'y', 'z'].flatMap((k, n) => [Math.abs(position[k] - i.eye[n]), Math.abs(target[k] - i.target[n])]));
 };
 /** Whether the camera's target or distance differs between the inspections `a` and `b`. */
 const cameraMoved = (a, b) => Math.hypot(...a.target.map((v, k) => v - b.target[k])) > 1e-3 || Math.abs(a.distance - b.distance) > 1e-3;
@@ -701,7 +720,7 @@ const ROWS = {
     what: 'the page draws: no uncaught exception, a WebGL 2 canvas, the bodies, the furniture and the labels; the entry pose at the home tilt; every label one element in reading order, each name a link; the kit\'s files requested once each',
     base: { run: lateDesk() },
     plants: [
-      ['the entry pose not set from its spherical figures (the camera left at the origin)', { plant: [P(PAINT, '            camera.position.set(position.x, position.y, position.z);\n            controls.update();\n            pose = { eye: position, target };', '            controls.update();\n            pose = { eye: position, target };')] }],
+      ['the entry pose not set from its spherical figures (the camera left at the origin)', { plant: [P(PAINT, '        if (first || refit) {', '        if (false) {')] }],
       ['the entry fitted to the stage before its first measure', { plant: [P(PAINT, '        view = limits(world.extent, surface, character);', '        view = limits(world.extent, { width: 1, height: 1 }, character);')] }],
       ['a label appended after the render rather than inserted at its place', { plant: [P('js/floor3d/floor-labels.js', '                if (container.children[first + i] !== entry.element) {', '                if (false) {')] }],
       ['an in-tray stood twice, at two levels', { plant: [P('js/floor/desk-layout.js', "        rect('prop', 'in_tray', R['in-tray'], { prop, asset: propAsset(prop), animation: null });", "        for (const p of [prop, 'tray-empty']) rect('prop', 'in_tray', R['in-tray'], { prop: p, asset: propAsset(p), animation: null });")] }],
@@ -720,12 +739,9 @@ const ROWS = {
         if (webgl !== 'ready') d.push(`the page reads data-webgl=${webgl}, not a WebGL 2 canvas`);
         if (!i.desks.some((x) => x.key === LATE)) d.push('CONTROL: the late desk never arrived — the order after a late desk was not measured');
         if (Math.abs(deg(i.polar) - deg(HOME_POLAR)) > 0.5 || Math.abs(i.azimuth) > 1e-3) d.push(`the entry pose is polar ${deg(i.polar).toFixed(2)}°, azimuth ${deg(i.azimuth).toFixed(2)}° — not ${deg(HOME_POLAR)}° from the front`);
-        // the entry's distance the one that frames the room on this stage as measured (the floor's extent is the eye's
-        // bound's sides and back less the gap), not one fitted before the stage was
-        const extent = { w: -2 * (i.limits.bound.eye.min.x - i.limits.bound.gap), d: -2 * (i.limits.bound.eye.min.z - i.limits.bound.gap) };
-        const { position: ep, target: et } = L.limits(extent, { width: p.stage.w, height: p.stage.h }, { w: CHARACTERS.SCENE_W, h: CHARACTERS.SCENE_H }).entry;
-        const fits = Math.hypot(ep.x - et.x, ep.y - et.y, ep.z - et.z);
-        if (Math.abs(i.distance - fits) > 1e-6 * fits) d.push(`the entry stands ${i.distance.toFixed(4)} from its target — not ${fits.toFixed(4)}, the distance that frames the room on the ${p.stage.w} × ${p.stage.h} stage`);
+        // the entry the pose that frames the room on this stage as measured, not one fitted before the stage was
+        const off = offTheFit(i, p.stage);
+        if (off > 1e-4) d.push(`the entry stands ${off.toFixed(4)} off the pose that frames the room on the ${p.stage.w} × ${p.stage.h} stage`);
         const labels = await p.ev(LABELS);
         d.push(...orderDefects(labels, i.desks));
         const ids = labels.map(([k, kind]) => `${k}/${kind}`);
@@ -785,23 +801,32 @@ const ROWS = {
   },
 
   'no-webgl': {
-    what: 'without WebGL 2, and again with a colour the floor is painted in gone from the stylesheet, the page shows its statement — why, and the link — withdraws the stage and the camera, and its list view still lists every desk — never a redirect',
+    what: 'without WebGL 2, with a colour the floor is painted in gone from the stylesheet, and with the drawn floor\'s WebGL context lost, the page shows its statement — why, and the link — withdraws the stage and the camera, and its list view still lists every desk — never a redirect; only a lost context says to reload, and a restored one withdraws the statement',
     base: { run: 'floor_rides', args: ['--disable-3d-apis'] },
     plants: [['the statement never shown', { plant: [P('js/floor3d/main.js', "    document.getElementById('floor3d-webgl').hidden = available;", "    document.getElementById('floor3d-webgl').hidden = true;")] }],
       ['a missing colour read as none, and the floor drawn without it', { plant: [P(PAINT, "        if (colour === '') {", '        if (false) {')] }],
-      ['a missing colour\'s failure not caught, and the page never started', { plant: [P('js/floor3d/main.js', '        webgl(false);\n\n        return listOnly();', '        throw error;')] }]],
+      ['a missing colour\'s failure not caught, and the page never started', { plant: [P('js/floor3d/main.js', '        webgl(false);\n\n        return listOnly();', '        throw error;')] }],
+      ['a lost context said to be a browser without WebGL 2', { plant: [P('js/floor3d/main.js', '            lost,', '            lost: () => webgl(false),')] }]],
     async run(chrome, c) {
       const d = [];
       const f = {};
+      const LOST = 'context lost';
+      const RELOAD = 'If the 3-D view does not come back by itself, reload this page.';
       const colourless = { ...c, args: [], plant: [...(c.plant ?? []), P('css/mezzanine.css', '    --restroom-vacant: #5f9a62;', '')] };
-      for (const [leg, conditions, why] of [['no WebGL 2', c, 'This browser offers no WebGL 2,'], ['no colour', colourless, 'The page\'s stylesheet defines no --restroom-vacant colour,']]) {
+      for (const [leg, conditions, why] of [['no WebGL 2', c, 'This browser offers no WebGL 2,'], [LOST, { ...c, args: [] }, 'This browser lost the 3-D graphics it was drawing with,'], ['no colour', colourless, 'The page\'s stylesheet defines no --restroom-vacant colour,']]) {
         const s = await serve(conditions);
         const b = await browser(chrome, 1280, 800, 'never', { args: conditions.args });
         try {
           await b.page('Page.navigate', { url: `${s.base}/floor/aimla/3d` });
+          if (leg === LOST) {
+            const until = async (what) => { for (let t = 0; t < 200; t++) { if (await b.evaluate(what).catch(() => false)) return true; await sleep(100); } return false; };
+            if (!await until(`document.getElementById('floor3d-canvas')?.inspect?.()?.frames > 0`)) { d.push(`CONTROL: ${leg}: the floor was never drawn`); continue; }
+            await b.evaluate(`void (window.loseContext = document.getElementById('floor3d-canvas').getContext('webgl2').getExtension('WEBGL_lose_context')).loseContext()`);
+            if (!await until(`document.getElementById('floor').dataset.webgl === 'none'`)) { d.push(`${leg}: the page took no notice`); continue; }
+          }
           let r = null;
           for (let t = 0; t < 200; t++) {
-            r = await b.evaluate(`document.getElementById('floor3d-webgl') === null ? null : ({ path: location.pathname, statement: !document.getElementById('floor3d-webgl').hidden, text: document.getElementById('floor3d-webgl').textContent, link: document.querySelector('#floor3d-webgl a')?.getAttribute('href') ?? null, stage: getComputedStyle(document.getElementById('floor-drawing')).visibility, desks: document.querySelectorAll('#floor-desks > li > a').length })`).catch(() => null);
+            r = await b.evaluate(`document.getElementById('floor3d-webgl') === null ? null : ({ path: location.pathname, statement: !document.getElementById('floor3d-webgl').hidden, text: document.getElementById('floor3d-webgl').innerText, link: document.querySelector('#floor3d-webgl a')?.getAttribute('href') ?? null, stage: getComputedStyle(document.getElementById('floor-drawing')).visibility, desks: document.querySelectorAll('#floor-desks > li > a').length })`).catch(() => null);
             if (r !== null && r.desks > 0) break;
             await sleep(100);
           }
@@ -809,10 +834,17 @@ const ROWS = {
           if (r === null) { d.push(`${leg}: the page never loaded`); continue; }
           if (!r.statement) d.push(`${leg}: the statement is not shown`);
           if (!r.text.startsWith(why)) d.push(`${leg}: the statement reads "${r.text}", not "${why} …"`);
+          if (r.text.endsWith(RELOAD) !== (leg === LOST)) d.push(`${leg}: the statement ${leg === LOST ? 'does not say' : 'says'} to reload: "${r.text}"`);
           if (!/\/floor\/aimla$/.test(r.link ?? '')) d.push(`${leg}: the statement links ${r.link}, not the 2-D floor`);
           if (r.stage !== 'hidden') d.push(`${leg}: the stage is not withdrawn`);
           if (r.desks === 0) d.push(`${leg}: the list view lists no desk`);
           if (r.path !== '/floor/aimla/3d') d.push(`${leg}: the page left for ${r.path}`);
+          if (leg === LOST) {
+            await b.evaluate('window.loseContext.restoreContext()');
+            let back = false;
+            for (let t = 0; t < 100 && !back; t++) { await sleep(100); back = await b.evaluate(`document.getElementById('floor').dataset.webgl === 'ready' && document.getElementById('floor3d-webgl').hidden`); }
+            if (!back) d.push(`${leg}: the statement still stands after the context is restored`);
+          }
         } finally { b.close(); s.close(); }
       }
       return { defects: d, facts: f };
@@ -1170,6 +1202,52 @@ const ROWS = {
         await touch('touchEnd');
         f.tapped = await rode(10000);
         if (!f.tapped) d.push('one finger\'s tap on the doorway after the two-finger touches did not open the elevator');
+        return { defects: d, facts: f };
+      } finally { p.close(); }
+    },
+  },
+
+  resize: {
+    what: 'a phone turned on its side and back: the floor fits the stage each time while the viewer has not moved the view, a view they dragged stays where it is, and after Fit the floor fits the stage again',
+    base: { run: quiet(), media: REDUCE },
+    plants: [
+      ['a resize that fits nothing again', { plant: [P(PAINT, '        reLimit(fitted);', '        reLimit(false);')] }],
+      ['a resize that fits a view the viewer moved', { plant: [P(PAINT, '        reLimit(fitted);', '        reLimit(true);')] }],
+    ],
+    async run(chrome, c) {
+      const [upright, sideways] = [[390, 844], [844, 390]];
+      const p = await open(chrome, c, { w: upright[0], h: upright[1] });
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const d = [];
+        const f = {};
+        const turn = async ([width, height]) => {
+          const was = await p.measured();
+          await p.b.page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+          const i = await rested(p);
+          const stage = await p.measured();
+          if (stage.w === was.w) d.push(`CONTROL: turned to ${width} × ${height}, the stage kept its width`);
+          return [i, stage];
+        };
+        const fits = async (when, size) => {
+          const [i, stage] = await turn(size);
+          const off = offTheFit(i, stage);
+          f[when] = `${off.toFixed(5)} off on ${stage.w} × ${stage.h}`;
+          if (off > 1e-4) d.push(`${when}: the camera stands ${off.toFixed(3)} off the pose that fits the floor on the ${stage.w} × ${stage.h} stage`);
+        };
+        await fits('as it opened, turned on its side', sideways);
+        await fits('as it opened, turned back', upright);
+        await turn(sideways);
+        // turned a little off the front, by the pointer: the limits open out from a stage on its side to one upright
+        const before = await p.inspect();
+        await p.drag(40, 0);
+        const moved = await rested(p);
+        if (Math.abs(moved.azimuth - before.azimuth) < 1e-3) d.push('CONTROL: the drag turned nothing');
+        const [kept] = await turn(upright);
+        f.kept = Math.max(...moved.eye.map((v, k) => Math.abs(v - kept.eye[k])), ...moved.target.map((v, k) => Math.abs(v - kept.target[k])));
+        if (f.kept > 1e-4) d.push(`a view the viewer turned jumped ${f.kept.toFixed(3)} as the phone was turned`);
+        await p.ev(`document.getElementById('floor-fit').click()`);
+        await fits('after Fit, turned on its side', sideways);
         return { defects: d, facts: f };
       } finally { p.close(); }
     },
@@ -1627,10 +1705,13 @@ const ROWS = {
     ],
     async run(chrome, c) {
       const d = [];
-      const facts = {};
+      const asked = argOf('--theme');
+      const theme = asked ?? HOUSE_THEME;
+      const named = asked === null ? '' : `${asked}-`;
+      const facts = { theme };
       for (const hour of [23, 12]) {
         const phase = skyPhase(hour);
-        const p = await open(chrome, { ...c, run: atHour(c.run, hour) }, { w: 1400, h: 1000, timezone: 'UTC' });
+        const p = await open(chrome, { ...c, run: atHour(asked === null ? c.run : inTheme(c.run, asked), hour) }, { w: 1400, h: 1000, timezone: 'UTC' });
         if (p.failed) return { defects: [p.failed], facts };
         try {
           await sleep(4000);
@@ -1639,6 +1720,7 @@ const ROWS = {
           const want = LOOK.phases[phase];
           const pop = k.population;
           facts[phase] = { phase: k.phase, hemi: k.hemi, sun: k.sun, pixelRatio: k.pixelRatio, shade: k.shade, population: pop };
+          if (i.ink.theme !== theme) d.push(`${phase}: the floor is furnished in the ${i.ink.theme} theme, not ${theme}`);
           if (k.phase !== phase) d.push(`at ${hour}:00 the light is in the ${k.phase} phase, not ${phase}`);
           if (k.hemi.sky !== want.sky || k.sun.colour !== want.sun) d.push(`${phase}: the hemisphere's sky ${k.hemi.sky} and the sun ${k.sun.colour} — not ${want.sky} and ${want.sun}`);
           if (k.hemi.ground !== LOOK.hemi.ground || Math.abs(k.hemi.intensity + k.sun.intensity - Math.PI) > 1e-2) d.push(`${phase}: the hemisphere's ground ${k.hemi.ground} at ${k.hemi.intensity} and the sun at ${k.sun.intensity} — not ${LOOK.hemi.ground}, summing to π`);
@@ -1677,14 +1759,14 @@ const ROWS = {
           if (corners[0].every((v, j) => Math.abs(v - corners[1][j]) <= 2)) d.push(`${phase}: the stage's top and bottom corners are both rgb(${corners[0].join(', ')}) — a flat field, not the backdrop`);
           if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
           if (argOf('--out') !== null && !(c.plant ?? []).length) {
-            writeFileSync(join(argOf('--out'), `floor3d-look-${phase}.png`), await p.shot());
+            writeFileSync(join(argOf('--out'), `floor3d-look-${named}${phase}.png`), await p.shot());
             await closeUp(p, 'aimla-impl-1', 7);
-            writeFileSync(join(argOf('--out'), `floor3d-look-${phase}-close.png`), await p.shot());
+            writeFileSync(join(argOf('--out'), `floor3d-look-${named}${phase}-close.png`), await p.shot());
             // from the sitters' side, where a screen's glow lies on its desk's top
             let at = await p.inspect({ terms: false });
             for (let n = 0; n < 400 && Math.abs(Math.abs(at.azimuth) - Math.PI) > 0.05; n++) { await p.key('ArrowLeft', 'ArrowLeft'); if (n % 4 === 3) at = await p.inspect(); }
             await p.settle(1500);
-            writeFileSync(join(argOf('--out'), `floor3d-look-${phase}-sitters.png`), await p.shot());
+            writeFileSync(join(argOf('--out'), `floor3d-look-${named}${phase}-sitters.png`), await p.shot());
           }
         } finally { p.close(); }
       }
@@ -2550,6 +2632,7 @@ if (argOf('--out') !== null) mkdirSync(argOf('--out'), { recursive: true });
 const only = argv.flatMap((a, i) => (a === '--row' ? [argv[i + 1]] : []));
 const rows = Object.entries(ROWS).filter(([id]) => only.length === 0 || only.includes(id));
 if (rows.length !== (only.length === 0 ? Object.keys(ROWS).length : only.length)) { console.error(`FAIL — no row ${only.filter((id) => !(id in ROWS)).join(', ')}`); process.exit(2); }
+if (argv.includes('--theme') && (!THEMES.includes(argOf('--theme')) || only.length !== 1 || only[0] !== 'look')) { console.error(`FAIL — --theme takes a theme of the registry (${THEMES.join(', ')}) and goes with --row look alone`); process.exit(2); }
 const merged = (base, planted = {}) => ({ ...base, ...planted, plant: [...(base.plant ?? []), ...(planted.plant ?? [])], files: { ...(base.files ?? {}), ...(planted.files ?? {}) } });
 let failed = 0;
 const red = new Set();
