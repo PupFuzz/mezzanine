@@ -9,6 +9,7 @@ import { faceOf } from '../desk/desk-poses.js';
 import { agentLine } from '../desk/roster.js';
 import { GLANCE_BADGE, GLANCE_LINE, chipOf, worded } from '../desk/state-words.js';
 import { deskDrawsCharacter, stepWhen } from '../desk/task-bubble.js';
+import { timesStep } from '../desk/work-act.js';
 import { quietAgeLine } from '../wire/age-readout.js';
 import { clockTime } from '../wire/clock.js';
 import { isAsking } from '../wire/needs-person.js';
@@ -75,6 +76,7 @@ export function cardModel(seat, desk, { nowMs, currency, selftest }) {
         badges: (seat.badges ?? []).filter((id) => Object.hasOwn(GLANCE_BADGE, id)).map((id) => ({ id, text: GLANCE_BADGE[id] })),
         task_from: worded(TASK_FROM, seat.task?.source, null),
         doing: stepWhen(seat.step, there) ?? NOT_REPORTED,
+        step_timed: timesStep(seat),
     };
 }
 

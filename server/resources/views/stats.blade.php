@@ -68,7 +68,7 @@
                     <li class="sheet">not collected</li>
                 </ul>
                 <div id="stats-plot" class="stats-plot">
-                    <svg id="stats-chart" class="stats-chart" role="group" tabindex="0" aria-describedby="stats-keys" aria-keyshortcuts="ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight + - Home End Enter Escape"></svg>
+                    <svg id="stats-chart" class="stats-chart" aria-describedby="stats-keys"></svg>
                     <div id="stats-drill" class="stats-drill" role="dialog" aria-labelledby="stats-drill-when" tabindex="-1" hidden>
                         <h3 id="stats-drill-when" class="stats-drill-when"></h3>
                         <button type="button" id="stats-drill-shut" aria-label="close">×</button>

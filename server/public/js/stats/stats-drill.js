@@ -51,15 +51,17 @@ export function finerWords(step) {
 /**
  * @param {{card: Element, when: Element, words: Element, agents: Element, finer: Element, shut: Element}} el
  * @param {{ask: function(object): Promise<object>, rows: function(Array<string>): Array<object>, picture: function(object): ?string,
- *          choose: function(string): void, finer: function(object): void, shut: function(): void, opened: function(): void}} page `ask(bucket)` reads one bucket by
- *        agent; `rows(keys)` the agents in view and those keys; `shut` is told when the card shuts with the keyboard on it, and
- *        `opened` when it stands open and again when its agents have made it taller
+ *          choose: function(string): void, finer: function(object): void, opened: function(): void}} page `ask(bucket)` reads one bucket by
+ *        agent; `rows(keys)` the agents in view and those keys; `opened` is told when it stands open and again when its
+ *        agents have made it taller
  */
 export function drillCard(el, page) {
     const doc = el.card.ownerDocument;
     const held = new Map();
     /** The bucket the card is open on, or `null`; an answer to another is dropped. */
     let open = null;
+    /** What the keyboard goes back to. */
+    let back = null;
 
     function made(key) {
         const [item, button, face, name, words] = ['li', 'button', 'img', 'span', 'span'].map((tag) => doc.createElement(tag));
@@ -87,7 +89,8 @@ export function drillCard(el, page) {
         }));
     }
 
-    function shut() {
+    /** @param {boolean} seen whether it was shut from the card itself, so that what gets the keyboard back is to be seen */
+    function shut(seen) {
         // Asked before it is hidden, which takes the keyboard off anything in it.
         const inside = el.card.contains(doc.activeElement);
 
@@ -95,29 +98,31 @@ export function drillCard(el, page) {
         el.card.hidden = true;
 
         if (inside) {
-            page.shut();
+            back(seen);
         }
     }
 
-    el.shut.addEventListener('click', shut);
+    el.shut.addEventListener('click', () => shut(true));
     el.finer.addEventListener('click', () => page.finer(open));
     el.card.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
-            shut();
+            shut(true);
         }
     });
 
     return {
-        shut,
+        shut: () => shut(false),
         isOpen: () => open !== null,
         /**
          * Opens it on a bucket of the chart, `band` wide, whose middle stands `x` across a plot `width` wide: on its right
-         * in the plot's left half and on its left in the other.
+         * in the plot's left half and on its left in the other. `after(seen)` gives the keyboard back where it shuts with the
+         * keyboard on it.
          */
-        async open(bucket, step, { x, band, width }) {
+        async open(bucket, step, { x, band, width }, after) {
             const card = el.card;
 
             open = bucket;
+            back = after;
             card.hidden = false;
             sayIn(el.when, bucket.when);
             sayIn(el.finer, bucket.absent === null ? finerWords(step) : null);

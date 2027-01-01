@@ -19,8 +19,9 @@ const EMPTY = 'Nothing counted yet. Counting starts when this server\'s stats jo
 /**
  * The card the chart stands in: the drawing, its readout and its table, and what stands there instead while there is
  * nothing to draw. Given an answer it paints it; given trouble it dims what it last drew and says what is wrong.
- * `card` is the drill-down: `open(bucket, x, band)` is told of a bar pressed, how far across the plot its middle stands and how
- * wide it is, and while it `isOpen()` its bar stays the one ringed and read out, whatever a pointer crosses.
+ * `card` is the drill-down: `open(bucket, x, band, back)` is told of a bar pressed, how far across the plot its middle
+ * stands, how wide it is and what gives the keyboard back once the card shuts, and while it `isOpen()` its bar stays the one
+ * ringed and read out, whatever a pointer crosses.
  */
 export function chartCard(doc, window, el, card) {
     const svg = el('chart');
@@ -35,8 +36,14 @@ export function chartCard(doc, window, el, card) {
 
     const place = () => chart.buckets.findIndex(({ start }) => start === pointed);
 
-    /** The bucket the readout tells: the one pointed at, or else the newest with figures. `undefined` while none has come. */
-    const told = () => chart.buckets[place()] ?? chart.buckets.findLast(({ absent }) => absent === null) ?? chart.buckets.at(-1);
+    /**
+     * The bucket every chart of the page tells for one that begins then: that one, or else the newest with figures. `undefined`
+     * while none has come, and with no chart.
+     */
+    const bar = (time) => chart?.buckets.find(({ start }) => start === time) ?? chart?.buckets.findLast(({ absent }) => absent === null) ?? chart?.buckets.at(-1);
+
+    /** The bucket the readout tells. */
+    const told = () => bar(pointed);
 
     function readOut() {
         const [at, bucket] = [place(), told()];
@@ -65,19 +72,34 @@ export function chartCard(doc, window, el, card) {
 
     const under = painter.follow((x) => chart?.buckets[painter.at(x)], (bucket) => point(bucket?.start ?? null), card.isOpen);
 
-    function open(bucket) {
+    const focus = () => svg.focus({ preventScroll: true });
+
+    /** Whether the readout is read aloud as it changes: another chart's is in its place while that one has the keyboard. */
+    function speak(on) {
+        if (on) {
+            el('readout').setAttribute('aria-live', 'polite');
+        } else {
+            el('readout').removeAttribute('aria-live');
+        }
+    }
+
+    function open(bucket, back = focus) {
         if (bucket !== undefined) {
             if (card.isOpen()) {
                 // The press on this bar was kept from the readout, which was the open one's.
                 point(bucket.start);
             }
 
-            card.open(bucket, painter.middle(chart.buckets.indexOf(bucket)), painter.middle(1) - painter.middle(0));
+            card.open(bucket, painter.middle(chart.buckets.indexOf(bucket)), painter.middle(1) - painter.middle(0), back);
         }
     }
 
     svg.addEventListener('click', (event) => open(under(event)));
-    svg.addEventListener('focus', () => point(chart === null ? null : told()?.start ?? null));
+    svg.addEventListener('focus', () => {
+        // A chart hidden with the keyboard on it may not have said that it has lost it.
+        speak(true);
+        point(told()?.start ?? null);
+    });
     new window.ResizeObserver(draw).observe(el('plot'));
 
     /** The sign its keeper holds up, or the chart in its place. */
@@ -102,14 +124,17 @@ export function chartCard(doc, window, el, card) {
         painter,
         point,
         told,
-        /** Opens the bar the readout tells. */
-        open() {
-            const bucket = told();
-
-            point(bucket.start);
-            open(bucket);
+        bar,
+        speak,
+        /** When the bar its card is open on begins, or `undefined`. */
+        opened: () => (card.isOpen() ? pointed : undefined),
+        /** Opens the bar that begins then, asked for from the keyboard of any chart of the page: this one is brought into sight. */
+        open(start, back) {
+            point(start);
+            el('plot').scrollIntoView({ block: 'nearest' });
+            open(told(), back);
         },
-        focus: () => svg.focus({ preventScroll: true }),
+        focus,
         /** The chart while it is being moved: the drawing and its readout alone. */
         slide(next) {
             chart = next;
