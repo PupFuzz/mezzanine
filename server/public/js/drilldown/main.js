@@ -145,7 +145,7 @@ export function renderDrillDown(root, model, pictureOf) {
     // A call left open by an agent that is not there is its last step, and nothing is running.
     put(root, '[data-panel-action-elapsed]', card?.there && action.present ? action.elapsed : null);
     putLabelled(root, '[data-panel-action-scope]', action.present ? action.agent_scope : null);
-    put(root, '[data-panel-open-calls]', desk.open_calls);
+    put(root, '[data-panel-open-calls]', card?.there ? desk.open_calls : null);
     put(root, '[data-panel-monitor]', joined([desk.monitor, desk.subagent_call]));
 
     putLabelled(root, '[data-panel-last-kind]', joined([model.quiet_age.last_kind, model.quiet_age.last_event_time]));

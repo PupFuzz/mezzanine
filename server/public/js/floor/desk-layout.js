@@ -1181,9 +1181,8 @@ export function deskLayout(desk, ctx) {
     rect('monitor', 'monitor', R.monitor, { lit: desk.monitor.lit });
 
     if (desk.monitor.lit !== 'off') {
-        // § 5.1: the current action's descriptor, or with no call open the desk's state line as the
-        // desk draws it, in the screen role, in the ink of its lit state.
-        text('monitor-text', 'monitor', desk.action === null ? desk.desk_label : desk.monitor.text, R['monitor-text'],
+        // § 5.1: the current action's descriptor or the desk's state line, in the screen role, in the ink of its lit state.
+        text('monitor-text', 'monitor', desk.monitor.glance, R['monitor-text'],
             { role: 'screen', lit: desk.monitor.lit });
     }
 

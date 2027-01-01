@@ -234,8 +234,8 @@ export const EXPECTED = [
     { kind: 'monitor.lit', when: () => true, value: (m) => m.monitor.lit, ruling: 'Q1 (B) — the monitor; § 7.1 — disabled\'s monitor is off' },
     {
         kind: 'monitor-text',
-        when: (m) => m.monitor.lit !== 'off' && (m.action === null ? m.desk_label : m.monitor.text) !== null,
-        value: (m) => (m.action === null ? m.desk_label : m.monitor.text),
+        when: (m) => m.monitor.lit !== 'off' && (m.action === null || !m.character ? m.desk_label : m.monitor.text) !== null,
+        value: (m) => (m.action === null || !m.character ? m.desk_label : m.monitor.text),
         ruling: 'Q1 (B) — the monitor\'s task text; Q0 — never a raw string',
     },
     { kind: 'plate', when: () => true, value: () => 'present', ruling: 'Q0 (a) — the name; Q2 — the nameplate' },

@@ -59,32 +59,6 @@ class TheDeskRenderNeverDrawsANullAsAZeroTest extends TestCase
         $this->assertSame([], $this->walkDefects($this->deskRun(self::RUN)));
     }
 
-    /** GREEN, desk half — the null members of `nulls-b`'s open call, on the same seat with its agent at work. */
-    public function test_desk_half_a_null_member_of_an_open_call_renders_its_cell_at_work(): void
-    {
-        $desk = $this->deskAtWork();
-
-        $this->assertSame('Bash', $desk['monitor']['text'], 'a null descriptor does not show the tool name alone');
-        $this->assertFalse($desk['monitor']['subagent_call'], 'a null scope and a null parent drew the subagent marker');
-        $this->assertTrue($this->deskAtWork(['agent_scope' => 'subagent'])['monitor']['subagent_call'], 'CONTROL (a subagent\'s call) drew no marker');
-    }
-
-    /** `nulls-b`'s desk, its agent `working` on the call the fixture leaves open. */
-    private function deskAtWork(array $call = []): array
-    {
-        $http = $this->fixture(self::RUN)['http'];
-
-        $atWork = function (array $node) use (&$atWork, $call): array {
-            if (($node['seat_id'] ?? null) === 'nulls-b' && isset($node['render_state'])) {
-                $node = [...$node, 'render_state' => 'working', 'link_state' => 'live', 'activity_state' => 'working', 'action' => [...$node['action'], ...$call]];
-            }
-
-            return array_map(static fn (mixed $v): mixed => is_array($v) ? $atWork($v) : $v, $node);
-        };
-
-        return $this->lastFrame($this->deskRun(self::RUN, null, ['http' => $atWork($http)]))['desks'][$this->key('nulls-b')];
-    }
-
     /** Discriminating control — a MEASURED 0.0 % renders a bar at 0 %, so the test tells a zero from an absence. */
     public function test_control_a_real_zero_renders_a_bar_at_zero(): void
     {
@@ -183,13 +157,11 @@ class TheDeskRenderNeverDrawsANullAsAZeroTest extends TestCase
     {
         $panel = 'panel half (TheDrillDownNeverDrawsANullAsAZeroTest): § 5.6 renders it in the drill-down\'s block, never on the desk';
 
-        $atWork = 'an offline desk shows nothing of its open call (§ 5.1) — test_desk_half_a_null_member_of_an_open_call_renders_its_cell_at_work holds the cell';
-
         return [
             // desk half — § 5.6's cells that render on the desk.
-            'action.descriptor' => $atWork,
-            'action.agent_scope' => $atWork,
-            'action.parent_call_id' => $atWork,
+            'action.descriptor' => static fn (array $d, array $s): bool => $d['monitor']['text'] === $s['action']['tool_name'],
+            'action.agent_scope' => static fn (array $d): bool => $d['monitor']['subagent_call'] === false,
+            'action.parent_call_id' => static fn (array $d): bool => $d['monitor']['subagent_call'] === false,
             'subagents[].title' => static fn (array $d): bool => $d['side_table']['stools'][0]['label'] === 'untitled'
                 && $d['side_table']['stools'][0]['untitled'] === true,
             'subagents[].subagent_type' => static fn (array $d): bool => $d['side_table']['stools'][0]['type'] === null

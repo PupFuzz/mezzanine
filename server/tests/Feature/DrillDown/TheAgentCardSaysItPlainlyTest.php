@@ -88,7 +88,7 @@ class TheAgentCardSaysItPlainlyTest extends TestCase
             'an agent nobody can confirm drawn as working' => [[$card, 'const confirmed = !desk.unconfirmed;', 'const confirmed = true;'], 'one the page could not re-read'],
             'a step still running for an agent that is not there' => [[$card, 'const there = confirmed && deskDrawsCharacter(seat.render_state);', 'const there = true;'], 'gone quiet'],
             'a time still running for an agent that is not there' => [['main.js', 'card?.there && action.present', 'action.present'], 'gone quiet'],
-            'calls still open for an agent that is not there' => [['../desk/desk-render.js', 'open_calls: character && Number', 'open_calls: Number'], 'one the page could not re-read'],
+            'calls still open for an agent that is not there' => [['main.js', 'card?.there ? desk.open_calls : null', 'desk.open_calls'], 'one the page could not re-read'],
             'a reporter switched off, in Details alone' => [[$card, 'seat.enabled === false ? GLANCE_LINE.disabled : null', 'null'], 'its reporter switched off'],
             'a failed self-test in Details alone' => [[$card, '...selftest.map(', '...[].map('], 'a failed self-test'],
             'the sentence for an unknown error made the raw one' => [['../desk/state-words.js', "stalled: 'an error this page does not know'", "stalled: 'API error — unrecognised'"], 'stuck'],

@@ -7,9 +7,9 @@ use Tests\TestCase;
 
 /**
  * `docs/design/FLOOR.md` § 7.5 and § 5.1: a desk that draws nobody — one the page cannot confirm (§ 2.3 row 5) or a `stale`
- * one — shows no open call as work in progress, and its interns neither type nor leave for a break.
+ * one — names no open call on its screen as what its agent is doing now, and its interns neither type nor leave for a break.
  *
- * The busy agent is `fx-confirm`'s `missing_persistent` seat with a command, a second call and a working helper open. Its
+ * The busy agent is `fx-confirm`'s `missing_persistent` seat with a command and a working helper open. Its
  * scene is drawn in `fx-scene`'s `scene_default` room. An `offline` desk is not among the cases: the server closes every
  * open call of a seat that goes offline, so none reaches the page with one (FLEET-STATE.md § 4.6).
  */
@@ -32,16 +32,14 @@ class ADeskThatDrawsNobodyShowsNoLiveWorkTest extends TestCase
         'stale' => 'not heard from since 14:16 · 7m 20s',
     ];
 
-    /** The control: while the page can confirm it, the same agent's desk shows all of it. */
+    /** The control: while the page can confirm it, the same agent's desk names the command and its helper moves. */
     public function test_a_confirmed_busy_desk_shows_its_work(): void
     {
         $frames = $this->frames($this->busyRun());
         $first = $frames[0];
 
         $this->assertFalse($first['desk']['unconfirmed']);
-        $this->assertStringContainsString(self::COMMAND, $first['screen']);
-        $this->assertSame(2, $first['desk']['open_calls']);
-        $this->assertNotNull($first['desk']['action']);
+        $this->assertSame(self::COMMAND, $first['screen']);
 
         foreach (self::INTERN_HOLDS as $hold) {
             $this->assertTrue($first['desk'][$hold]['motion'], "{$hold} does not move on a confirmed desk");
@@ -66,9 +64,8 @@ class ADeskThatDrawsNobodyShowsNoLiveWorkTest extends TestCase
         foreach ([
             'the interns of an unconfirmed desk' => ['const internsMove = permitted && character;', 'const internsMove = permitted && dark === null;', 'unconfirmed', 'interns_held'],
             'the interns of a stale desk' => ['const internsMove = permitted && character;', 'const internsMove = permitted && !unconfirmed;', 'stale', 'interns_held'],
-            'the open call of an unconfirmed desk' => ['const action = character ? (seat.action ?? null) : null;', "const action = state === 'stale' ? null : (seat.action ?? null);", 'unconfirmed', 'screen'],
-            'the open call of a stale desk' => ['const action = character ? (seat.action ?? null) : null;', 'const action = unconfirmed ? null : (seat.action ?? null);', 'stale', 'screen'],
-            'the count of open calls' => ['open_calls: character && Number.isInteger', 'open_calls: Number.isInteger', 'stale', 'open_calls'],
+            'the open call of an unconfirmed desk' => ['label, deskLine, character),', 'label, deskLine, dark === null),', 'unconfirmed', 'screen'],
+            'the open call of a stale desk' => ['label, deskLine, character),', 'label, deskLine, !unconfirmed),', 'stale', 'screen'],
         ] as $rule => [$anchor, $plant, $why, $caught]) {
             $this->assertArrayHasKey($caught, $this->defects($why, $this->mutatedModules(['../desk/desk-render.js', $anchor, $plant])),
                 "{$rule} was let through");
@@ -76,7 +73,7 @@ class ADeskThatDrawsNobodyShowsNoLiveWorkTest extends TestCase
     }
 
     /**
-     * What the last frame of the run still shows as live, by the member that shows it.
+     * What the last frame of the run still shows as live: each hold that moves, and the screen's text where it is not the state line.
      *
      * @return array<string, mixed>
      */
@@ -98,12 +95,7 @@ class ADeskThatDrawsNobodyShowsNoLiveWorkTest extends TestCase
             }
         }
 
-        return $defects + array_filter([
-            'screen' => $screen === self::SCREEN[$why] ? null : $screen,
-            'monitor' => str_contains((string) $desk['monitor']['text'], self::COMMAND) ? $desk['monitor'] : null,
-            'action' => $desk['action'],
-            'open_calls' => $desk['open_calls'],
-        ], static fn (mixed $shown): bool => $shown !== null);
+        return $screen === self::SCREEN[$why] ? $defects : [...$defects, 'screen' => $screen];
     }
 
     /**
@@ -153,7 +145,7 @@ class ADeskThatDrawsNobodyShowsNoLiveWorkTest extends TestCase
             $at = '2025-08-23T14:16:00.000Z';
             $node = [...$node,
                 'render_state' => $stale ? 'stale' : 'working', 'link_state' => $stale ? 'stale' : 'live', 'activity_state' => 'working',
-                'open_calls' => 2, 'open_turn' => true,
+                'open_calls' => 1, 'open_turn' => true,
                 'action' => ['call_id' => '01K3TA4E5F6G7H8J9K0M1N2P3Q', 'tool_name' => 'Bash', 'descriptor' => self::COMMAND, 'started_at' => $at, 'started_received_at' => $at, 'agent_scope' => 'main', 'parent_call_id' => null],
                 'subagents' => [['call_id' => '01K3TA4E5F6G7H8J9K0M1N2P3R', 'title' => 'draft the schema', 'subagent_type' => 'coder', 'activity_state' => 'working', 'species' => 'mole', 'started_at' => $at]],
                 'subagents_open' => 1,

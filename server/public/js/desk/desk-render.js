@@ -280,23 +280,32 @@ function sideTable(seat, slots = null) {
 }
 
 /**
- * § 5.1's monitor: what the seat is doing right now, or the desk's state line when `action` is null — "never a stale
- * last action". `disabled`'s monitor is off (§ 7.1).
+ * § 5.1's monitor: what the seat is doing right now, or the desk's state line when no call is
+ * open — "never a stale last action". `disabled`'s monitor is off (§ 7.1).
+ *
+ * `text` is the held object's own, for the desk list. `glance` is what the desk's screen draws: on a desk that draws
+ * nobody (`character` false) an open call is the last thing the page was told and not known to be running, so the screen
+ * draws the state line, `deskLine`, over it (§ 7.5).
  */
-function monitor(desk, action, label) {
+function monitor(desk, seat, label, deskLine, character) {
     if (desk.monitor === 'off') {
-        return { lit: 'off', text: null, subagent_call: false };
+        return { lit: 'off', text: null, glance: null, subagent_call: false };
     }
 
+    const action = seat.action ?? null;
+
     if (action === null) {
-        return { lit: desk.monitor, text: label, subagent_call: false };
+        return { lit: desk.monitor, text: label, glance: deskLine, subagent_call: false };
     }
+
+    // § 5.6: a null descriptor shows `tool_name` alone — "never a descriptor synthesized from
+    // the tool name".
+    const text = action.descriptor ?? action.tool_name ?? null;
 
     return {
         lit: desk.monitor,
-        // § 5.6: a null descriptor shows `tool_name` alone — "never a descriptor synthesized from
-        // the tool name".
-        text: action.descriptor ?? action.tool_name ?? null,
+        text,
+        glance: character ? text : deskLine,
         // § 5.1's *this is a subagent's call* marker. § 5.6: a null scope is never defaulted to
         // `main`, and a missing parent names none — the marker is drawn on a field the wire SENT.
         subagent_call: isHelperCall(action),
@@ -384,12 +393,10 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
     }
 
     const character = recognised && !unconfirmed && deskDrawsCharacter(state);
-    // § 5.1, § 7.5: a call the held object has open is running only while its agent is at the desk. On a desk that draws
-    // nobody it is the last thing the page was told.
-    const action = character ? (seat.action ?? null) : null;
     const currency = state === 'catching_up' || state === 'disabled' ? wasLabel(seat) : null;
     const dark = state === 'stale' || state === 'offline' ? darkPair(seat, ages) : null;
     const label = recognised ? labelLine(state, seat, ages, dark) : `${state} (${UNRECOGNISED})`;
+    const deskLine = deskLabel(seat, ages, unconfirmed);
 
     // § 6.2's held render, and § 7.3's TREATMENT of whether its loop may run: a lag, a
     // `config_invalid` reporter, an unrecognised value and a stilled floor all stop it; a desk with
@@ -435,7 +442,7 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
         label_line: label,
         // The chip's word and the label line as the desk draws them (`chipOf`, `deskLabel`): no raw member.
         chip: chipOf(seat, !unconfirmed),
-        desk_label: deskLabel(seat, ages, unconfirmed),
+        desk_label: deskLine,
         // § 7.3: the activity state UNDER the label, on `catching_up` and `disabled`; on a dark
         // desk it is "in the drill-down only, under *when it went dark*", so the desk draws none.
         currency_label: currency,
@@ -446,11 +453,11 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
             ? { line: lagLine(seat, facts.derivation_stamp ?? null), glance: pictureLagLine(seat.derivation?.fold_lag_ms) }
             : null,
         config_note: configInvalid ? SENDING_NOTHING : null,
-        monitor: monitor(desk, action, label),
+        monitor: monitor(desk, seat, label, deskLine, character),
         // § 5.1: "`0` renders nothing rather than a zero" — the count appears past one.
-        open_calls: character && Number.isInteger(seat.open_calls) && seat.open_calls > 1 ? seat.open_calls : null,
-        action: action === null ? null : {
-            started_at: seatClock(action.started_at ?? null),
+        open_calls: Number.isInteger(seat.open_calls) && seat.open_calls > 1 ? seat.open_calls : null,
+        action: seat.action === null || seat.action === undefined ? null : {
+            started_at: seatClock(seat.action.started_at ?? null),
             elapsed: ages.action_elapsed,
         },
         // § 2.4: the quiet age, ticking. On `idle` it is inside the Label line — "the same
