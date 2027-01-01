@@ -29,6 +29,11 @@ class TheRosterPutsWhoNeedsAPersonFirstTest extends TestCase
         'stuck on an unknown error' => ['stuck', 'ingest endpoint', 'an error this page does not know', 'last activity 1m 10s ago', []],
         'working, a call open' => ['working', 'ingest endpoint', 'run the tests', '2m 05s', []],
         'working, a call open and no step' => ['working', 'ingest endpoint', null, 'running for 2m 05s', []],
+        'its command finished, a helper sent out' => ['working', 'ingest endpoint', 'run the tests', null, []],
+        "its command finished, the helper's own open" => ['working', 'ingest endpoint', 'run the tests', null, []],
+        "its command open, the helper's newer" => ['working', 'ingest endpoint', 'run the tests', null, []],
+        'its command open, a helper sent out beside it' => ['working', 'ingest endpoint', 'run the tests', null, []],
+        'its command finished, an older one open' => ['working', 'ingest endpoint', 'run the tests', null, []],
         'thinking' => ['thinking', 'ingest endpoint', null, 'last activity 1m 10s ago', []],
         'finished, never active' => ['finished', 'ingest endpoint', null, 'no activity yet', []],
         'unsure' => ['unsure', 'ingest endpoint', 'no reason was given', null, []],
@@ -98,6 +103,9 @@ class TheRosterPutsWhoNeedsAPersonFirstTest extends TestCase
             'a badge counted that is named' => [[$roster, 'badges.length - named.length', 'badges.length'], 'every kind of badge'],
             'thinking not told from working' => [['desk-poses.js', "seat.render_state === 'working' && seat.open_calls === 0", 'false'], 'thinking'],
             'an open call with no words given none for its time' => [[$roster, '`running for ${age}`', 'age'], 'working, a call open and no step'],
+            "a finished command timed by another of the agent's own" => [['work-act.js', 'step.open === true && ', ''], 'its command finished, an older one open'],
+            "a helper's command timed as the agent's own" => [['work-act.js', ' && !isHelperCall(seat.action)', ''], "its command open, the helper's newer"],
+            'a dispatch timed as the command beside it' => [['work-act.js', ' && seat.action?.tool_name === step.tool_name', ''], 'its command open, a helper sent out beside it'],
             'stuck before asking' => [[$need, 'return isAsking(a) ? -1 : 1;', 'return isAsking(a) ? 1 : -1;'], 'asking, then stuck, then desk order'],
             'the newest first' => [[$need, 'return sinceA < sinceB ? -1 : 1;', 'return sinceA < sinceB ? 1 : -1;'], 'asking, then stuck, then desk order'],
             'a stall dated by the last thing the agent did' => [[$need, ': seat.stalled_since', ': seat.activity.last_received_at'], 'asking, then stuck, then desk order'],
@@ -154,6 +162,8 @@ class TheRosterPutsWhoNeedsAPersonFirstTest extends TestCase
         $call = static fn (string $since): array => ['call_id' => 'c-1', 'tool_name' => 'Bash', 'started_received_at' => $since];
         $running = $working + ['open_calls' => 1, 'action' => $call('2026-08-23T14:39:05.000Z') + ['descriptor' => 'Bash: composer test']];
         $step = ['tool_name' => 'Bash', 'verb' => null, 'purpose' => 'run the tests', 'file' => null, 'asked' => false, 'open' => true, 'turn_open' => true];
+        $finished = ['open' => false] + $step;
+        $calling = static fn (array $members): array => ['action' => $members + $running['action']] + $running;
         $silent = ['delivery' => ['last_receipt_at' => '2026-08-23T12:35:10.000Z']];
         $context = static fn (float $pct): array => ['context' => ['used_pct' => $pct, 'used_tokens' => null, 'total_tokens' => null, 'source' => 'harness', 'sampled_at' => self::NOW]];
         $floor = [
@@ -173,6 +183,11 @@ class TheRosterPutsWhoNeedsAPersonFirstTest extends TestCase
             'stuck on an unknown error' => $one(['render_state' => 'stalled', 'api_error_type' => 'overheated']),
             'working, a call open' => $one($running + ['step' => $step]),
             'working, a call open and no step' => $one($running),
+            'its command finished, a helper sent out' => $one($calling(['tool_name' => 'Agent']) + ['step' => $finished]),
+            "its command finished, the helper's own open" => $one($calling(['agent_scope' => 'subagent', 'parent_call_id' => 'c-0']) + ['step' => $finished]),
+            "its command open, the helper's newer" => $one($calling(['agent_scope' => 'subagent', 'parent_call_id' => 'c-0']) + ['step' => $step]),
+            'its command open, a helper sent out beside it' => $one($calling(['tool_name' => 'Agent']) + ['step' => $step]),
+            'its command finished, an older one open' => $one($running + ['step' => $finished]),
             'thinking' => $one($working),
             'finished, never active' => $one(['render_state' => 'idle', 'activity' => ['last_received_at' => null]]),
             'unsure' => $one(['render_state' => 'unknown']),
