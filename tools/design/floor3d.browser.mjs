@@ -226,11 +226,11 @@ const panelUntil = async (p, done) => {
 };
 /**
  * How far the eye and the target of the inspection `i` stand from the pose that fits its floor on the `stage` as measured,
- * world units; the floor's extent is the eye's bound's sides and back less the gap.
+ * world units; the floor's extent is the eye's bound's sides and back less the gap. The page reads its stage in whole px.
  */
 const offTheFit = (i, stage) => {
   const extent = { w: -2 * (i.limits.bound.eye.min.x - i.limits.bound.gap), d: -2 * (i.limits.bound.eye.min.z - i.limits.bound.gap) };
-  const { position, target } = L.limits(extent, { width: stage.w, height: stage.h }, { w: CHARACTERS.SCENE_W, h: CHARACTERS.SCENE_H }).entry;
+  const { position, target } = L.limits(extent, { width: Math.round(stage.w), height: Math.round(stage.h) }, { w: CHARACTERS.SCENE_W, h: CHARACTERS.SCENE_H }).entry;
   return Math.max(...['x', 'y', 'z'].flatMap((k, n) => [Math.abs(position[k] - i.eye[n]), Math.abs(target[k] - i.target[n])]));
 };
 /** Whether the camera's target or distance differs between the inspections `a` and `b`. */
