@@ -1,5 +1,5 @@
 /**
- * THE 3-D FLOOR'S CAMERA BEFORE ITS STAGE IS MEASURED AND ACROSS A LOST WebGL CONTEXT — the shipped
+ * THE 3-D FLOOR'S CAMERA BEFORE ITS STAGE IS MEASURED, AS IT IS RESIZED AND ACROSS A LOST WebGL CONTEXT — the shipped
  * `floor3d/floor-paint.js` run whole over a scene, its camera read off every frame it draws. argv[2] is the client's
  * `wire/` directory (shipped or a mutated copy), stdin is
  * `{ "scenes": [{ run, scene }, …] }` — the scenes the harness's floor screen drew — and stdout is
@@ -14,7 +14,11 @@
  * - `kept` — from the opening view, and from a view the viewer turned, slid and zoomed, no frame drawn after the restore
  *   moves the eye or the target, or draws at another aspect.
  * - `resized` — a stage whose size changed while the context was lost is drawn at its new aspect once its box is
- *   reported, and a stage resized with the context live at once, each with the camera's pose kept.
+ *   reported, and a stage resized with the context live at once, each with the pose the viewer moved the camera to kept.
+ * - `followed` — a phone turned from upright to its side and back fits the floor to the stage each time while the viewer has
+ *   not moved the view: as it opened, after a press that moved nothing, after *Fit* (a damped turn still coasting then
+ *   included), and turned while the context was lost.
+ * - `moved` — a view the viewer moved, by each way there is to, stays where it is through the same turn.
  * - `unsized` — a floor painted before its stage's size is first reported, as in a tab opened in the background, where
  *   nothing is measured until the tab is shown, opens at the entry once the size is reported — also where the context was
  *   lost and restored in between — and a view the viewer moves to afterwards is kept when the stage is resized.
@@ -109,6 +113,13 @@ class Element extends EventTarget {
 
     remove() {}
 
+    setPointerCapture() {}
+
+    releasePointerCapture() {}
+
+    /** Focus here is the keyboard's: the one selector asked for is `:focus-visible`. */
+    matches() { return true; }
+
     attachShadow() { return this; }
 
     querySelector() { return inert; }
@@ -118,7 +129,7 @@ class Element extends EventTarget {
     getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
 }
 
-const page = Object.assign(new EventTarget(), { createElement: () => new Element(), body: inert, documentElement: inert, defaultView: { Element, getComputedStyle: () => ({}) } });
+const page = Object.assign(new EventTarget(), { createElement: () => new Element(), querySelector: () => null, body: inert, documentElement: inert, defaultView: { Element, getComputedStyle: () => ({}) } });
 
 globalThis.Image = class {
     decode() { return Promise.resolve(); }
@@ -130,18 +141,20 @@ const props = await import(pathToFileURL(join(repo, 'resources', 'floor', 'acts.
 const { HOUSE } = await furnitureKit();
 const { worldRenderer } = await import(PAINT);
 const { Vector3 } = await import(THREE);
+const { floorWorld, ROOM_H_U } = await import(url('floor/floor-world.js'));
+const { ENTRY_MARGIN } = await import(url('floor3d/view-limits.js'));
 
 const STAGE = { width: 1400, height: 779 };
 /** The stage as the page leaves it while the context is lost. */
 const WITHDRAWN = { width: 1400, height: 1 };
-const legs = { kept: [], resized: [], unsized: [], brought: [], swapped: [] };
+const legs = { kept: [], resized: [], followed: [], moved: [], unsized: [], brought: [], swapped: [] };
 const printed = {};
 
 /**
- * The floor painted over `scene`, its stage's size reported before the paint where `sized`: its canvas's events, its
+ * The floor painted over `scene`, its stage's size reported as `size` before the paint, or not before it where `null`: its canvas's events, its
  * stage's box, its label layer, its paints and its frames, each driven by hand. `early` is handed the drawing before its kit answers.
  */
-const floor = async (scene, { sized = true, early = () => {} } = {}) => {
+const floor = async (scene, { size = STAGE, reduce = true, early = () => {} } = {}) => {
     const elements = new Map();
     let queued = null;
     let painted = 0;
@@ -158,12 +171,14 @@ const floor = async (scene, { sized = true, early = () => {} } = {}) => {
         setTimeout: () => 1,
         clearTimeout() {},
     };
-    const renderer = worldRenderer(page, window, { reduce: true, lost() {}, restored() {} });
+    const renderer = worldRenderer(page, window, { reduce, lost() {}, restored() {} });
     const view = renderer.camera({ resize() {}, camera: () => { painted += 1; return { bounds: { x: 0, y: 0, w: 1, h: 1 } }; } }, () => {});
 
     // the controls read a pan's length off the stage they are connected to
-    view.gestures(Object.assign(new Element(), { clientWidth: STAGE.width, clientHeight: STAGE.height }));
-    if (sized) view.resize(STAGE);
+    const stage = Object.assign(new Element(), { clientWidth: STAGE.width, clientHeight: STAGE.height });
+
+    view.gestures(stage);
+    if (size !== null) view.resize(size);
     const drawing = renderer.create({ themes: { studio: HOUSE }, registry: { HOUSE_THEME: 'studio' }, characters, props }, { select() {}, link: () => '', ride() {}, rideNow: () => null, failed() {} });
 
     drawing.paint(scene);
@@ -188,7 +203,7 @@ const floor = async (scene, { sized = true, early = () => {} } = {}) => {
     if (painted === 0) throw new Error('the scene was never painted');
     frame();
 
-    return { view, frame, drawing, canvas: elements.get('floor3d-canvas'), labels: elements.get('floor3d-labels'), paints: () => painted };
+    return { view, frame, drawing, stage, canvas: elements.get('floor3d-canvas'), labels: elements.get('floor3d-labels'), paints: () => painted };
 };
 
 /** Where `after` parts from `before`: its pose, or an aspect that is not `aspect`. */
@@ -200,6 +215,44 @@ const aspectOf = (s) => s.width / s.height;
 const lose = ({ view, canvas }) => {
     canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
     view.resize(WITHDRAWN);
+};
+
+/** A phone held upright and turned on its side, as its stage is then. */
+const UPRIGHT = { width: 390, height: 600 };
+const SIDEWAYS = { width: 844, height: 240 };
+
+/** Where the floor's room box parts from fitting the stage `size` in the last frame: a corner past the margin, or none at it. */
+const unfit = (what, scene, size) => {
+    const { extent } = floorWorld(scene);
+    const corners = [-1, 1].flatMap((sx) => [0, ROOM_H_U].flatMap((y) => [-1, 1].map((sz) => new Vector3((sx * extent.w) / 2, y, (sz * extent.d) / 2).project(eye))));
+    const inside = Math.min(...corners.flatMap(({ x, y }) => [((1 - Math.abs(x)) * size.width) / 2, ((1 - Math.abs(y)) * size.height) / 2]));
+
+    return Math.abs(inside - ENTRY_MARGIN) < 0.01 ? [] : [`${what}: the room's nearest corner to the stage's edge stands ${inside.toFixed(2)} px inside it, not ${ENTRY_MARGIN}`];
+};
+
+/** A pointer's event on `stage` at `(x, y)`. */
+const point = (stage, type, x, y, members = {}) => stage.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, clientX: x, clientY: y, pageX: x, pageY: y, ...members }));
+
+/** A press on the stage carried `dx`, `dy` and let go; the controls hear the moves and the release on the document. */
+const press = ({ stage }, dx, dy, members = {}) => {
+    point(stage, 'pointerdown', 200, 200, members);
+    if (dx !== 0 || dy !== 0) {
+        point(stage, 'pointermove', 200 + dx, 200 + dy, members);
+        point(page, 'pointermove', 200 + dx, 200 + dy, members);
+    }
+    point(stage, 'pointerup', 200 + dx, 200 + dy, members);
+    point(page, 'pointerup', 200 + dx, 200 + dy, members);
+};
+
+/** Every way the viewer moves the view, each on its own. */
+const MOVES = {
+    'a key\'s turn': ({ view }) => { view.keys.acts.drag(60, 0); view.show(); },
+    'a drag': (f) => press(f, 60, 30),
+    'a right-drag': (f) => press(f, 60, 0, { button: 2 }),
+    'an Alt + drag': (f) => press(f, 0, 60, { altKey: true }),
+    'a wheel': ({ stage }) => point(stage, 'wheel', 200, 200, { deltaY: -100, deltaMode: 0 }),
+    'a desk brought into view': ({ view }, scene) => view.focus(scene.desks[0].key, {}),
+    'a name\'s focus': ({ labels }) => labels.children.find((e) => e.dataset.kind === 'name').dispatchEvent(new Event('focus')),
 };
 
 for (const { run, scene } of scenes) {
@@ -245,9 +298,56 @@ for (const { run, scene } of scenes) {
     view.resize(STAGE);
     legs.resized.push(...apart(`[${run}] the window resized with the context live`, before, frame(), aspectOf(STAGE)));
 
+    for (const [what, reduce, before] of [
+        ['as it opened', true, () => {}],
+        ['after a press that moved nothing', true, (f) => press(f, 0, 0)],
+        ['after Fit', true, (f) => { MOVES['a drag'](f); f.frame(); f.view.fit(); }],
+        ['after Fit with a turn still coasting', false, (f) => {
+            MOVES['a drag'](f);
+            f.frame();
+            f.view.fit();
+            const count = drawn.length;
+            for (let k = 0; k < 600 && f.frame(); k++);
+            if (drawn.length < count + 5) legs.followed.push(`CONTROL: [${run}] the turn did not coast past Fit`);
+        }],
+    ]) {
+        const phone = await floor(scene, { size: UPRIGHT, reduce });
+
+        before(phone);
+        for (const size of [SIDEWAYS, UPRIGHT]) {
+            phone.view.resize(size);
+            phone.frame();
+            legs.followed.push(...unfit(`[${run}] ${what}, turned to ${size.width} × ${size.height}`, scene, size));
+        }
+    }
+
+    {
+        const phone = await floor(scene, { size: UPRIGHT });
+
+        lose(phone);
+        phone.canvas.dispatchEvent(new Event('webglcontextrestored'));
+        phone.view.resize(SIDEWAYS);
+        phone.frame();
+        legs.followed.push(...unfit(`[${run}] turned while the context was lost`, scene, SIDEWAYS));
+    }
+
+    // From its side to upright, where the limits open out, so nothing but a refit could move the camera.
+    for (const [what, move] of Object.entries(MOVES)) {
+        const phone = await floor(scene, { size: SIDEWAYS });
+        const stood = drawn.at(-1);
+
+        move(phone, scene);
+
+        const left = phone.frame();
+
+        if (left.pose.every((v, k) => Math.abs(v - stood.pose[k]) < 1e-3)) legs.moved.push(`CONTROL: [${run}] ${what} moved nothing`);
+        phone.view.resize(UPRIGHT);
+        legs.moved.push(...apart(`[${run}] ${what}, then the phone turned`, left, phone.frame(), aspectOf(UPRIGHT)));
+    }
+
     for (const lost of [false, true]) {
         const what = `[${run}] a floor painted before its stage was measured${lost ? ', its context lost and restored first' : ''}`;
-        const late = await floor(scene, { sized: false });
+        const late = await floor(scene, { size: null });
 
         if (lost) {
             lose(late);
