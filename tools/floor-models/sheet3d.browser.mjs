@@ -111,25 +111,26 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
     });
   };
 
-  /** The world stood in its theme and phase: \`{ world, chair, shoot(camera) }\`, each picture a PNG's data URL. */
+  /** The world stood on the stage \`st\` in its theme and phase: \`{ world, chair, shoot(camera), clear() }\`, each picture a PNG's data URL. */
   const stood = async (st, { theme, phase, species, edit = (w) => w }) => {
     const world = edit(worldOf(species));
     const { PALETTE, RULES } = await import('/art/floor/themes/' + theme + '/theme.js');
-    const failed = (ids) => failures.push(...ids);
     const failures = [];
+    const failed = (ids) => failures.push(...ids);
     const [room, creatures, pieces] = [new Group(), new Group(), new Group()];
     const art = () => ({ characters: C });
     const floor = new Mesh(new PlaneGeometry(2 * REACH / UNIT, 2 * REACH / UNIT).rotateX(-Math.PI / 2), toon({ color: new Color(PALETTE.floor.boards) }));
     room.add(floor);
     showFloor(boardsShown(PALETTE, null, phase));
-    await new Promise((resolve) => {
-      const bodies = floorBodies({ document, creatures, wake() {}, art, failed: (ids) => { failed(ids); resolve(); }, now: () => 0, marks: new Group(), seated: resolve });
-      st.bodies = bodies;
-      bodies.paint(world, 0);
-      if (species === null) resolve();
+    // the sitter built and fitted on its chair, or reported as art that failed
+    const bodies = await new Promise((resolve) => {
+      const b = floorBodies({ document, creatures, wake() {}, art, failed: (ids) => { failed(ids); resolve(b); }, now: () => 0, marks: new Group(), seated: () => resolve(b) });
+      b.paint(world, 0);
+      if (species === null) resolve(b);
     });
-    st.bodies.place(0);
-    const chairs = st.bodies.chairs();
+    bodies.place(0);
+    const chairs = bodies.chairs();
+    // the furniture once every file it asked for has answered
     const furniture = await new Promise((resolve) => {
       let answered = 0;
       const f = createFurniture(pieces, { map, theme, palette: PALETTE, rules: RULES, pixelRatio: 1, piece3d: null, dressing3d: null, reduce: true, failed, ready: () => { if (++answered === f.requested().length) resolve(f); } });
@@ -141,7 +142,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
     const screens = deskScreens({ document, room, colours, art });
     screens.stand(world);
     screens.place(0);
-    groundShade({ group: room }).stand(shadeRects(world, furniture.footprints(), st.bodies.still(), [], phase), world.planes);
+    groundShade({ group: room }).stand(shadeRects(world, furniture.footprints(), bodies.still(), [], phase), world.planes);
     st.scene.add(room, creatures, pieces);
     return {
       world,
