@@ -6240,7 +6240,6 @@ eq("RED: a flusher that removes the lock it could not write has a hook start ano
    full_disk_starts("flusher-lock-full-red", plant(("createLock(lock, body, true)", "createLock(lock, body)"))))
 
 
-
 def hook_starts(name: str, then: str, reporter: Path = REPORTER) -> dict:
     """How many flushers four hooks start, one after another, on a seat with no flusher whose disk does `then`; each
     flusher runs one pass, under the same fault, before its hook ends. Then how many one more hook starts once what the
