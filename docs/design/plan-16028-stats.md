@@ -1146,7 +1146,8 @@ from the readout when it leaves the chart.
   table's own words (*Sun 27 Dec 2026 — Mon 28 Dec 2026*).
 - Under each chart is a closed `<details>`, *Show as a table*: the same buckets and values as a real
   table. It is the complete non-visual form, and it is what a screen reader is pointed at.
-- The readout is a polite live region; the problem line is the page's one `role="alert"`.
+- One readout is a polite live region at a time: the main chart's, and a smaller chart's in its place
+  while that chart has the keyboard (§ 10.13). The problem line is the page's one `role="alert"`.
 - Colour is never the only carrier: each series has a pattern or a marker shape as well, and the
   stacked bars' order is fixed and listed in the legend. Contrast is checked with the method
   `tools/design/state-chip-colours.py` uses, over the chart's tokens.
@@ -1282,9 +1283,8 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   card, with a retry, over what it last drew, dimmed.
 - **Each of them is one tab stop** with § 10.5's keys, by the same code as the main chart's. They move the
   page's one window, so a key that slides or zooms it moves every chart, and these follow when the move has
-  come to rest (§ 10.11). The chart the keyboard is on keeps its bucket as it is drawn again. Where the page
-  has gone to a range without that bucket, by the back button or a move of the main chart, the readout tells
-  the newest bucket with figures and the keys go on from there.
+  come to rest (§ 10.11). Which bar the keyboard is on, and what its readout says of a bar whose figures have
+  not followed yet, is § 10.13's.
 - **Enter on a smaller chart** opens the card of the bucket its readout tells where the card always stands, beside that bar on the main
   chart, which is scrolled into sight. Escape and the card's *×* lead back to the chart it was opened from.
 - **On *Hours of the day*** the arrows, Home and End walk through the 168 hours of the week, and Shift with an
@@ -1293,7 +1293,7 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
 - **A chart that leaves while the keyboard is on it**, as *Errors by kind* does over a range without one, leaves
   the keyboard on the sentence in its place, and takes it back when it is drawn again.
 - **A panel's readout is a live region** only while the panel has the keyboard: a load would else announce
-  nine of them. Its table is its non-visual form.
+  nine of them. The main chart's is none meanwhile (§ 10.13). A panel's table is its non-visual form.
 - **Not in it:** one pointer reading out all of these charts.
 
 ### 10.11 The interactions, as built (row 6)
@@ -1354,6 +1354,156 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
 - **A lane's name longer than its chart** ends in *…* and keeps its figure; the readout and the table give
   it whole. A day of *Hours of the day* is a row 18 px high at least, so that its name fits.
 
+### 10.13 One bar for the readout and the keys (to build)
+
+Not built. Code is named as it stands at `2877d4a2`. It covers the smaller charts over time: *Where the
+time went* and every *More* panel but *Hours of the day* (`others.timed` in `stats-panels.js`). *Hours of
+the day* tells an hour of the week from its own grid and is as § 10.10 has it.
+
+**The rule.** A smaller chart's readout names one bar, and its keys act on that bar and no other. The
+readout is the one source: a key reads its bar from what the readout last said and writes the next bar
+there, and the key handler keeps none.
+
+**Which bar.** The page's bars are the main chart's: the buckets it is drawn from at that moment, at rest
+or part way through a move. A smaller chart tells the page's bar that begins when the bar last pointed at
+does, whether a key, a pointer or a tap pointed at it. Where the page has no such bar, or nothing is pointed
+at, it tells the newest bar with figures, and where the page has none, no bar. That is the main chart's own
+rule (`told()` in `stats-card.js`), asked of the same buckets, so the two kinds of chart cannot differ. The
+chart asks when it is pointed at, painted, dimmed, or told that its read failed. It does not ask when the main
+chart moves under it: until one of those, its readout and its keys keep the bar last told.
+
+**The states.** `when` is the bar's own words, as the main chart's readout and every table give them.
+
+| | The chart is in it when | The readout says | Ringed |
+|---|---|---|---|
+| 1 | the bar is in its drawing | the bar's figures, as before: *Tue 25 Aug, 11:00 – 12:00 · turns: 2 · …* | that bar, while the keyboard is on the chart or a pointer is on the bar |
+| 2 | the bar is not in its drawing, and nothing has failed: a key has gone ahead of the drawing, or the chart's own read for the view is out | *Tue 25 Aug, 11:00 – 12:00 · figures to come* | nothing |
+| 3 | as 2, and the read the chart was to be drawn from did not come: its own (*This chart could not be loaded.* and *retry* stand over it), or the view's (the main chart's line says so) | *Tue 25 Aug, 11:00 – 12:00 · not loaded* | nothing |
+| 4a | the chart's sentence stands in its place (§ 10.10) | nothing: the keyboard is on the sentence | nothing |
+| 4b | the page has no bar to tell: the window has gone wholly past what the page holds | *figures to come*, or *not loaded* once the view's read has failed | nothing |
+
+A bar is in a drawing where one of the drawing's bars begins and ends when it does. The beginning alone
+does not tell: a day and that day's first hour begin together, and a drawing that waits for the chart's own
+answer may still be of the hours. A dimmed drawing gives its figures for a bar it has, as today.
+
+**The keys**, in states 1 to 3 alike:
+
+| Key | What it does |
+|---|---|
+| ← → | the bar before or after, and no farther than the first or last bucket the page holds; the window follows as far as it must |
+| Shift with ← → | the window moves a screen, and the bar is the one at the same place on the screen |
+| Home, End | the first and the last bucket the page holds |
+| + − | the window zooms about the bar, which stays |
+| Enter | the move under way ends, the window is brought to the bar, and its card opens beside it on the main chart (§ 10.10). The card is of the bar the readout named when Enter was pressed |
+| Escape | shuts the card |
+
+In state 4 no key of the chart does anything, as on the main chart while it says *Fetching the ledgers…*.
+A key acts only on a bar the page still holds. Where it holds the bar told no longer, the key does nothing,
+and the readout is put right when the page next rests. Two routes lead there: a view of another step or
+other agents is on its way (as on the main chart today), and a wheel on the main chart has carried the window
+more than two screens off while what it read ahead arrived, with a key in the 300 ms before it rests.
+
+**What is spoken.** Only the readout of the chart the keyboard is on is a live region, so a key press is
+spoken once, by that chart's own readout. While a smaller chart has the keyboard the main chart's readout is
+none, and it is one again when the keyboard leaves. A key that changes the bar writes the readout once:
+the figures in state 1, the words of state 2 or 3 otherwise. A key that leaves the bar where it is (+, −,
+an arrow at the last bucket held, Enter) writes nothing, and Enter is spoken by the card. When the figures of
+a bar named in state 2 arrive, the readout is written once more. That is one write after the keys have
+stopped, and it is not a key press. After 4b there are two: the bar, then its figures.
+An answer that arrives for the view the page last rested on, after a key has moved on, changes no word and
+writes nothing: the newest bar's figures never pass through the readout.
+
+**Every way the window or the step changes under the keyboard.** The keyboard is on a smaller chart. *From
+the total* are the charts drawn from the view's own answer, *with a read of its own* the breakdowns.
+
+| Before | What happens | After |
+|---|---|---|
+| 1 | ←, →, Home or End to a bar in the drawing | 1, on that bar |
+| 1, 2, 3 | ←, →, Home or End to a bar the page holds and the drawing lacks | 2 on that bar (3 where the chart's read has failed), and the window follows. At rest a chart from the total is in 1. One with a read of its own stays in 2 until its answer is drawn (1) or fails (3) |
+| 1, 2, 3 | Shift with an arrow, and the page holds the bar at the same place | as the row above |
+| 1, 2, 3 | Shift with an arrow, and it does not | the newest bar with figures among those of the window the page holds, in 2; with none, 4b. When the view has been read, the bar that begins at the same place if the view has one, else its newest with figures. That place is reckoned from the step's length, which is exact for five minutes and an hour and can miss a day, a week or a month, whose bars begin where the server says. Where the read fails, 4b with *not loaded* |
+| any | + or − | the same bar in the same state; at rest as the second row |
+| 1, 2, 3 | Enter | that bar's card; the bar and its state stay |
+| 1, 2, 3 | any key while a move is under way, the chart's own or a wheel on the main chart | the rows above, from the bar the readout tells at that moment. A bar the wheel carried out of the window is brought back into it |
+| any | a wheel or a pinch on the main chart | nothing while it moves. At rest the same bar where the view holds it, else the view's newest with figures: 1 from the total, 2 then 1 with a read of its own |
+| any | Back or Forward to a view of the same step and agents, its answer on its way | nothing. A key acts on the bar told, and its move takes the place of the view on its way, as on the main chart |
+| any | Back, Forward, a step or range button, the filter or the card's finer steps, to another step or other agents, the answer on its way | nothing, and no key acts until the answer |
+| any | that answer is drawn, in steps of an hour, a day, a week or a month alike | the view's bar that begins when the bar pointed at did, else its newest with figures: 1 from the total, 2 then 1 with a read of its own |
+| any | that answer fails | the page keeps the view before and its bars (§ 10.4), and so does the chart; 2 becomes 3, and 4b says *not loaded* |
+| 2 | the chart's own answer arrives for the view the page rests on | 1 |
+| 2 | it arrives for the view the page last rested on, after a key has moved on | 2, and nothing is written |
+| 2 | the chart's own read fails | 3, until *retry* brings 1 |
+| any | the chart gives way to its sentence, and comes back | 4a, then as for an answer that is drawn |
+| any | the keyboard leaves and comes back, by Tab or from the card | the bar told is ringed; from the card it is the card's bar where the page has it |
+
+No row leaves the readout naming one bar and the keys acting on another, and none is open. The two
+routes on which a named bar answers no key are given under the keys.
+
+**On the main chart** three things change, each because the rule needs it. Its readout is not a live
+region while a smaller chart has the keyboard. Enter takes its bar before the move ends and ends the move
+once, where today it ends it before and after; the main chart's bar is always in its own window, so it is the
+same bar. And `told()` becomes `bar(pointed)`, the same rule by another name. Nothing else does: its keys
+point first and move second, as today.
+
+**In the code.**
+
+| Module | Goes | Comes |
+|---|---|---|
+| `stats-moves.js`, `bucketKeys()` | `pointedAt()` whole, with its test against the window and its turn to `on.read()`; `read` in both adapters; the first `time.released()` in `open()` | the bar's number is `time.numberOf(on.told())`, and `movable` needs one. `open()` takes that number before anything moves. `pointAt()` moves the window and then points on a smaller chart (`follows` in its adapter); the main chart keeps its order |
+| `stats-timeline.js` | `numberAt()` of its returned object, which floors any time to a number | `numberOf(start)`: the number of the bucket held that begins then, or `null` |
+| `stats-card.js` | — | `bar(start)`: `told()`'s rule for any start, `undefined` with no chart; `told()` is `bar(pointed)`. `speak(on)` puts `aria-live` on its readout and takes it off |
+| `stats-panel-view.js`, `chartPanel()` | `place()`, `say()`, `told` as `pointed ?? usual`, the `read()` it returns, the kind's `usual`, and `if (place() === -1) say(null)` in `paint()` | the kind's `told(chart, pointed)`, which answers the place, its words and where it is in the drawing. `readOut()` alone decides the place, the ring and the words, and keeps the place; `told()` returns it. `lost` (the read did not come), set by `dim(lost)` and `trouble()` and cleared by `paint()` and `dim()`; both read out |
+| `stats-panels.js` | `usual` in both kinds | `OVER_TIME.told` from the main card's `bar()`, `HOURS.told` from its own grid; `otherCharts()` is given the main card; each chart's focus and blur call `speak()`; `dim()` passes `true` for a view that did not come |
+| `stats-measures.js` | `newest()`, and `at ?? newest` in `panelReadout()` | — |
+
+Each new branch has its route. `follows`: an arrow past the drawing's edge, where pointing before the move
+would name the newest bar first. `numberOf() === null`: the two routes under the keys. The bar's end in
+`OVER_TIME.told`: Back to day steps from the hours of a day while a breakdown's answer is out, where the old
+drawing's first hour begins with the day. `lost`: a breakdown's read, or the view's, fails after a key went ahead. `bar()` with no chart:
+*none* pressed in the filter empties the main card while the panels' resize still reads out.
+
+**The tests.** All in `TheStatsPageTest`, through `stats-page-probe.mjs`. The probe gains three things: an
+`hourly` answer becomes one for the step the read asks for, so that day, week and month views are
+answered; a step can read a readout between two of its acts, which is the bar told at the moment of a key;
+and a reading lists each write to an element that is a live region, the page's rig handing over which
+elements the served page marks so. Each test is seen red on a copy with its defect planted, as § 11 asks.
+
+| Test | Route | Must hold | At `2877d4a2` |
+|---|---|---|---|
+| `test_a_key_acts_on_the_bar_a_smaller_chart_reads_out_after_the_range_has_gone_elsewhere`, more routes | on the main chart, *Turns and tool calls* and *Helpers by type*: two arrows, Enter, the card's finer steps, →, then Back to the view in day steps; the same in week steps and in month steps; Forward again | Enter's card is of the bar the readout told, and ← lands where the main chart lands from that bar | red on both smaller charts for day, week and month: the week of 17 Aug is read and the week of 3 Aug opens. Forward is green: a guard |
+| the same test's last case, widened | in one step, before the page answers: a wheel on the main chart and Enter on *Turns and tool calls*; Shift with ← and Enter on both kinds | the card is of the bar the readout told at that moment | red: *Mon 24 Aug, 12:00* is read and *Wed 26 Aug, 11:00* opens; after Shift with ← the readout still tells the bar before |
+| new: a bar whose figures have not come is named, and is the keys' | *Helpers by type*, its answer held back: Shift with ←, then Enter, and ←; then a key and the answer together; and Back to day steps from the hours of a day | *Tue 25 Aug, 11:00 – 12:00 · figures to come*, no ring, that bar's card; ← tells *10:00 – 11:00 · figures to come*; the late answer writes nothing; after Back *Sun 23 Aug 2026 · figures to come* | red: the readout tells *Wed 26 Aug, 11:00* and the card is *Tue 25 Aug, 11:00*; after Back it tells the hour *Sun 23 Aug, 00:00 – 01:00* and opens the day |
+| `test_a_smaller_chart_that_does_not_come_says_so_alone_and_is_asked_for_again`, with the keyboard on it | the same with the read failing, then *retry* | *… · not loaded*, that bar's card, ← tells the bar before it *· not loaded*; after *retry* its figures and its ring | red: the readout keeps *Wed 26 Aug, 11:00* with figures, and ← writes nothing |
+| `test_only_the_chart_the_keyboard_is_on_is_read_aloud`, more | the keyboard on a smaller chart: ← inside the drawing, ← past it, Shift with ←; then the keyboard on the main chart | each key is one write, by that chart's readout, and none by the main chart's, which is a live region again afterwards | red: Shift with ← writes the main chart's readout too |
+| new: with no bar on the page no key acts | Shift with ← twice in one step, then Enter and ←; then the view arrives | *figures to come*, no card, nothing moved; then *Mon 24 Aug, 11:00 – 12:00* with its figures | red: the readout tells *Wed 26 Aug, 11:00* meanwhile |
+
+**Cost.** No request and no drawing is added. A key press on a smaller chart adds one search of the
+buckets held for the one that begins at a time (`numberOf()`, where `numberAt()` searched them before), one
+search of the main chart's buckets, at most a screen of them and two more (`bar()`), and one write of the
+readout's words. Each time the page rests, each chart with a read of its own reads out once more. Enter
+ends the move once and no longer twice, which is fewer reads where a move was under way.
+
+**Not decided here.** The words *figures to come* and *not loaded*: one constant each, the product
+owner's to change. Whether the main chart should stop writing its own readout twice on some keys (Home from
+the newest bar, an arrow past the window's edge), which it does today and this leaves alone. Whether
+*retry* should turn *not loaded* back into *figures to come* while it is out: it does not, as the card's own
+sentence stands until the answer too. That a readout does not name its chart.
+
+**Two consequences, stated.** A pointer over a bar of a dimmed drawing that the page no longer has reads no
+old figures: the readout tells the page's newest bar, *figures to come*. And a bar is named at once only
+where the page holds it: a screen the server has not answered has no words to give, so 4b names none.
+
+**Not verified.** Nothing here ran in a browser, under a screen reader or in Safari, and no PHPUnit ran.
+So it is unverified that one write of a live region is one utterance, that a reader honours `aria-live` put
+on and taken off at focus (the smaller charts already rely on it), and that a press on the main chart or
+the strip takes the keyboard from a smaller chart, which is why no row has a drag. The states, the table's
+rows and the tests' red column were driven through the page probe on a scratch copy with this design
+applied, over hour, day, week and month steps, with random sequences of keys, wheels and Back beside them; the
+scratch copy is not the build. Three things were reasoned from the code and not driven: the wheel that
+carries the window more than two screens off (from `trimmed()`), the panels reading out after *none* is
+pressed (a `ResizeObserver` the probe does not run), and that the window's rounding at rest never drops the
+bar a key reached (from `rested()`; the sequences exercised it, and `within()` was not proved).
+
 ---
 
 ## 11. Tests and proof
@@ -1411,6 +1561,7 @@ Each new check is seen failing once on a planted defect before it is trusted.
 | The card stands only over the chart its bar is on | a bar pressed while the next chart loads: the card is shut by the chart that lands | leave it open |
 | A label stays on its bucket while the chart is panned | the same day ticks from two windows a day apart | count the labels from the window's edge |
 | § 10.5 holds in a phone's window either way up | `tools/design/floor-chrome.browser.mjs --stats`, by hand: the served page in a browser at 390 × 844 and 844 × 390, moved by a finger, and its width and its drawings' words at each width of the sweep | one for each check, in the tool (`--selftest`) |
+| (§ 10.13, to build) On a smaller chart a key acts on the bar its readout tells, and one readout speaks | the page over a stand-in document, by § 10.13's table of tests: Back to day, week and month steps, a key in the moment of a move, an answer still out, a read that fails, and the writes to each live region | keep a bar of its own in the key handler; point before the window moves; match a bar by its beginning alone; leave the main chart's readout live |
 | Every chart has its table | each chart's model yields table rows equal to its drawn buckets | omit the last bucket |
 | (card#16029) Usage is the sum of what arrived | three `delta` requests for one agent, two helper types on one model: the bucket rows hold the sums by scope and model | overwrite instead of add |
 | (card#16029) *Usage not reported* is not zero, for any period | an agent with turns on three days and usage rows on the third only: the page model marks the first two days *usage not reported*; and a turn at 13:59:50 whose usage lands at 14:00:30 is not marked | draw zero; judge a bucket without the one after it |
@@ -1692,3 +1843,5 @@ once on this change (a link to this file before it existed) and pass with it.
 - **The mockup** was written as self-contained, network-free HTML and was not opened in a browser.
 - **No PHP suite, browser tool or reporter selftest was run**, by instruction: the host is loaded.
 - **The feel of pan and zoom** cannot be designed on paper; PR 6 is where it is judged.
+- **§ 10.13 in a browser or under a screen reader.** Its own last paragraph says what was driven through
+  the page probe and what was only reasoned.
