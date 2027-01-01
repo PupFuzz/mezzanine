@@ -732,6 +732,48 @@ class TheStatsPageTest extends FeedTestCase
         $this->assertSame('Wed 26 Aug, 11:00 – 12:00', $this->told($back($this->mutatedModules(['stats-panel-view.js', 'on === svg || on === said ||', 'on === svg ||']))[1], $on)['when'], 'CONTROL: a bar forgotten with its chart went unseen');
     }
 
+    public function test_escape_from_a_card_whose_chart_has_gone_leaves_the_keyboard_on_the_sentence(): void
+    {
+        $on = 'Helpers by type';
+        // The answer that empties the chart comes while the card of its bar is open.
+        $run = fn (?string $modules = null): array => array_slice($this->readings([['focus' => $on],
+            ['answers' => [['gate' => 'figures', 'body' => ['series' => []]] + $this->helpers()]] + $this->keys($on, 'Shift+ArrowLeft'),
+            $this->keys($on, 'Enter'), ['open' => 'figures'], ['card' => 'Escape']], $this->everyHour(), $modules), -2);
+        [$open, $shut] = $run();
+
+        $this->assertSame(['stats-drill', false], [$open['focus'], $open['panels'][$on]['drawn']]);
+        $this->assertSame([null, "{$on} p"], [$shut['card'], $shut['focus']]);
+        $this->assertNull($run($this->mutatedModules(['stats-panel-view.js', '(drawn.hidden ? said : svg).focus(options)', 'svg.focus(options)']))[1]['focus'], 'CONTROL: a keyboard left on nothing went unseen');
+    }
+
+    public function test_an_answer_for_the_view_before_one_that_failed_is_drawn_as_the_old_view_it_is(): void
+    {
+        $on = 'Helpers by type';
+        $failed = ['on' => 'by=total', 'status' => 500, 'body' => []];
+        $run = fn (?string $modules = null): array => array_slice($this->readings([['focus' => $on],
+            ['answers' => [['gate' => 'figures'] + $this->everyHelper()]] + $this->keys($on, 'Shift+ArrowLeft'),
+            ['answers' => [$failed]] + $this->keys($on, 'Shift+ArrowLeft', 'Shift+ArrowLeft', 'Shift+ArrowLeft'),
+            ['open' => 'figures'], ['answers' => [$this->everyHour(), $this->everyHelper()], 'press' => ['stats-offers', 'retry']]], $this->everyHour(), $modules), 3);
+        $of = fn (array $r): array => [$r['trouble'] !== null, $r['panels'][$on]['dimmed'], $r['panels'][$on]['readout']];
+        [$lost, $late, $again] = $run();
+
+        $this->assertSame([true, true, 'not loaded'], $of($lost));
+        $this->assertSame([true, true, 'not loaded'], $of($late));
+        $this->assertNotSame($lost['panels'][$on]['name'], $late['panels'][$on]['name'], 'the answer was drawn');
+        $this->assertSame([], $late['spoken']);
+        $this->assertSame([false, false, 'coder: 1'], [...array_slice($of($again), 0, 2), explode(' · ', $again['panels'][$on]['readout'])[1]]);
+        $this->assertSame([true, false, 'figures to come'], $of($run($this->mutatedModules(['stats-panels.js', 'panel.chart(body, view, counts), gone)', 'panel.chart(body, view, counts))']))[1]), 'CONTROL: a view taken for one on its way after it failed went unseen');
+    }
+
+    public function test_each_text_the_browser_check_plants_a_defect_in_is_in_its_file_once(): void
+    {
+        $tool = realpath(__DIR__.'/../../../../tools/design/stats-page.mjs');
+        $plants = $this->evaluated("import { statsPlants } from '{$tool}'; console.log(JSON.stringify(statsPlants([{}, {}])));", 'the browser check\'s plants');
+
+        $this->assertNotSame([], $plants);
+        $this->assertSame(array_fill_keys(array_keys($plants), 1), array_map(fn (array $plant): int => substr_count((string) file_get_contents(public_path($plant[0])), $plant[1]), $plants));
+    }
+
     public function test_a_press_on_a_bar_opens_its_agents_and_a_press_on_one_filters_to_it(): void
     {
         $h = self::HOUR_MS;

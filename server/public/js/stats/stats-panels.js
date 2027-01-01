@@ -70,6 +70,8 @@ export function otherCharts(window, el, read, zone, card) {
     ];
     /** Counts the views drawn, so that an answer to one already left is dropped. */
     let shown = 0;
+    /** Whether the view asked for after the one last drawn did not come. */
+    let gone = false;
 
     async function ask(panel, view, counts, mine) {
         const { body } = await read(panel.url(view));
@@ -81,7 +83,7 @@ export function otherCharts(window, el, read, zone, card) {
         if (body === undefined) {
             panel.card.trouble(() => ask(panel, view, counts, mine));
         } else {
-            panel.card.paint(panel.chart(body, view, counts));
+            panel.card.paint(panel.chart(body, view, counts), gone);
         }
     }
 
@@ -96,6 +98,7 @@ export function otherCharts(window, el, read, zone, card) {
             const drawn = totalCharts(chart, answer, view.agents);
             const mine = shown += 1;
 
+            gone = false;
             tiles.hidden = false;
             others.hidden = false;
             tiles.classList.remove('dimmed');
@@ -109,6 +112,7 @@ export function otherCharts(window, el, read, zone, card) {
         },
         /** What stands is of the view before, whose next answer did not come. */
         dim() {
+            gone = true;
             tiles.classList.add('dimmed');
             [...timed, hours].forEach((panel) => panel.dim(true));
         },

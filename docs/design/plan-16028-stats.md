@@ -1288,7 +1288,7 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   come to rest (§ 10.11). Which bar the keyboard is on, and what its readout says of a bar whose figures have
   not followed yet, is § 10.13's.
 - **Enter on a smaller chart** opens the card of the bucket its readout tells where the card always stands, beside that bar on the main
-  chart, which is scrolled into sight. Escape and the card's *×* lead back to the chart it was opened from.
+  chart, which is scrolled into sight. Escape and the card's *×* lead back to the chart it was opened from, or to the sentence that has taken its place.
 - **On *Hours of the day*** the arrows, Home and End walk through the 168 hours of the week, and Shift with an
   arrow, *+* and *−* move the page's range as elsewhere, the zoom about its middle. Enter does nothing there:
   an hour of the week is no bucket, and has no card.
@@ -1456,6 +1456,7 @@ the total* are the charts drawn from the view's own answer, *with a read of its 
 | any | that answer fails | the page keeps the view before and its bars (§ 10.4), and so does the chart; 2 becomes 3, and 4b says *not loaded* |
 | 2 | the chart's own answer arrives for the view the page rests on | 1 |
 | 2 | it arrives for the view the page last rested on, after a key has moved on | 2, and nothing is written |
+| 3, 4b | the chart's own answer arrives for the view the page last drew, after a later view has failed | 1 where its drawing has the bar, else as before, still *not loaded*. It is drawn dimmed, as the rest of the page then is, until a view is drawn |
 | 2 | the chart's own read fails | 3, until *retry* brings 1 |
 | any | the chart gives way to its sentence, and comes back | 4a, then as for an answer that is drawn: the bar pointed at is kept while the keyboard is on the sentence |
 | any | the keyboard leaves and comes back, by Tab or from the card | the bar told is ringed; from the card it is the card's bar where the page has it |
@@ -1477,7 +1478,7 @@ point first and move second, as today.
 | `stats-timeline.js` | `numberAt()` of its returned object, which floors any time to a number | `numberOf(start)`: the number of the bucket held that begins then, or `null` |
 | `stats-card.js` | — | `bar(start)`: `told()`'s rule for any start, `undefined` with no chart; `told()` is `bar(pointed)`. `speak(on)` puts `aria-live` on its readout and takes it off, and the chart's own focus puts it on. `opened()`: when the bar its card is open on begins, or `undefined` |
 | `stats-page.js`, `settled()` | — | where the move ended as the page was painted, `others.readOut()` beside `card.slide()` |
-| `stats-panel-view.js`, `chartPanel()` | the test `name !== pointed` in `point()`; `place()`, `say()`, `told` as `pointed ?? usual`, the `read()` it returns, the kind's `usual`, and `if (place() === -1) say(null)` in `paint()` | the kind's `told(chart, pointed)`, which answers the place, its words and where it is in the drawing. `readOut()` alone decides the place, the ring and the words, and keeps the place; `told()` returns it. `lost` (the read did not come), set by `dim(lost)` and `trouble()` and cleared by `paint()` and `dim()`; both read out, on every chart, the ones drawn from the total included, with the keyboard or without. `readOut()` is returned too, and does nothing while the chart is hidden. `paint()` keeps the bar pointed at where the keyboard is on the chart, or on the sentence that stood in its place, or the bar is the kind's `kept()` |
+| `stats-panel-view.js`, `chartPanel()` | the test `name !== pointed` in `point()`; `place()`, `say()`, `told` as `pointed ?? usual`, the `read()` it returns, the kind's `usual`, and `if (place() === -1) say(null)` in `paint()` | the kind's `told(chart, pointed)`, which answers the place, its words and where it is in the drawing. `readOut()` alone decides the place, the ring and the words, and keeps the place; `told()` returns it. `lost` (the read did not come), set by `dim(lost)` and `trouble()` and cleared by `dim()` and by `paint()`, unless a later view has failed since (`paint(next, gone)`); both read out, on every chart, the ones drawn from the total included, with the keyboard or without. `readOut()` is returned too, and does nothing while the chart is hidden. `paint()` keeps the bar pointed at where the keyboard is on the chart, or on the sentence that stood in its place, or the bar is the kind's `kept()` |
 | `stats-panels.js` | `usual` in both kinds | `OVER_TIME.told` from the main card's `bar()`, `HOURS.told` from its own grid; `otherCharts()` is given the main card; each chart's focus and blur call `speak()`; `dim()` passes `true` for a view that did not come; `OVER_TIME.kept` is the main card's `opened()`; `readOut()` tells each chart over time to read out |
 | `stats-measures.js` | `newest()`, and `at ?? newest` in `panelReadout()` | — |
 
@@ -1508,14 +1509,17 @@ elements the served page marks so. Each test is seen red on a copy with its defe
 | new: a chart tells its bar again where a move ends as it began | a range pressed with a breakdown's answer held back; the main chart dragged more than a screen away and held, the answer let in, the chart dragged back and let go | *Helpers by type* tells the newest bar with its figures | red: the readout stays on the newest bar of the drawing throughout, so the route is not met. The test first asserts that the answer came while the window was away |
 | new: a bar whose card is open stays the chart's | *Helpers by type*, its answer held back: Shift with ← and Enter in one step, the answer let in | the card's bar is told and ringed on the chart while the card is open | red: no ring |
 | `test_a_chart_that_goes_from_under_the_keyboard_leaves_it_on_the_sentence_in_its_place`, more | *Helpers by type*: ←, a wheel to a range without helpers, a wheel back | the bar ← chose is told and ringed again | red: the newest bar is told |
+| new: an answer for the view before one that failed is drawn as the old view it is | *Helpers by type*, its answer held back: Shift with ←; Shift with ← three times in one step, the view's read failing; the answer let in; *retry* over the main chart | *not loaded* before the answer and after it, the chart dimmed and nothing written; its figures after *retry* | red: undimmed |
+| new: Escape from a card whose chart has gone leaves the keyboard on the sentence | *Helpers by type*, its answer held back: Shift with ←, Enter, an answer with no helper let in, Escape | the keyboard is on the sentence | red: on nothing |
 | new: a read that fails on a page with no chart leaves it standing | a range pressed with a breakdown's read held back, *none* in the filter, the read let in as a failure | the page stands, *No agent is chosen.* | green: a guard |
 
 The planted defects, one for each: the key handler keeps a bar of its own; `pointAt()` points before the
 window moves; a bar is matched by its beginning alone; the main chart's readout stays live; `point()` keeps
 its test; `settled()` leaves the smaller charts; `paint()` forgets the bar whose card is open; `trouble()` and
 `dim(true)` do not read out (for *not loaded*); `movable` does not ask for the bar's number (for 4b); `bar()` reads its chart without asking whether there is one.
-Four more: a zoom by a key leaves the readout behind; the ring stands wherever a bar was pointed at; the main
-chart's own focus does not make its readout live; and a chart forgets its bar while its sentence stands.
+Six more: a view that failed is taken for one on its way once an older answer is drawn; the card gives the
+keyboard back to a hidden chart; a zoom by a key leaves the readout behind; the ring stands wherever a bar was
+pointed at; the main chart's own focus does not make its readout live; and a chart forgets its bar while its sentence stands.
 
 **Cost.** No request and no drawing is added. A key press on a smaller chart adds one search of the
 buckets held for the one that begins at a time (`numberOf()`, where `numberAt()` searched them before), one

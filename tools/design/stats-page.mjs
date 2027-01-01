@@ -93,8 +93,8 @@ export const statsPlants = ([upright, side]) => {
     'stats-finger': [css, '    touch-action: pan-y;\n    cursor: grab;', '    touch-action: none;\n    cursor: grab;', [upright, side]],
     'stats-finger auto': [css, '    touch-action: pan-y;\n    cursor: grab;', '    touch-action: auto;\n    cursor: grab;', [upright, side]],
     'stats-one': ['js/stats/stats-sheet.js', '            if (narrow.matches) {\n                filter.open = false;\n            }\n', '', [upright]],
-    'stats-keys stop': ['js/stats/stats-moves.js', 'others.timed.forEach(bucketKeys);', 'others.timed.slice(1).forEach(bucketKeys);'],
-    'stats-keys': ['js/stats/stats-moves.js', 'step: (by) => pointAt(pointedAt() + by),', 'step: (by) => on.svg === chart && pointAt(pointedAt() + by),'],
+    'stats-keys stop': ['js/stats/stats-moves.js', 'others.timed.forEach(', 'others.timed.slice(1).forEach('],
+    'stats-keys': ['js/stats/stats-moves.js', 'step: (by) => pointAt(number() + by),', 'step: (by) => on.svg === chart && pointAt(number() + by),'],
     'stats-keys sight': ['js/stats/stats-card.js', "            el('plot').scrollIntoView({ block: 'nearest' });\n", ''],
     'stats-turned': ['js/stats/stats-sheet.js', "    [narrow, short].forEach((size) => size.addEventListener('change', shutCard));\n", '', [upright, side]],
   };

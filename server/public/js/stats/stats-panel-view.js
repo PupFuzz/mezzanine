@@ -278,22 +278,24 @@ export function chartPanel(box, window, title, { draw, table, places, told: told
         told: () => told,
         point,
         readOut,
-        focus: (options) => svg.focus(options),
+        /** Gives the chart the keyboard, or the sentence that stands in its place. */
+        focus: (options) => (drawn.hidden ? said : svg).focus(options),
         /** The place before or after the one told, and the first or the last. */
         step: (by) => point(places(chart)[Math.min(places(chart).length - 1, Math.max(0, places(chart).indexOf(told) + by))]),
         end: (which) => point(places(chart).at(-which)),
-        paint(next) {
+        /** What its answer makes of it. It stays dimmed where that is `gone`: the page has asked for another view since, which did not come. */
+        paint(next, gone = false) {
             const on = doc.activeElement;
 
             chart = next;
             pointed = on === svg || on === said || pointed === kept() ? pointed : null;
-            lost = false;
+            lost = gone;
             canvas.forget();
             sayIn(said, next.none ?? next.said);
             sayIn(trouble, null);
             retry.hidden = true;
             drawn.hidden = next.none !== null;
-            [said, drawn].forEach((node) => node.classList.remove('dimmed'));
+            [said, drawn].forEach((node) => node.classList.toggle('dimmed', gone));
 
             if (next.none === null) {
                 legend.replaceChildren(...next.unit === undefined ? [] : legendOf(doc, next));
