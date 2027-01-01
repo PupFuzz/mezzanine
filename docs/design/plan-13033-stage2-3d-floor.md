@@ -2251,8 +2251,9 @@ So this section adds the fade and nothing else. No wire field, no animation row,
 ### 17.2 The rule
 
 **On the 3-D floor a `fold_lag` desk's art keeps § 12's *Fold-lag fade* share of its colour and takes the rest from the
-floor's boards — the same mix a dimmed desk is drawn with, multiplied into the same figure — and is never
-see-through.** What the 2-D layout treats as a fact (the screen's face, the words, the helpers) is drawn as if the badge
+floor's boards — the same mix a dimmed desk is drawn with, multiplied into the same figure. Its furniture, its body and
+its strap are never see-through; a prop drawn as a label (the pennant, a work act's prop, the in-tray, the padlock) and
+the marks over the body's head are page elements and take the share as their opacity.** What the 2-D layout treats as a fact (the screen's face, the words, the helpers) is drawn as if the badge
 were not there.
 
 **Why a mix toward the floor and not transparency.** The rule for a faded desk in 3-D is already recorded, with its
@@ -2298,13 +2299,14 @@ the 2-D floor composites, and the saturation is untouched.
 |---|---|---|
 | the desk, its chair, the monitor's frame, the desk props (the lamp), the side table's couches, F14's placeholder blocks | `furniture-placements.js` `atDesk()` → `furniture.js` `instanced()` | `atDesk()` adds `art_fade: desk.art_fade`; `instanced()` calls `lightAttribute(atDesks.map((p) => lightOf(p.lighting, p.art_fade)))`. The rebuild signature is `JSON.stringify` of the placements, so a badge that comes or goes stands the furniture again with no further code |
 | the sitter's body and face | `body-paint.js` → `creature-paint.js` `light` | the sitter's spec gains `art_fade: d.art_fade`; `place()` calls `c.light(s.lighting, s.art_fade)`. An intern's and a walker's spec carry none |
-| the strap's band | `desk-straps.js` | each strap wears its own material: the shared one cloned (same texture) and treated by a `deskLight()` of its own, `set(desk.lighting, desk.art_fade)` on every `stand()`; disposed with its mesh. The header's *"IT CARRIES NO DESK LIGHTING"* is replaced — a stalled desk is lit in full, and a lagging one is faded |
+| the sleeper's z's and the `!` / `?` marker over the sitter's head | `body-paint.js` `markBody()` | the `.floor3d-mark` element's `style.opacity` is `b.spec.art_fade` (the empty string at 1), written on every call, so it multiplies with each glyph's own level opacity (`mezzanine.css`'s `.floor3d-glyph[data-level]`). The 2-D floor draws the marks inside the character's image, which is in the faded run; here they are page elements that read no lighting, and a lagging desk's still lights them at level 3 (`clip-clock.js`), the lamp colour with a halo — the brightest thing on a desk meant to read as stale (seat ruling, 2026-12-31: they fade with the body) |
+| the strap's band | `desk-straps.js` | each strap wears its own material: the shared one cloned (same texture) and treated by a `deskLight()` of its own, `set(desk.lighting, desk.art_fade)` on every `stand()`; disposed with its mesh; `inspect()` also returns each strap's `light` (its `deskLight().read()`). The header's *"IT CARRIES NO DESK LIGHTING"* is replaced — a stalled desk is lit in full, and a lagging one is faded |
 | the pennant, a work act's prop, the in-tray, the strap's padlock | `floor-labels.js` `light()` | `light(entry.element, desk.lighting, desk.art_fade)` → `lightOf(lighting, artFade)`. These are page elements over the canvas, whose opacity is how § 14.6 already draws them under a dimmed desk |
 | the lamp's pool on the desk top, after dark | `shade-rects.js` `deskGlows()` | the `lamp` glow's strength is also multiplied by `d.art_fade`; the `screen` glow's is not |
 | **Left as they are, deliberately** | | |
 | the screen's face and its glow | `desk-screens.js`, `deskGlows()` | § 7.4 names the monitor's screen among the facts drawn outside the fade. It stays as lit as the desk's lighting makes it, on a faded frame |
 | the name, chip, facts (the lag line and badge among them), status and bubble labels | `floor-labels.js` | facts; full light. For the fade this is the rule, not § 14.6's open gap about dimming |
-| the helpers on the couch, their laptops | `body-paint.js` | the 2-D layout pushes each `stool` after its fade loop and `painter-probe.mjs`'s `FADED_ART` leaves it out, so a helper is a fact on both floors. Its motion already stops (`interns_held`'s `permitted`). Open question 2 |
+| the helpers on the couch, their laptops | `body-paint.js` | the 2-D layout pushes each `stool` after its fade loop and `painter-probe.mjs`'s `FADED_ART` leaves it out, so a helper is a fact on both floors. Its motion already stops (`interns_held`'s `permitted`). Seat ruling, § 17.10 item 2 |
 | a walker, a bird, the finish burst | `body-paint.js`, `transient-paint.js`, the `burst` label | not in the desk's group on either floor; a walker is in full light by § 14.6 |
 | the soft shade under the desk, the couch and the bodies | `ground-shade.js` | no lighting reaches it today (a dimmed desk's shade is unchanged); a faded desk still stands on the floor |
 | the pet | `furniture.js` (`pet-bed`) | a standing piece of the room, at no desk (`FLOOR.md` § 6.8) |
@@ -2321,7 +2323,7 @@ art column equals the facts column.
 | The desk | Lighting | Art, lagging | Screen face and its glow, lagging | What a person sees |
 |---|---|---|---|---|
 | working, thinking, blocked, stalled, unknown | `full` | `[0.5, 1]` | `[1, 1]` | a washed-out desk and character, still, under a lit screen and full-strength words |
-| idle (asleep) | `full` | `[0.5, 1]` | none — the screen is off | a washed-out sleeper; no screen to read |
+| idle (asleep) | `full` | `[0.5, 1]` | none — the screen is off | a washed-out sleeper under washed-out z's; no screen to read |
 | catching up | `desaturated` | `[0.5, 0.3]` | `[1, 0.3]` | grey and washed out |
 | stale; reporting disabled; a seat the page cannot confirm; an unrecognised state | `dimmed` | `[0.36, 1]` | `[0.72, 1]` (off when disabled) | fainter than either alone; stale and unconfirmed draw the empty chair |
 | offline | `dark` | `[0.225, 1]` | `[0.45, 1]` | the empty chair and desk nearly the floor's colour; the words say why |
@@ -2330,8 +2332,9 @@ art column equals the facts column.
 | night | any | the same figures; the floor's colour is the night's (`showFloor()` on every paint), the lamp's shade and its pool at the art's share | the screen glows as its lighting alone says | a lit screen over a quiet desk |
 | reduced motion | any | unchanged | unchanged | the fade is not motion; it arrives and leaves as a cut on both floors |
 
-Whether the server ever sends `fold_lag` on a `stale` or `offline` seat was not established; the desk model does not
-exclude it (`lagged` is read from the badges alone), so the rows are defined rather than defended.
+The server can send `fold_lag` on a `stale` or `offline` seat: `server/app/Fold/Badges.php`'s `serverFor()` raises the
+badge on the lag alone, whatever the link state, and the desk model reads `lagged` from the badges alone. So the
+`dimmed` and `dark` rows are reachable, and acceptance reads them (A2 to A4 run every member).
 
 ### 17.5 Cost
 
@@ -2342,7 +2345,8 @@ strap shares it. The per-frame work is unchanged: the furniture's attribute is r
 which a badge does once.
 
 Checked by: `tools/design/floor3d.browser.mjs`'s `budget` row staying green with **no bound in `BUDGET` moved**; and the
-new `lag` row (§ 17.6, B3) reading every term's calls equal between the badged and the unbadged load. § 6's main-thread
+new `lag` row (§ 17.6, B3 and B6) reading every term's calls equal between the badged and the unbadged load, on the
+degraded floor and on the strapped one. § 6's main-thread
 figure is printed by the budget row and is not asserted; the builder records it before and after in the PR's review
 round.
 
@@ -2361,22 +2365,39 @@ from the badge is `TheNewDeskKeepsEveryLeafTest`'s, unchanged.
 | A4 | `shader` leg: the `twoD()` reference gains the inner opacity — `floor + fade · artFade · (saturated − floor)` — and the shipped statement under `lightOf(l, f)` equals it for every member | the same plant as A2, and the existing *toward black* plant |
 
 **B. `tools/design/floor3d.browser.mjs`, a new `lag` row** (a real page; under the heavy lock). The run is `degraded()`'s
-floor with one `full`-lit working seat's snapshot given `badges: ['fold_lag']` and `derivation.fold_lag_ms: 117000`
-(`fx-degraded`'s figures), loaded twice at the same camera: badged, and not.
+floor **without its `away` and `home` messages, the heartbeats kept**: the seat `degraded()` leaves lit and working is
+`DARK.seat`, which those messages take offline at 90 s and back at 130 s, and on a loaded host a slow run would read an
+empty chair at `[0.225, 1]`. That seat's snapshot object is given `badges: ['fold_lag']` and
+`derivation.fold_lag_ms: 117000` (`fx-degraded`'s figures) by `Object.assign`, as `degraded()` sets its own seats. Each
+check loads the page twice at the same camera, badged and not. **B1 to B3 and B5 run under `media: REDUCE`**, as the `lighting`
+row does (B5 so that both loads draw the z's as their still, at one level); **B4 runs with `media: []`**, because under reduced motion `wire/animation-set.js`'s `motionOf()` answers no
+motion whatever the badge says and B4's plant could not red. B5 gives the seat `render_state: 'idle'` in both loads (that this alone seats a sleeper in the fixture was not run for
+this design; B5's CONTROL says so if it does not); B6
+runs on `strapped()`, its stuck seat badged.
 
 | # | Holds | Planted defect |
 |---|---|---|
 | B1 | the badged desk's furniture and its sitter read `[0.5, 1]` (`inspect().lit`, `.clock`), its screen `[1, 1]`; every other desk as the `lighting` row reads it | `body-paint.js`: `c.light(s.lighting)`; and, separately, `desk-screens.js`: `s.light.set(desk.lighting, desk.art_fade)` |
 | B2 | the badged desk's top, read off the canvas, sits 0.5 of the way from the boards' luminance to its unbadged own (the `lighting` row's arithmetic and tolerance) | `desk-light.js`: the `vec2( 1.0, … )` plant the `lighting` row carries |
-| B3 | every term of `inspect().terms` has the same calls in both loads | `desk-straps.js`: a second mesh added for a desk whose `art_fade` is not 1 (run on `strapped()` with the badge) |
-| B4 | the sitter's clock reads `motion: false` and the facts label holds the lag line | `desk-render.js`: `!lagged &&` removed from `permitted` |
+| B3 | every term of `inspect().terms` has the same calls in both loads | `desk-straps.js`: a second mesh added for a desk whose `art_fade` is not 1, seen red on B6's strapped loads (this floor has no strap) |
+| B4 | with motion allowed: the badged sitter's clock reads `motion: false` and the facts label holds the lag line; CONTROL: the unbadged load reads `motion: true` for the same seat | `desk-render.js`: `!lagged &&` removed from `permitted` |
+| B5 | the sleeper's `.floor3d-mark` has a computed opacity of 0.5 badged and 1 unbadged, its glyphs' levels the same in both; CONTROL: the mark is there in both loads | `body-paint.js`: the line that writes the mark's opacity removed |
+| B6 | the strapped desk's strap reads `[0.5, 1]` badged and `[1, 1]` unbadged (`inspect()`'s strap `light`), and every term's calls are equal in both loads | `desk-straps.js`: `set()` never called; and, for the calls, B3's plant |
+
+**The `lighting` row's own plants.** Its bodies plant replaces the exact text `c.light(s.lighting);`, which this change
+rewrites to `c.light(s.lighting, s.art_fade);`: the plant's text is updated in the same change and seen red again. Its
+furniture plant (`desk: desk.key, lighting: desk.lighting`) and its screens plant (`s.light.set(desk.lighting);`) still
+match if `atDesk()` appends `art_fade` after `lighting` and the screens' line is left alone, as § 17.3 has them.
 
 **C. `tests/Feature/Floor/desk-prop-probe.mjs`** (`ADeskPropIsDrawnTest`): the `light` comparison is run with the badge
-up as well, the 2-D figure being the group's opacity times the `g.fold-lag`'s; the docblock's *"§ 7.4's fold-lag fade is
-not covered"* is removed. Plant: `floor-labels.js` `light()` ignoring its third argument.
+up as well, the 2-D figure being the group's opacity times the `g.fold-lag`'s. The desk the probe builds by hand for
+`labels.sync()` (`labelled()`) is given `art_fade`, or the 3-D half reads an unfaded prop. The sentence *"§ 7.4's
+fold-lag fade is not covered"* is in `ADeskPropIsDrawnTest.php`, over `lightDefects()`, and is removed there. Plant:
+`floor-labels.js` `light()` ignoring its third argument.
 
 **D. `tests/Feature/Floor/glow-probe.mjs`** (`TheThreeDFloorGlowsAfterDarkTest`): a lagging desk's `lamp` glow is 0.5 of
-its unbadged strength and its `screen` glow equal. Plant: the multiplication dropped; and, separately, applied to both
+its unbadged strength and its `screen` glow equal; the probe takes a lagging desk by adding `art_fade` to the
+overrides it already spreads over each world desk. Plant: the multiplication dropped; and, separately, applied to both
 kinds.
 
 Each plant is seen red once and removed; an empty reading is a CONTROL defect, never a pass.
@@ -2388,7 +2409,7 @@ and linked from the card:
 
 1. 2-D and 3-D side by side, by day — before the change and after (four pictures; the 2-D pair is identical and says so).
 2. 2-D and 3-D side by side, at night, after — the lit screen over the faded desk, the lamp's pool.
-3. 3-D, by day, after: a lagging desk beside an **offline** desk — the pair open question 1 is judged on.
+3. 3-D, by day, after: a lagging desk beside an **offline** desk — the pair § 17.10 item 1 is judged on.
 4. 3-D, by day, after: a lagging desk with helpers on its couch, and one with a pennant.
 
 The 3-D pictures are the `lag` row's `--out` files; the 2-D ones `tools/design/floor-fixture.browser.mjs`'s. How each
@@ -2397,16 +2418,20 @@ tool is put in the night phase was not read for this design; the night-glow row 
 ### 17.8 `FLOOR.md`, changed in the same pull request
 
 - **§ 7.4 item 1**, after *"drawn semi-transparent, at § 12's Fold-lag fade"*: *"— on the 2-D floor an opacity; on the
-  3-D floor the same share of its colour kept and the rest taken from the floor's boards, never see-through, since a
-  3-D desk stands in front of a wall and other furniture (`docs/design/plan-13033-stage2-3d-floor.md` § 17)"*. In the
+  3-D floor the same share of its colour kept and the rest taken from the floor's boards — its furniture, its body and
+  its strap never see-through, since a 3-D desk stands in front of a wall and other furniture, while a prop drawn as a
+  label and the marks over the body's head take the share as their opacity
+  (`docs/design/plan-13033-stage2-3d-floor.md` § 17)"*. In the
   same item, *"is drawn see-through rather than as a confident pose"* becomes *"is drawn faded rather than as a
   confident pose"*.
-- **§ 12, the *Fold-lag fade* row**: the value reads *"**0.5** — the opacity of the art of a desk badged `fold_lag` on
-  the 2-D floor, and on the 3-D floor the share of its colour the art keeps against the floor's boards, multiplied into
-  its lighting's; every fact outside it"*; the source names `floor/floor-world.js`'s `art_fade`, `floor3d/desk-light.js`'s
+- **§ 12, the *Fold-lag fade* row**: the value reads *"**0.5** opacity of the art of a desk badged `fold_lag` on the
+  2-D floor; on the 3-D floor, the share of its colour the art keeps against the floor's boards, multiplied into its
+  lighting's; every fact outside it"*. It must still open `**0.5** opacity`: `TheNewDeskKeepsEveryLeafTest`'s
+  `foldLagFadeRow()` reads the figure by that pattern, and that test stays as it is. The source names `floor/floor-world.js`'s `art_fade`, `floor3d/desk-light.js`'s
   `lightOf()` and `TheThreeDFloorDimsADegradedDeskTest`.
-- **§ 13, the next free row** (read it from `dev` at build time): *the 3-D floor fades a desk toward the floor's colour
-  and never makes it see-through — a dimmed desk (card#13527, card#15107) and a lagging one alike.* Alternative:
+- **§ 13, the next free row** (read it from `dev` at build time): *the 3-D floor fades a desk toward the floor's
+  colour — a dimmed desk (card#13527, card#15107) and a lagging one alike; its furniture, its body and its strap are
+  never see-through, and a prop drawn as a label takes the share as its opacity.* Alternative:
   transparency. Why: § 17.2. Cost if wrong: one statement in `desk-light.js` and the strap's material. This row is the
   first place `FLOOR.md` states the 3-D dimming rule at all.
 - **Appendix B, the next free row**: the build record.
@@ -2420,7 +2445,7 @@ tool is put in the night phase was not read for this design; the night-glow row 
 
 - **It reads as offline.** `[0.5, 1]` is close to `dark`'s `[0.45, 1]`. What tells them apart in 3-D is not the
   furniture: a lagging desk keeps its character and a fully lit screen, and an offline desk draws the empty chair and a
-  dimmed screen. If picture 3 does not read, open question 1 is the fix, not a second treatment.
+  dimmed screen. If picture 3 does not read, the figure is what moves (§ 17.10 item 1), not a second treatment.
 - **A faded body on a faded chair loses its outline.** Both are mixed toward one colour, so their contrast halves. Not
   defended by a check; pictures 1 and 4 are the reading.
 - **The layout fades some art element and not others.** `art_fade` reads the first element that carries an opacity. The
@@ -2431,13 +2456,14 @@ tool is put in the night phase was not read for this design; the night-glow row 
 - **Not defended:** a fade tween (a cut on both floors; a tween would be a § 6.2 row); `fold_lag` on a dark desk looking
   nearly absent (the 2-D floor draws the same 0.225).
 
-### 17.10 Open questions — what a person should see
+### 17.10 What a person should see — two seat rulings, 2026-12-31
 
-1. **How strong is the fade in 3-D?** *Recommended: the same 0.5, one figure in § 12 for both floors*, judged on
-   picture 3. The alternative is a 3-D figure of its own (0.6, say): further from offline's 0.45, at the price of a
-   second number and of the two floors disagreeing about how faded "behind" is.
-2. **Do the helpers on a lagging desk's couch fade with it?** Today, on the 2-D floor, they do not — the couch fades and
-   the helpers on it stay solid, because a helper is laid as a fact. *Recommended: keep that on both floors in this
-   change*, so the 3-D floor adds no rule of its own. If solid helpers on a faded couch read wrong in picture 4, the
-   change is to § 7.4's list and the 2-D layout first, and the 3-D floor follows by passing `art_fade` to an intern's
-   spec — one line.
+Both were put as open questions with a recommendation, and the seat ruled as recommended; each is reversible.
+
+1. **The fade is 0.5 on both floors**, one figure in § 12, judged on picture 3 (a lagging desk beside an offline one).
+   A 3-D figure of its own would sit further from offline's 0.45 at the price of a second number and of the two floors
+   disagreeing about how faded "behind" is.
+2. **The helpers on a lagging desk's couch do not fade**, on either floor: the 2-D layout lays a helper as a fact, and
+   the 3-D floor adds no rule of its own. If solid helpers on a faded couch read wrong in picture 4, the change is to
+   `FLOOR.md` § 7.4's list and the 2-D layout first; the 3-D floor follows by passing `art_fade` to an intern's spec.
+3. **The marks over the head fade with the body**, as the 2-D floor draws them (§ 17.3).
