@@ -1,1 +1,0 @@
-- **card#13033** — **The 3-D floor fits the window again when a phone is turned or the window changes size, as long as you have not moved the view.** A view you have turned, moved, zoomed or raised, or that went to a desk, stays where you put it, and pressing *Fit the floor* makes the view follow the window again. The flat floor and the lobby already worked this way.

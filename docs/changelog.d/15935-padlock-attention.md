@@ -1,1 +1,0 @@
-- **card#15935** — **Drawings of how the account padlock could catch the eye are in `docs/design/ux-preview/08-padlock-attention.html`.** The page shows a small padlock and the proposals at desk size, enlarged and at whole-room size, in both shipped room themes, with a recommendation and the questions the choice settles. Proposal 4, the strap, was chosen from it.
