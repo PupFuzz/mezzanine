@@ -69,7 +69,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.15';
+const REPORTER_VERSION = '0.11.16';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
@@ -2311,12 +2311,13 @@ function breakStaleWriteLock(lock) {
   return true;
 }
 
-/* Create the lock, holding this process's pid, or throw and leave no lock: one whose pid could not be written names
- * no holder, so every other writer of the seat would wait it out until it was old enough to break. */
-function createWriteLock(lock) {
+/* Create a lock file holding `body`, which names this process, or throw and leave no lock: one whose body could not
+ * be written names no holder, so every other process that wants it would wait it out until it was old enough to break.
+ * The seat write lock and `flusher.lock` are both made here. */
+function createLock(lock, body) {
   const fd = fs.openSync(lock, 'wx');
   try {
-    try { fs.writeSync(fd, String(process.pid)); } finally { fs.closeSync(fd); }
+    try { writeRest(fd, { buf: Buffer.from(body, 'utf8'), off: 0 }); } finally { fs.closeSync(fd); }
   } catch (e) {
     fs.rmSync(lock, { force: true });
     throw e;
@@ -2329,7 +2330,7 @@ function acquireWriteLock(spool) {
   let madeDir = false;
   for (;;) {
     try {
-      createWriteLock(lock);
+      createLock(lock, String(process.pid));
       return true;
     } catch (e) {
       // A spool not yet created is a seat's first write, and `appendLine` would create it: so
@@ -4152,8 +4153,7 @@ function acquireLock(spool, state) {
     [LOCK_BEGAN_AT_KEY]: rfc3339(Math.floor(now() - process.uptime() * 1000)) });
   ensureDir(spool);
   const tryCreate = () => {
-    try { const fd = fs.openSync(lock, 'wx'); fs.writeSync(fd, Buffer.from(body, 'utf8')); fs.closeSync(fd); return true; }
-    catch (e) { return false; }
+    try { createLock(lock, body); return true; } catch (e) { return false; }
   };
   if (tryCreate()) return true;
   let st;
@@ -5329,6 +5329,23 @@ function buildLanes(seat) {
  * OWNERSHIP IS THE SEAT'S: a lane that finds another owner stops EVERY loop, and the process exits as § 2.3
  * says, because the new owner runs every lane. */
 async function flusherMain() {
+  let running = true;
+  /* THE LOOPS' SLEEP ENDS EARLY WHEN THE PROCESS STOPS. Several loops share this process, and a stop —
+   * a signal, or ownership lost in any lane — must not wait out another loop's K.FLUSH_MS before the
+   * process can exit: an ex-owner lingering 10 s holds nothing, but it is 10 s in which § 2.3's exit has
+   * not happened. */
+  const sleepers = new Set();
+  const nap = (ms) => new Promise((resolve) => {
+    const done = () => { clearTimeout(t); sleepers.delete(done); resolve(); };
+    const t = setTimeout(done, ms);
+    sleepers.add(done);
+  });
+  const halt = () => { running = false; for (const done of [...sleepers]) done(); };
+  /* LISTENED FOR BEFORE THE LOCK IS TAKEN: a signal with no listener ends the process where it stands, and a lock it
+   * left would hold every new flusher off for K.LOCK_STALE_MS. One that lands during the start is acted on once the
+   * start is done: no pass runs, and the exit below releases the lock. */
+  process.on('SIGTERM', halt); process.on('SIGINT', halt);
+
   const seat = claimSeat();
   if (seat === null) return;
   const { config, cp, spool, state, atStart, allErrors } = seat;
@@ -5356,20 +5373,8 @@ async function flusherMain() {
   if (declaration.malformed !== null) logLine(spool, 'flusher', 'protocol_agent_name is not a valid declaration (§ 3.1) — heartbeating as undeclared; `selftest` names the value');
   if (declaration.board.malformed !== null) logLine(spool, 'flusher', `the board declaration is malformed at ${declaration.board.malformed} (§ 3.1) — heartbeating board_user_id null; \`selftest\` names the key`);
 
-  let running = true, lostCounted = false;
+  let lostCounted = false;
   const onePass = !!process.env.FLEET_REPORTER_ONE_PASS;
-  /* THE LOOPS' SLEEP ENDS EARLY WHEN THE PROCESS STOPS. Several loops share this process, and a stop —
-   * a signal, or ownership lost in any lane — must not wait out another loop's K.FLUSH_MS before the
-   * process can exit: an ex-owner lingering 10 s holds nothing, but it is 10 s in which § 2.3's exit has
-   * not happened. */
-  const sleepers = new Set();
-  const nap = (ms) => new Promise((resolve) => {
-    const done = () => { clearTimeout(t); sleepers.delete(done); resolve(); };
-    const t = setTimeout(done, ms);
-    sleepers.add(done);
-  });
-  const halt = () => { running = false; for (const done of [...sleepers]) done(); };
-  process.on('SIGTERM', halt); process.on('SIGINT', halt);
   const lost = (e) => {
     /* § 2.3 — another flusher owns the seat: stop every loop, send nothing, write nothing, exit 0. The
      * count reaches the heartbeat through the counter sink at exit, never through state.json, which is
