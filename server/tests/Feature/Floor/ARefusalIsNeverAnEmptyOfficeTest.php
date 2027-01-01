@@ -35,6 +35,33 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
         $this->assertSame([], $this->storeDefects('refusal_503_warm', true));
     }
 
+    /**
+     * A web server in front of the application answers a `503` with a page of its own, which is not JSON and carries no
+     * instant. The connect read and a poll refused that way state the store unavailable and retry when the JSON `503` does.
+     */
+    public function test_green_a_503_that_is_not_json_renders_the_store_statement_and_is_retried(): void
+    {
+        foreach (['refusal_503_cold' => false, 'refusal_503_warm' => true] as $run => $warm) {
+            // Long enough for the backoff's first retry, which the page refuses too.
+            $http = $this->fixture($run)['http'];
+            $http['/api/fleet/snapshot'][count($http['/api/fleet/snapshot']) - 1]['times'] = 2;
+            $pages = $this->refusedWithAPage($run)['http'];
+            $pages['/api/fleet/snapshot'][count($pages['/api/fleet/snapshot']) - 1]['times'] = 2;
+            $json = $this->floorRun($run, null, ['http' => $http, 'until_ms' => 12000]);
+            $page = $this->floorRun($run, null, ['http' => $pages, 'until_ms' => 12000]);
+            $frame = $this->lastFloor($page);
+
+            $this->assertSame('fleet state is unavailable — the store could not be read at not reported', $frame['failure']['statement'], "[{$run}]");
+            $this->assertSame([], $this->keptDefects($frame, $warm, $run));
+            $this->assertSame($json['final']['phase'], $page['final']['phase'], "[{$run}]");
+
+            $reads = $this->requestTimes($page, '/api/fleet/snapshot');
+
+            $this->assertSame($this->requestTimes($json, '/api/fleet/snapshot'), $reads, "[{$run}] the page is not retried when the JSON refusal is");
+            $this->assertGreaterThan($warm ? 3 : 1, count($reads), "[{$run}] the refused read was never retried");
+        }
+    }
+
     public function test_green_a_401_renders_the_sign_in_over_a_dimmed_still_floor_and_closes_the_stream(): void
     {
         $this->assertSame([], $this->signInDefects('refusal_401_cold', false));
