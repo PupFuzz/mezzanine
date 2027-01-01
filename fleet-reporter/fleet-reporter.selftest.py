@@ -6129,7 +6129,8 @@ eq("a live pid on a lock 10 s old — a reused pid, or a holder hung far past an
 
 # A full disk creates a lock file and then refuses the body that goes in it, or takes a part of it. The suite cannot fill
 # a disk, so a preload meets the first write made to the descriptor of the lock `FR_LOCK` names, as `FR_LOCK_THEN` says:
-# `full` refuses it, `cut` takes ten bytes of it, and `stop` lets it land and sends this process a SIGTERM.
+# `full` refuses it, `cut` takes ten bytes of it, and `stop` lets it land and sends this process a SIGTERM. A process
+# it starts is noted in `FR_STARTS` and not run.
 LOCK_FAULT = """'use strict';
 const fs = require('fs'), open = fs.openSync, write = fs.writeSync, then = process.env.FR_LOCK_THEN;
 let lock = null;
@@ -6141,6 +6142,7 @@ fs.writeSync = function (fd, b, ...rest) {
   if (then === 'stop') { const n = write.call(fs, fd, b, ...rest); process.kill(process.pid, 'SIGTERM'); return n; }
   throw Object.assign(new Error('simulated'), { code: 'ENOSPC' });
 };
+require('child_process').spawn = (file, args) => { fs.appendFileSync(process.env.FR_STARTS, args[1] + '\\n'); return { unref() {} }; };
 """
 lock_fault_js = TMP / "lock-fault.cjs"
 lock_fault_js.write_text(LOCK_FAULT, encoding="utf-8")
@@ -6149,10 +6151,10 @@ lock_fault_js.write_text(LOCK_FAULT, encoding="utf-8")
 def lock_fault(s: Seat, lock: str, then: str) -> dict:
     """The environment under which this seat's process meets `then` at its write to `lock`."""
     return {"NODE_OPTIONS": s.env(freeze=False)["NODE_OPTIONS"] + f' --require "{lock_fault_js.as_posix()}"',
-            "FR_LOCK": lock, "FR_LOCK_THEN": then}
+            "FR_LOCK": lock, "FR_LOCK_THEN": then, "FR_STARTS": s.root / "starts"}
 
 
-LEAVES_LOCK = plant(("    fs.rmSync(lock, { force: true });\n", ""))
+LEAVES_LOCK = plant(("    if (!keepUnwritten) fs.rmSync(lock, { force: true });\n", ""))
 
 
 def lock_refused(name: str, reporter: Path = REPORTER) -> dict:
@@ -6190,11 +6192,37 @@ def flusher_start(name: str, then: str, reporter: Path = REPORTER) -> dict:
     return {"first": (first.returncode, first.stdout, first.stderr), "lock left": left, "next start runs": owner() != before}
 
 
+def full_disk_starts(name: str, reporter: Path = REPORTER) -> dict:
+    """A flusher that cannot write its lock, then hooks that can write none either: how many of three hooks start a
+    flusher, and how many of one more does once the lock the first left, if it left one, is past K.LOCK_STALE_MS."""
+    s = seat(name, ingest=DEAD)
+    lock, starts = s.spool / "flusher.lock", s.root / "starts"
+    lock.unlink(missing_ok=True)
+    fault = lock_fault(s, "flusher.lock", "full")
+    subprocess.run(["node", str(reporter), "flusher"], capture_output=True, cwd=str(HERE), check=True,
+                   env=s.env(freeze=False, FLEET_REPORTER_ONE_PASS="1", **fault), timeout=TestClock.HANG_S)
+
+    def started(hooks: int) -> int:
+        starts.write_text("", encoding="utf-8")
+        for i in range(hooks):
+            hook(s, "PreToolUse", pre(tuid=f"fd_{i}"), reporter=reporter, freeze=False, **fault)
+        return starts.read_text(encoding="utf-8").splitlines().count("flusher")
+
+    young = started(3)
+    if lock.exists():
+        aged = time.time() - 91
+        os.utime(lock, (aged, aged))
+    return {"while the lock is young": young, "once it is stale": started(1)}
+
+
+LIMITED = {"while the lock is young": 0, "once it is stale": 1}
+eq("on a full disk the lock a flusher could not write stays, so the seat's hooks start one flusher per 90 s", LIMITED,
+   full_disk_starts("flusher-lock-full"))
+eq("RED: a flusher that removes the lock it could not write has every hook start another",
+   {**LIMITED, "while the lock is young": 3},
+   full_disk_starts("flusher-lock-full-red", plant(("createLock(lock, body, true)", "createLock(lock, body)"))))
+
 STARTED = {"first": (0, "", ""), "lock left": False, "next start runs": True}
-eq("a flusher whose lock cannot be written leaves none, so the next flusher starts at once", STARTED,
-   flusher_start("flusher-lock-full", "full"))
-eq("RED: a flusher that leaves its empty lock behind holds the next one off",
-   {**STARTED, "lock left": True, "next start runs": False}, flusher_start("flusher-lock-full-red", "full", LEAVES_LOCK))
 eq("a flusher whose lock the disk takes in two parts writes it whole, and so removes it when it ends", STARTED,
    flusher_start("flusher-lock-cut", "cut"))
 eq("RED: a lock written in one call is cut short, and the flusher that wrote it does not know it for its own",

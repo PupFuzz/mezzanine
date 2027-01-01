@@ -335,10 +335,10 @@ flusher's process began, before it read its script, by which the installer tells
 site's `state.json` entry, so the lock names none — and its `mtime` is touched on item 2's cadence.
 A flusher that exits removes the lock only while its body still names that flusher's own `pid` and
 `started_at`; a lock that names another flusher is left in place, because removing it lets the next
-hook start a third. Two things keep a start that fails from leaving a lock that names no running flusher, which every
-later start would wait out for 90 s: a flusher that cannot write the lock's body, on a full disk, removes the
-lock and exits, and a flusher listens for `SIGTERM` and `SIGINT` before it takes the lock, so a stop that lands during
-its start ends it through the exit that removes the lock. A starting flusher that loses the create reads the lock: if the `mtime` is newer than 90 s
+hook start a third. A flusher listens for `SIGTERM` and `SIGINT` before it takes the lock, so a stop that lands during
+its start ends it through the exit that removes the lock. A flusher that cannot write the lock's body, on a full disk,
+exits and leaves the lock, empty or cut off: its `mtime` holds the next start off like any other lock's, so a seat on
+a full disk tries a flusher once per 90 s and not once per hook. A starting flusher that loses the create reads the lock: if the `mtime` is newer than 90 s
 it **exits 0 immediately**; if it is older it re-stats, unlinks the lock **only if the `mtime` it
 read is still the one on disk**, and retries the exclusive create exactly once. Losing that retry is
 also an immediate exit 0.

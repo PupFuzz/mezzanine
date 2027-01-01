@@ -2311,15 +2311,15 @@ function breakStaleWriteLock(lock) {
   return true;
 }
 
-/* Create a lock file holding `body`, which names this process, or throw and leave no lock: one whose body could not
- * be written names no holder, so every other process that wants it would wait it out until it was old enough to break.
- * The seat write lock and `flusher.lock` are both made here. */
-function createLock(lock, body) {
+/* Create a lock file holding `body`, which names this process, or throw. A lock whose body could not be written names
+ * no holder, and every other process that wants it waits it out until it is old enough to break: it is removed,
+ * unless `keepUnwritten` says that wait is wanted. The seat write lock and `flusher.lock` are both made here. */
+function createLock(lock, body, keepUnwritten = false) {
   const fd = fs.openSync(lock, 'wx');
   try {
     try { writeRest(fd, { buf: Buffer.from(body, 'utf8'), off: 0 }); } finally { fs.closeSync(fd); }
   } catch (e) {
-    fs.rmSync(lock, { force: true });
+    if (!keepUnwritten) fs.rmSync(lock, { force: true });
     throw e;
   }
 }
@@ -4152,8 +4152,10 @@ function acquireLock(spool, state) {
   const body = JSON.stringify({ pid: process.pid, started_at: state.owner_started_at, ...(ticks === null ? {} : { start_ticks: ticks }),
     [LOCK_BEGAN_AT_KEY]: rfc3339(Math.floor(now() - process.uptime() * 1000)) });
   ensureDir(spool);
+  // A lock the disk has no room for stays, and ages like any other: its mtime is what holds every hook's respawn, so a
+  // seat on a full disk starts a flusher once per K.LOCK_STALE_MS and not once per hook.
   const tryCreate = () => {
-    try { createLock(lock, body); return true; } catch (e) { return false; }
+    try { createLock(lock, body, true); return true; } catch (e) { return false; }
   };
   if (tryCreate()) return true;
   let st;
@@ -5221,7 +5223,7 @@ function claimSeat() {
   const atStart = now();
   const { state, reset, minted } = loadState(spool);
   state.owner_pid = process.pid; state.owner_started_at = rfc3339(atStart); state.started_at = rfc3339(atStart);
-  if (!acquireLock(spool, state)) { logLine(spool, 'flusher', 'another flusher owns the lock; exiting'); return null; }
+  if (!acquireLock(spool, state)) { logLine(spool, 'flusher', 'another flusher owns the lock, or this one could not write it; exiting'); return null; }
   // § 3.1 rules 1–4, decided once at start and persisted by the claim below, before anything is built.
   const startLog = [];
   reconcileSites(state, config, sites, atStart, (m) => startLog.push(m));
