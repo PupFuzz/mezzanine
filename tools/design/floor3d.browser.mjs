@@ -19,6 +19,8 @@
 //                                                      1,400 × 1,000, and a desk's
 //                                                      status beside its sitter from in front of the desk and from
 //                                                      behind it
+//   …--row look --theme <name>                         the look row over the same floor in another theme of the registry, its
+//                                                      pictures named for it (`floor3d-look-<theme>-<phase>…`)
 //   …and --chrome <path> or $CHROME, as every browser tool here.
 //
 // ⛔ THE PAGE IS READ THROUGH ITS OWN INSTRUMENT: `#floor3d-canvas`'s `inspect()` (`floor3d/main.js`) — the camera, the
@@ -61,6 +63,7 @@ const { LOOK, glowLevel, poolShows, wallTrim } = await import(pathToFileURL(join
 const { skyPhase } = await import(pathToFileURL(join(JS, 'floor', 'floor-layout.js')).href);
 const CHARACTERS = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
 const { BUBBLE_SLOTS } = await import(pathToFileURL(join(JS, 'desk', 'task-bubble.js')).href);
+const { HOUSE_THEME, THEMES } = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', 'index.js')).href);
 const REDUCE = [{ name: 'prefers-reduced-motion', value: 'reduce' }];
 /**
  * The face row's patch, a strip along the eyes' line through the face's point: a share of the body's height each side
@@ -155,6 +158,13 @@ const LONG_TASK_MS = 1500;
  *  civil hour, and the page's `Date` is the run's (`served-pages.mjs`: `floor.local_hours:local_minutes` on 2026-08-23,
  *  in UTC), so the hour is set in the run and the page opened in UTC; nothing reads the host's clock. */
 const atHour = (run, hour) => ({ ...run, floor: { ...run.floor, local_hours: hour, local_minutes: 0 } });
+
+/** `run` with every floor of the building's layout naming `theme`, as an installer's layout names one (`floor/floor-theme.js`). */
+const inTheme = (run, theme) => {
+  const themed = structuredClone(run);
+  for (const { body } of themed.http['/api/building']) for (const floor of body.layout.floors) floor.theme = theme;
+  return themed;
+};
 
 /** For a picture only: the camera's target moved to a desk (its name focused) and the eye zoomed in `notches` steps. */
 const closeUp = async (p, key, notches) => {
@@ -1643,10 +1653,13 @@ const ROWS = {
     ],
     async run(chrome, c) {
       const d = [];
-      const facts = {};
+      const asked = argOf('--theme');
+      const theme = asked ?? HOUSE_THEME;
+      const named = asked === null ? '' : `${asked}-`;
+      const facts = { theme };
       for (const hour of [23, 12]) {
         const phase = skyPhase(hour);
-        const p = await open(chrome, { ...c, run: atHour(c.run, hour) }, { w: 1400, h: 1000, timezone: 'UTC' });
+        const p = await open(chrome, { ...c, run: atHour(asked === null ? c.run : inTheme(c.run, asked), hour) }, { w: 1400, h: 1000, timezone: 'UTC' });
         if (p.failed) return { defects: [p.failed], facts };
         try {
           await sleep(4000);
@@ -1655,6 +1668,7 @@ const ROWS = {
           const want = LOOK.phases[phase];
           const pop = k.population;
           facts[phase] = { phase: k.phase, hemi: k.hemi, sun: k.sun, pixelRatio: k.pixelRatio, shade: k.shade, population: pop };
+          if (i.ink.theme !== theme) d.push(`${phase}: the floor is furnished in the ${i.ink.theme} theme, not ${theme}`);
           if (k.phase !== phase) d.push(`at ${hour}:00 the light is in the ${k.phase} phase, not ${phase}`);
           if (k.hemi.sky !== want.sky || k.sun.colour !== want.sun) d.push(`${phase}: the hemisphere's sky ${k.hemi.sky} and the sun ${k.sun.colour} — not ${want.sky} and ${want.sun}`);
           if (k.hemi.ground !== LOOK.hemi.ground || Math.abs(k.hemi.intensity + k.sun.intensity - Math.PI) > 1e-2) d.push(`${phase}: the hemisphere's ground ${k.hemi.ground} at ${k.hemi.intensity} and the sun at ${k.sun.intensity} — not ${LOOK.hemi.ground}, summing to π`);
@@ -1693,14 +1707,14 @@ const ROWS = {
           if (corners[0].every((v, j) => Math.abs(v - corners[1][j]) <= 2)) d.push(`${phase}: the stage's top and bottom corners are both rgb(${corners[0].join(', ')}) — a flat field, not the backdrop`);
           if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
           if (argOf('--out') !== null && !(c.plant ?? []).length) {
-            writeFileSync(join(argOf('--out'), `floor3d-look-${phase}.png`), await p.shot());
+            writeFileSync(join(argOf('--out'), `floor3d-look-${named}${phase}.png`), await p.shot());
             await closeUp(p, 'aimla-impl-1', 7);
-            writeFileSync(join(argOf('--out'), `floor3d-look-${phase}-close.png`), await p.shot());
+            writeFileSync(join(argOf('--out'), `floor3d-look-${named}${phase}-close.png`), await p.shot());
             // from the sitters' side, where a screen's glow lies on its desk's top
             let at = await p.inspect({ terms: false });
             for (let n = 0; n < 400 && Math.abs(Math.abs(at.azimuth) - Math.PI) > 0.05; n++) { await p.key('ArrowLeft', 'ArrowLeft'); if (n % 4 === 3) at = await p.inspect(); }
             await p.settle(1500);
-            writeFileSync(join(argOf('--out'), `floor3d-look-${phase}-sitters.png`), await p.shot());
+            writeFileSync(join(argOf('--out'), `floor3d-look-${named}${phase}-sitters.png`), await p.shot());
           }
         } finally { p.close(); }
       }
@@ -2566,6 +2580,7 @@ if (argOf('--out') !== null) mkdirSync(argOf('--out'), { recursive: true });
 const only = argv.flatMap((a, i) => (a === '--row' ? [argv[i + 1]] : []));
 const rows = Object.entries(ROWS).filter(([id]) => only.length === 0 || only.includes(id));
 if (rows.length !== (only.length === 0 ? Object.keys(ROWS).length : only.length)) { console.error(`FAIL — no row ${only.filter((id) => !(id in ROWS)).join(', ')}`); process.exit(2); }
+if (argv.includes('--theme') && (!THEMES.includes(argOf('--theme')) || only.length !== 1 || only[0] !== 'look')) { console.error(`FAIL — --theme takes a theme of the registry (${THEMES.join(', ')}) and goes with --row look alone`); process.exit(2); }
 const merged = (base, planted = {}) => ({ ...base, ...planted, plant: [...(base.plant ?? []), ...(planted.plant ?? [])], files: { ...(base.files ?? {}), ...(planted.files ?? {}) } });
 let failed = 0;
 const red = new Set();

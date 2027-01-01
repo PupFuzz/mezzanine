@@ -1,6 +1,7 @@
 # Plan — rounder furniture on the 3-D floor, the desk and the chair first (card#15491)
 
-**Status:** a design and a build plan. Nothing is built. It answers the operator's choice of 2026-12-23 on
+**Status:** a design and a build plan. The two picture tools of [§ 10](#10-how-the-operator-sees-it-before-the-merge)
+items 1 and 2 are built; no furniture is. It answers the operator's choice of 2026-12-23 on
 card#15491 (comment 22957): *"Rounder 3D furniture: YES (large; design first)."* The card's rule holds for every
 slice below: proposals come with before-and-after pictures, and nothing ships until the operator picks it.
 
@@ -692,7 +693,7 @@ One pull request each. Each ends at the picture gate of [§ 10](#10-how-the-oper
 | `server/public/js/floor3d/furniture.js` | a `BUILT` kind's model made from its part list in the kind map's `MODELS` and stood by the code that stands a file's; the empty kind map (`NO_KIT`) gains `BUILT` and `MODELS`; `lengthened()` marks the couch after it moves its vertices ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)). No import is added |
 | `server/public/js/floor3d/ink.js` | `edgeMarks()` continues a crease's line across the diagonal of a flat quad ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)). The shader's text does not change |
 | `server/public/js/floor/floor-world.js` | the `CHAIR` record's comment: it is the built chair's proportions, its `w`, `h` and `d` the units its other figures are written in and no longer a file's measured box. **No value changes** |
-| `tools/floor-models/sheet3d.browser.mjs` (new) | the furniture sheet ([§ 10](#10-how-the-operator-sees-it-before-the-merge)) |
+| `tools/floor-models/sheet3d.browser.mjs` | built ahead of the slice: the furniture sheet ([§ 10](#10-how-the-operator-sees-it-before-the-merge)). It draws the new rows once the models directory differs from the base commit's |
 | tests, probes and the browser tool | [§ 8](#8-tests-and-checks-each-able-to-fail) |
 | documents | [§ 9](#9-the-documents-each-slice-makes-wrong) |
 
@@ -831,7 +832,7 @@ sandbox's checkout is the live one.
 
 **Which pictures.**
 
-1. **The furniture sheet** — `node tools/floor-models/sheet3d.browser.mjs --out <dir>`, the tool slice 1 adds, in
+1. **The furniture sheet** — `node tools/floor-models/sheet3d.browser.mjs --out <dir>`, in
    the shape of the character sheet (`tools/characters/sheet3d.browser.mjs`). One desk with its chair, monitor
    and lamp and a seated character, on a plain floor under the floor's own light and edge rules. For each theme
    (`studio`, `cottage`) and each of day and night, two rows — today's pieces and the new — in three views: from
@@ -846,7 +847,7 @@ sandbox's checkout is the live one.
    ([§ 3.2](#32-what-rounder-is-as-rules) rule 1).
 2. **The whole floor** — `node tools/design/floor3d.browser.mjs --row look --out <dir>`, run once on the base
    commit and once on the head: the cap floor at 12:00 and at 23:00, each from the entry, close to a desk, and
-   turned to the sitters' side, at 1,400 × 1,000. Six before-and-after pairs in the house theme. The row gains a
+   turned to the sitters' side, at 1,400 × 1,000. Six before-and-after pairs in the house theme. The row takes a
    `--theme` argument for its pictures, which serves the same floor with its theme set to `cottage`; four more
    pairs, entry and close, day and night. The review of 2026-12-24 on card#15491 left *"a drawn cottage-theme
    scene"* unchecked; these are the first.
