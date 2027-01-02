@@ -18,7 +18,7 @@ use App\Read\SeatIdentity;
  * for byte, and its key — the `{floor}` of § 4.4's route and the sort of § 4.1 — is `FloorSlug::of(name)`. Its
  * optional `aliases` are the slugs it answered to before a rename, so an old link redirects in one hop (§ 4.4's
  * precedence: current slug, alias, room key). The member `label` is refused by its own name: it is how a revision
- * written before floors had addresses spells `name`, and a restore can still bring one here.
+ * written before a floor's address came from its name spells `name`, and a restore can still bring one here.
  *
  * ⛔ AND IT NEVER REPAIRS A BAD LAYOUT. Every rule below throws; none of them drops the offending
  * floor and composes the rest. A building silently missing a floor is § 4.6's *hole renders as
