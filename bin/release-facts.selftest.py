@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""release-facts.selftest.py — bin/release-facts.py never prints the GitHub token it reads with.
+"""release-facts.selftest.py — bin/release-facts.py never prints the GitHub token it reads with, and
+cites the policy on opening a release PR from this repository's CLAUDE.md.
 
 Every case drives the REAL script as a subprocess over a SYNTHETIC workflow tree and SYNTHETIC API
 bodies (`--responses`), and asserts on the PRINTED TEXT, never on an exit code alone. No network,
-no credential, no repository settings: nothing here is a copy of this repo's rulesets.
+no credential, no repository settings: nothing here is a copy of this repo's rulesets. The one real
+input is this repository's `CLAUDE.md`, so a rewording the reporter's lookup misses reds here.
 
 The `c_transport_*` cases are the exception on transport: they load the script as a module and
 drive its REAL urllib transport, with `API` pointed at a loopback server this file runs, which
@@ -17,6 +19,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -37,7 +40,7 @@ WORKFLOWS = {
     "base.yml": "on:\n  pull_request:\n    branches: [dev]\njobs:\n  base-only:\n    runs-on: x\n",
     "push.yml": "on: [push]\njobs:\n  tagger:\n    runs-on: x\n",
 }
-CLAUDE = "# x\n**Merge.** Merging `main` is OPERATOR ONLY; the release PR to it is opened without asking and its link is handed to the operator.\n"
+CLAUDE = (SCRIPT.parent.parent / "CLAUDE.md").read_text(encoding="utf-8")
 
 
 def rules(*contexts, extra=()):
@@ -101,6 +104,15 @@ def c_no_token_leak(s):
     f, (rc, out, err) = [], run(s, token=TOKEN, branches={**GOOD, "main": (401, None)})
     expect(f, "the credential is named by its variable", "credential: GH_TOKEN (value not printed)" in out)
     expect(f, "the token value appears in neither stream", TOKEN not in out and TOKEN not in err)
+    return f
+
+
+def c_policy_line_cited(s):
+    f, (rc, out, err) = [], run(s)
+    _, _, after = out.partition("opening a release PR to main: a POLICY")
+    cited = (after.splitlines() + ["", ""])[1].strip()
+    expect(f, f"CLAUDE.md's **Merge.** line is cited, got {cited!r}",
+           re.fullmatch(r"CLAUDE\.md:\d+: \*\*Merge\.\*\* .*`main`.*", cited))
     return f
 
 
@@ -173,8 +185,8 @@ def c_transport_http_exception(s):
     return f
 
 
-CASES = {c.__name__: c for c in (c_no_token_leak, c_token_refused, c_transport_header_error,
-                                  c_transport_http_exception)}
+CASES = {c.__name__: c for c in (c_no_token_leak, c_policy_line_cited, c_token_refused,
+                                  c_transport_header_error, c_transport_http_exception)}
 
 
 def main() -> int:
