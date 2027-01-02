@@ -1,10 +1,7 @@
 {{--
-    Card#9077 step 1. The gate on this page is `auth` + `mfa` + `password.confirm`
+    The gate on this page is `auth` + `mfa` + `password.confirm`
     (`routes/web.php`), and `App\Http\Controllers\Auth\TwoFactorRecoveryCodeController` owns the
-    argument for why the codes are displayed here at all rather than shown once and hidden.
-
-    Card#9471 added the move to a new authenticator, below the codes, and card#12186 the remembered
-    browsers below that.
+    argument for why the codes can be displayed again rather than shown once and hidden.
 --}}
 @extends('layouts.app')
 @section('title', 'Recovery codes')
@@ -34,9 +31,9 @@
     </form>
 
     {{--
-        ⛔ CARD#9471 · MOVE TO A NEW AUTHENTICATOR. This is the only in-app way for a signed-in account
-        with a confirmed second factor to enrol a replacement device: card#9445 removed "Start over"
-        from the enrolment page for confirmed accounts, and the emailed reset needs outbound mail.
+        ⛔ MOVE TO A NEW AUTHENTICATOR. This is the only in-app way for a signed-in account
+        with a confirmed second factor to enrol a replacement device: the enrolment page offers a
+        confirmed account no "Start over", and the emailed reset needs outbound mail.
 
         The button STARTS a move and changes nothing on the account. The current authenticator and
         these codes keep working until a code from the new authenticator is confirmed on the next
@@ -64,11 +61,11 @@
     </form>
 
     {{--
-        ⛔ CARD#12186 · REMEMBERED BROWSERS. Each row is one of THIS account's unexpired remembered
+        ⛔ REMEMBERED BROWSERS. Each row is one of THIS account's unexpired remembered
         browsers (`App\Auth\RememberedBrowser::listFor()`, which never selects the token's hash), under
         the name that class gives it. Forgetting is `App\Http\Controllers\Auth\RememberedBrowserController`'s,
-        which owns what happens to this browser and to this session. Card#12964 added "Sign out everywhere
-        else" below the list, shown whether or not any browser is remembered;
+        which owns what happens to this browser and to this session. "Sign out everywhere else", below the
+        list, is shown whether or not any browser is remembered;
         `App\Http\Controllers\Auth\OtherSessionsController` owns what it ends.
     --}}
     <h2>Remembered browsers</h2>

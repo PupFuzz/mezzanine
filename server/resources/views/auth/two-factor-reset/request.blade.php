@@ -1,5 +1,5 @@
 {{--
-    Card#9077 step 2, screen 1. `$available` is `App\Auth\TwoFactorReset::isAvailable()` — a
+    `$available` is `App\Auth\TwoFactorReset::isAvailable()` — a
     HOST-level fact about outbound mail, identical for every visitor, so showing it reveals nothing
     about any account.
 --}}

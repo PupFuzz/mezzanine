@@ -8,28 +8,25 @@ use App\Support\Slug;
 
 /**
  * `docs/design/EVENT-SCHEMA.md § 18.7`'s `coord.round` derivation — PURE functions over one decoded
- * delivery and its binding, card#12239 (COORD-STORE.md § 9 step 3). No store, no clock but the one
- * passed in, no network.
+ * delivery and its binding. No store, no clock but the one passed in, no network.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * WHAT IS DERIVED, AND FROM WHICH DELIVERIES (D1 § 18.8 step 8). `issues.opened` — for its OPENING POST
- * alone — and `issue_comment.created`, a comment on a pull request included (D1 § 18.7, card#12239 r3).
- * `coord.thread` is specified and NOT derived (D1 § 18.6, the operator's ruling of 2026-10-23), so
- * nothing here reads `closed`/`reopened`, computes membership or carries a subject.
+ * alone — and `issue_comment.created`, a comment on a pull request included (D1 § 18.7).
+ * `coord.thread` is specified and NOT derived (D1 § 18.6), so nothing here reads `closed`/`reopened`,
+ * computes membership or carries a subject.
  *
  * THE FIELDS, each by D1 § 18.7's own row:
  *   - `from` — the first body `FROM:` line, slug-validated; a value that fails is `null` and counted
  *     `coord_name_malformed`, never truncated. With no `FROM:` line an OPENING post takes its issue's
  *     single `from:` label — the issue's own record of who opened it — and a COMMENT takes nothing: the
- *     thread's `from:` label names the opener, and attributing a reply to the opener by it is the
- *     DL-252 defect D1 § 18.5 records. No author ⇒ `attribution: "unresolved"`, counted
- *     `coord_attribution_unresolved`. (`unattributable` belongs to non-authoring actions, which this
- *     producer no longer derives from.)
+ *     thread's `from:` label names the opener, so reading it would attribute a reply to somebody who
+ *     did not write it (D1 § 18.5). Neither source ⇒ `attribution: "unresolved"`, counted
+ *     `coord_attribution_unresolved`.
  *   - `to` — the body `TO:` line as written; else the UNION of the thread's `from:` and `to:` labels,
- *     less the author (card#12239 r3), counted `coord_to_from_labels`. `all` verbatim.
- *   - `targets` — `null` whenever `to` carries `all` (the expansion is specified and NOT derived,
- *     card#12239 r5); otherwise `to` in order, every occurrence of `from` removed, first occurrence of
- *     each name kept.
+ *     less the author, counted `coord_to_from_labels`. `all` verbatim.
+ *   - `targets` — `null` whenever `to` carries `all` (the expansion is specified and NOT derived);
+ *     otherwise `to` in order, every occurrence of `from` removed, first occurrence of each name kept.
  *   - `carrier` — the title's leading bracketed token, lowercased and slug-validated at ≤ 16 B.
  *   - `declares_close` — the `[CLOSE]` token, anchored past the addressing preamble and any leading
  *     markdown marks (D1 § 18.5).
@@ -117,7 +114,7 @@ final class Derive
     /** The first body line opening with `<token>:`, its value trimmed; null when no line carries one. */
     public static function headerLine(string $body, string $token): ?string
     {
-        foreach (preg_split('/\r\n|\r|\n/', $body) as $line) {
+        foreach (self::lines($body) as $line) {
             if (preg_match('/^'.preg_quote($token, '/').':[ \t]*(.*?)[ \t]*$/D', $line, $m) === 1) {
                 return $m[1];
             }
@@ -133,21 +130,13 @@ final class Derive
             return null;
         }
 
-        $out = [];
-
-        foreach ($to as $name) {
-            if ($name !== $from && ! in_array($name, $out, true)) {
-                $out[] = $name;
-            }
-        }
-
-        return $out;
+        return self::others($to, $from);
     }
 
     /** The `[CLOSE]` token past the addressing preamble (blank, `FROM:` and `TO:` lines) and markdown marks. */
     public static function declaresClose(string $body): bool
     {
-        foreach (preg_split('/\r\n|\r|\n/', $body) as $line) {
+        foreach (self::lines($body) as $line) {
             if (trim($line) === '' || preg_match('/^(FROM|TO):/', $line) === 1) {
                 continue;
             }
@@ -231,15 +220,33 @@ final class Derive
         }
 
         self::count($counts, CoordCounters::TO_FROM_LABELS);
-        $union = [];
 
-        foreach (array_merge($labels['from'], $labels['to']) as $name) {
-            if ($name !== $from && ! in_array($name, $union, true)) {
-                $union[] = $name;
+        return array_slice(self::others([...$labels['from'], ...$labels['to']], $from), 0, self::MAX_NAMES);
+    }
+
+    /**
+     * Everybody named in `$names` but the author, in order, each once.
+     *
+     * @param  list<string>  $names
+     * @return list<string>
+     */
+    private static function others(array $names, ?string $from): array
+    {
+        $out = [];
+
+        foreach ($names as $name) {
+            if ($name !== $from && ! in_array($name, $out, true)) {
+                $out[] = $name;
             }
         }
 
-        return array_slice($union, 0, self::MAX_NAMES);
+        return $out;
+    }
+
+    /** @return list<string> the body's lines, whichever line ending it was written with */
+    private static function lines(string $body): array
+    {
+        return preg_split('/\r\n|\r|\n/', $body);
     }
 
     /** @param  array<string, int>  $counts */
@@ -249,21 +256,18 @@ final class Derive
             return null;
         }
 
-        $token = strtolower($m[1]);
-
-        if (strlen($token) > self::CARRIER_MAX || preg_match(Anchored::pattern(Slug::AGENT_NAME), $token) !== 1) {
-            self::count($counts, CoordCounters::NAME_MALFORMED);
-
-            return null;
-        }
-
-        return $token;
+        return self::name(strtolower($m[1]), $counts, self::CARRIER_MAX);
     }
 
-    /** A name read out of a body or a label: the slug or `null`, counted — never truncated (D1 § 18.10). */
-    private static function name(string $raw, array &$counts): ?string
+    /**
+     * A slug read out of a body, a label or a title, of at most `$max` bytes: the slug or `null`,
+     * counted — never truncated (D1 § 18.10).
+     *
+     * @param  array<string, int>  $counts
+     */
+    private static function name(string $raw, array &$counts, int $max = PHP_INT_MAX): ?string
     {
-        if (preg_match(Anchored::pattern(Slug::AGENT_NAME), $raw) === 1) {
+        if (strlen($raw) <= $max && preg_match(Anchored::pattern(Slug::AGENT_NAME), $raw) === 1) {
             return $raw;
         }
 
@@ -272,6 +276,7 @@ final class Derive
         return null;
     }
 
+    /** @param  array<string, int>  $counts */
     private static function count(array &$counts, string $name): void
     {
         $counts[$name] = ($counts[$name] ?? 0) + 1;

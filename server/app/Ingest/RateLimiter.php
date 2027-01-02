@@ -88,11 +88,11 @@ final class RateLimiter
     /**
      * D1 § 12.3's failed-authentication bucket, keyed `(route, source IP)`.
      *
-     * `$route` is the bucket's ROUTE half (card#12239): the coordination receipt passes `coord`, so its
+     * `$route` is the bucket's ROUTE half: the coordination receipt passes `coord`, so its
      * step-3 refusals spend a budget of their own — D1 § 18.8: "reusing a limit's value must not
      * silently widen who is in its population", and that route is reachable by anyone on the
      * internet. The default is the seat planes' one shared bucket (the ingest and the read plane,
-     * `App\Http\Middleware\FleetReadGate`), whose key is unchanged.
+     * `App\Http\Middleware\FleetReadGate`).
      */
     public function hitFailedAuth(string $ip, string $route = 'ingest'): int
     {
@@ -102,5 +102,26 @@ final class RateLimiter
             TokenResolver::FAILED_AUTH_WINDOW_S,
             1,
         );
+    }
+
+    /**
+     * One failed authentication: increment first, THEN decide between `429` and `401` (D1 § 12.1
+     * step 4). The order matters — the request that crosses the limit is itself a failure and must be
+     * counted before the limit is read, or the 61st request is evaluated against a count of 59.
+     *
+     * `$limited` names what the limit counts, in the `429`'s message. `$route` is `hitFailedAuth()`'s.
+     */
+    public function refuseFailedAuth(string $ip, string $limited, string $route = 'ingest'): Refusal
+    {
+        if ($this->hitFailedAuth($ip, $route) > TokenResolver::FAILED_AUTH_LIMIT) {
+            return Refusal::rateLimited(
+                TokenResolver::FAILED_AUTH_RETRY_AFTER_S,
+                TokenResolver::FAILED_AUTH_LIMIT,
+                TokenResolver::FAILED_AUTH_WINDOW_S,
+                $limited,
+            );
+        }
+
+        return Refusal::unauthenticated();
     }
 }

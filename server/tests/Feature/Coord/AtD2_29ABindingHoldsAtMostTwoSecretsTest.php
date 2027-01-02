@@ -161,6 +161,24 @@ class AtD2_29ABindingHoldsAtMostTwoSecretsTest extends CoordTestCase
             ->expectsOutputToContain('is not `<owner>/<repo>`')->assertFailed();
     }
 
+    public function test_an_existing_file_an_unknown_binding_and_a_given_repository_are_refused_by_name(): void
+    {
+        $before = DB::table('coord_hook_secrets')->count();
+
+        file_put_contents("{$this->dir}/kept.request.json", 'kept');
+        $this->issue(['--hook' => $this->install['hook']], 'kept')
+            ->expectsOutputToContain('kept.request.json already exists, and this command never overwrites a file. Nothing was issued.')->assertFailed();
+        $this->assertSame('kept', file_get_contents("{$this->dir}/kept.request.json"));
+        $this->assertFileDoesNotExist("{$this->dir}/kept.secret");
+
+        $this->issue(['--hook' => 'mzh_unknown'], 'unknown')
+            ->expectsOutputToContain('no unrevoked binding "mzh_unknown". Nothing was issued.')->assertFailed();
+        $this->issue(['repository' => 'synthetic-org/another-fixture', '--hook' => $this->install['hook']], 'both')
+            ->expectsOutputToContain('repository is the binding\'s own and is not given with --hook. Nothing was issued.')->assertFailed();
+
+        $this->assertSame($before, DB::table('coord_hook_secrets')->count());
+    }
+
     private function hookRef(): int
     {
         return (int) DB::table('coord_hooks')->where('hook_id', $this->install['hook'])->value('id');

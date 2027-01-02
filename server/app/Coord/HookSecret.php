@@ -6,14 +6,13 @@ use App\Support\RandomToken;
 use Illuminate\Support\Facades\Crypt;
 
 /**
- * A hook binding's HMAC secret — minted, encrypted at rest and recovered for verification.
- * card#12239; `docs/design/FLEET-STATE.md § 6.4`'s `coord_hook_secrets` and § 6.12.
+ * A hook binding's HMAC secret — minted, encrypted at rest and recovered for verification;
+ * `docs/design/FLEET-STATE.md § 6.4`'s `coord_hook_secrets` and § 6.12.
  *
  * ⛔ ENCRYPTED UNDER THE APPLICATION KEY, NOT HASHED, and that is the one difference from every other
  * credential this store holds. A seat token is checked by comparing hashes; an HMAC key must be
  * RECOVERED to compute the signature it verifies, so a hash would be a key nothing could use.
- * Encryption at rest under `APP_KEY` is the seat ruling on COORD-STORE.md § 10 Q4 (reversible). What
- * it buys is named there too: a seat holding `APP_KEY` and the database can decrypt every secret, so
+ * COORD-STORE.md § 10 Q4 names what encryption at rest under `APP_KEY` buys: a seat holding `APP_KEY` and the database can decrypt every secret, so
  * the issue command's discipline is transcript and argv hygiene, not secrecy from the seat.
  */
 final class HookSecret

@@ -121,28 +121,12 @@ final class TokenResolver
         );
     }
 
-    /**
-     * The failed-authentication path, in § 12.1 step 4's stated order: increment first, THEN
-     * decide between 429 and 401. The order matters — the request that crosses the limit is
-     * itself a failure and must be counted before the limit is read, or the 61st request is
-     * evaluated against a count of 59.
-     */
+    /** The failed-authentication path: counted, then refused under the seat planes' shared limit. */
     private function fail(string $ip): Refusal
     {
         Counters::global(Counters::AUTH_FAILED_BY_IP);
 
-        $count = $this->limiter->hitFailedAuth($ip);
-
-        if ($count > self::FAILED_AUTH_LIMIT) {
-            return Refusal::rateLimited(
-                self::FAILED_AUTH_RETRY_AFTER_S,
-                self::FAILED_AUTH_LIMIT,
-                self::FAILED_AUTH_WINDOW_S,
-                'failed authentications from this source address',
-            );
-        }
-
-        return Refusal::unauthenticated();
+        return $this->limiter->refuseFailedAuth($ip, 'failed authentications from this source address');
     }
 
     /**

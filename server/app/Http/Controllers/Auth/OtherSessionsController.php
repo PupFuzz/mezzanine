@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * ⛔ CARD#12964 · "SIGN OUT EVERYWHERE ELSE" ON THE RECOVERY CODES PAGE — so a lost laptop or phone
+ * ⛔ "SIGN OUT EVERYWHERE ELSE" ON THE RECOVERY CODES PAGE — so a lost laptop or phone
  * that is still signed in can be signed out from another browser.
  *
  * The route is `DELETE` under the `web` group's CSRF check and the page's own gates, `auth` + `mfa` +

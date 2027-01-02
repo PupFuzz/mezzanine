@@ -3,8 +3,7 @@
 namespace App\Compose;
 
 /**
- * `docs/design/BOARD-TASK.md § 15.9` — a target's kind ⇒ the channel that writes it. *"Chosen per
- * agent"* (the card's phrase for Slack) is a resolver change and an arm here, never a channel change.
+ * `docs/design/BOARD-TASK.md § 15.9` — a target's kind ⇒ the channel that writes it.
  */
 final class ComposeChannels
 {

@@ -10,11 +10,10 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * D1 § 18.8 steps 7 and 9 — the digest, the derivation and the feed rows, committed TOGETHER OR NOT AT
- * ALL — as `docs/design/FLEET-STATE.md § 6.12` specifies the write, card#12239 (COORD-STORE.md § 9
- * step 4).
+ * ALL — as `docs/design/FLEET-STATE.md § 6.12` specifies the write.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THE PRIMITIVE IS NAMED, BECAUSE A CHECK-THEN-INSERT IS NOT ONE (r1 F3). The pre-check below is a
+ * ⛔ THE PRIMITIVE IS NAMED, BECAUSE A CHECK-THEN-INSERT IS NOT ONE. The pre-check below is a
  * cheap read for the common retry and decides nothing alone; inside `Outbox::transaction(…, attempts:
  * 3)` the digest row goes in by `INSERT … ON DUPLICATE KEY UPDATE id = id` under `uq_digest (hook_ref,
  * digest)`, and the AFFECTED ROW COUNT is the answer: `0` means a byte-identical twin for this binding

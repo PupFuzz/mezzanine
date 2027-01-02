@@ -5,7 +5,7 @@ namespace App\Auth;
 use Laravel\Fortify\Actions\RedirectIfTwoFactorAuthenticatable as FortifyRedirectIfTwoFactorAuthenticatable;
 
 /**
- * ⛔ CARD#12179 · THE ONE PLACE A REMEMBERED BROWSER SKIPS THE CODE STEP. Fortify's login pipeline is
+ * ⛔ THE ONE PLACE A REMEMBERED BROWSER SKIPS THE CODE STEP. Fortify's login pipeline is
  * `RedirectIfTwoFactorAuthenticatable` → `AttemptToAuthenticate` → `PrepareAuthenticatedSession`
  * (`AuthenticatedSessionController::loginPipeline()`, read at laravel/fortify v1.38.0). The first
  * stage validates the password and, for an account with a confirmed second factor, answers with the
