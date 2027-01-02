@@ -22,7 +22,8 @@ wait on its seat. One case the operator's first ruling covers is met by another 
 restart during the wait, which card#16156 built in reporter `0.11.6`
 ([§ 3.6](#36-a-reporter-restart-during-the-wait-is-not-met-by-this-card)). Three product points are settled
 here by rulings of the seat, and the added part of the rule is the seat's as well; each is reversible
-by the operator ([§ 13](#13-the-rulings)).
+by the operator ([§ 13](#13-the-rulings)). What the floor shows for helpers while the server is behind, the cases that are
+wrong, and how each corrects itself are in [§ 17](#17-what-the-floor-shows-for-helpers-while-the-server-is-behind-and-after-it-catches-up).
 
 **Scope:** one card, two server pull requests ([§ 10](#10-the-build)). No reporter change, no wire field, no schema change, no migration, no
 `schema_version` move, no `REPORTER_VERSION` move.
@@ -1440,7 +1441,7 @@ the next free row numbers from the tree.
 | A terminal is killed, the machine stays on, and nobody starts a session on the seat: the desk and its helper wait without end, and the Stats count the helper for all of it | `blocked_since` days old | **no** ([§ 5](#5-how-the-wait-ends-in-every-sequence), [ruling 3](#13-the-rulings)). The desk's part is card#16008's stated limit |
 | The pennant comes down while a prompt still waits (card#16008 § 7.2), and the helper leaves an hour later | that plan's signs for each case | **no.** The helper follows the request; it is back at its next command |
 | The sweep is not running: nothing is held and nothing is closed | `sweep_last_run_at` | **no**, unchanged |
-| The fold is behind: a request not yet folded holds nothing | the fleet banner, from 300 s (`FLEET-STATE.md` § 2.3) | **no.** [§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not) items 3 and 4 are the same fault |
+| The fold is behind: a request not yet folded holds nothing | the fleet banner, from 300 s (`FLEET-STATE.md` § 2.3) | **no.** [§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not) items 3 and 4 are the same fault, and [§ 17](#17-what-the-floor-shows-for-helpers-while-the-server-is-behind-and-after-it-catches-up) lists every case a person can see |
 | A rebuild during an open wait leaves a kept helper's ceiling in the past for up to one sweep interval | a Stats bucket short by that interval | **no** ([§ 3.4](#34-what-a-rebuild-reproduces-and-where-it-does-not) item 1) |
 | The statement at the end of a wait is slow on a seat that closed thousands of calls during it | the build's measurement ([§ 8](#8-the-reporter)) | measured before the build is done. If it is slow the build stops and reports: the closed-row arm is what makes a rebuild agree ([§ 3.3](#33-the-end-of-the-wait-in-the-fold)), so it is not dropped to make the figure pass |
 | A token holder keeps a request open to keep its helpers on its own desk | nothing | **no.** It can keep them by sending any `tool.start` |
@@ -1871,3 +1872,81 @@ them to the mechanism:
 | T17 was called the only test that fails without part 3, and no test held the `closed_at IS NULL` arm | true: T18 fails without it too; run by the review | the paragraph under the tests names them; T17's third leg sends no `tool.end`, T17 gains a fourth leg, and T7's leg (e) a planted defect |
 | the Stats sentence was untrue for a helper whose command started while its agent last waited | true | reworded in [§ 6](#6-the-stats-page) |
 | a guess-closed command can be purged inside one wait of about 14 days; the cross-session close of item 6 was not as described; a stale count in [§ 11](#11-the-documents-the-change-makes-wrong) | true: `Purge::PLAN`; `Projector.php:781-815` | stated in [§ 3.2](#32-the-hold-in-the-sweep); item 6 rewritten; the count replaced |
+
+## 17. What the floor shows for helpers while the server is behind, and after it catches up
+
+**The problem.** The fold reads what a machine sends; the sweep lets a silent helper go when its hour is up. They are
+separate processes. When the fold falls behind, reports that were received wait unread, and the sweep goes on judging
+helpers by the last report that was *read*. What the floor shows for that machine's helpers can then be wrong, in both
+directions: a helper that finished is shown, or flickers back to its desk, and a helper that is there is missing. Some of
+it lasts past the catch-up.
+
+**The exact fix was attempted and is not built.** When the sweep closes a helper's row, the row does not say whether
+the helper was silent or its reports were unread, so each rule that stopped a finished helper from being shown left a
+working or waiting one missing, or left one wrongly shown case open. The last rule tried still left one
+([§ 17.2](#172-what-the-server-does-today-case-by-case), case 9), and in a long stall it would have taken every helper that
+was really waiting for a person off the floor. The code therefore stays as it is, and the cases below are its **known limits**.
+
+The fault is announced while it lasts. A desk whose reports have waited for more than 60 seconds is faded and marked
+*running behind*, and past 300 seconds the floor says that the state calculation has stopped
+([`FLOOR.md § 7.4`](FLOOR.md#74-the-frozen-fold-is-the-one-that-could-look-healthy)). Both clear when the fold has caught up.
+The cases below that outlast the catch-up (6, 7, 9 and 10) then carry no mark.
+
+### 17.1 The four rules that decide it
+
+All times are the server's. *Hour* is the row's `orphan_due_at`, and a *pass* is one run of the sweep, every 15 seconds
+(`Sweep::CADENCE_S`).
+
+1. **The sweep lets a helper go at its hour**: 60 minutes after the receipt of the last of its commands that the fold has
+   read (`Sweep::orphanCloses()`, `server/app/Sweep/Sweep.php`). It does not ask whether the fold is behind.
+2. **A desk that waits for a person keeps its helper**: when the hour is up and a request is open, as far as the fold has
+   read, a helper with a sign of life gets another hour, judged again when that is up (`Sweep::keptByAWait()`;
+   `SignOfLife::since()`, `server/app/Fold/SignOfLife.php`). It does not ask when the request was opened, nor whether the
+   fold is behind.
+3. **A command puts back a helper the server let go, however old the command is when it is read**
+   (`Projector::helperStartedACommand()` and `putHelperBack()`, `server/app/Fold/Projector.php`). The new hour is counted
+   from the command's receipt, so it can already be over. The heartbeat of a desk that waits for a person does the same for
+   helpers closed because the machine was out of contact, and for no others (`Projector::putBackTheHelpersOfAWait()`).
+4. **A machine that has sent nothing for more than 15 minutes loses its helpers** (`Sweep::quiesce()`). This is measured
+   from the last report received, read or not (`Derivation::link()`, `server/app/Fold/Derivation.php`), so a fold that is
+   behind does not trigger it.
+
+A helper's own stop, once read, closes the row for good: no later command or heartbeat puts it back
+(`Projector::subagentStop()`, `Projector::toolEnd()`, `ServerClose::GUESSES`).
+
+### 17.2 What the server does today, case by case
+
+| # | The sequence | What the floor shows | How and when it corrects itself | Decided by |
+|---|---|---|---|---|
+| 1 | A helper is at work. The fold stops, and more than an hour passes since the last of its commands that was read | **missing**, from that hour on | its next unread command puts it back when the fold reads it; case 3 says for how long | `Sweep::orphanCloses()` |
+| 2 | A helper is at work or silent, no person is awaited, and it finishes while the fold is behind | **a finished helper shown**, as if at work | at its hour, so at most 60 minutes after the last of its commands that was read; sooner if its stop is read first | `Sweep::orphanCloses()` |
+| 3 | The fold catches up on a helper it had let go, and reads commands that are more than an hour old. The helper may have finished long ago | **it flickers**: each such command puts it back with an hour that is already over, and the next pass takes it away. At most one return for each command and for each pass. At a desk the fold has read as waiting for a person, rule 2 keeps the helper after the first return, and case 8 says until when | a finished helper: each return lasts until the next pass, and the flicker ends when its stop is read. A working one: it stays once its commands are read less than an hour after their receipt, and the next is read before that hour is up. A fold that stays 55 minutes behind a helper that starts a command every ten minutes drops it and puts it back at each one | `Projector::putHelperBack()`, then `Sweep::orphanCloses()` |
+| 4 | As case 3, but the commands read are less than an hour old, and the helper has finished | **a finished helper back at its desk** | when its stop is read, and, where no person is awaited, at most 60 minutes after the receipt of its last command | `Projector::putHelperBack()` |
+| 5 | The machine has been out of contact for more than 15 minutes, and the fold is still reading what it sent before that. The reports read are commands or, on a desk that waits for a person, heartbeats | **it flickers**: each such report can put the helper back, and the next pass takes it away because the machine is out of contact. At most one return for each report and for each pass. Commands that are 15 to 60 minutes old do this, as do heartbeats of any age over 15 minutes; an older command on a desk that waits for nobody is case 3 | each return lasts until the next pass; the flicker ends when the last of those reports is read. The helper is off the floor then, which is right while the machine is away | `Projector::putHelperBack()`, then `Sweep::quiesce()` |
+| 6 | A helper asks for a person while the fold is behind, and its hour passes before the request is read | **missing while the fold is behind.** After the catch-up it is there if one of its unread commands put it back and the request was read before the next pass. Otherwise it is **still missing**, beside a desk that says it waits for a person | at the helper's next command, which it starts only after the person has answered. No time limit | `Sweep::keptByAWait()`, which finds no request; `Projector::putBackTheHelpersOfAWait()`, which leaves out a helper closed at its hour |
+| 7 | A helper's end is never reported, as when its terminal is killed. The fold is behind, reads the helper's launch or commands when its hour is long over, and before the next pass also reads a request another agent of the desk opened after that hour | **a dead helper shown** for the whole of that wait. A server that had kept up would have let it go before the wait began | an hour after the wait ends. No other time limit: an outage of 15 minutes takes the helper away, and the machine's return puts it back if the desk still waits | `Sweep::keptByAWait()`, which does not compare the request's time with the helper's hour |
+| 8 | A desk waits for a person, as the fold last read, and its helper is kept. The person answers and the helper finishes while the fold is behind | **a finished helper shown** for as long as the fold is behind: it is kept again each hour | when the fold reads its stop; if only the answer is read, at the later of the next pass and an hour after the answer was received. A helper that really is waiting is shown the whole time, which is right | `Sweep::keptByAWait()`; `Projector::renewHelpersAfterAWait()` |
+| 9 | A desk waits for a person. Its reporting is switched off, the person answers and the helper finishes, and none of that is sent. Reporting is on again when the helper's hour is judged, or the fold has read neither switch | **a finished helper shown** for as long as the server believes the desk waits. **This needs no stall**; a stall only makes it likelier | an hour after the wait ends on the server: at a resolution the reporter still sends, at the end of that session, or when a session next starts on the desk. No other time limit, as in case 7 | `SignOfLife::since()`, which reads the last heartbeat's flag and not whether reporting was off in between |
+| 10 | As case 9, but the helper is still waiting, and the fold has read that reporting went off and not that it is on again when the hour is judged | **missing** | at its next command | `SignOfLife::since()` |
+| 11 | A helper is launched, works and finishes while the fold is behind | **seen and gone** during the catch-up, and it can flicker as in case 3 | when its stop is read; each appearance more than an hour after the command read lasts until the next pass | `Projector::toolStart()`, `Projector::subagentSpawn()`, then `Sweep::orphanCloses()` |
+
+*Until the next pass* is 15 seconds with the sweep running on time. A pass that finds the fold writing to the same machine's
+row skips that machine (`Sweep::seat()`), so a return can last one pass longer, and more on a machine whose reports are being
+read without a break.
+
+**Each return writes one `helper_returns` row**, with the time the floor let the helper go and the time it was put back. The
+flicker of cases 3, 5 and 11 therefore leaves many rows for one helper, and none of them says a helper really came back. They record what the floor did,
+nothing edits them, and the purge removes each 14 days after the return (`Purge::RETENTION_DAYS`).
+
+### 17.3 The Stats of a stall
+
+The Stats draw helper time from the same rows, so the hourly figures for the hours of a stall can count helpers that had
+finished, and can leave out helpers that were launched then. Computing the stretch again after the server has caught up
+corrects both. It does not add the time of a working helper the floor had let go.
+[`plan-16028-stats.md § 5.5`](plan-16028-stats.md#55-the-first-fill-and-repair) has the command and says what it does and does not
+change.
+
+### 17.4 What was checked
+
+Every row of [§ 17.2](#172-what-the-server-does-today-case-by-case) is a trace of the code by reading, in the files it names.
+None was run as a sequence for this section.

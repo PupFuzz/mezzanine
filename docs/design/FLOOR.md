@@ -585,8 +585,7 @@ omission.
   same function and its own section's wording: [§ 5.3](#53-the-fleet-on-both-screens)'s sweep age and
   ingest-recency age, the context sample's own age and the reporter's uptime in the panel, the
   spool's oldest-unsent age and the timeline row's age
-  ([§ 4.3](#43-the-desk-drill-down-panel), [§ 5.2](#52-the-drill-down)), and the fleet banner's
-  figure ([§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy)). A surface that needs a
+  ([§ 4.3](#43-the-desk-drill-down-panel), [§ 5.2](#52-the-drill-down)). A surface that needs a
   duration and finds no wording published for it has found a **wording** gap and never a format one;
   those are named in [§ 14](#14-open-questions-for-the-review-loop) item 17 rather than filled by
   whichever surface reaches them first. **Two rendered quantities are outside the rule and are named
@@ -612,21 +611,13 @@ omission.
   | **action elapsed** | `action.started_received_at` | ***running for 2m 05s*** | the desk list, wherever the open action is drawn; the drill-down, under the condition of [§ 4.3](#43-the-desk-drill-down-panel)'s *current action* row; and the roster, under that of [§ 4.2](#42-the-floor)'s table — not the desk, since the operator's ruling of 2026-10-02 (card#11058, Q5 b); version-bearing, so it ticks. **Both ends are the server clock**, which is what makes it the one honest duration over an action ([§ 5.1](#51-the-desk)) — `action.started_at` is the seat's own claim and is rendered as a labelled timestamp beside it, never subtracted from anything |
   | **derivation lag** | `derivation.fold_lag_ms` | ***this state is 1m 57s behind*** | **`fetch-fresh`**, so never ticked on any surface — and *which* surfaces is [§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy)'s to say, not this table's. This row fixes the string, which the desk draws as [§ 7.1](#71-the-render-per-state)'s glance words write it; that section owns where it appears and under what condition. **`named-not-rendered`** — this row draws no value from the member either, for the same reason: the marker it names is the one the render-map row that draws it carries |
 
-  **Two rendered figures look like a fifth row and are neither.** *(a)* A **currency label's
+  **One rendered figure looks like a fifth row and is not.** A **currency label's
   parenthetical** — *was: working (last event 12:47, seat clock)* — carries a labelled seat-clock
   **timestamp**, not a duration ([§ 7.3](#73-currency-labels-what-a-non-live-desk-may-claim),
   [§ 7.6](#76-the-three-remaining-member-sets-published-so-membership-is-testable)); an earlier
   revision wrote *(3h 12m ago)* there, which subtracted a seat clock from the server's and is exactly
-  what the rule below forbids. *(b)* The **fleet banner**'s *these desks show what seats were doing N
-  ago* renders `fleet.max_fold_lag_ms` — a **fleet-scoped** figure, over a different field from the
-  per-seat lag above ([§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy)). Its figure
-  **does** take the duration format above, like every rendered duration on this page, and that is
-  what retired its *N minutes ago* phrasing at card#9209. ⚠ **The words are this document's, not
-  D2's**: an earlier revision of this paragraph said they were in words
-  [D2 § 2.3](FLEET-STATE.md#23-a-frozen-fold-is-the-dangerous-degradation) fixes, and that section
-  fixes the banner's **trigger** and its **threshold** — *"fleet health is degraded; D3 shows a
-  fleet banner"* — and publishes no wording for it at all.
-  Neither is a second wording of one of the four.
+  what the rule below forbids. The **fleet banner** carries no duration: its line is fixed words
+  ([§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy)), and `fleet.max_fold_lag_ms` is drawn nowhere.
 
   **One rendered string on this page looks like an age and is not:** a `stale`/`offline` desk's
   ***no data since 14:18***, which is `delivery.no_data_since` rendered as a **timestamp**
@@ -3060,10 +3051,20 @@ stops leaves at its stop. **A helper can still be missing beside a waiting desk*
   overlapping requests; and, on a seat before reporter `0.11.15`, one carried across a `/clear` that ended the wait, whose running command
   the reporter closed then (from `0.11.15` that command is carried with it, card#16177);
 - the machine restarted during the wait, or, on a seat before `0.11.6`, the reporter did: it leaves for good;
-- the seat's reporting was switched off for a time during the wait, and its hour was up then.
+- the seat's reporting was switched off for a time during the wait, and its hour was up then;
+- the server was behind on the seat's reports when its hour came up, and had not yet read that it was at work or asking for a person.
+  It can stay missing after the server has caught up, until the person answers and it starts its next command.
+
+**A helper that has finished can still be shown.** Beside a waiting desk, one that finished while the seat's reporting was
+switched off stays until an hour after the wait ends, if reporting was on again when its hour came up. And while the server is
+behind on a seat's reports, a finished helper stays until the server reads its stop, or until its hour is up at a desk that waits for
+nobody; as the server catches up, one it had let go can step back in and leave again several times. The desk is marked *running
+behind* meanwhile ([§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy)).
+[`plan-16149-keep-showing-wait.md` § 17](plan-16149-keep-showing-wait.md#17-what-the-floor-shows-for-helpers-while-the-server-is-behind-and-after-it-catches-up)
+lists every case and how long it lasts.
 
 **A seat that is out of contact for 15 minutes loses its helpers, and one that is back still waiting has them back within a minute**, each on the
-terms above. One that stopped while the seat was out of contact, or died in a restart of its machine, is seen to step out of the elevator
+terms above, or once the server has read its reports if the server is behind on them. One that stopped while the seat was out of contact, or died in a restart of its machine, is seen to step out of the elevator
 and walk back in, because the seat's first word is that it is there and the helper's end comes behind it.
 
 ⭐ **The strap — a stop that prompting the agent again will not end.** A stalled desk — `isStuck()` in
@@ -6801,10 +6802,9 @@ places on this document by name:
    outside the fade.
 2. **Fleet-wide**, `fleet.fold == "lagging"`: the derivation indicator changes, no banner.
 3. **Fleet-wide**, `fleet.fold == "stalled"` — any seat past 300 s: **a fleet banner** — D2 requires
-   the banner and this document writes it ([§ 2.4](#24-the-clock-and-every-age-on-the-page)) —
-   reading *derivation is behind: these desks show what seats were doing N ago*, with
-   `fleet.max_fold_lag_ms` in it, rendered through § 2.4's duration format like every other duration
-   on this page.
+   the banner and this document writes it — reading *The state calculation has stopped. What each agent
+   is shown doing may be out of date.* ([§ 5.3](#53-the-fleet-on-both-screens)). It says so while the fold is behind and still
+   catching up as well, and it names no age: how far behind a desk is, that desk says.
 
 ### 7.5 What a degraded desk may never look like
 
