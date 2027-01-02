@@ -23,8 +23,8 @@
  * `floor3d.browser.mjs` (card#13033 stage 2) needs the 3-D floor (`floor3d`), `/floor/{floor}/3d`'s view, the same way —
  * through the layout, as the route serves it.
  *
- * `floor-chrome.browser.mjs` needs the Stats page (`stats`) the same way, and each console page that holds a table, over the
- * invented record `console-table-pages.php` holds for it: `tables` prints the names it takes, one to a line.
+ * `floor-chrome.browser.mjs` needs the Stats page (`stats`) the same way, and each page `console-table-pages.php` holds, over
+ * the invented record it holds for it: `tables` prints the names it takes, one to a line, `tokens-issued` among them.
  *
  *   php tools/design/render-floor-view.php [floor|floor3d|dashboard|stats|login|console|tokens-issued [<app.url>]|tables|<a name of tables>]
  */
@@ -71,7 +71,7 @@ echo match ($which) {
     'stats' => view('stats')->render(),
     'login' => view('auth.login')->render(),
     'console' => view('console.index', ['modules' => ConsoleModules::all(), 'facts' => [], 'active' => 'overview'])->render(),
-    'tokens-issued' => (function () use ($argv): string {
+    'tokens-issued' => (function () use ($argv, $tables): string {
         config(['app.url' => $argv[2] ?? 'https://mezzanine.example']);
         // A token-SHAPED fixture (`mzn_` and 43 base64url characters), so the installer's parser takes it.
         $fixture = 'mzn_FIXTURE'.str_repeat('x', 36);
@@ -82,13 +82,13 @@ echo match ($which) {
             'issued' => new SeatTokenIssued($fixture, substr($fixture, 0, 12), 'unassigned', 'aimla-pm', 1, '2026-10-29T00:00:00Z', [], false, null),
             'tokenFileIngestUrl' => SeatTokenController::tokenFileIngestUrl(),
             'issueKey' => 'fixture-issue-key',
-            'tokens' => collect(),
+            'tokens' => $tables['tokens']['data']['tokens'],
             'installs' => collect(['aimla']),
             'seats' => collect(['aimla-pm']),
             'installPattern' => Slug::INSTALL_ID,
             'seatPattern' => Slug::SEAT_ID,
         ])->render();
     })(),
-    'tables' => implode("\n", array_keys($tables)),
+    'tables' => implode("\n", [...array_keys($tables), 'tokens-issued']),
     default => view($tables[$which]['view'], $tables[$which]['data'])->render(),
 };
