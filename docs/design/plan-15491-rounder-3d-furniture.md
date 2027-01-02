@@ -479,7 +479,7 @@ round one that thin would stand clear of the base. The couch is authored at the 
 the record's by fractions of its box as the chair's are ([§ 3.4](#34-the-chair)), so no value of `COUCH` changes. The
 cushion leans back 15° inside the box the kit's stood in.
 
-**As built, slice 3 with the underside closed after it.** The two lamps are one shape (`models.js`'s `lamp()`) at two sizes: a shade with a closed
+**As built.** The two lamps are one shape (`models.js`'s `lamp()`) at two sizes: a shade with a closed
 top, a tapered wall and an underside closed by a shallow cone that rises from the lower rim to the stem. The shade is three
 lathes of one step each, not one of three: a lathe shades its whole profile round, which leaves no crease for the line of
 [§ 3.2](#32-what-rounder-is-as-rules) rule 5, and apart they carry one at each rim for the same triangles. The underside is
