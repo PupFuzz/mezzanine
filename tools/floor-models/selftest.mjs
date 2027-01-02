@@ -21,11 +21,11 @@
 // - every `BUILT` model is a closed surface: each edge of its triangles is met from both sides, but where a part's open
 //   end stands within the box of a closed part (a chair arm's ends, in its pads) — a face is drawn from its front alone,
 //   so an open one is seen through from behind;
-// - every theme's `piece3d` and `dressing3d` pieces, at their shipped tiles' sizes and in each pose, show no camera of
-//   the floor a face from behind: from a grid of points on each open part, along a grid of views down to the floor's
-//   lowest tilt and a little up at a thing standing higher than the eye, either the face is turned to the eye or another
-//   face drawn toward the eye stands before it. An opening narrower than the grids' steps passes, and a see-through part
-//   hides nothing behind it;
+// - every theme's `piece3d` and `dressing3d` pieces, at their shipped tiles' sizes, in each pose and with the restroom
+//   door in the back wall and in each side wall, show no camera of the floor a face from behind: from a grid of points
+//   on each open part, along a grid of views down to the floor's lowest tilt and a little up at a thing standing higher
+//   than the eye, either the face is turned to the eye or another face drawn toward the eye stands before it. An opening
+//   narrower than the grids' steps passes, and a see-through part hides nothing behind it;
 // - a non-empty `PIECE3D` has the house theme exporting `piece3d`, which draws every kind it lists (a part list, each
 //   part coloured);
 // - every `DRESSED` kind is a `FILES` kind, and every theme of the registry exports its own `dressing3d`, which dresses
@@ -124,6 +124,9 @@ async function reading() {
     const modules = Object.fromEntries(await Promise.all(registry.THEMES.map(async (t) => [t, await load('resources', 'floor', 'themes', t, 'theme.js')])));
     const themes = Object.fromEntries(Object.entries(modules).map(([t, m]) => [t, m.PALETTE]));
 
+    /** The inputs beside its tile's size that the floor world hands a kind it stands in more than one way, one for each way. */
+    const asked = { 'pet-bed': [{ pose: 'rest' }, { pose: 'watch' }], 'restroom-door': [{}, sideInputs(tiles, 'right'), sideInputs(tiles, 'left')] };
+
     return {
         kinds: [...registry.KINDS],
         planeKinds: [...tiles.PLANE_KINDS],
@@ -144,10 +147,10 @@ async function reading() {
             ? Object.fromEntries(map.DRESSED.map((k) => [k, m.dressing3d(k, TILE)]))
             : null])),
         dressedKinds: [...map.DRESSED],
-        // every part list a theme draws, at the facets the page builds it with: each piece at its shipped tile's size, the
-        // pet's bed in both its poses
+        // every part list a theme draws, at the facets the page builds it with: each piece at its shipped tile's size,
+        // the pet's bed in both its poses and the restroom door in the back wall and in each side wall
         themePieces: Object.entries(modules).flatMap(([t, m]) => [
-            ...(typeof m.piece3d === 'function' ? map.PIECE3D.flatMap((k) => (k === 'pet-bed' ? ['rest', 'watch'] : [undefined]).map((pose) => ({ name: [t, k, ...(pose === undefined ? [] : [pose])].join(' '), parts: m.piece3d(k, { ...tileSize(k), pose }), detail: DETAIL.seat }))) : []),
+            ...(typeof m.piece3d === 'function' ? map.PIECE3D.flatMap((k) => (asked[k] ?? [{}]).map((inputs) => ({ name: [t, k, inputs.pose ?? inputs.facing].filter((x) => x !== undefined).join(' '), parts: m.piece3d(k, { ...tileSize(k), ...inputs }), detail: DETAIL.seat }))) : []),
             ...(typeof m.dressing3d === 'function' ? map.DRESSED.map((k) => ({ name: `${t} ${k}`, parts: m.dressing3d(k, { ...tileSize(k), px: 1 / UNIT }).parts, detail: DETAIL.chibi })) : []),
         ]),
         nearest: walkerSize({ w: SCENE_W, h: SCENE_H }).h / UNIT,
