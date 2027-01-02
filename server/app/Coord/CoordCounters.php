@@ -5,12 +5,12 @@ namespace App\Coord;
 /**
  * The coordination route's DERIVED counters — `docs/design/EVENT-SCHEMA.md § 18.8.1`'s rows that are not
  * marked *specified, not derived*, stored where `docs/design/FLEET-STATE.md § 7.1` puts them
- * (`global_counters`) and surfaced on `GET /api/fleet/health` (§ 8.2.4). card#12239.
+ * (`global_counters`) and surfaced on `GET /api/fleet/health` (§ 8.2.4).
  *
  * The definitions are § 18.8.1's and are not restated here; this class holds the NAMES once so the
  * receipt, the derivation and `App\Read\FleetHealth` cannot spell one differently. The two families
- * carry a suffix: `coord_delivery_received.<hook>` per binding (the binding's public `{hook}` id, r1
- * F13) and `coord_delivery_ignored.<event_type>` per subscribed event type.
+ * carry a suffix: `coord_delivery_received.<hook>` per binding (the binding's public `{hook}` id)
+ * and `coord_delivery_ignored.<event_type>` per subscribed event type.
  */
 final class CoordCounters
 {

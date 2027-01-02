@@ -4,29 +4,32 @@ namespace App\Coord;
 
 use App\Fold\Clock;
 use App\Read\SeatIdentity;
+use App\Support\Anchored;
 use App\Support\RandomToken;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
  * One coordination hook BINDING — `docs/design/FLEET-STATE.md § 6.4`'s `coord_hooks` row and its
- * unrevoked secrets — and the operator acts that write it (COORD-STORE.md § 3.1–3.2, card#12239).
+ * unrevoked secrets — and the operator acts that write it (COORD-STORE.md § 3.1–3.2).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE BINDING'S `scope` IS SET AT ISSUE AND NEVER READ FROM A PAYLOAD. `room` names one room (an
- * `installs` row — `install` until card#13117) and one repository; `fleet` names one repository and NO
- * room, and every object it derives carries `install_id: null` (D1 § 18.6). The payload's `repository.full_name` is a claim held against
- * `repository` for equality (D1 § 18.8 step 6) and never routed on. ⛔ `repository` IS STORED LOWERCASED
- * and step 6 compares case-insensitively, because GitHub's names are: an operator who issued `Org/Repo`
- * while GitHub reports `org/repo` is the same repository, and `uq_binding`'s byte-exact key then keeps one
- * binding per repository across casings.
+ * `installs` row, which is the room's record) and one repository; `fleet` names one repository and NO
+ * room, and every object it derives carries `install_id: null` (D1 § 18.6). The payload's
+ * `repository.full_name` is a claim held against `repository` for equality (D1 § 18.8 step 6) and
+ * never routed on.
  *
- * ⛔ ONE UNREVOKED BINDING PER REPOSITORY, AT ANY SCOPE (r4 MINOR-2), and the store's key is what says
+ * ⛔ `repository` IS STORED LOWERCASED and step 6 compares case-insensitively, because GitHub's names
+ * are: `Org/Repo` at issue and `org/repo` in a payload are the same repository, and `uq_binding`'s
+ * byte-exact key then keeps one binding per repository across casings.
+ *
+ * ⛔ ONE UNREVOKED BINDING PER REPOSITORY, AT ANY SCOPE, and the store's key is what says
  * so (`uq_binding`): two bindings on one repository would be two messages on the server for one post
  * and one bird on the client decided by arrival order. A REVOKED binding keeps its row — its digests
  * reference it — and does not block issuing the same repository again.
  *
- * ⛔ AT MOST TWO UNREVOKED SECRETS PER BINDING (r1 F16; AT-D2-29). A second is a rotation with overlap;
+ * ⛔ AT MOST TWO UNREVOKED SECRETS PER BINDING (AT-D2-29). A second is a rotation with overlap;
  * a third is refused by name, because verification tries every unrevoked secret of the binding and the
  * step-3 budget was priced at two HMACs, not a ring.
  */
@@ -59,7 +62,7 @@ final class HookBinding
      */
     public static function find(string $hookId): ?self
     {
-        if (preg_match('/^'.self::HOOK_ID_PATTERN.'$/D', $hookId) !== 1) {
+        if (preg_match(Anchored::pattern(self::HOOK_ID_PATTERN), $hookId) !== 1) {
             return null;
         }
 
@@ -114,9 +117,7 @@ final class HookBinding
             throw new BindingRefused('--scope=room needs --room=<room key>: the binding names exactly one room');
         }
 
-        // ⭐ `room`, NOT `install`, SINCE card#13117: the coordination scope is the console's room — the
-        // `installs` row is the room's record (plan-13117-seat-identity.md § 4.3) — and the wire's
-        // `scope` value is the stored one (D1 § 18.6, § 18.7).
+        // The stored scope is also the wire's `scope` value (D1 § 18.6, § 18.7).
         if (! in_array($scope, ['room', 'fleet'], true)) {
             throw new BindingRefused(sprintf('--scope must be `room` or `fleet`, not %s', json_encode($scope)));
         }
@@ -130,7 +131,7 @@ final class HookBinding
 
             if ($installId !== null) {
                 // ⛔ LOCKED, because a room's retirement refuses while an unrevoked hook is bound to it
-                // (`App\Building\Rooms::retire()`, card#13117) and takes this row `FOR UPDATE` to ask: an
+                // (`App\Building\Rooms::retire()`) and takes this row `FOR UPDATE` to ask: an
                 // unlocked read here could bind a hook to a room retiring in the same instant. `unassigned`
                 // is the group of the seats in no room and never a room, whatever legacy row carries the key.
                 $room = $installId === SeatIdentity::UNASSIGNED
@@ -160,11 +161,7 @@ final class HookBinding
                     'created_at' => $now,
                     'created_by' => mb_substr($by, 0, 64),
                 ]);
-            } catch (QueryException $e) {
-                if (($e->errorInfo[1] ?? null) !== 1062) {
-                    throw $e;
-                }
-
+            } catch (UniqueConstraintViolationException) {
                 throw new BindingRefused(sprintf(
                     'repository %s already has an unrevoked binding — one repository carries one binding at any scope; revoke it first',
                     $repository,
@@ -184,12 +181,7 @@ final class HookBinding
         $now = Clock::sql(now());
 
         DB::transaction(function () use ($hookId, $secret, $now) {
-            $ref = DB::table('coord_hooks')->where('hook_id', $hookId)->whereNull('revoked_at')->lockForUpdate()->value('id');
-
-            if ($ref === null) {
-                throw new BindingRefused(sprintf('no unrevoked binding %s', json_encode($hookId)));
-            }
-
+            $ref = self::lockUnrevoked($hookId);
             $held = DB::table('coord_hook_secrets')->where('hook_ref', $ref)->whereNull('revoked_at')->count();
 
             if ($held >= self::MAX_SECRETS) {
@@ -200,7 +192,7 @@ final class HookBinding
                 ));
             }
 
-            self::insertSecret((int) $ref, $secret, $now);
+            self::insertSecret($ref, $secret, $now);
         });
 
         return $secret;
@@ -216,12 +208,7 @@ final class HookBinding
         $now = Clock::sql(now());
 
         return DB::transaction(function () use ($hookId, $secretPrefix, $now) {
-            $ref = DB::table('coord_hooks')->where('hook_id', $hookId)->whereNull('revoked_at')->lockForUpdate()->value('id');
-
-            if ($ref === null) {
-                throw new BindingRefused(sprintf('no unrevoked binding %s', json_encode($hookId)));
-            }
-
+            $ref = self::lockUnrevoked($hookId);
             $secrets = DB::table('coord_hook_secrets')->where('hook_ref', $ref)->whereNull('revoked_at');
 
             if ($secretPrefix !== null) {
@@ -238,6 +225,18 @@ final class HookBinding
 
             return $n + DB::table('coord_hooks')->where('id', $ref)->update(['revoked_at' => $now]);
         });
+    }
+
+    /** The unrevoked binding's row id, its row locked until the caller's transaction ends. */
+    private static function lockUnrevoked(string $hookId): int
+    {
+        $ref = DB::table('coord_hooks')->where('hook_id', $hookId)->whereNull('revoked_at')->lockForUpdate()->value('id');
+
+        if ($ref === null) {
+            throw new BindingRefused(sprintf('no unrevoked binding %s', json_encode($hookId)));
+        }
+
+        return (int) $ref;
     }
 
     private static function insertSecret(int $hookRef, #[\SensitiveParameter] string $secret, string $now): void

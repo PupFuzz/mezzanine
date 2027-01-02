@@ -7,7 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * `POST /api/ingest/github/{hook}` — the coordination receipt (D1 § 18.8, card#12239). Authenticated by
+ * `POST /api/ingest/github/{hook}` — the coordination receipt (D1 § 18.8). Authenticated by
  * the HMAC of the binding `{hook}` names and nothing else: no cookie, no session, no bearer token.
  */
 class CoordReceiptController extends Controller

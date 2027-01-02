@@ -108,6 +108,20 @@ class DeriveTest extends TestCase
         $this->assertSame(1, $out['counts'][CoordCounters::NAME_MALFORMED] ?? 0);
     }
 
+    /** D1 § 18.7's 16-byte bound on `carrier`: a longer token is null and counted, never truncated. */
+    public function test_a_carrier_is_kept_at_its_bound_and_null_and_counted_past_it(): void
+    {
+        foreach ([[Derive::CARRIER_MAX, 0], [Derive::CARRIER_MAX + 1, 1]] as [$length, $counted]) {
+            $payload = json_decode($this->spec()->delivery('opened'), true, 512, JSON_THROW_ON_ERROR);
+            $payload['issue']['title'] = '['.str_repeat('A', $length).'] synthetic';
+
+            $out = $this->derive('opened', json_encode($payload, JSON_THROW_ON_ERROR));
+
+            $this->assertSame($counted === 0 ? str_repeat('a', $length) : null, $out['rounds'][0]['carrier']);
+            $this->assertSame($counted, $out['counts'][CoordCounters::NAME_MALFORMED] ?? 0);
+        }
+    }
+
     /** AT-25's `to` fallback half, with the reply case the union exists for. */
     public function test_at25_a_reply_with_no_to_line_is_addressed_to_the_union_of_its_labels_less_the_author(): void
     {

@@ -11,7 +11,7 @@ use Illuminate\Console\Command;
 
 /**
  * Issue a coordination hook BINDING and its secret — or, with `--hook`, a second secret on an existing
- * one — at the OPERATOR's terminal. COORD-STORE.md § 3.2, card#12239.
+ * one — at the OPERATOR's terminal. COORD-STORE.md § 3.2.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE SECRET NEVER REACHES A STREAM OR AN ARGV. It is written to `--secret-out`, mode 0600, and the
@@ -21,7 +21,7 @@ use Illuminate\Console\Command;
  * URL, the binding and the secret's prefix, and nothing secret. Both writers refuse a path inside any
  * git worktree, failing closed (`App\Console\OutsideAnyWorktree`), and refuse to overwrite a file.
  *
- * ⚠ WHAT THAT DISCIPLINE BUYS, stated narrowly (r3 MINOR-7): transcript and argv hygiene. A seat holding
+ * ⚠ WHAT THAT DISCIPLINE BUYS, stated narrowly: transcript and argv hygiene. A seat holding
  * `APP_KEY` and the database can decrypt any secret the store holds.
  *
  * ⛔ MEZZANINE HOLDS NO GITHUB CREDENTIAL FOR ANY OF THIS. Registering the hook is the operator's own
@@ -46,58 +46,18 @@ class IssueCoordHook extends Command
         $secretOut = (string) $this->option('secret-out');
         $requestOut = (string) $this->option('hook-request-out');
 
-        foreach (['--secret-out' => $secretOut, '--hook-request-out' => $requestOut] as $option => $path) {
-            if ($why = OutsideAnyWorktree::refusal($path)) {
-                $this->error("{$option}: {$why}. Nothing was issued.");
-
-                return self::FAILURE;
-            }
-
-            if (file_exists($path)) {
-                $this->error("{$option}: {$path} already exists, and this command never overwrites a file. Nothing was issued.");
-
-                return self::FAILURE;
-            }
-        }
-
         try {
-            if (is_string($this->option('hook')) && $this->option('hook') !== '') {
-                $hookId = (string) $this->option('hook');
+            self::refuseUnusablePath('--secret-out', $secretOut);
+            self::refuseUnusablePath('--hook-request-out', $requestOut);
 
-                foreach (['repository' => $this->argument('repository'), '--scope' => $this->option('scope'), '--room' => $this->option('room')] as $what => $given) {
-                    if ($given !== null) {
-                        $this->error("{$what} is the binding's own and is not given with --hook. Nothing was issued.");
-
-                        return self::FAILURE;
-                    }
-                }
-
-                $secret = HookBinding::addSecret($hookId);
-            } else {
-                $repository = (string) $this->argument('repository');
-                $shared = $this->option('shared-identity');
-
-                if (! in_array($shared, ['true', 'false'], true)) {
-                    $this->error('--shared-identity must be `true` or `false` (D1 § 18.3.1). Nothing was issued.');
-
-                    return self::FAILURE;
-                }
-
-                [$hookId, $secret] = HookBinding::issue(
-                    $repository,
-                    (string) $this->option('scope'),
-                    $this->option('room') === null ? null : (string) $this->option('room'),
-                    $shared === 'true',
-                    ByOption::author($this->option('by')),
-                );
-            }
+            [$hookId, $secret] = (string) $this->option('hook') === '' ? $this->issueBinding() : $this->addSecret();
         } catch (BindingRefused $e) {
             $this->error($e->getMessage().'. Nothing was issued.');
 
             return self::FAILURE;
         }
 
-        $url = rtrim((string) config('app.url'), '/').'/api/ingest/github/'.$hookId;
+        $url = route('ingest.github', ['hook' => $hookId]);
 
         self::writePrivate($secretOut, $secret."\n");
         self::writePrivate($requestOut, json_encode([
@@ -120,6 +80,57 @@ class IssueCoordHook extends Command
         return self::SUCCESS;
     }
 
+    private static function refuseUnusablePath(string $option, string $path): void
+    {
+        if ($why = OutsideAnyWorktree::refusal($path)) {
+            throw new BindingRefused("{$option}: {$why}");
+        }
+
+        if (file_exists($path)) {
+            throw new BindingRefused("{$option}: {$path} already exists, and this command never overwrites a file");
+        }
+    }
+
+    /**
+     * A new binding and its first secret.
+     *
+     * @return array{string, string} the hook id and the secret
+     */
+    private function issueBinding(): array
+    {
+        $shared = $this->option('shared-identity');
+
+        if (! in_array($shared, ['true', 'false'], true)) {
+            throw new BindingRefused('--shared-identity must be `true` or `false` (D1 § 18.3.1)');
+        }
+
+        return HookBinding::issue(
+            (string) $this->argument('repository'),
+            (string) $this->option('scope'),
+            $this->option('room'),
+            $shared === 'true',
+            ByOption::author($this->option('by')),
+        );
+    }
+
+    /**
+     * `--hook`: a second secret on the binding it names.
+     *
+     * @return array{string, string} the hook id and the secret
+     */
+    private function addSecret(): array
+    {
+        $hookId = $this->option('hook');
+
+        foreach (['repository' => $this->argument('repository'), '--scope' => $this->option('scope'), '--room' => $this->option('room')] as $what => $given) {
+            if ($given !== null) {
+                throw new BindingRefused("{$what} is the binding's own and is not given with --hook");
+            }
+        }
+
+        return [$hookId, HookBinding::addSecret($hookId)];
+    }
+
     /** Create `$path` exclusively at mode 0600 — never a wider mode, never over an existing file. */
     private static function writePrivate(string $path, #[\SensitiveParameter] string $content): void
     {
@@ -127,11 +138,6 @@ class IssueCoordHook extends Command
 
         try {
             $fh = fopen($path, 'x');
-
-            if ($fh === false) {
-                throw new \RuntimeException("could not create {$path}");
-            }
-
             fwrite($fh, $content);
             fclose($fh);
             chmod($path, 0600);

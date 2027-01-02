@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * ⛔ "PREFLIGHT, NOT A 3AM DISCOVERY" — card#9077's requirement 8, as a thing an operator can RUN.
+ * ⛔ WHETHER THIS HOST CAN SEND MAIL, as a thing an operator can RUN before it is needed.
  *
  * The emailed two-factor reset has a prerequisite this repository cannot satisfy for you: a
  * configured, working outbound transport. `config/mail.php` defaults to `log` and `.env.example`
@@ -19,7 +19,7 @@ use Throwable;
  * ⚠ THE CONFIG CHECK AND THE SEND ARE DIFFERENT MEASUREMENTS AND BOTH ARE HERE. Config says
  * whether the reset path is switched on; only a send says whether mail LEAVES — a `smtp` mailer
  * pointed at a host that refuses the connection passes the first and fails the second, and it is
- * the second failure that is discovered at 3am. `--to=` is what makes this a real exercise of the
+ * the second failure that is otherwise discovered by a locked-out person. `--to=` is what makes this a real exercise of the
  * boundary rather than a reading of a config file.
  */
 class MailPreflightCommand extends Command
@@ -30,10 +30,9 @@ class MailPreflightCommand extends Command
 
     public function handle(): int
     {
-        $mailer = (string) config('mail.default');
-        $transport = (string) config("mail.mailers.{$mailer}.transport");
+        $transport = TwoFactorReset::transport();
 
-        $this->line('Default mailer:  '.$mailer);
+        $this->line('Default mailer:  '.(string) config('mail.default'));
         $this->line('Transport:       '.$transport);
         $this->line('From address:    '.(string) config('mail.from.address'));
 
