@@ -8,12 +8,11 @@ import { calendarParts } from '../wire/clock.js';
 import { wireMs } from '../wire/duration.js';
 import { NOT_COLLECTED } from './stats-measures.js';
 import { countWords, rangeWords } from './stats-model.js';
-import { stepOf } from './stats-scale.js';
+import { DAY, stepOf } from './stats-scale.js';
 import { f, hatch } from './stats-view.js';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const HOURS = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0'));
-const DAY = 86_400_000;
 
 /** The hourly step reaches back this far in one read (§ 9.3). */
 const LONGEST = stepOf('1h').longest;

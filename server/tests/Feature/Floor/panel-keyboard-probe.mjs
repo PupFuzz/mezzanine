@@ -341,10 +341,11 @@ function patched(patch) {
     said('seat.delta', held, { state_version: held.state_version, patch });
 }
 
+/** The open desk's helpers after `change`, newest first: the feed carries the newest eight of them and how many there are. */
 async function helpersBecome(change) {
-    const subagents = change(heldSeat(seat).subagents);
+    const helpers = change(heldSeat(seat).subagents);
 
-    patched({ subagents, subagents_open: subagents.length });
+    patched({ subagents: helpers.slice(0, 8), subagents_open: helpers.length });
     await sleep(150);
 }
 
@@ -373,6 +374,9 @@ const STEPS = {
         await until(() => slot('[data-panel-compose-post]').hidden);
     },
     'a helper is dispatched': () => helpersBecome((held) => [{ ...held[0], call_id: 'call-new', title: 'check the changelog' }, ...held]),
+    'eight more helpers are dispatched': () => helpersBecome((held) => [
+        ...Array.from({ length: 8 }, (_, i) => ({ ...held[0], call_id: `call-${8 - i}`, title: `helper ${8 - i}` })), ...held,
+    ]),
     'every helper finishes': () => helpersBecome(() => []),
     "the agent's reporter is switched off": async () => {
         patched({ enabled: false });
@@ -483,7 +487,7 @@ for (const step of steps) {
         dock: shared.dataset.dock, peek: page.get('floor-peek').hidden ? null : page.get('floor-peek').children.find((part) => part.getAttribute('class') === 'roster-name').textContent,
         tags: page.get('floor2d-tags')?.dataset.mode ?? null, activity: (slots.get('activity-plain')?.children ?? []).map((line) => line.textContent),
         older: !page.get('floor-panel-more').hidden, details: slots.get('details-note')?.textContent ?? null, pictures: pictures(),
-        helpers: shownLines('interns').map((line) => line.textContent), flags: shownLines('flags').map((line) => [line.textContent, { ...line.dataset }]),
+        helpers: shownLines('interns').map((line) => line.textContent), helpers_note: slot('[data-panel-interns-statement]').textContent, flags: shownLines('flags').map((line) => [line.textContent, { ...line.dataset }]),
         selected: selected === null ? null : selected.isConnected && !rewritten, said: [...shown, says()].filter((line, i, all) => all.indexOf(line) === i).map((line) => JSON.parse(line)) });
 }
 

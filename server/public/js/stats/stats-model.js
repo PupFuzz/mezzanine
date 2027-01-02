@@ -20,6 +20,10 @@ export const MEASURES = Object.freeze([
     'asks', 'asks_answered', 'ask_wait_ms', 'compactions', 'sessions_started', 'late_events',
 ]);
 
+/** What stands in the place of figures that are on their way, and of an answer to a session that has ended. */
+export const LOADING = 'Fetching the ledgers…';
+export const SIGNED_OUT = 'You have been signed out.';
+
 /** The one entry an observer is given for the retired agents, whose names are for operators (§ 9.1), and its words. */
 export const RETIRED = '_retired';
 const UNNAMED = 'a retired agent';
@@ -122,6 +126,13 @@ export function countWords(value) {
     }
 
     return value < 10_000 ? String(Math.round(value * 10) / 10) : new Intl.NumberFormat('en-GB', { notation: 'compact' }).format(value);
+}
+
+/** An average of helpers: *1 helper*, *2.5 helpers*. */
+export function helperWords(value) {
+    const said = countWords(value);
+
+    return `${said} ${said === '1' ? 'helper' : 'helpers'}`;
 }
 
 /** Why a bucket has no figures: before the record begins, past where the collection has got, or a stretch it never read. */
@@ -257,9 +268,8 @@ export function mainChart(answer, { filtered, zone }) {
 
 /** One bucket in a line: the readout over the chart, the one place its figures are printed beside the table. */
 export function readoutWords(bucket) {
-    const helpers = countWords(bucket.helpers);
     const figures = bucket.absent === null
-        ? [`${countWords(bucket.working)} working on average`, `${bucket.worked} worked`, `${helpers} ${helpers === '1' ? 'helper' : 'helpers'} running`]
+        ? [`${countWords(bucket.working)} working on average`, `${bucket.worked} worked`, `${helperWords(bucket.helpers)} running`]
         : [];
 
     return [bucket.when, ...figures, bucket.note].filter((part) => part !== null).join(' · ');

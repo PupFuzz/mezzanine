@@ -3,9 +3,9 @@
  * and the *More* panels, out of the total the main chart is drawn from and the three breakdowns. Pure: no document, no
  * clock of its own.
  *
- * A panel is one `lane` for each measure over the main chart's own buckets, and its table and its readout are read from the
- * same lanes its marks are. `null` in a lane is a bucket with nothing to say: nothing was collected, or there is nothing
- * to divide by.
+ * A panel is one `lane` for each measure, or for each label of a breakdown, over the main chart's own buckets, and its table
+ * and its readout are read from the same lanes its marks are. `null` in a lane is a bucket with nothing to say: nothing was
+ * collected, or there is nothing to divide by.
  *
  * Sums over a range are made here, in a JavaScript number: past 2^53 one is rounded by about one part in 10^16 (§ 9.2),
  * and no figure is shown to more than a few digits.
