@@ -24,7 +24,7 @@ use Tests\TestCase;
  * makes a refusal here evidence about the clause it names rather than about a hand-written
  * document that was broken in several ways at once.
  *
- * ⚠ WHY THIS FILE EXISTS BESIDE `Tests\Feature\Admin\FloorConsoleTest`, which already drives these
+ * ⚠ WHY THIS FILE EXISTS BESIDE `Tests\Feature\Admin\FloorMapSaveConsoleTest`, which already drives these
  * refusals through the form: that suite needs a database and a session, and the rules below are a
  * pure function of a document. Both are worth having — the console one proves the refusal REACHES
  * the operator, this one proves the refusal is the one the document earns — and this one is the

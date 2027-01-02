@@ -195,6 +195,7 @@ class RoomConsoleTest extends TestCase
         Rooms::create('aimla', 'Aimla', null, 'suite');
         SeatTokens::issue('seat-a', 'suite');
         $this->actingAs($this->operator())->patch(route('admin.agents.room', 'seat-a'), ['room' => 'aimla'])->assertSessionHasNoErrors();
+        $this->assertSame('ops@example.com', json_decode((string) DB::table('seat_state_transitions')->value('detail'))->moved_by);
 
         $this->retire('aimla')->assertSessionHasErrors(['room' => 'Room aimla still holds seat-a. Move it to another room, or retire it, first; nothing was changed.']);
 

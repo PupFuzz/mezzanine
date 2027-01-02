@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\DB;
  * seat and the delta patches".
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⚠ THIS CLASS PUBLISHES STATE; IT DERIVES NONE. Every value below is either a column the fold
- * (card #7339) or the sweeper (card #7712) wrote, or the output of a primitive those cards own:
+ * ⚠ THIS CLASS PUBLISHES STATE; IT DERIVES NONE. Every value below is either a column the fold or the
+ * sweeper wrote, or the output of a primitive they own:
  *
  *   `derivation.fold_lag_ms`   `SeatFacts::foldLagMs()` — § 2.3's arithmetic has ONE home and
  *                              this is not it. Re-deriving `server_now − fold_cursor_received_at`
@@ -66,18 +66,16 @@ final class SeatObject
         $session = SeatFacts::session($state);
         $subagents = SeatFacts::openSubagents($seatRef);
         $stall = SeatFacts::stall($seatRef, (string) $state->activity_state);
-        // § 8.2.1's `idle_nudge_after_s` (card#9418): the horizon this seat resolves to. The contract
-        // recorded on the card makes it the RESOLVED per-seat value: a per-seat override where one
-        // exists, else the install default, resolved on this side — this install has no per-seat
-        // override, so every seat resolves to the configured install value (null when unset or malformed —
-        // `IdleHorizon`). CONFIGURATION, not state, so it is read
+        // § 8.2.1's `idle_nudge_after_s`: the horizon this seat resolves to, resolved on this side. This
+        // install has no per-seat override, so every seat resolves to the configured install value (null
+        // when unset or malformed — `IdleHorizon`). CONFIGURATION, not state, so it is read
         // here and never fingerprinted: § 6.5 names why it rides no delta.
         $idleNudgeAfterS = IdleHorizon::seconds();
 
         return [
             'install_id' => (string) $seat->install_id,
             'seat_id' => (string) $seat->seat_id,
-            // card#12443 (§ 6.13): the species this seat was allocated at its creation and keeps for life. An
+            // § 6.13: the species this seat was allocated at its creation and keeps for life. An
             // object, so a second server-allocated appearance fact is a member and not a rename.
             'character' => ['species' => (string) $seat->species],
             'state_version' => (int) $state->state_version,
@@ -88,10 +86,10 @@ final class SeatObject
             'api_error_type' => $stall?->api_error_type,
             'stalled_since' => Clock::wire($stall?->stalled_since),
             'blocked_since' => Clock::wire(SeatFacts::blockedSince($state)),
-            // card#9418: the server-clock instant the fold entered `idle`, null on every other
+            // The server-clock instant the fold entered `idle`, null on every other
             // state — written on the edge by `StateRecompute`, published here as stored.
             'idle_since' => Clock::wire($state->idle_since),
-            // ⛔ ABSENT, NOT NULL, WHEN NO HORIZON IS DECLARED (card#9418): a consumer tells a declared
+            // ⛔ ABSENT, NOT NULL, WHEN NO HORIZON IS DECLARED: a consumer tells a declared
             // horizon from an undeclared one by the key's presence, so no default is ever emitted.
             // Snapshot and detail only — § 6.5 keeps it out of the delta.
             ...($idleNudgeAfterS === null ? [] : ['idle_nudge_after_s' => $idleNudgeAfterS]),
@@ -105,7 +103,7 @@ final class SeatObject
                 'agent_scope' => $action->agent_scope,
                 'parent_call_id' => $action->parent_call_id,
             ],
-            // card#12113: the OLDEST open call, beside `action` (the newest) — the dispatch an
+            // The OLDEST open call, beside `action` (the newest) — the dispatch an
             // intern's call replaces as `action` while it stays open (§ 10 E3). `StateRecompute`
             // picks it; this publishes the picked row.
             'longest_open_call' => $longest === null ? null : [
@@ -123,12 +121,12 @@ final class SeatObject
                 'call_id' => (string) $c->call_id,
                 'title' => $c->title,
                 'subagent_type' => $c->subagent_type,
-                // card#12451: the reporter's word on the intern (D1 § 6.15), `working` from the open,
+                // The reporter's word on the intern (D1 § 6.15), `working` from the open,
                 // so a reporter that never sends `subagent.activity` yields `working` for the life of
                 // the dispatch — never null (§ 8.2.1).
                 'activity_state' => (string) $c->activity_state,
                 'started_at' => Clock::wire($c->opened_at),
-                // card#13258: the intern's character (§ 6.13), `null` when its `intern_species` row is missing.
+                // The intern's character (§ 6.13), `null` when its `intern_species` row is missing.
                 'species' => $c->species,
             ])->values()->all(),
             'subagents_open' => $subagents->count(),
@@ -184,7 +182,7 @@ final class SeatObject
             'badges' => Badges::render($state),
             'badges_since' => Clock::wire(Badges::since($state)),
             'enabled' => $state->enabled === null ? null : (bool) $state->enabled,
-            // card#12239: the seat's DECLARED roundtable name and its check, verbatim (§ 8.2.1) — the
+            // The seat's DECLARED roundtable name and its check, verbatim (§ 8.2.1) — the
             // declaration a FLEET-scope coordination object joins through (§ 8.3.3 rule 1's fleet arm).
             'roundtable_agent_name' => $state->roundtable_agent_name,
             'roundtable_agent_name_check' => $state->roundtable_agent_name_check,
@@ -194,7 +192,7 @@ final class SeatObject
             // tells those two apart (`undeclared` against `null`).
             'protocol_agent_name' => $state->protocol_agent_name,
             'protocol_agent_name_check' => $state->protocol_agent_name_check,
-            // card#11144: the roster entry's role the reporter relayed beside the name (D1 § 3.1),
+            // The roster entry's role the reporter relayed beside the name (D1 § 3.1),
             // verbatim; this plane interprets no role. Null before the first heartbeat and whenever
             // the reporter relays none.
             'protocol_agent_role' => $state->protocol_agent_role,

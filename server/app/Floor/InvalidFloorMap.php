@@ -12,4 +12,17 @@ use RuntimeException;
  * encodings and the size in bytes. A validator that echoed the document back would be putting an
  * arbitrary paste into the page it refused it on.
  */
-final class InvalidFloorMap extends RuntimeException {}
+final class InvalidFloorMap extends RuntimeException
+{
+    /** What a decoded value IS, in JSON's own words, for a refusal to name. */
+    public static function shapeOf(mixed $value): string
+    {
+        return match (true) {
+            $value instanceof \stdClass => 'a JSON object',
+            is_array($value) => 'a JSON array',
+            is_string($value) => 'a string',
+            $value === null => 'null',
+            default => 'a JSON '.get_debug_type($value),
+        };
+    }
+}

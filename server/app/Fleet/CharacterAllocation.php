@@ -11,22 +11,21 @@ use App\Read\SeatIdentity;
 use Illuminate\Support\Facades\Log;
 
 /**
- * **Which species a new seat is** — `docs/design/FLEET-STATE.md § 6.13`'s allocation (card#12443): the operator's
- * *"the system should try to allocate a unique character for each new agent. If all characters are used up, then
- * the next rule is not to have a duplicate character within the floor"*.
+ * **Which species a new character is** — `docs/design/FLEET-STATE.md § 6.13`'s allocation: a unique one while the
+ * list lasts, and then no duplicate within a floor while that lasts.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ `choose()` IS PURE, and it is the rules. Its callers read the population and hand it in: `SeatTokens::issue()`'s
- * insert branch and the seats' species migration under the `species_allocation_lock` mutex, and — since card#13258 —
+ * insert branch and the seats' species migration under the `species_allocation_lock` mutex, and
  * `App\Fleet\InternSpecies` for an intern, in the fold or in its seed. The floor is a THUNK `choose()` calls only
  * when rule 1 has no answer, so the building layout is never read while the building still has a free species
  * (§ 6.13 rule 2's lazy read). A CHARACTER is a live seat or an open dispatch call (an intern); the population both
  * kinds of caller hand in is `characters()`, the two together. The rules, in the order tried:
  *
- *   0. the `$excluded` species are not candidates — an intern's own seat's body (card#13258), none for a seat;
+ *   0. the `$excluded` species are not candidates — an intern's own seat's body, none for a seat;
  *   1. a species no live character holds;
- *   2. else one no live character on the new character's FLOOR holds — skipped for one on no floor, which since
- *      card#13117 is every new seat (it is created in no room) and an intern of a seat in no room;
+ *   2. else one no live character on the new character's FLOOR holds — skipped for one on no floor, which is
+ *      every new seat (it is created in no room) and an intern of a seat in no room;
  *   3. else the one the fewest live characters on the floor hold, then the fewest building-wide, then the first in
  *      the preference order — total, so the allocation always answers while one candidate is left.
  *
@@ -45,7 +44,7 @@ final class CharacterAllocation
      * @param  string  $key  the new character's key — a seat's `seat_id`, an intern's `seat_id~call_id` — its
      *                       preference order's start
      * @param  iterable<object|array{install_id: string, species: string}>  $live  every live character: its install
-     *                                                                            (an intern's is its seat's room) and species
+     *                                                                             (an intern's is its seat's room) and species
      * @param  callable(): list<string>  $floorInstalls  the install ids on the new character's floor, its own
      *                                                   included, or none for one on no floor — called only when
      *                                                   rule 1 has no answer
@@ -78,7 +77,7 @@ final class CharacterAllocation
         // Rule 2 — no live character on its floor holds it. One on NO floor (an empty list: a floor always holds its
         // own room) skips it rather than reading it as a floor nobody is on, where every species would pass
         // and the first preference would win over the least used — § 6.13 rule 2 is *the seat's floor, or nothing
-        // while it has none* (card#13117, operator ruling 2026-11-10, Q6 (a)).
+        // while it has none*.
         if ($onFloor !== []) {
             foreach ($preference as $species) {
                 if (($floor[$species] ?? 0) === 0) {
@@ -112,11 +111,11 @@ final class CharacterAllocation
     }
 
     /**
-     * The open interns an allocation reads (card#13258) — every `calls` row with `closed_at IS NULL AND
+     * The open interns an allocation reads — every `calls` row with `closed_at IS NULL AND
      * is_dispatch = 1`, the predicate `subagents[]` is selected on, joined to its `intern_species` row, each as its
      * seat's room and its species. Under `RetirementFilter::renderable()`, so a retired seat's still-open interns
      * hold nothing. An open dispatch row with no `intern_species` row holds nothing either: it is outside the
-     * population (§ 6.13's card#13258 paragraph), and `null` on the wire.
+     * population (§ 6.13), and `null` on the wire.
      *
      * @return list<object{install_id: string, species: string}>
      */
@@ -136,9 +135,8 @@ final class CharacterAllocation
 
     /**
      * EVERY CHARACTER IN THE BUILDING — the live seats, then the open interns: the one population every allocation
-     * hands to `choose()`, a seat's at its creation and an intern's at its open (§ 6.13, card#13258). Plain reads;
-     * what snapshot they answer from is the caller's (§ 6.13's card#13258 paragraph says why the fold's is its
-     * window's own).
+     * hands to `choose()`, a seat's at its creation and an intern's at its open (§ 6.13). Plain reads; what
+     * snapshot they answer from is the caller's (§ 6.13 says why the fold's is its window's own).
      *
      * @return list<object{install_id: string, species: string}>
      */
@@ -150,8 +148,7 @@ final class CharacterAllocation
     /**
      * Rule 2's floor for `$installId`, as `choose()`'s thunk: the installs the current building layout places on
      * the same floor, among `$installs`, with `$installId` itself — and `$installId` alone when the layout does not
-     * place it — the floor an unplaced install had when the species backfill (its one caller) was written; since
-     * card#13117 every unplaced room is drawn on the Unassigned floor, which this reading does not pool.
+     * place it: every unplaced room is drawn on the Unassigned floor, and this reading does not pool them.
      *
      * ⛔ A STORED LAYOUT THE READER REFUSES DOES NOT STOP THE ALLOCATION. `Layouts::read()` re-asks every rule per
      * read, so a row written before a rule tightened throws `InvalidBuildingLayout`; a seat's creation must not be
