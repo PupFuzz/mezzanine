@@ -2091,7 +2091,7 @@ floor segment now names another floor opens that floor and reads this notice (op
   the room's height — projects inside the stage less 8 px a side, so the floor spans the stage's width edge to edge**,
   or its height on a stage too short for that (the operator's ruling on card#13033: *"The initial zoom default should
   be to fit the entire floor in the full available width of the browser"*), set from those figures (a
-  setting, no glide, [§ 6.5](#65-a-snapshot-never-animates)), and *Fit the floor* the same pose, which ends a turn or a pan still gliding and which a
+  setting, no glide, [§ 6.5](#65-a-snapshot-never-animates)), and *Fit the floor* the same pose, which ends a turn or a pan still gliding (as going to a desk does, so the desk stands where it was brought) and which a
   resize or a change of the floor's size takes again while the viewer has not moved the view (the first bullet of this section); damped with
   motion on, every move a cut under `prefers-reduced-motion`. ⛔ **The eye moves into the office and stays in it** (card#13033, the
   seat's ruling on the operator's words *"if I use the right mouse button to move, I can advance towards the office

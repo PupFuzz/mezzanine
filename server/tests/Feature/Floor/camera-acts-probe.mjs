@@ -48,7 +48,7 @@ const controls = {
     maxPolarAngle: L.MAX_POLAR,
     minDistance: 1.2,
     target: vector('target', 0.5, 0.25, -1),
-    object: { position: vector('position', 0.5, 3.25, 3), fov: 45 },
+    object: { position: vector('position', 0.5, 3.25, 3), fov: 45, updateMatrix: () => log.push(['updateMatrix']) },
 };
 const surface = { width: 1280, height: 800 };
 const entry = { position: { x: 0, y: 3, z: 4 }, target: { x: 0, y: 0, z: 0 } };
@@ -226,7 +226,8 @@ if (JSON.stringify(log) !== JSON.stringify([['update', 'undamped'], ['target.set
     legs.fit.push(`Fit called ${JSON.stringify(log)} — not an undamped update, the entry pose set, an update and the clamp`);
 }
 
-// A point of the floor brought to the middle of what a card over the stage leaves: the eye goes by the target's own vector,
+// A point of the floor brought to the middle of what a card over the stage leaves: what is left of a glide is paid out
+// undamped, the eye goes by the target's own vector,
 // the target comes down to the floor, and the scene then slides left by half the card's width and up by half its height.
 for (const [what, inset, slide] of [['no card', undefined, [0, 0]], ['a card on the right', { right: 440 }, [-220, 0]], ['a card at the foot', { bottom: 384 }, [0, -192]]]) {
     controls.target.set(0.5, 0.25, -1);
@@ -234,7 +235,7 @@ for (const [what, inset, slide] of [['no card', undefined, [0, 0]], ['a card on 
     log.length = 0;
     acts.lookAt({ x: 2, z: 1 }, inset);
 
-    const want = JSON.stringify([['position.set', 2, 3, 5], ['target.set', 2, 0, 1], ['update'], ['pan', ...slide], ['clamp']]);
+    const want = JSON.stringify([['update', 'undamped'], ['position.set', 2, 3, 5], ['target.set', 2, 0, 1], ['update'], ['updateMatrix'], ['pan', ...slide], ['clamp']]);
     const got = JSON.stringify(log);
 
     // a slide of nothing is written `-0` or `0` alike by JSON

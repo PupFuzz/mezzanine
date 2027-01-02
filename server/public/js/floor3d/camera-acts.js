@@ -37,7 +37,7 @@ export const SHORTCUTS = '+ - ArrowLeft ArrowRight ArrowUp ArrowDown Shift+Arrow
 /**
  * @param {object} controls `rotateLeft(angle)`, `rotateUp(angle)`, `pan(dx, dy)`, `dollyIn(scale)`, `dollyOut(scale)`,
  *        `getDistance()`, `target` and `object.position` (each with `x`, `y`, `z` and `set(x, y, z)`), `object.fov`
- *        (degrees), `enableDamping` and `update()` — `OrbitControls`'s public members and its perspective camera's
+ *        (degrees), `object.updateMatrix()`, `enableDamping` and `update()` — `OrbitControls`'s public members and its perspective camera's
  * @param {{surface: function(): {width: number, height: number}, entry: function(): {position: object, target: object},
  *          clamp: function(): void, bounds: function(): object|null}} view the stage's size, the entry pose
  *        (`view-limits.js`'s `limits().entry`, re-derived on a resize), the renderer's clamp, and the box the
@@ -52,6 +52,17 @@ export function cameraActs(controls, { surface, entry, clamp, bounds }) {
         clamp();
 
         return camera();
+    };
+    /**
+     * What is left of a turn or a pan still gliding, paid out by one update undamped, so the pose an act sets next is where
+     * the view stays. It moves the camera: an act that keeps any of the pose reads it first.
+     */
+    const endGlide = () => {
+        const { enableDamping } = controls;
+
+        controls.enableDamping = false;
+        controls.update();
+        controls.enableDamping = enableDamping;
     };
     /** The target and the eye lifted `h` world units together, then clamped. */
     /**
@@ -138,15 +149,21 @@ export function cameraActs(controls, { surface, entry, clamp, bounds }) {
         },
 
         /**
-         * The target to a point of the floor with the eye moved by the same vector, so the angles and the distance stay;
-         * then both slid by half of what `inset` covers, so the point stands in the middle of the rest of the stage.
+         * The target to a point of the floor with the eye moved by the same vector, so the angles and the distance stay as
+         * they stand, a glide ended there; then both slid by half of what `inset` covers, so the point stands in the middle
+         * of the rest of the stage.
          */
         lookAt({ x, z }, { right = 0, bottom = 0 } = {}) {
             const { target, object: { position } } = controls;
 
-            position.set(position.x + x - target.x, position.y - target.y, position.z + z - target.z);
+            const eye = { x: position.x - target.x, y: position.y - target.y, z: position.z - target.z };
+
+            endGlide();
+            position.set(x + eye.x, eye.y, z + eye.z);
             target.set(x, 0, z);
             controls.update();
+            // a pan runs along the camera's matrix, which the controls' update leaves as the glide's end had it
+            controls.object.updateMatrix();
             controls.pan(-right / 2, -bottom / 2);
 
             return settled();
@@ -154,13 +171,8 @@ export function cameraActs(controls, { surface, entry, clamp, bounds }) {
 
         fit() {
             const { position, target } = entry();
-            const { enableDamping } = controls;
 
-            // One update undamped pays out all that is left of a turn or a pan still gliding, so the pose set next is
-            // where the view stays.
-            controls.enableDamping = false;
-            controls.update();
-            controls.enableDamping = enableDamping;
+            endGlide();
             controls.target.set(target.x, target.y, target.z);
             controls.object.position.set(position.x, position.y, position.z);
             controls.update();
