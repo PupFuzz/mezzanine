@@ -4,11 +4,12 @@
  * next finer step.
  */
 
+import { keptList } from '../wire/arrange.js';
 import { formatDuration } from '../wire/duration.js';
 import { sayIn } from '../wire/page-element.js';
 import { LOADING, SIGNED_OUT, helperWords, seriesUrl } from './stats-model.js';
 import { neighbourStep, stepOf } from './stats-scale.js';
-import { blankFace, keptList, wearFace } from './stats-view.js';
+import { blankFace, wearFace } from './stats-view.js';
 
 const MEASURES = ['working_ms', 'helper_ms', 'seen_ms'];
 

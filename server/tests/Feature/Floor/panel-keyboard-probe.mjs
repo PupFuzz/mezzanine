@@ -7,7 +7,7 @@
  * argv: the floor's module directory (the shipped `public/js/floor`, or a mutated copy's). stdin: JSON
  * `{ "ids": [<every id the page declares>], "root": {<the page's `#floor` data attributes>}, "http": {<path>: <body>},
  *    "route": "2d" | "3d", "seat": <the desk the panel is opened on>, "other": <another desk>, "steps": [<step>, …] }`.
- * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows", "scrolled", "moves", "dock", "peek", "tags", "activity", "older", "details", "pictures", "said", "helpers", "flags", "selected" }, …]` — after each step, where focus is (`body`, an element's id,
+ * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows", "scrolled", "moves", "dock", "peek", "tags", "activity", "older", "details", "pictures", "said", "helpers", "helpers_note", "detail_reads", "flags", "selected" }, …]` — after each step, where focus is (`body`, an element's id,
  * `desk:<seat>` in the drawing, `card:<seat>` in the roster, `row:<seat>` or `summary` in the list, or a panel slot's name), whether the panel is open,
  * what the message box holds, whether it is read-only with no button beside it, and the Desks list's rows in order, each
  * `[<its first line>, <its link>, <its other lines>]`; whether a `focus()` in the step let the browser scroll to it; and the moves the page asked the camera for in the step, each
@@ -16,7 +16,7 @@
  * offers older ones, and what its Details are called; the size of the picture shown on each roster card, by agent, and on the open card, by
  * `card`, `null` where none is; and every different
  * `[<tab title>, <the header's count>, <the roster's header>, <the health pill>]` that stood on the page as the step began, where it was read in
- * the step and at its end, in order; the card's helpers, a line each; its warnings, each `[<its text>, <its data attributes>]`; and whether what the
+ * the step and at its end, in order; the card's helpers, a line each, and the note over them; how often its detail was asked for since the page loaded; its warnings, each `[<its text>, <its data attributes>]`; and whether what the
  * reader selected on the card is selected still, `null` before anything is: a browser drops a selection whose text is written again or taken out.
  *
  * ⛔ WHAT THE STAND-IN DOES WITH FOCUS is a browser's rule and no more: `focus()` does nothing on an element that is
@@ -341,13 +341,42 @@ function patched(patch) {
     said('seat.delta', held, { state_version: held.state_version, patch });
 }
 
-/** The open desk's helpers after `change`, newest first: the feed carries the newest eight of them and how many there are. */
-async function helpersBecome(change) {
-    const helpers = change(heldSeat(seat).subagents);
+const DETAIL = `/api/fleet/seats/${seat}`;
 
+/** Every helper the open desk's agent has, newest first. */
+let helpers = heldSeat(seat).subagents;
+
+/**
+ * The open desk's helpers after `change`: the feed carries the newest eight of them and how many there are, and the detail
+ * answer, where the run has one, every one of them.
+ */
+async function helpersBecome(change) {
+    helpers = change(helpers);
     patched({ subagents: helpers.slice(0, 8), subagents_open: helpers.length });
+
+    if (http[DETAIL] !== undefined) {
+        http[DETAIL] = { ...http[DETAIL], ...heldSeat(seat), detail: {
+            ...http[DETAIL].detail, open_calls: helpers.map((helper) => ({ ...helper, is_dispatch: 1, opened_at: helper.started_at })),
+        } };
+    }
+
     await sleep(150);
 }
+
+const named = (from, to) => Array.from({ length: from - to + 1 }, (_, i) => ({ ...heldSeat(seat).subagents[0], call_id: `call-${from - i}`, title: `helper ${from - i}` }));
+
+/** How often the open desk's detail was asked for, and what its answer waits for, `null` for nothing. */
+let detailReads = 0;
+let detailHeld = null;
+
+globalThis.fetch = ((served) => async (path, options) => {
+    if (path === DETAIL) {
+        detailReads += 1;
+        await detailHeld;
+    }
+
+    return served(path, options);
+})(globalThis.fetch);
 
 const STEPS = {
     'the page loads': () => until(() => desk(seat) !== undefined && row(seat) !== undefined),
@@ -374,9 +403,23 @@ const STEPS = {
         await until(() => slot('[data-panel-compose-post]').hidden);
     },
     'a helper is dispatched': () => helpersBecome((held) => [{ ...held[0], call_id: 'call-new', title: 'check the changelog' }, ...held]),
-    'eight more helpers are dispatched': () => helpersBecome((held) => [
-        ...Array.from({ length: 8 }, (_, i) => ({ ...held[0], call_id: `call-${8 - i}`, title: `helper ${8 - i}` })), ...held,
-    ]),
+    'eight more helpers are dispatched': () => helpersBecome((held) => [...named(8, 1), ...held]),
+    'the agent has twelve helpers': () => helpersBecome(() => named(12, 1)),
+    'a thirteenth helper is dispatched': () => helpersBecome((held) => [...named(13, 13), ...held]),
+    'the newest helper finishes': () => helpersBecome((held) => held.slice(1)),
+    'the two oldest helpers finish': () => helpersBecome((held) => held.slice(0, -2)),
+    'the oldest helper finishes as another is dispatched': () => helpersBecome((held) => [...named(20, 20), ...held.slice(0, -1)]),
+    'the newest helper falls idle': () => helpersBecome(([newest, ...others]) => [{ ...newest, activity_state: 'idle' }, ...others]),
+    'the detail stops answering': () => { delete http[DETAIL]; },
+    // The stream's last two messages, with no paint between them.
+    'two helpers finish as the server deploys': async () => {
+        const done = helpersBecome((held) => held.slice(0, -2));
+
+        said('feed.close', heldSeat(seat), { reason: 'reload' });
+        await done;
+    },
+    'the next detail answer is held': () => { let go; detailHeld = Object.assign(new Promise((resolve) => { go = resolve; }), { go: () => go() }); },
+    'the held answer comes': async () => { detailHeld.go(); detailHeld = null; await sleep(150); },
     'every helper finishes': () => helpersBecome(() => []),
     "the agent's reporter is switched off": async () => {
         patched({ enabled: false });
@@ -487,7 +530,7 @@ for (const step of steps) {
         dock: shared.dataset.dock, peek: page.get('floor-peek').hidden ? null : page.get('floor-peek').children.find((part) => part.getAttribute('class') === 'roster-name').textContent,
         tags: page.get('floor2d-tags')?.dataset.mode ?? null, activity: (slots.get('activity-plain')?.children ?? []).map((line) => line.textContent),
         older: !page.get('floor-panel-more').hidden, details: slots.get('details-note')?.textContent ?? null, pictures: pictures(),
-        helpers: shownLines('interns').map((line) => line.textContent), helpers_note: slot('[data-panel-interns-statement]').textContent, flags: shownLines('flags').map((line) => [line.textContent, { ...line.dataset }]),
+        helpers: shownLines('interns').map((line) => line.textContent), helpers_note: slot('[data-panel-interns-statement]').textContent, detail_reads: detailReads, flags: shownLines('flags').map((line) => [line.textContent, { ...line.dataset }]),
         selected: selected === null ? null : selected.isConnected && !rewritten, said: [...shown, says()].filter((line, i, all) => all.indexOf(line) === i).map((line) => JSON.parse(line)) });
 }
 

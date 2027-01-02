@@ -7,7 +7,7 @@
  * after it.
  */
 
-import { arrange } from '../wire/arrange.js';
+import { keptList } from '../wire/arrange.js';
 import { sayIn } from '../wire/page-element.js';
 import { chartCanvas } from './stats-canvas.js';
 import { WAITING } from './stats-held.js';
@@ -303,26 +303,6 @@ export function wearFace(face, picture) {
     if (picture !== null && face.src !== picture) {
         face.src = picture;
     }
-}
-
-/**
- * A list whose items are kept by their row's `key` from one paint to the next, so that the keyboard stays on the one it is on.
- *
- * @param {Element} list
- * @param {function(string): {item: Element}} made an item for a key, and the parts of it that are written
- * @param {function(object, object): void} write a row into its item's parts
- * @returns {function(Array<object>): void} takes the rows, in the order they stand
- */
-export function keptList(list, made, write) {
-    const held = new Map();
-
-    return (rows) => arrange(list, rows.map((row) => {
-        const parts = held.get(row.key) ?? held.set(row.key, made(row.key)).get(row.key);
-
-        write(parts, row);
-
-        return parts.item;
-    }));
 }
 
 /**

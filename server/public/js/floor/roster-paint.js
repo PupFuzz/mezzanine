@@ -6,7 +6,7 @@
  * is never moved (`wire/arrange.js`).
  */
 
-import { arrange } from '../wire/arrange.js';
+import { keptList } from '../wire/arrange.js';
 import { pictureIn, sayIn } from '../wire/page-element.js';
 import { grouped } from '../desk/roster.js';
 
@@ -59,9 +59,6 @@ export function writeCard(card, parts, row, pictureOf) {
  * @returns {function(Array<object>, boolean): void}  the rows onto the page, under their headings or in one run
  */
 export function rosterPaint(document, list, open, pictureOf) {
-    let cards = new Map();
-    const headings = new Map();
-
     function card(seatId) {
         const item = document.createElement('li');
         const link = document.createElement('a');
@@ -77,30 +74,24 @@ export function rosterPaint(document, list, open, pictureOf) {
         return { item, link, parts };
     }
 
-    function heading(text) {
-        if (!headings.has(text)) {
-            const item = document.createElement('li');
+    function headingLine(text) {
+        const item = document.createElement('li');
 
-            item.setAttribute('class', 'roster-heading');
-            item.textContent = text;
-            headings.set(text, item);
-        }
+        item.setAttribute('class', 'roster-heading');
+        item.textContent = text;
 
-        return headings.get(text);
+        return { item };
     }
 
-    return function paint(rows, headed) {
-        cards = new Map(rows.map((row) => [row.key, cards.get(row.key) ?? card(row.seat_id)]));
+    const paint = keptList(list, (key, { heading, seat_id: seatId }) => (heading === undefined ? card(seatId) : headingLine(heading)),
+        ({ link, parts }, row) => {
+            if (row.heading === undefined) {
+                link.href = row.href;
+                writeCard(link, parts, row, pictureOf);
+            }
+        });
 
-        for (const row of rows) {
-            const { link, parts } = cards.get(row.key);
-
-            link.href = row.href;
-            writeCard(link, parts, row, pictureOf);
-        }
-
-        const items = (of) => of.map(({ key }) => cards.get(key).item);
-
-        arrange(list, headed ? grouped(rows).flatMap((group) => [heading(group.heading), ...items(group.rows)]) : items(rows));
-    };
+    return (rows, headed) => paint(headed
+        ? grouped(rows).flatMap((group) => [{ key: `heading:${group.heading}`, heading: group.heading }, ...group.rows])
+        : rows);
 }

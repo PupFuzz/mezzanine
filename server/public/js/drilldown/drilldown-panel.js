@@ -4,10 +4,11 @@
  * the close a retirement forces. Appendix B row 10, card#7342.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ IT OPENS NO STREAM AND FETCHES NOTHING ON ITS OWN SCHEDULE. § 4: "the drill-down is a panel over
+ * ⛔ IT OPENS NO STREAM AND FETCHES NOTHING ON A SCHEDULE. § 4: "the drill-down is a panel over
  * the floor rather than a route of its own, because closing it must not cost a reconnect" — so it
  * reads the floor page's ONE client protocol, and its two requests are issued when the USER opens a
- * desk (or retries, or pages the timeline), through the protocol's one read path
+ * desk (or retries, or pages the timeline), and the detail's once more when the agent's helpers change
+ * past what the feed can name (`#followHelpers`), through the protocol's one read path
  * (`FleetClient#readSeatDetail` / `#readTimeline`), which is where § 9 F6's *any read returns 401*
  * and § 2.4's offset refresh already live. "This document states no polling cadence for the panel —
  * inventing one would be inventing a cadence D2 does not state" (§ 4.3).
@@ -41,7 +42,7 @@
 import { correctedNowMs, wireMs } from '../wire/duration.js';
 import { failed } from '../wire/fleet-client.js';
 import { NEWEST_ROWS } from './card-model.js';
-import { drillDownModel } from './drilldown-model.js';
+import { drillDownModel, helperSet, namesEveryHelper } from './drilldown-model.js';
 import { keyOf } from '../wire/seat-key.js';
 
 /**
@@ -64,6 +65,9 @@ export class DrillDownPanel {
 
     /** § 9 F11: `{ status }` of the detail request that failed, until one succeeds. */
     #detailFailure = null;
+
+    /** The `helperSet` the detail was last asked for again over, while the answer held is of another one. */
+    #askedOver = null;
 
     /** Every timeline page that answered, merged: `{ events, next_before }`, or `null` before one. */
     #timeline = null;
@@ -128,6 +132,7 @@ export class DrillDownPanel {
         this.#generation++;
         this.#detail = null;
         this.#detailFailure = null;
+        this.#askedOver = null;
         this.#timeline = null;
         this.#allActivity = false;
         this.#timelineFailure = null;
@@ -211,6 +216,40 @@ export class DrillDownPanel {
                 }
             }
         }
+
+        this.#followHelpers();
+    }
+
+    /**
+     * Whether the open seat has helpers the feed does not name, and they are not those of the detail answer held. A seat
+     * retired while a render waits on a room-map request is no longer held, and has none.
+     */
+    #helpersMoved(held) {
+        return held !== undefined && this.#detail !== null && !namesEveryHelper(held) && helperSet(held) !== helperSet(this.#detail);
+    }
+
+    /**
+     * § 8: past its cap the feed does not name every helper, so a change of them asks for the detail again — once for each
+     * change, answered or not, and one request at a time: what changes while one is out is asked for after it. Nothing is
+     * asked inside § 2.2's reload grace, whose read comes once it is over.
+     */
+    #followHelpers() {
+        const held = this.#client.seats.get(this.#target.key);
+
+        if (!this.#helpersMoved(held)) {
+            this.#askedOver = null;
+
+            return;
+        }
+
+        const over = helperSet(held);
+
+        if (over === this.#askedOver || this.#inFlight.has('detail') || this.#client.feed.mode === 'grace') {
+            return;
+        }
+
+        this.#askedOver = over;
+        this.#loadDetail();
     }
 
     /**
@@ -260,6 +299,7 @@ export class DrillDownPanel {
                 reduce: facts.reduce === true,
                 detail_failure: this.#detailFailure,
                 detail_pending: this.#detail === null && this.#inFlight.has('detail'),
+                helpers_moved: this.#helpersMoved(held),
                 timeline_failure: this.#timelineFailure,
                 all_activity: this.#allActivity,
             }),
