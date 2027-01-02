@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Coord;
 
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -105,11 +106,11 @@ class AtD2_29ABindingHoldsAtMostTwoSecretsTest extends CoordTestCase
     {
         $this->artisan('mezzanine:coord-hook:revoke', ['hook' => $this->fleet['hook']])->assertSuccessful();
 
-        $exit = \Illuminate\Support\Facades\Artisan::call('mezzanine:coord-hook:issue', [
+        $exit = Artisan::call('mezzanine:coord-hook:issue', [
             'repository' => $this->spec()->repository('fleet'), '--scope' => 'fleet', '--shared-identity' => 'false',
             '--secret-out' => "{$this->dir}/out.secret", '--hook-request-out' => "{$this->dir}/out.request.json",
         ]);
-        $output = \Illuminate\Support\Facades\Artisan::output();
+        $output = Artisan::output();
 
         $this->assertSame(0, $exit);
         $secret = $this->secretFile('out');
