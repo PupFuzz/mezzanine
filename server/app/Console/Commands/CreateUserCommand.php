@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 /**
- * ⛔ CARD#9070 D1 — THE ONLY WAY THE FIRST ACCOUNT ON A FRESH DEPLOY COMES INTO EXISTENCE, AND THE
+ * ⛔ THE ONLY WAY THE FIRST ACCOUNT ON A FRESH DEPLOY COMES INTO EXISTENCE, AND THE
  * ONLY WAY BACK FROM A LOCKED-OUT ONE.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -22,13 +22,13 @@ use Illuminate\Support\Str;
  * one. It is also not a seeder: `database/seeders/DatabaseSeeder.php` is a development fixture
  * that anyone may run, and a seeded account has a password somebody else already knows.
  *
- * ⛔ IT IS ALSO D4's ESCAPE HATCH, WHICH IS WHY IT MUST NEVER GROW A PRECONDITION IT CANNOT MEET
+ * ⛔ IT IS ALSO THE ESCAPE HATCH FROM A LOCKED-OUT INSTALL, WHICH IS WHY IT MUST NEVER GROW A PRECONDITION IT CANNOT MEET
  * ON AN EMPTY TABLE. `App\Admin\UserRetirement` refuses to retire the last account that can sign
  * in, precisely because an install with no active account cannot be administered by anybody: there
  * is no self-service registration and no PASSWORD reset — `config/fortify.php` omits
- * `Features::resetPasswords()`, and card#9077's emailed reset clears a SECOND FACTOR, never a
+ * `Features::resetPasswords()`, and the emailed reset clears a SECOND FACTOR, never a
  * password. If an install
- * reaches that state anyway — every account retired by some path this card did not foresee, or a
+ * reaches that state anyway — every account retired by some path nobody foresaw, or a
  * forgotten password on the only account — this command is the recovery, and `README.md` documents
  * it as such. Anything added here that needs an existing user, a session, or a configured mailer
  * would quietly remove the only way back.
@@ -40,7 +40,7 @@ use Illuminate\Support\Str;
  * posture `mezzanine:feed-token:issue` takes for a token it can never show again.
  *
  * ⛔ `--role` DEFAULTS TO `observer`, THE SAFER TIER, AND IS REFUSED ON AN INSTALL WITH NO ACTIVE
- * OPERATOR (card#9415). An observer cannot open the admin console, so creating one where nobody can
+ * OPERATOR. An observer cannot open the admin console, so creating one where nobody can
  * would hand the operator an account that signs in and can administer nothing — the first account
  * on a fresh deploy most of all. The refusal names `--role=operator` rather than quietly choosing it:
  * which tier an account gets is the person's decision, and the default must not change under them.

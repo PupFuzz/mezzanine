@@ -18,8 +18,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  * answers `null` for is a 404, the same answer a missing file gets, so the route does not tell a
  * prober which of the two it met.
  *
- * ⛔ IT IS SERVED BY THIS APPLICATION'S OWN PROCESS (operator ruling 2026-09-13: the web app runs
- * without root) — no deploy-time copy into `server/public/`, no web-server alias.
+ * ⛔ IT IS SERVED BY THIS APPLICATION'S OWN PROCESS (the web app runs without root) — no deploy-time copy
+ * into `server/public/`, no web-server alias.
  *
  * ⚠ CACHE HEADERS ARE THE BUILDER's (row 14): `private` because the route is behind the floor's own
  * `auth` + `mfa` gate, and revalidated on every use against the file's modification time, because

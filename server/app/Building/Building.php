@@ -10,16 +10,14 @@ namespace App\Building;
  * ⛔ A PURE FUNCTION OF ITS THREE INPUTS, AND IT READS NOTHING ELSE. It opens no stream, issues no
  * fetch and names no seat — `docs/design/FLOOR.md § 4.6` puts `ADMIT`'s population with the
  * SNAPSHOT and never with the layout, because a client that admitted an install on the strength
- * of a layout naming a room would be asking for an install that may not exist. (The feed is one
- * fleet-wide stream since card#9287; there is no per-install channel for a layout to open.)
+ * of a layout naming a room would be asking for an install that may not exist.
  * The layout decides WHERE a room is drawn and contributes no count, no state, no membership and
  * no message.
  *
- * ⭐ EVERY ROOM IT CAN KNOW OF COMES BACK ON A FLOOR — the layout's, or the UNASSIGNED floor (card#13117, plan
- * § 4.4, REVERSING card#9267's implicit floor per install). A room the layout does not place, that the fleet REPORTS
- * or that has an AUTHORED map, is drawn on one floor keyed `unassigned`, named *Unassigned*, in the house theme,
- * sorted after every named floor and present only while it holds a room — and so is the snapshot's virtual install
- * `unassigned`, the seats in no room. That population is `App\Floor\FloorInventory`'s own union, and the only one
+ * ⭐ EVERY ROOM IT CAN KNOW OF COMES BACK ON A FLOOR — the layout's, or the UNASSIGNED floor. A room the layout does
+ * not place, that the fleet REPORTS or that has an AUTHORED map, is drawn on one floor keyed `unassigned`, named
+ * *Unassigned*, in the house theme, sorted after every named floor and present only while it holds a room — and so
+ * is the snapshot's virtual install `unassigned`, the seats in no room. That population is `App\Floor\FloorInventory`'s own union, and the only one
  * the browser can know without a new member: a room that is neither reported nor authored is drawn nowhere, and the
  * console's Rooms module is where it is listed. So provisioning still renders without a layout edit — on Unassigned,
  * where the operator places it — and a floor can never have a hole where a room is.
@@ -36,18 +34,17 @@ namespace App\Building;
  * floor. Two runtimes, one rule: `tests/fixtures/building/compose-cases.json` is the one statement
  * of it, and both `Tests\Feature\Building` and `Tests\Feature\Lobby` are held to it.
  *
- * ⭐ IT CARRIES THE FLOOR'S NAME AND ITS FORMER ADDRESSES (card#13117): `name` is the name the layout it is given
+ * ⭐ IT CARRIES THE FLOOR'S NAME AND ITS FORMER ADDRESSES: `name` is the name the layout it is given
  * carries — the browser's is `GET /api/building`'s, already the name each floor is shown by (`floorName()`) — and
  * `aliases` is what the floor route redirects from (§ 4.4's precedence: current slug, alias, room key) — the
  * browser's composition is what the floor route resolves against, so the aliases ride it.
  *
- * ⭐ IT CARRIES THE ROOM'S `origin` AND NOT THE FLOOR'S `hallway` (card#9292, § 4.6), and the
+ * ⭐ IT CARRIES THE ROOM'S `origin` AND NOT THE FLOOR'S `hallway` (§ 4.6), and the
  * asymmetry is the two members' own. `origin` is where a room is DRAWN — three integers' worth of
  * the composition every reader of a composed floor needs, and the fixture pins both runtimes to
- * carrying it. A `hallway` is a whole Tiled document that only the floor SCREEN draws (§ 4.2,
- * Appendix B step 7); putting it on every composed floor would page it into the lobby, which draws
- * plates, for a screen that does not exist yet. It stays in the layout document, where the floor
- * route will read it.
+ * carrying it. A `hallway` is a whole Tiled document that only the floor SCREEN draws (§ 4.2);
+ * putting it on every composed floor would page it into the lobby, which draws plates. It stays in
+ * the layout document, where the floor screen reads it.
  *
  * ⚠ IT MINTS NO RENDERED STRING. `reported: false` is the FACT; § 4.6's wording for it — *no seats
  * reported for this room* — is the client's own narration (§ 5.5) and belongs to whatever draws
@@ -113,7 +110,7 @@ final class Building
                 'floor' => $floor['floor'],
                 'name' => $floor['name'],
                 'aliases' => $floor['aliases'],
-                // § 4.6 (card#11046): absent on the layout's floor is the house theme, null here.
+                // § 4.6: absent on the layout's floor is the house theme, null here.
                 'theme' => $floor['theme'] ?? null,
                 'rooms' => array_map(
                     fn (array $room) => $room + ['reported' => isset($reported[$room['install']])],
@@ -143,7 +140,7 @@ final class Building
                 'floor' => self::UNASSIGNED_FLOOR,
                 'name' => self::UNASSIGNED_NAME,
                 'aliases' => [],
-                // No entry, so no theme: the house theme (docs/design/FLOOR.md § 10.6 item 5, card#11046).
+                // No entry, so no theme: the house theme (docs/design/FLOOR.md § 10.6 item 5).
                 'theme' => null,
                 'rooms' => array_values($unplaced),
             ];

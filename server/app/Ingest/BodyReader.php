@@ -75,23 +75,22 @@ final class BodyReader
 
         // ── step 3 ───────────────────────────────────────────────────────────────────────────
         //
-        // ⛔ ASSOCIATIVE DECODE IS OFF, AND THAT IS THE WHOLE OF card#9295. `json_decode($raw,
+        // ⛔ ASSOCIATIVE DECODE IS OFF. `json_decode($raw,
         // true)` maps BOTH `{}` and `[]` onto the same PHP value — `[]` — after which no check
         // anywhere downstream can tell a JSON object from a JSON array, because the distinction
         // the wire draws has already been destroyed. That is not a cosmetic loss: D1 § 12.1 step
         // 9 refuses an event whose `data` is not an object, so an ingest that cannot see the
         // difference must either refuse `{}` (which § 6.0 permits, and which § 12.4 then makes
         // cost the batch's ≤ 199 valid neighbours, permanently, § 11.5) or accept `[]` (which
-        // § 12.1 refuses). It had been doing the first.
+        // § 12.1 refuses).
         //
         // Decoding objects as `stdClass` keeps the distinction the producer actually sent, so
-        // the four checks that turn on it each get a true answer instead of a guess, and each now
+        // the four checks that turn on it each get a true answer instead of a guess, and each
         // refuses for the reason it actually has rather than a nearby one:
         //
         //   1. this one (`! $decoded instanceof \stdClass`, below);
         //   2. `BatchValidator`'s `events` (`! is_array || ! array_is_list`, which wants an ARRAY
-        //      and was passing an empty OBJECT through to be refused as an empty array one line
-        //      later);
+        //      and could not otherwise tell an empty OBJECT from an empty one);
         //   3. `EventValidator`'s event, and 4. its `data` — both `Wire::isJsonObject`.
         //
         // ⚠ TWO OF THE FOUR SHARE A PREDICATE; THE OTHER TWO ARE HAND-ROLLED HERE AND IN
@@ -99,9 +98,8 @@ final class BodyReader
         // call site, and IS the count; a number written here is not. Here `{}` is ACCEPTED
         // (§ 6.0's all-null event) and `[]` is REFUSED — two outcomes, so the distinction has to
         // survive the decode, which is this whole note. The console's authored-document readers
-        // (`App\Building\BuildingLayout`, `App\Floor\FloorMap`) reached the same answer at their
-        // own decode in card#9322 — a layout's `"floors": []` is the empty building and `{}` is a
-        // typo — and ask `instanceof \stdClass` inline, as the check below does: `App\Building`
+        // (`App\Building\BuildingLayout`, `App\Floor\FloorMap`) decode the same way — a layout's
+        // `"floors": []` is the empty building and `{}` is a typo — and ask `instanceof \stdClass` inline, as the check below does: `App\Building`
         // does not reach into `App\Ingest`, a layering convention this tree keeps by hand.
         //
         // It also preserves the SPELLING through to the store: `Wire::serialize` writes `{}` for

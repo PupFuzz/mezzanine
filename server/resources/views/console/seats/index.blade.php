@@ -45,7 +45,7 @@
                 @forelse ($seats as $seat)
                     <tr>
                         <td>
-                            {{-- The room move (card#13117, `App\Fleet\SeatMove`): a live room, or none. --}}
+                            {{-- The room move (`App\Fleet\SeatMove`): a live room, or none. --}}
                             <form method="POST" action="{{ route('admin.agents.room', $seat->seat_id) }}">
                                 @csrf
                                 @method('PATCH')
@@ -102,7 +102,7 @@
     </p>
 
     {{--
-        THE RETIREMENT RECORD'S HOME (card#9078). The desk goes at `retired_at`; the record does
+        THE RETIREMENT RECORD'S HOME. The desk goes at `retired_at`; the record does
         not go with it. It is bounded by no window — `seats` is retained forever
         (`docs/design/FLEET-STATE.md § 6.7`) and the disappearance is a read filter and never a
         deletion — so every retirement this install has ever performed is listed below.

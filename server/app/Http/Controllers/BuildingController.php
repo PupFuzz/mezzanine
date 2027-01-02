@@ -12,8 +12,8 @@ use App\Http\Controllers\Concerns\ServesAClosedRead;
 use Illuminate\Http\JsonResponse;
 
 /**
- * `docs/design/FLEET-STATE.md § 8.7`'s **building surface** — the layout, and one room's map — card#9208
- * build slice 2 (`docs/design/FLOOR.md` Appendix B row 12).
+ * `docs/design/FLEET-STATE.md § 8.7`'s **building surface** — the layout, and one room's map
+ * (`docs/design/FLOOR.md` Appendix B row 12).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ AN AUTHORED DOCUMENT IS SERVED WHOLE AND BY VERSION — never inlined into fleet state, and never
@@ -31,7 +31,7 @@ use Illuminate\Http\JsonResponse;
  * independently of its machine consumers. The two version numbers therefore move for different
  * reasons, and one constant would couple them.
  *
- * What it deliberately does NOT carry (§ 8.7's closing boundary, card#9071): no seat, no `seat_id`,
+ * What it deliberately does NOT carry (§ 8.7's closing boundary): no seat, no `seat_id`,
  * no slot index, no desk-to-seat pair. Nothing here reads a seat table.
  */
 class BuildingController extends Controller
@@ -62,8 +62,8 @@ class BuildingController extends Controller
             // revision's, or a client holding that version treats the `building.layout` message that
             // carries it as already applied (§ 8.7). A stored document the reader now refuses raises
             // `InvalidBuildingLayout` — a `500`, not `fleet_unavailable`, because the store answered —
-            // and since Appendix B row 13 this is the only browser read of the layout, so that `500`
-            // is what the lobby renders as D3 § 9 F17.
+            // and this is the browser's only read of the layout, so that `500` is what the lobby renders
+            // as D3 § 9 F17.
             $current = Layouts::read();
 
             return [
@@ -124,7 +124,7 @@ class BuildingController extends Controller
             'updated_at' => $updatedAt,
             // § 8.7: "byte for byte what was authored, re-serialised through this envelope". Decoded to
             // OBJECTS, not arrays: an associative decode turns an authored `{}` into `[]`, and the
-            // document would come back as something the operator did not write (card#9295's shape).
+            // document would come back as something the operator did not write.
             'map' => json_decode($document, false, 512, JSON_THROW_ON_ERROR),
         ];
     }

@@ -4,13 +4,12 @@ namespace App\Building;
 
 /**
  * The console's edits of the building layout's floors — each an `App\Building\Layouts::amend()` closure, so the
- * decision is taken against the document the write replaces, inside the layout's lock (`docs/design/FLOOR.md § 4.6`,
- * card#13117; the plan's § 5.3 and § 5.5). `amend()` hands each one a document the reader accepts, validates what
- * comes back exactly as a save is validated, and refuses a no-op.
+ * decision is taken against the document the write replaces, inside the layout's lock (`docs/design/FLOOR.md § 4.6`).
+ * `amend()` hands each one a document the reader accepts, validates what comes back exactly as a save is validated,
+ * and refuses a no-op.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ A NAME TAKES ITS ADDRESS OVER FROM A FORMER ONE, DELETE-FIRST, IN ONE REVISION (the operator's ruling of
- * 2026-11-10, card comment 16717 Q2: *"if old data needs to be deleted, then delete first"*). A name whose slug is in
+ * ⛔ A NAME TAKES ITS ADDRESS OVER FROM A FORMER ONE, DELETE-FIRST, IN ONE REVISION. A name whose slug is in
  * another floor's `aliases` removes it from that list and then assigns it, in the one document the write validates —
  * so the reader never meets the collision, and the old link opens the new floor. A name whose slug is another floor's
  * CURRENT address is refused, naming that floor: an address names one floor.
@@ -20,12 +19,12 @@ namespace App\Building;
  * by the floor it redirects to, at that floor's current address.
  *
  * ⛔ A FLOOR IS NEVER EMPTY, and the one act that takes a room off a floor is `takeOff()`: the floor's entry goes
- * with its last room (the reader refuses a floor of no rooms, FLOOR.md § 4.6), and its addresses then open nothing
- * (the plan's § 5.3, *removal*). So a floor is created holding a room, and the act that would only re-home a floor's
+ * with its last room (the reader refuses a floor of no rooms, FLOOR.md § 4.6), and its addresses then open nothing.
+ * So a floor is created holding a room, and the act that would only re-home a floor's
  * one room under a new name — `create()` taking a floor's last room — is refused: the rename does that and keeps
  * every link.
  *
- * ⛔ A ROOM PLACED ON A PLANNED FLOOR UNPLANS IT: every room's `origin` and the floor's `hallway` go (§ 5.5 — a planned
+ * ⛔ A ROOM PLACED ON A PLANNED FLOOR UNPLANS IT: every room's `origin` and the floor's `hallway` go (a planned
  * floor is all-or-nothing, and the console has no position to give the room). The floor a room leaves keeps its plan:
  * every room still on it keeps its `origin`, so the all-or-nothing rule still holds there.
  */

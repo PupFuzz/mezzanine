@@ -3,7 +3,7 @@
 namespace App\Building;
 
 /**
- * ⭐ THE FLOOR PLAN's one geometric rule — `docs/design/FLOOR.md § 4.6`, card#9292: **two rooms on
+ * ⭐ THE FLOOR PLAN's one geometric rule — `docs/design/FLOOR.md § 4.6`: **two rooms on
  * one floor whose footprints would intersect are refused by name, naming both.**
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
