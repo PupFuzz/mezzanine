@@ -176,9 +176,9 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
                 '        const left = p.x - COUCH_MARGIN;
         const right = p.x + (last.x + last.w - first.x) / UNIT + COUCH_MARGIN;', '        const left = at({ x: e.x, y: foot }).x + COUCH_SCALE * COUCH.seat.left;
         const right = at({ x: e.x + e.w, y: foot }).x - COUCH_SCALE * (COUCH.w - COUCH.seat.right);', 'seating', false],
-            'the couch\'s seat height guessed, not the file\'s' => ['../floor/floor-world.js',
+            'the couch\'s seat height guessed, not the model\'s' => ['../floor/floor-world.js',
                 'seat: Object.freeze({ y: 0.23,', 'seat: Object.freeze({ y: 0.2,', 'seating', false],
-            'a couch as deep as the file at the couch\'s height scale, over its aisle' => ['../floor/floor-world.js',
+            'a couch as deep as its record at the couch\'s height scale, over its aisle' => ['../floor/floor-world.js',
                 '            d: plan.h / UNIT,', '            d: COUCH_SCALE * COUCH.d,', 'seating', false],
             'an intern lifted onto its seat only at its foot, not as it steps back (the pop)' => ['../floor/floor-world.js',
                 'const lift = step ? seat.lift * Math.min(1, Math.max(0, (seat.front - along) / seat.front)) : 0;',

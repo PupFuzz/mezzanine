@@ -37,6 +37,7 @@ const { wallPaint } = await import(js('floor3d/look.js'));
 const { furnitureAsset } = await import(js('floor/desk-layout.js'));
 const KIT = await furnitureKit();
 const { KITMAP, HOUSE } = KIT;
+const { KINDS } = await import('../../../../resources/floor/themes/index.js');
 
 const legs = { waiting: [], answered: [], failed: [], disposed: [], room: [] };
 const printed = {};
@@ -100,8 +101,15 @@ const roomReports = async (scene, module) => {
     return reported;
 };
 
+/** `world` with every built standing kind in it: one its map lacks stands where its first free piece does. */
+const withEveryBuilt = (world) => ({
+    ...world,
+    pieces: [...world.pieces, ...KITMAP.BUILT.filter((kind) => KINDS.includes(kind) && !world.pieces.some((p) => p.kind === kind))
+        .map((kind) => ({ ...world.pieces.find((p) => p.facing === undefined), kind, doc: { asset: `theme:studio/scenery:${kind}` } }))],
+});
+
 for (const { run, scene } of scenes) {
-    const world = floorWorld(scene);
+    const world = withEveryBuilt(floorWorld(scene));
     const placed = [...placementsOf(world, KITMAP.DRESSED, HOUSE.dressing3d)];
     const kit = placed.filter(([kind]) => KITMAP.FILES[kind] !== undefined);
     const wanted = kit.reduce((n, [, placements]) => n + placements.length, 0);
