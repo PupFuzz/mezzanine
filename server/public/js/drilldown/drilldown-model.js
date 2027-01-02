@@ -56,8 +56,8 @@ export const NO_ACTIVITY = 'no activity in this window';
 /** § 5.5: the client narrating its own request outcome, never a seat's fact. */
 export const WINDOW_NOT_FETCHED = 'the recent-activity window has not been fetched';
 
-/** What the intern list says over `subagents[]` past its cap, `STOOL_CAP` (§ 8.1), where the detail answer is older than one of them. */
-export const LIST_CAPPED = `showing the first ${STOOL_CAP} helpers only`;
+/** What the intern list says over `subagents[]` past its cap, `STOOL_CAP` (§ 8.1), where the detail answer is of other helpers. */
+export const LIST_CAPPED = `showing the ${STOOL_CAP} newest helpers only`;
 
 /** The same with no detail answer behind it: § 9 F11's published wording. */
 export const LIST_NOT_SOURCED = `unavailable — seat detail could not be read; ${LIST_CAPPED}`;
@@ -223,7 +223,8 @@ function asOf(stamp) {
  *                  block's `server_time` (§ 2.4's stamp rule), defaulting to the response's own;
  *                  `{ floor }` — the room the header names; `{ detail_failure, timeline_failure }` —
  *                  § 9 F11 / F10, `{ status }` of the request that failed; `{ detail_pending }` — the
- *                  detail request is still out; `{ missing }` — § 2.3 row 5; `{ stilled }` — § 9 F6's
+ *                  detail request is still out; `{ helpers_moved }` — past the cap, the seat's helpers
+ *                  are not those of `seat.detail`; `{ missing }` — § 2.3 row 5; `{ stilled }` — § 9 F6's
  *                  stilled floor, and `{ reduce }` — § 6.4's reduced motion: with the seat's own
  *                  members, the facts that decide whether its desk is drawn moving; `{ all_activity }` —
  *                  whether the viewer has asked for more than the newest rows
@@ -268,7 +269,7 @@ export function drillDownModel(seat, timeline, options = {}) {
         action: actionBlock(seat?.action ?? null, nowMs, sc),
         quiet_age: quietAge(seat?.activity ?? null, sc),
         context: panelGauge(seat?.context ?? null, age(seat?.context?.sampled_received_at ?? null), sc),
-        interns: internBlock(seat, missingDetail, sc),
+        interns: internBlock(seat, missingDetail, options.helpers_moved === true, sc),
         activity: activityBlock(timeline, age, options.timeline_failure ?? null, options.all_activity === true, sc),
         transport: transportBlock(seat?.delivery ?? null, seat?.activity ?? null, nowMs, stamps.delivery),
         derivation: derivationBlock(seat?.derivation ?? null, stamps.derivation),
@@ -466,13 +467,26 @@ function panelGauge(context, age, sc) {
     return gauge.reported ? { ...gauge, sampled_at: sc(context?.sampled_at) } : gauge;
 }
 
+/** Whether a seat object names every helper it counts: past its cap it does not. */
+export function namesEveryHelper(seat) {
+    return (seat?.subagents ?? []).length === (seat?.subagents_open ?? null);
+}
+
+/**
+ * Which helpers a seat object has, as one string that differs when their number or one of those it names does. Two equal
+ * ones past the cap can still hide an older helper that ended as another older one came back: the wire names neither.
+ */
+export function helperSet(seat) {
+    return [seat.subagents_open, ...(seat.subagents ?? []).map(({ call_id: id }) => id).sort()].join(' ');
+}
+
 /**
  * § 4.3's **interns** row, with `subagents_open` beside it.
  *
  * ⛔ THE LIST IS THE SEAT OBJECT's `subagents[]` WHILE THAT HOLDS EVERY OPEN INTERN, AND `detail`'s PAST ITS CAP. Deltas patch
- * the array while the panel is open; `detail` is read once, as it opens, so its list keeps an intern that has finished and
- * never gains one. Past the cap `detail` holds them all as of that read, until an intern it has not starts: the array, which
- * is the newest of them, is then the list again, under a sentence that says it is not all.
+ * the array while the panel is open; `detail` is the moment it was read, so its list is drawn only while the seat's helpers are
+ * those it was read with. Until it is read again the array, which is the newest of them, is the list, under a sentence that
+ * says it is not all.
  *
  * ⛔ THE COUNT IS `subagents_open` AND NEVER `rows.length`. § 8: "the count is the wire's, never
  * `subagents.length`"; § 2.1 lists counting the array among the client's forbidden computations.
@@ -491,7 +505,7 @@ function panelGauge(context, age, sc) {
  * (§ 14 item 1 asks for the table). So this reads the keys the read surface actually sends and
  * renders nothing it cannot source, which is the same rule § 5.2 applies to the timeline.
  */
-function internBlock(seat, missingDetail, sc) {
+function internBlock(seat, missingDetail, helpersMoved, sc) {
     const open = seat?.subagents_open ?? null;
     const detail = seat?.detail ?? null;
     const subagents = Array.isArray(seat?.subagents) ? seat.subagents : [];
@@ -510,13 +524,9 @@ function internBlock(seat, missingDetail, sc) {
         return { open, statement: LIST_NOT_SOURCED, rows, listed: rows.length > 0 };
     }
 
-    const calls = internCalls(detail.open_calls);
-    const read = new Set(calls.map(({ call_id: id }) => id));
-    const whole = subagents.length === open;
-    const capped = !whole && subagents.some(({ call_id: id }) => !read.has(id));
-    const rows = whole || capped ? held() : calls.map((call) => internRow(call, call.opened_at, sc));
+    const rows = namesEveryHelper(seat) || helpersMoved ? held() : internCalls(detail.open_calls).map((call) => internRow(call, call.opened_at, sc));
 
-    return { open, statement: capped ? LIST_CAPPED : null, rows, listed: rows.length > 0 };
+    return { open, statement: helpersMoved ? LIST_CAPPED : null, rows, listed: rows.length > 0 };
 }
 
 /**
