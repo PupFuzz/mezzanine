@@ -10,13 +10,16 @@
  * fit's seated form of each pose), and its chair is stood by the shipped `floor3d/furniture-placements.js`. Its points are
  * read through Three's own skinning (`getVertexPosition()`), never through the fit's arithmetic, and held clear of its
  * furniture: the desk's box from the world's slab; its chair's from `floor/floor-world.js`'s `chairSolids()` at the
- * chair's placement, which the `chair` leg holds to the kit's file as stood there; and its monitor and lamp from their own
+ * chair's placement, which the `chair` leg holds to the built chair as stood there; and its monitor and lamp from their own
  * files' boxes, each fitted as `floor3d/furniture.js` fits it (`fitted()`).
  *
  * The legs:
- *   chair   — the world's `CHAIR` record is the kit chair's: its box the file's, and every vertex of the file, stood by
- *             `fitted()` at a chair's placement and at one wider and raised, inside one of the four boxes `chairSolids()`
- *             gives for that placement (the seat, each arm, the back pad); and `ON_DESK_DEPTH` is the files'.
+ *   chair   — the world's `CHAIR` record is the built chair's proportions: every vertex of the model, stood by `fitted()`
+ *             at a desk's own chair and at one wider and raised, is inside one of the four boxes `chairSolids()` gives for
+ *             that placement (the seat, each arm, the back pad), and its cushion's top is at that placement's seat; and
+ *             `ON_DESK_DEPTH` is the files'.
+ *   desk    — the built desk, stood at a desk's slab, tops out at the slab's top, and its top's rim is rounded off by no
+ *             more than `REST` across or down.
  *   seated  — no point of a seated body is inside its desk, its chair or its desk's monitor or lamp, in any pose it shows
  *             awake (`awakePoses()`) or asleep.
  *   rest    — a sleeper chosen to slump forward rests its head on the desk: the lowest point of its head over the desk
@@ -62,18 +65,18 @@ const { Box3, DoubleSide, Group, Matrix4, Mesh, PerspectiveCamera, Raycaster, Ve
 const { GLTFLoader } = await mod('vendor/three/examples/jsm/loaders/GLTFLoader.js');
 const W = await mod('floor/floor-world.js');
 const { ON_DESK_DEPTH, placementsOf } = await mod('floor3d/furniture-placements.js');
-const { fitted } = await mod('floor3d/furniture.js');
+const { builtModel, fitted } = await mod('floor3d/furniture.js');
 const { createCreature } = await mod('floor3d/creature-paint.js');
 const { REST, awakePoses, seatFit } = await mod('floor3d/seat-fit.js');
 const { floorBodies } = await mod('floor3d/body-paint.js');
 const { limits } = await mod('floor3d/view-limits.js');
 const { HOME_POLAR, orbitCamera } = await mod('floor3d/camera-frame.js');
 const { ZOOM_STEP } = await mod('wire/camera.js');
-const { FILES } = await import(pathToFileURL(join(KIT, 'map.js')).href);
+const { FILES, MODELS } = await import(pathToFileURL(join(KIT, 'map.js')).href);
 const C = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
 
 const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
-const legs = { chair: [], seated: [], rest: [], face: [], empty: [], moved: [] };
+const legs = { chair: [], desk: [], seated: [], rest: [], face: [], empty: [], moved: [] };
 const printed = { bodies: 0, poses: 0, points: 0, faces: 0, sightlines: 0, empty: 0, moves: 0, fits: 0, lean: {}, rests: {} };
 const EPS = 1e-4;
 /** The browser leg's stage, CSS px, and the zoom notches its close views take from the entry (`closeUp()`). */
@@ -130,46 +133,60 @@ function crosses(box, a, b) {
     return true;
 }
 
-// ── chair: the record is the file ──
-const CHAIR_FILE = await kit(FILES.chair);
-const R = W.CHAIR;
-{
-    const size = CHAIR_FILE.box.getSize(new Vector3());
-    const want = { w: size.x, h: size.y, d: size.z };
+/** Every vertex of a built model (`builtModel()`) stood at placement `p` as `floor3d/furniture.js` stands it: `{ material, v }` each. */
+function stoodVertices({ primitives, box }, p) {
+    const m = fitted(box, p);
 
-    for (const k of Object.keys(want)) {
-        if (Math.abs(R[k] - want[k]) > 1e-3) {
-            legs.chair.push(`the world's CHAIR records ${k} ${R[k]}, ${FILES.chair} measures ${want[k]}`);
+    return primitives.flatMap(({ geometry, material }) => {
+        const position = geometry.getAttribute('position');
+
+        return Array.from({ length: position.count }, (_, i) => ({ material, v: new Vector3().fromBufferAttribute(position, i).applyMatrix4(m) }));
+    });
+}
+
+// ── chair: the record is the built chair's proportions; desk: the built desk fills its slab ──
+{
+    const [desk] = W.floorWorld(scenes[0].scene).desks.filter((d) => d.chair !== null && !d.placeholder);
+    const own = desk.chair;
+    const half = (own.w / 2) * (1 - (2 * W.CHAIR.arm.w) / W.CHAIR.w);
+    const chair = builtModel(MODELS.chair);
+
+    // stretched as the floor stretches it: at the desk's own chair, and 1.8 times as wide with its seat a tenth higher
+    for (const [name, p] of [['at a desk\'s own chair', own], ['wider and raised', W.chairAt(0, 0, 1.8 * half, 1.1 * W.SEAT_Y_U)]]) {
+        const boxes = W.chairSolids(p);
+        const solids = Object.values(boxes).map(({ min, max }) => new Box3(new Vector3().copy(min), new Vector3().copy(max)).expandByScalar(EPS));
+        const vertices = stoodVertices(chair, p);
+        const outside = vertices.filter(({ v }) => !solids.some((b) => b.containsPoint(v))).length;
+        // the cushion's highest point, under the back pad's foot
+        const top = Math.max(...vertices.filter(({ material, v }) => material === 'cushion' && v.y < boxes.back.min.y - EPS).map(({ v }) => v.y));
+
+        printed.chairVertices = vertices.length;
+
+        if (vertices.length === 0 || outside > 0) {
+            legs.chair.push(`${outside} of ${vertices.length} vertices of the built chair, stood ${name}, lie outside the seat, arms and back pad chairSolids() gives`);
+        }
+
+        if (!(Math.abs(top - boxes.seat.max.y) <= EPS)) {
+            legs.chair.push(`the built chair, stood ${name}, has its cushion's top at ${top.toFixed(4)} — its sitter's seat is at ${boxes.seat.max.y.toFixed(4)}`);
         }
     }
 
-    // the file stood at its own proportions, and 1.8 times as wide with its seat a tenth higher: inside its boxes at both
-    const own = (R.w / 2 - R.arm.w) * W.CHAIR_SCALE;
+    const { slab } = desk;
+    const vertices = stoodVertices(builtModel(MODELS.desk), placementsOf({ pieces: [], desks: [desk] }, [], null).get('desk')[0]).map(({ v }) => v);
+    const top = Math.max(...vertices.map((v) => v.y));
+    const flat = vertices.filter((v) => v.y > top - EPS);
+    const reach = (of, k) => Math.max(...of.map((v) => v[k]));
+    // at each of two sides: how far in from the slab's edge the flat top ends, and how far down the full width begins
+    const rims = [['x', slab.right], ['z', slab.front]].flatMap(([k, edge]) => [edge - reach(flat, k), top - reach(vertices.filter((v) => v[k] > edge - EPS), 'y')]);
 
-    for (const [name, half, seat] of [['at its own proportions', own, W.SEAT_Y_U], ['wider and raised', 1.8 * own, 1.1 * W.SEAT_Y_U]]) {
-        const p = W.chairAt(0, 0, half, seat);
-        const stands = fitted(CHAIR_FILE.box, p);
-        const solids = Object.values(W.chairSolids(p)).map(({ min, max }) => new Box3(new Vector3().copy(min), new Vector3().copy(max)).expandByScalar(2e-3));
-        const v = new Vector3();
-        let outside = 0, all = 0;
+    printed.deskRim = Math.max(...rims);
 
-        CHAIR_FILE.scene.traverse((o) => {
-            if (o.isMesh) {
-                const position = o.geometry.getAttribute('position');
+    if (Math.abs(top - slab.top) > EPS) {
+        legs.desk.push(`the built desk's highest point is ${top.toFixed(4)} — its slab's top is ${slab.top}`);
+    }
 
-                for (let i = 0; i < position.count; i++) {
-                    v.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld).applyMatrix4(stands);
-                    all++;
-                    outside += solids.some((b) => b.containsPoint(v)) ? 0 : 1;
-                }
-            }
-        });
-
-        printed.chairVertices = all;
-
-        if (all === 0 || outside > 0) {
-            legs.chair.push(`${outside} of ${all} vertices of ${FILES.chair}, stood ${name}, lie outside the seat, arms and back pad chairSolids() gives`);
-        }
+    if (!(printed.deskRim <= REST + EPS)) {
+        legs.desk.push(`the built desk's top is rounded off ${printed.deskRim.toFixed(4)} at its rim — over the ${REST} a head resting on it may stand off`);
     }
 }
 

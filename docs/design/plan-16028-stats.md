@@ -609,8 +609,27 @@ oldest source row still held. The purge runs all day, so the bucket that `now �
 be part-gone: the earliest repairable bucket is the first one that starts after that instant.
 
 What repair is for: a collector defect, once fixed, inside the 14 days; and filling a `--skip-to`
-gap. It reads the same stored rows a scheduled run read, so it gives the same answer (but for a
-helper's time while the fold was behind, § 13). It corrects the collector, never the floor.
+gap; and the helper time of a stretch in which the fold was behind (next). It reads the same stored rows a scheduled run read,
+so it gives the same answer, but for that helper time. It corrects the collector, never the floor.
+
+**After the server has been behind.** The scheduled runs go on while the fold is behind and count helpers from rows the fold
+has not finished writing, so the hourly helper time of those hours can be wrong: a helper that had finished is counted until its
+stop is read, one put back during the catch-up although it had finished is counted from that false return, and one launched
+meanwhile is not counted until its launch is read. Once the server has caught up (no desk is marked *running behind*), compute the stretch again, from
+`server/`, with the start of the stall and the end of the catch-up in UTC:
+
+```
+php artisan mezzanine:stats --from="2026-01-10 18:45:00" --to="2026-01-11 15:30:00"
+```
+
+That takes out the time after each stop the fold has now read, false returns included, adds the helpers launched meanwhile (where the floor
+dropped one during the catch-up, to an hour after the last of its commands read before the drop, or after its launch if none was), and sums the hours again. Do it within 14 days, while the reports
+are held. Three things stay as they are. A helper that was at work while the floor had let it go counts as away, because the Stats
+count what the floor showed. One that is still wrongly shown, its end never reported, is still counted. And the
+`helper_returns` rows the catch-up wrote, one for each time a helper was put back, stay until the purge takes them: no figure
+counts returns, and the Stats read each row as the end of an absence.
+[`plan-16149-keep-showing-wait.md` § 17](plan-16149-keep-showing-wait.md#17-what-the-floor-shows-for-helpers-while-the-server-is-behind-and-after-it-catches-up)
+lists what the floor shows in each case.
 
 ### 5.6 Cost per run
 
@@ -1234,7 +1253,9 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
 ### 10.9 The first slice, as built (row 3)
 
 - **What a step button does.** The view keeps its centre and holds between 24 and 300 buckets of the
-  new step, never past the present and never longer than § 9.3 answers.
+  new step, never past the present and never longer than § 9.3 answers. The button of the step in use does
+  nothing: a shorter range, as 7 days in steps of a day, stays as it is, with no entry in the history and no
+  read.
 - **What a range shortcut does.** It keeps the step where the range is then 7 to 300 buckets, and
   otherwise takes the shortcut's own: an hour for 24 hours and 7 days, a day for 30 days, a week for
   12 months.
@@ -1250,7 +1271,7 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   thinner with a hollow point.
 - **The faces** come from `floor/agent-picture.js` and the character tree, so the page loads those and
   what they import, beside § 10.8's list.
-- **Not in it**, beside what rows 5, 6 and 8 name: a refresh by itself. A press or a reload reads again.
+- **Not in it**, beside what rows 5, 6 and 8 name: a refresh by itself. A press on any control but the step in use, or a reload, reads again.
 
 ### 10.10 The other charts, as built (row 5)
 
@@ -1303,8 +1324,8 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   one on a button there (*retry*, *show every agent*) that goes once pressed. When a view is drawn the main chart takes it, whichever chart
   it was on before. A keyboard that is elsewhere on the page stays there.
 - **Where *later* comes to the present** and is disabled with the keyboard on it, the keyboard goes to the button of the
-  step in use. That button pressed again, as by a key held down, leaves the page at the present, where *earlier* would lead
-  away from it.
+  step in use. That button pressed again, as by a key held down, does nothing (§ 10.9), where *earlier* would lead away
+  from the present.
 - **Where an agent leaves the filter** with the keyboard on its box, as Back to a range without it does, the keyboard goes to the
   filter's own line, *Agents: all 7*.
 - **The outline of the keyboard on a card** is the charts' own colour: the page's yellow is too pale for the cream.
@@ -1332,8 +1353,8 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   marked *fetching…* while a read is out for it. Nothing farther than two screens from the window is kept. A move that ends past
   what is held, or where the server refused or failed the read ahead, is read as a view of its own, so
   a refusal shows § 10.4's line and its button. Where that read fails and what was read ahead brings the
-  rest of the view, before it or after, the view is drawn. A press on a button that names a view with agents in it always reads again, and where the
-  view was all there when pressed, the page says so where that fails.
+  rest of the view, before it or after, the view is drawn. A press on a button that names a view with agents in it always reads again, the
+  step in use apart (§ 10.9), and where the view was all there when pressed, the page says so where that fails.
 - **A press ends when the pointer moves with no button held**, for the menu a Ctrl+click opens on a Mac can
   keep the event that would have ended it.
 - **The wheel** zooms by at most a notch (18 %) an event, and sideways it pans. At either end of the zoom,
@@ -1702,7 +1723,9 @@ and one stylesheet; each adds its rules in a block of its own.
   counted in *helpers started* on time, from its event. Its time is read from `calls`, so a bucket
   collected before the fold wrote the call has none of it, as the floor showed none. A later repair of
   the stretch adds it. In the same way a stop the fold has not read yet leaves the helper counting
-  until it does, to its ceiling at most.
+  until it does, to its ceiling at most, and that ceiling moves an hour at a time while the agent reads as waiting for a person. A helper put
+  back from an old command after it had finished counts from that return until its stop is read. A repair after the
+  fold has caught up takes both out (§ 5.5).
 - **A helper whose `subagent.spawn` was lost** has its time counted and is not in *helpers started*.
 - **A silent agent's helpers stop counting up to 10 minutes before the floor drops them.** Present time
   ends 300 s after the last batch, when the floor turns the agent to *gone quiet*; its calls stay open

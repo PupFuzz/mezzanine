@@ -1,7 +1,8 @@
 # Plan — rounder furniture on the 3-D floor, the desk and the chair first (card#15491)
 
-**Status:** a design and a build plan. The two picture tools of [§ 10](#10-how-the-operator-sees-it-before-the-merge)
-items 1 and 2 are built; no furniture is. It answers the operator's choice of 2026-12-23 on
+**Status:** a design and a build plan. Slice 1, the desk and the chair, is built to option A of
+[§ 11](#11-questions-for-the-operator)'s first question; the second's answer is B, so slices 2 and 3 follow and slice 4
+does not. Figures and sentences about *today* are of the tree before slice 1. It answers the operator's choice of 2026-12-23 on
 card#15491 (comment 22957): *"Rounder 3D furniture: YES (large; design first)."* The card's rule holds for every
 slice below: proposals come with before-and-after pictures, and nothing ships until the operator picks it.
 
@@ -237,7 +238,7 @@ over the record's (`floor-world.js:148-161`). The table below is written in the 
 | post | cylinder | radius 0.02, from the foot to under the cushion | `frame` |
 | seat cushion | extruded rounded rectangle | the box's whole plan, 0.07 thick, plan corners 0.07, bevel 0.025, its upper face at the seat's top | `cushion` |
 | back pad | extruded rounded rectangle, upright | 0.30 across, from 0.36 to the box's top, plan corners 0.09, bevel 0.02, filling the pad's 0.062 depth | `cushion` |
-| two arms | tube | radius 0.0135, rising from the cushion's side, running back along the arm's top line into the pad's depth | `frame` |
+| two arms | tube | radius 0.0135, rising from the cushion's side, running back along the arm's top line into the pad's depth, and up into the pad, which they carry | `frame` |
 
 **Measured** (Appendix A): 872 triangles in 2 materials, against 588 triangles in 3 primitives today; no vertex
 outside the four boxes `chairSolids()` gives, at the record's own size and again fitted by `fitted()` to a chair
@@ -743,24 +744,14 @@ kit's directory. The `.glb` question of [§ 4](#4-the-pieces-after-slice-1) is a
 
 Each row names the planted defect that turns it red. The builder sees each red once, then removes the plant.
 
-**The checks of rows 4a, 6 and 8b are in place ahead of slice 1**, over today's furniture, with no change to what the
-floor draws.
+**Every row is in place since slice 1**, rows 4a, 6 and 8b from a step before it. Three things to know when a later
+slice meets them:
 
-- Row 6 counts a kit file's primitives; slice 1 adds a built kind's count, its model's materials.
-- Of row 4, the `chair` leg holds the kit chair's file, stood by `fitted()` at two widths, to the boxes `chairSolids()`
-  gives, so the boxes row 4a's legs read are held to the file.
-- Row 8b catches today a mesh whose marks were made before its triangles came to meet as they stand. Seen red on two
-  plants: a first-party piece's parts marked one by one before they are merged, and a couch whose lengthening moves one
-  corner of a triangle and not the others. It cannot catch today a couch marked before `lengthened()` moves its vertices
-  as it does now: the marks are 0s and 1s, and that move changes none of them.
-
-**Two things rows 8a and 8b ask of slice 1**, both met when the continued line goes into `edgeMarks()`:
-
-- `lengthened()` marks the couch again after it moves the vertices, and row 8b's plant — that marking left out — is seen
-  red then.
-- The `marks` leg's T-junction case goes red under Appendix B's rule: its helper `lines()` reads any edge whose marks are
-  not all 1 as a crease, and a continued line stands in the marks of an edge that is no crease. Slice 1 teaches the helper
-  to tell the two apart; the case's expected lines stay.
+- Row 6 counts a kit file's primitives, a built model's materials and a placeholder's boxes.
+- Row 8b's other plants are a first-party piece's parts marked one by one before they are merged, and a couch whose
+  lengthening moves one corner of a triangle and not the others.
+- The `marks` leg's helper `lines()` reads an edge as a line where its marks are 0 at both of its ends: a continued line
+  stands in the marks of an edge that is no crease, 0 at one corner alone.
 
 | # | Check | What it holds | The plant that reds it |
 |---|---|---|---|
