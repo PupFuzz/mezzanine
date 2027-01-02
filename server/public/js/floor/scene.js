@@ -1,10 +1,10 @@
 /**
  * THE SCENE — `docs/design/FLOOR.md` Appendix B row 14's model: what is drawn where on the floor,
- * as data. It reads step 7's frame (`floor/floor-screen.js` — each room's placement, the floor's
+ * as data. It reads the floor screen's frame (`floor/floor-screen.js` — each room's placement, the floor's
  * extent, the back-wall band and every desk's slot) and the documents the client holds (each room's
  * map, the floor's hallway, the decoded tilesets), and emits every tile, every desk's elements, the
  * floor's frame (§ 4.2: the band with its elevator, clock and windows, the slab, each room's plane),
- * the overflow strip, the coordination line and the § 6.2 forms to draw, and § 9 F21's notices.
+ * the overflow strip and the § 6.2 forms to draw, and § 9 F21's notices.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ A MODEL AND NOT A PAGE (row 14: "a model no browser is needed for, and a DOM half no check
@@ -13,8 +13,7 @@
  * `floor/painter.js` draws what this says and decides nothing.
  *
  * ⛔ WHAT IT READS IS § 10.3's READ MEMBERS AND NOTHING BEYOND THEM: the grid, `tilesets[]`, the
- * tile layers in document order bottom first, and the one `desks` object group. It reads no field
- * steps 5 and 7 do not already hold and adds no § 6.2 row.
+ * tile layers in document order bottom first, and the one `desks` object group. It adds no § 6.2 row.
  *
  * ⛔ THE INPUTS A MODULE CANNOT IMPORT ARRIVE AS INPUTS: the furniture box and the desk sprite
  * (`resources/floor/furniture-box.js`), the page's text measurer, and the character's size
@@ -50,7 +49,7 @@ import { SNACK_TABLES, restroomDoor, snackCorner, tripStart } from './trips.js';
 import { WALK_PX_PER_FRAME, form, inLane, queueSpacing, slotFoot } from './walk-parts.js';
 import { LAPTOP_FADE, anchorOf, callPoint, elevatorLane, internNets, internWalks, laptopFade, latticeKey, seatTurn, threshold, walkEffect, walkRouting } from './walks.js';
 
-// The pure readers a page without this module's scene machinery also needs (the cab's door view, card#12987) live
+// The pure readers a page without this module's scene machinery also needs (the cab's door view) live
 // in modules that import no animation; each name stays readable from here.
 export { BAND_H } from './floor-layout.js';
 export { floorTheme, unshippedThemeNotice } from './floor-theme.js';
@@ -74,16 +73,16 @@ export const SLAB_H = 8;
 export const STRIP_GAP = 24;
 
 /**
- * The strip's header — the heading the floor page already carries for the same row
- * (`resources/views/floor.blade.php`), now drawn on the floor where the row is.
+ * The strip's header — the heading the floor page carries for the same row (`resources/views/floor.blade.php`), drawn on
+ * the floor where the row is.
  *
- * § 3.2's label for the row, in the wording the operator ratified (card#7342, 2026-09-25).
+ * § 3.2's label for the row.
  */
 export const STRIP_HEADER = "Overflow — seats past the map's desks";
 
 /**
  * § 6.3's bound on decorative motion: a cycle of at least § 12's *Decorative motion's minimum
- * cycle* (2 s). The glow runs at the 2.4 s the operator ratified in `docs/design/floor-preview/`.
+ * cycle* (2 s). The glow runs at the 2.4 s of `docs/design/floor-preview/`.
  */
 export const DECORATIVE_CYCLE_MS = 2400;
 
@@ -91,8 +90,7 @@ export const DECORATIVE_CYCLE_MS = 2400;
  * A decoration's glow (§ 6.3): the ellipse the painter fills, INSIDE ITS TILE — at the tile's top, where
  * the kit's floor and table lamps carry their shade, the tile's full width across and as tall as it is
  * wide (no taller than the tile). The scene decides it, so a glow reaches no further than its own tile:
- * a lamp the author keeps inside the room's grid glows inside it (card#11045: the glow was drawn about
- * twice its tile, centred on its foot, and a lamp at the room's front edge glowed below the floor).
+ * a lamp the author keeps inside the room's grid glows inside it, one at the room's front edge included.
  */
 function glowOf(cell) {
     const ry = Math.min(cell.w, cell.h) / 2;
@@ -161,7 +159,7 @@ export function bandDocuments(band) {
             },
         },
         ...band.windows.map((w, index) => ({ fn: 'windowSurround', rect: w.surround, input: { index, glazing: Object.freeze({ w: w.w, h: w.h }) } })),
-        // card#12747: the call plates, in the surround's own px — the rects the scene decides and the departures press.
+        // The call plates, in the surround's own px — the rects the scene decides and the departures press.
         { fn: 'elevatorSurround', rect: band.elevator.surround, input: { calls: CALL_PLATES } },
         { fn: 'clockCase', rect: { x: band.clock.x, y: band.clock.y, w: band.clock.w, h: band.clock.h }, input: {} },
     ];
@@ -187,23 +185,20 @@ function roomSuffix(installId, seats) {
 const ENVELOPE_PX_PER_FRAME = 48;
 
 /**
- * card#12241's arrival, RULED (the operator's "A"): from touchdown the bird sets the envelope on the desk and
- * lifts away, and the envelope RESTS for eight frames, is drawn at half opacity for one, and is gone —
- * eleven frames from touchdown, so nothing persists. Reduced motion draws the still envelope for the moving
- * form's whole duration, flight and rest (§ 6.2 A19's reduced cell).
+ * A19's arrival: from touchdown the bird sets the envelope on the desk and lifts away, and the envelope RESTS for eight
+ * frames, is drawn at half opacity for one, and is gone — eleven frames from touchdown, so nothing persists. Reduced
+ * motion draws the still envelope for the moving form's whole duration, flight and rest (§ 6.2 A19's reduced cell).
  */
 const ARRIVAL_REST_FRAMES = 11;
 
 /**
- * card#12445's ledge dwell, RULED (the operator, 2026-10-26: *"When the bird reaches the birdhouse, it should stop there
- * on the birdhouse ledge for a second before hopping into the hole. When it arrives, it should come out of the hole and
- * wait on the ledge for 1 second before flying."*): the portal bird stands on the birdhouse's perch this long going out
- * and coming in — FLOOR.md § 12's *Ledge dwell* row — in seconds, and in loop frames at § 12's rate.
+ * A22's ledge dwell: the portal bird stands on the birdhouse's perch this long going out and coming in — FLOOR.md § 12's
+ * *Ledge dwell* row — in seconds, and in loop frames at § 12's rate.
  */
 export const LEDGE_DWELL_S = 1;
 export const LEDGE_DWELL_FRAMES = LEDGE_DWELL_S * LOOP_FPS;
 
-/** card#12445: the hop between the perch and the hole, in loop frames (§ 12's *Hole hop* row). Chosen; it carries no fact. */
+/** The hop between the perch and the hole, in loop frames (§ 12's *Hole hop* row). Chosen; it carries no fact. */
 export const HOLE_HOP_FRAMES = 2;
 
 const RING_PX_PER_FRAME = 240;
@@ -223,7 +218,7 @@ const ONE_FRAME = new Set(['A5', 'A11', 'A12', 'A14', 'A17']);
  *        building layout's version held; `failed` the asset ids the painter reported; `effects` the animation-log
  *        rows this render wrote; `previous` key → the box the last scene drew; `interns_in_flight`, `laptop_at`,
  *        `trips_in_flight` and `walks_in_flight` the holder's intern walks, laptop opacities, snack trips and seat walks
- *        going into this render (card#12450, card#12749, card#12466)
+ *        going into this render
  */
 export function buildScene(frame, input) {
     if (frame.floor === null || frame.floor === undefined || frame.rooms.length === 0) {
@@ -314,7 +309,7 @@ export function buildScene(frame, input) {
 
     // ── The standing walls (`floor-walls.js`): every `wall` cell an `edge` or a `partition` of its footprint, as the cab's
     // door view stands them — what the 3-D floor's world lifts (`floor-world.js`), and what a restroom door's facing is read
-    // off (card#13033) before any scenery is drawn. A floor whose every room is mapless draws no room grid (F16), and so no
+    // off before any scenery is drawn. A floor whose every room is mapless draws no room grid (F16), and so no
     // wall.
     const wallGridOf = new Map(grids.flatMap((g, i) => (extents[i] === null ? [] : [[g, {
         map: g.map,
@@ -329,7 +324,7 @@ export function buildScene(frame, input) {
     const walls = wallCell === null ? [] : wallBodies(wallGrids, (g) => g.cells, wallCell, deskSlabs(wallGrids, wallCell));
     // The same bodies as keys, which rule W reads each standing piece's wall off (`standingAgainst()`).
     const wallSet = wallKeys(walls);
-    // card#13033 (§ 6.7 item 2): each restroom door's geometry from the wall it is set into, once per door, read by the
+    // § 6.7 item 2: each restroom door's geometry from the wall it is set into, once per door, read by the
     // obstacles, the door, its scenery and the painter. A floor with no room grid stands no wall, so its doors face `back`.
     const doorGeometry = new Map(grids.flatMap((g) => (cellsByGrid.get(g) ?? []).filter((c) => c.kind === RESTROOM_DOOR.kind).map((c) => {
         const wg = wallGridOf.get(g);
@@ -339,10 +334,10 @@ export function buildScene(frame, input) {
     const geometryOf = (cell) => doorGeometry.get(cell);
     // The walkable model's obstacles (§ 6.2's walk note item 3): `obstaclesOf()`'s, over every drawn grid's cells.
     const obstacles = [];
-    // card#12749 (§ 6.6 items 2 and 3): the snack corner's tables, read off the map by kind like every standing tile —
+    // § 6.6 items 2 and 3: the snack corner's tables, read off the map by kind like every standing tile —
     // the client never finds a place for one — whether or not the theme draws them.
     const snackTables = [];
-    // card#12786 (§ 6.7 items 2 and 3): the restroom doors, read off the map by kind the same way, each with its geometry.
+    // § 6.7 items 2 and 3: the restroom doors, read off the map by kind the same way, each with its geometry.
     const restroomDoors = [];
 
     grids.forEach((g, i) => {
@@ -404,7 +399,7 @@ export function buildScene(frame, input) {
             }
 
             const decoration = typeof cell.properties?.decoration === 'string' ? cell.properties.decoration : null;
-            // card#13033: a side door's document is drawn at its drawing box over the wall (`draw`); the cell rect stays the
+            // A side door's document is drawn at its drawing box over the wall (`draw`); the cell rect stays the
             // piece's, which the 3-D floor stands.
             const side = door !== null && door.facing !== 'back' ? { facing: door.facing, draw: door.draw } : {};
             // Rule W (plan § 15.3): the wall a piece stands against, which the 3-D floor turns and stands it by; the snack
@@ -537,7 +532,7 @@ export function buildScene(frame, input) {
         const top = extent.y + extent.height + STRIP_GAP;
         const header = fit(STRIP_HEADER, Math.max(W, extent.width), input.measure);
         const headerRect = { x: extent.x, y: top, w: header.w, h: header.h, text: header.text, truncated: header.truncated };
-        // § 9 F13 (card#11045): the bench WRAPS — as many boxes to a row as the floor is wide, at least
+        // § 9 F13: the bench WRAPS — as many boxes to a row as the floor is wide, at least
         // one, and further rows below — so it never runs past the floor's width however many seats it holds.
         const perRow = Math.max(1, Math.floor(extent.width / W));
         const rows = Math.ceil(frame.overflow.length / perRow);
@@ -624,9 +619,9 @@ export function buildScene(frame, input) {
         draw: input.draw ?? null,
         character: input.character,
     });
-    // card#12705: the spaced spots walkers wait at by the elevator (walk note item 9) — on the seat walker's lattice, whose
+    // The spaced spots walkers wait at by the elevator (walk note item 9) — on the seat walker's lattice, whose
     // body is the widest, so a spot open to it is open to an intern — built on the holder's first ask, never otherwise.
-    // card#12793: none in the lane in front of the doors, the threshold included (`elevatorLane()`).
+    // None in the lane in front of the doors, the threshold included (`elevatorLane()`).
     const lane = elevatorLane(band, input.character);
     let spots = null;
     const queueSpot = (k) => {
@@ -637,7 +632,7 @@ export function buildScene(frame, input) {
             return null;
         }
 
-        // card#12747: no spot within the spacing of where a departure presses a call plate.
+        // No spot within the spacing of where a departure presses a call plate.
         spots ??= spotsNear(grid, door, queueSpacing(input.character), ['main', 'low'].map((plate) => callPoint(band, input.character, plate).at),
             (p) => inLane(lane, p));
 
@@ -645,19 +640,19 @@ export function buildScene(frame, input) {
     };
     const effects = buildEffects(input.effects ?? [], frame, anchors, input.previous ?? new Map(), extent, band, input.reduce === true, input.character, box, walking, {
         desks: new Map(desks.map((d) => [d.key, d])),
-        // card#12450: the intern walks the holder carries into this render, and each intern's laptop opacity there
+        // The intern walks the holder carries into this render, and each intern's laptop opacity there
         // (`floor/in-flight.js`) — what a turn-round turns from and a departure fades from.
         in_flight: input.interns_in_flight ?? new Map(),
         laptop_at: input.laptop_at ?? (() => null),
-        // card#12749: the snack trips in flight going into this render, walker key → `{ effect, elapsed_ms }` — where an A2
+        // The snack trips in flight going into this render, walker key → `{ effect, elapsed_ms }` — where an A2
         // or an A10 that lands mid-trip walks from (§ 6.6 item 5).
         trips: input.trips_in_flight ?? new Map(),
-        // card#12466: the seats' A1 and A2 walks in flight going into this render, seat key → `{ effect, elapsed_ms }` — what
+        // The seats' A1 and A2 walks in flight going into this render, seat key → `{ effect, elapsed_ms }` — what
         // a seat's turn-round turns from (§ 6.2's walk note item 6a).
         walks: input.walks_in_flight ?? new Map(),
     });
     const snack = snackCorner(snackTables, desks, models, anchors, walking, input, box);
-    // card#12786: the restroom door, beside the corner whose walkers and spot 0s it reads.
+    // The restroom door, beside the corner whose walkers and spot 0s it reads.
     const restroom = restroomDoor(restroomDoors, snack, walking, input, box);
 
     // § 9 F14: every asset the scene asked to be drawn that the painter reported failed, and every
@@ -694,22 +689,23 @@ export function buildScene(frame, input) {
         art_failed: failedAssets.length > 0,
         // Where each desk's travellers and walks meet it — what the NEXT render's walks start from.
         anchors: Object.freeze(Object.fromEntries(anchors)),
-        // card#12450: each desk's interns' slot feet, in slot order — what an intern's walk is routed to and from, and the
+        // Each desk's interns' slot feet, in slot order — what an intern's walk is routed to and from, and the
         // anchor the holder's item 17 compares a walk in flight against.
         slot_feet: Object.freeze(Object.fromEntries(desks.map((d) => [d.key,
             Object.freeze(stoolSlots(box, input.character).map((_, slot) => slotFoot(d, slot, box, input.character)))]))),
         // What the walkable model reads, fingerprinted — every render's, so the holder can cancel a walk routed on another.
         lattice_key: walking.key,
-        // card#12705: spot `k` by the elevator, `{at, path}` (`spotsNear()`'s), or `null` past the last the floor holds — what the holder
-        // (`floor/in-flight.js`) stands each waiting departure at. A function, so a render that queues nobody builds none.
+        // Spot `k` by the elevator, `{at, path}` (`spotsNear()`'s), or `null` past the last the floor holds — what the
+        // holder (`floor/in-flight.js`) stands each waiting departure at. A function, so a render that queues nobody
+        // builds none.
         queue_spot: queueSpot,
-        // card#12793: § 12's *Elevator lane* (`elevatorLane()`), `null` with no band — what the holder releases the first
+        // § 12's *Elevator lane* (`elevatorLane()`), `null` with no band — what the holder releases the first
         // boarder of a rider's opening against: once every rider has stepped out of it.
         lane,
-        // card#12749: the snack corner — its tables, every walker this scene could send to one, and the trip a walker
+        // The snack corner — its tables, every walker this scene could send to one, and the trip a walker
         // takes (`snackCorner()`); the holder (`floor/in-flight.js`) decides when, and keeps each trip it starts.
         snack,
-        // card#12786: the restroom — its doors, each with its threshold, and the visit a walker takes (`restroomDoor()`);
+        // The restroom — its doors, each with its threshold, and the visit a walker takes (`restroomDoor()`);
         // the holder decides when, keeps each visit, and keeps each door's leaf and field.
         restroom,
         loop_fps: LOOP_FPS,
@@ -751,13 +747,12 @@ export function rugRect(desk, desks, walls) {
 }
 
 /**
- * WHERE A DESK's CHARACTER's DRAWN HEAD IS (§ 5.1, the seat's ruling of 2026-10-27 on card#12444: the thought trail reaches
- * each character's drawn head): its topmost ink, in the tree's frame units under the character rect's top — the tree's
- * `crestTop()` for the seat's key, its delivered species and its pose, which the page hands the scene as `crest` once the
- * tree has loaded — and what its bubble must leave uncovered, the tree's `headClear()` (card#12446), handed as
- * `headClear`. With no tree, no drawn character, or a species the tree does not hold (§ 9 F14, which the painter draws
- * as the placeholder), `{ crest: 0, clear: null }`: the rect's top, the line the tallest crest reaches, and a bubble set
- * as high as any seat's (`bubbleSeat()`).
+ * WHERE A DESK's CHARACTER's DRAWN HEAD IS (§ 5.1: the thought trail reaches each character's drawn head): its topmost ink,
+ * in the tree's frame units under the character rect's top — the tree's `crestTop()` for the seat's key, its delivered
+ * species and its pose, which the page hands the scene as `crest` once the tree has loaded — and what its bubble must leave
+ * uncovered, the tree's `headClear()`, handed as `headClear`. With no tree, no drawn character, or a species the tree does
+ * not hold (§ 9 F14, which the painter draws as the placeholder), `{ crest: 0, clear: null }`: the rect's top, the line the
+ * tallest crest reaches, and a bubble set as high as any seat's (`bubbleSeat()`).
  */
 function headOf(model, elements, ctx) {
     const character = elements.find((e) => e.kind === 'character');
@@ -804,21 +799,21 @@ export function placeDesk(model, key, installId, slot, at, ctx, extra) {
         depth_y: at.y + (({ y, h }) => y + h)(deskRects(ctx.box, ctx.character)['desk-sprite']),
         // FLOOR.md § 10.6: where the bubble, the coordination birds and the walks meet this desk — its sitter's
         // centre line, through the one primitive (`characterCentre()`), and the height the birds and the walks
-        // meet it at, the desk's own mid-height, below every facts plate (`deskAnchor()`, card#11468).
+        // meet it at, the desk's own mid-height, below every facts plate (`deskAnchor()`).
         anchor_x: at.x + characterCentre(ctx.box, ctx.character),
         anchor_y: at.y + deskAnchor(ctx.box, ctx.character).y,
         // Which way its interns' seats face (`SEAT_FACING`): what the router steps a seat's front along, and the 3-D floor
         // turns its couches and interns to.
         seat_facing: SEAT_FACING,
         // § 5.1: where the bubble is set on its character and where its thought trail starts, in scene coordinates —
-        // drawn only with a bubble (`bubbleSeat()`: as low as the face and the pose's mark allow, card#12446).
+        // drawn only with a bubble (`bubbleSeat()`: as low as the face and the pose's mark allow).
         bubble_bottom: at.y + seat.bottom,
         trail_foot: Object.freeze({ x: at.x + trailFoot(ctx.box, ctx.character).x, y: at.y + seat.foot }),
         placeholder: ctx.placeholder,
         elements: Object.freeze(moved),
         furniture: Object.freeze(union(moved)),
         held: model.held,
-        // § 6.2 A23 (card#12448): the side table's held rendering, beside the desk's own.
+        // § 6.2 A23: the side table's held rendering, beside the desk's own.
         interns_held: model.interns_held,
         lighting: model.lighting,
         bubble_model: bubble,
@@ -829,11 +824,11 @@ export function placeDesk(model, key, installId, slot, at, ctx, extra) {
 /**
  * § 5.1 rules 4 and 5: each bubble's headline wrapped to the lines its slots leave it (`headlineLines()`, at most
  * `BUBBLE_TITLE_LINES`) through the one wrap and each line under it cut through the one primitive, at most
- * `BUBBLE_MAX_W` wide, its box sized from the MEASURED lines, and overlapping bubbles parted by `desk/task-bubble.js`'s own pass over the base rects. THE BASE RECT IS SET ON ITS CHARACTER (the
- * operator's ruling of 2026-10-27 on card#12444, *"anchor the bubble to the character"*), as low as its face and its
- * pose's mark allow (card#12446, `bubbleSeat()`), and the trail drawn from where `bubbleSeat()` starts it up to wherever
- * the bubble ends (`trailCircles()`). A bubble no wider than the art column never reaches the facts plate, and
- * `leastBoxHeight()` keeps the tallest inside the box. Exported, with `placeDesk()`, for the desk leaf guard.
+ * `BUBBLE_MAX_W` wide, its box sized from the MEASURED lines, and overlapping bubbles parted by `desk/task-bubble.js`'s
+ * own pass over the base rects. THE BASE RECT IS SET ON ITS CHARACTER, as low as its face and its pose's mark allow
+ * (`bubbleSeat()`), and the trail drawn from where `bubbleSeat()` starts it up to wherever the bubble ends
+ * (`trailCircles()`). A bubble no wider than the art column never reaches the facts plate, and `leastBoxHeight()` keeps
+ * the tallest inside the box. Exported, with `placeDesk()`, for the desk leaf guard.
  */
 export function placeBubbles(desks, measure, W, delivered) {
     const inner = Math.min(W, BUBBLE_MAX_W) - 2 * BUBBLE_PAD;
@@ -904,7 +899,7 @@ export function placeBubbles(desks, measure, W, delivered) {
             lines: Object.freeze(want.title.lines.map((l) => Object.freeze({ ...l }))),
             truncated: want.truncated,
             under: Object.freeze(want.under.map((line) => line.text)),
-            // § 5.1 (card#11468): the cloud round the measured rect, and the trail of growing circles from just
+            // § 5.1: the cloud round the measured rect, and the trail of growing circles from just
             // above the creature to the cloud, on the anchor's line — to the bubble where it was set, parted or not.
             cloud: cloudOutline(rect),
             trail: trailCircles(foot.x, foot.y, rect.y + rect.h),
@@ -917,7 +912,7 @@ export function placeBubbles(desks, measure, W, delivered) {
 }
 
 /**
- * § 9 F21 for one room, from the map alone: its `desks` objects pairwise on step 7's half-open
+ * § 9 F21 for one room, from the map alone: its `desks` objects pairwise on the half-open
  * footprint test (`floor/floor-layout.js`'s own, F18's), and each against the furniture box.
  */
 function f21(installId, objects, seatAt, box, models) {
@@ -952,7 +947,7 @@ function f21(installId, objects, seatAt, box, models) {
  * where the bird set it down (none when it flies into the birdhouse). With no motion it is the still
  * envelope at `to`, shown for the moving form's own duration (§ 6.2's reduced cells).
  *
- * card#12445: `portal` — `{ ledge, hole, leg }` for A22's bird, `null` for A19's — puts the bird on the birdhouse's
+ * `portal` — `{ ledge, hole, leg }` for A22's bird, `null` for A19's — puts the bird on the birdhouse's
  * perch for § 12's *Ledge dwell* and hops it between the perch and the hole: going out it flies to the perch, stands,
  * and hops in (flight → dwell → hop); coming in it hops out onto the perch, stands, and flies (hop → dwell → flight).
  * `perch` carries each part's first frame from the effect's start, so the painter draws the timeline and decides
@@ -977,8 +972,7 @@ function travel(base, from, to, moving, rest, portal = null) {
         ...base,
         from,
         to,
-        // The operator's QA ruling (card#7341 scope addition 3): the traveller faces its direction of
-        // travel — card#12241's bird flips to it.
+        // The traveller faces its direction of travel: the bird flips to it.
         heading_deg: Math.atan2(to.y - from.y, to.x - from.x) * 180 / Math.PI,
         frames: moving ? flight : 0,
         flight_start: moving && portal !== null && !out ? atPerch : 0,
@@ -992,7 +986,7 @@ function travel(base, from, to, moving, rest, portal = null) {
 }
 
 /**
- * ONE A24 ROW's FADES (§ 8's *Working and idle interns*; card#12451): for each intern of the delta present on both sides
+ * ONE A24 ROW's FADES (§ 8's *Working and idle interns*): for each intern of the delta present on both sides
  * whose `activity_state` changed, its laptop's fade over § 12's *Laptop fade* — from the opacity it has reached (a fade
  * interrupted by the opposite flip reverses from there, never from 0) to 1 for `working` and 0 for `idle`. An intern
  * whose arrival is still in flight is the arrival's to draw: its `seat` leg reads the held state at each paint. Reduced
@@ -1008,7 +1002,7 @@ function laptopFades(row, base, frame, interns, moving) {
         const key = `${seat}~${call.call_id}`;
 
         // An intern whose arrival is still in flight is the arrival's to draw: its `seat` leg reads the held state. One on
-        // a snack trip is the trip's (card#12749): it has no laptop with it, and a recall's walk home sits it down to work.
+        // a snack trip is the trip's: it has no laptop with it, and a recall's walk home sits it down to work.
         if (interns.in_flight.has(key) || interns.trips.has(key)) {
             continue;
         }
@@ -1032,7 +1026,7 @@ function buildEffects(rows, frame, anchors, previous, extent, band, reduce, char
     const seen = new Set();
     // What the render's A10 rows did to each intern, by intern key (item 19): one drawing for the net of its edges.
     const nets = internNets(rows, frame);
-    // card#12451: each intern's A24 fades in this render, folded to ONE from the first's start to the last's end (item 19).
+    // Each intern's A24 fades in this render, folded to ONE from the first's start to the last's end (item 19).
     const fadedHere = new Map();
 
     for (const row of rows) {
@@ -1063,7 +1057,7 @@ function buildEffects(rows, frame, anchors, previous, extent, band, reduce, char
 
             seen.add(tag);
 
-            // An install-scope post is its room's; a fleet-scope one (card#12239) is the floor's. Either arm's ends
+            // An install-scope post is its room's; a fleet-scope one is the floor's. Either arm's ends
             // are `keyOf()` keys, which `anchors` is keyed by; a fleet round's travellers are the destinations drawn here.
             const local = frame.coord?.[row.install_id]?.rounds.find((r) => r.post_ref === row.cause) ?? null;
             const fleet = local === null ? (frame.coord_fleet?.rounds.find((r) => r.post_ref === row.cause) ?? null) : null;
@@ -1084,9 +1078,8 @@ function buildEffects(rows, frame, anchors, previous, extent, band, reduce, char
             }
 
             if (id === 'A20' && origin !== null && extent !== null) {
-                // The operator's QA ruling: the ring spans the whole floor BEFORE it fades — reach
-                // first, fade after, never dissipating mid-office. Its reach is the floor's farthest
-                // corner from the origin desk.
+                // The ring spans the whole floor BEFORE it fades — reach first, fade after, never dissipating mid-office.
+                // Its reach is the floor's farthest corner from the origin desk.
                 const reach = Math.max(...[
                     [extent.x, extent.y],
                     [extent.x + extent.width, extent.y],
@@ -1124,7 +1117,7 @@ function buildEffects(rows, frame, anchors, previous, extent, band, reduce, char
 
             seen.add(tag);
 
-            // card#12445: the bird flies to and from the birdhouse's perch, and hops between it and the hole.
+            // The bird flies to and from the birdhouse's perch, and hops between it and the hole.
             const ledge = perchPoint(band.portal.perch);
             const hole = Object.freeze({ x: mouth.x, y: mouth.y });
             const moving = motion && !reduce;
@@ -1193,13 +1186,13 @@ function buildEffects(rows, frame, anchors, previous, extent, band, reduce, char
         }
 
         if (id === 'A1' || id === 'A2') {
-            // card#12443: the walker wears the seat's delivered body, read off the desk model this render holds.
+            // The walker wears the seat's delivered body, read off the desk model this render holds.
             const species = key === null ? null : frame.desks.desks[key]?.species ?? null;
 
-            // card#12749: an A2 over a snack trip in flight starts where the trip has the character now — card#12786: or
-            // over a restroom visit at the door, at the threshold once the leaf has opened (`tripStart()`).
+            // An A2 over a snack trip in flight starts where the trip has the character now — or over a restroom visit at
+            // the door, at the threshold once the leaf has opened (`tripStart()`).
             const trip = id === 'A2' && key !== null ? interns.trips.get(key) ?? null : null;
-            // card#12466: the seat's opposite walk in flight going into this render — an A1 over a departure, an A2 over an
+            // The seat's opposite walk in flight going into this render — an A1 over a departure, an A2 over an
             // arrival — is turned round from where its walker is (§ 6.2's walk note item 6a).
             const flying = key === null ? null : interns.walks.get(key) ?? null;
 

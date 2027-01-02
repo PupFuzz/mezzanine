@@ -4,12 +4,11 @@
  * `context.total_tokens` — decided once for both surfaces that draw it.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⚠ HOISTED AT ITS SECOND CALLER (card#7341 step 5). `drilldown/drilldown-model.js` wrote this as
- * its private `contextBlock`; the desk draws the same gauge from the same member, and D3 states
- * the null render ONCE for both (§ 5.6: "the gauge reads ***not reported*** and **the bar is
- * absent** — not a bar at 0 %"). A second copy of that rule is exactly where the one defect this
- * gauge is famous for — the clean zero, `docs/KANBAN.md § G-1` with a progress bar around it —
- * gets a second place to come back.
+ * ⚠ ONE COPY FOR TWO SURFACES. The drill-down and the desk draw the same gauge from the same
+ * member, and D3 states the null render ONCE for both (§ 5.6: "the gauge reads ***not reported***
+ * and **the bar is absent** — not a bar at 0 %"). A second copy of that rule is exactly where the
+ * one defect this gauge is famous for — the clean zero, `docs/KANBAN.md § G-1` with a progress bar
+ * around it — would get a second place to appear.
  *
  * ⛔ IT DECIDES THE GAUGE, NOT THE AGE. The sample's own age is § 2.4's arithmetic over the
  * server-clock `context.sampled_received_at`, which `wire/age-readout.js` (the desk's 1 s tick)

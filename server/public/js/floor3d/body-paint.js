@@ -91,7 +91,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
     /**
      * What the world draws a body for: each sitter, each intern, each walker — its key, body and where it stands. `key` and
      * `species` are what the 2-D painter hands the character tree for the same body: a seat's key and its delivered
-     * `character.species`; an intern's key and its own delivered `subagents[].species` (card#13258). A sitter is its desk's
+     * `character.species`; an intern's key and its own delivered `subagents[].species`. A sitter is its desk's
      * art and takes its `art_fade`; an intern is a fact (`FLOOR.md` § 7.4) and a walker is at no desk, so neither does.
      */
     const wantedBodies = () => {

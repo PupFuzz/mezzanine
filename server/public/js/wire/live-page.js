@@ -5,10 +5,9 @@
  * `docs/design/FLOOR.md` Appendix B rows 8 and 9.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⚠ HOISTED HERE AT ITS SECOND CALLER (card#7341 step 9). The floor page (`floor/main.js`, row 8)
- * wrote this inline; the lobby (`lobby/main.js`, row 9) constructs the same protocol the same way,
- * and two copies of *how a page owns the reconnect* is two definitions of it — the first thing they
- * would do is disagree about which events ask for a render.
+ * ⚠ ONE COPY FOR BOTH PAGES. The floor page (`floor/main.js`) and the lobby (`lobby/main.js`)
+ * construct the same protocol the same way, and two copies of *how a page owns the reconnect* is two
+ * definitions of it — the first thing they would do is disagree about which events ask for a render.
  *
  * ⛔ THE CLIENT PROTOCOL IS CONSTRUCTED WITH ITS SCHEDULER, AND ONLY WITH IT (Appendix B row 8's ⛔).
  * A real `EventSource` held without the stream recovery inherits the browser's own reconnect, which
@@ -37,15 +36,15 @@ import { personAlert } from './person-alert.js';
 
 /**
  * § 12's *A page's animation-log retention* — every page's bound, and the harness's never (§ 14 item 26).
- * Hoisted here from the floor page when the lobby became the log's second page (card#7343: its sky is
- * § 6.2 A17's, so the lobby writes an A17 row on every `feed.heartbeat`), so the two pages hold one
- * figure and neither can be constructed with the log unbounded.
+ * The lobby writes the log too (its sky is § 6.2 A17's, so it writes an A17 row on every
+ * `feed.heartbeat`), so the two pages hold one figure and neither can be constructed with the log
+ * unbounded.
  */
 export const ANIMATION_LOG_RETENTION = 2000;
 
 /**
  * The install's session lifetime in ms, read off the page the server rendered
- * (`layouts/app.blade.php`'s `mezzanine-session-lifetime-s`, card#12434). The client protocol derives its
+ * (`layouts/app.blade.php`'s `mezzanine-session-lifetime-s`). The client protocol derives its
  * session-keepalive interval from it, and treats anything but a positive number as no lifetime. A page
  * that extends the layout always carries the tag, and both pages' wiring tests red if this stops
  * reading it.
@@ -111,8 +110,7 @@ export function livePage(render) {
      * and a body read as `json()` (every API read, through `wire/building.js`'s `request()`) or as
      * `text()` (a tileset, `floor/tileset.js`'s loader), each asking for a render once it settles.
      * The client probes drive its consumers through `tests/Feature/Support/scripted-fetch.mjs`, so a
-     * member that fake has and this one lacks is green there and a TypeError here — which is how both
-     * tilesets failed on the page while every probe passed (card#7341).
+     * member that fake has and this one lacks is green there and a TypeError here.
      * `Tests\Feature\Floor\TheHarnessFetchIsNoWiderThanThePagesTest` reds when the two member sets
      * differ, reading both off the objects themselves.
      */

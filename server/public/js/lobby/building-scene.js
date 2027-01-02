@@ -1,9 +1,9 @@
 /**
- * THE LOBBY's ROOM — `docs/design/FLOOR.md` § 4.1's *The room, the directory and the elevator* (card#12113, closing
- * card#11800): one room seen from inside, standing in it and facing the elevator wall, in a one-point perspective, of
- * § 12's *Lobby room drawing* size. Where every part stands in the room's own scene px, so that row 15's camera
- * (`../wire/camera.js`) can frame the room and the page can stand the building line and the notices on their boards, and what
- * the room is drawn with, as shapes the page paints deciding nothing (`lobby/building-paint.js`).
+ * THE LOBBY's ROOM — `docs/design/FLOOR.md` § 4.1's *The room, the directory and the elevator*: one room seen from
+ * inside, standing in it and facing the elevator wall, in a one-point perspective, of § 12's *Lobby room drawing* size.
+ * Where every part stands in the room's own scene px, so that row 15's camera (`../wire/camera.js`) can frame the room
+ * and the page can stand the building line and the notices on their boards, and what the room is drawn with, as shapes
+ * the page paints deciding nothing (`lobby/building-paint.js`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ SCENERY CARRYING NO FACT. Nothing here reads a plaque, a floor's key, name or count, or a seat: `lobbyScene()` and
@@ -15,17 +15,16 @@
  * building's name; the elevator's leaves move only with the viewer's own ride (`building-paint.js`) and with an agent
  * crossing the lobby (`walker-paint.js`), never from anything here.
  *
- * ⭐ THE ONE WINDOW CARRIES A17's SKY (§ 4.1; the operator's ruling of 2026-09-30 on card#7343, answer A, moved to the
- * room's one window by card#12113). `windowArt()` fills the left wall's window with the phase's sky at full strength —
- * its gradient, stars and a moon at night, the sun by day, the city's roofline lit by the phase — from ONE table,
- * `floor/floor-layout.js`'s `SKY_PAINT`, which the floor's windows read too. ⛔ THE PHASE IS NOT DECIDED HERE: it is
- * § 6.2 A17's value, set by the floor's own driver on a delivered `feed.heartbeat` (`lobby-screen.js`'s frame `sky`).
- * ⛔ NO TRANSITION: the sky STEPS to its new value in both of A17's columns (§ 6.2 A17, § 6.4). The drawing surface
- * around the room is the sheet's own dark ground, with no sky on it (`surfaceStyle()`). The lobby draws no wall clock —
- * that element is the floor's (§ 4.1).
+ * ⭐ THE ONE WINDOW CARRIES A17's SKY (§ 4.1). `windowArt()` fills the left wall's window with the phase's sky at full
+ * strength — its gradient, stars and a moon at night, the sun by day, the city's roofline lit by the phase — from ONE
+ * table, `floor/floor-layout.js`'s `SKY_PAINT`, which the floor's windows read too. ⛔ THE PHASE IS NOT DECIDED HERE: it
+ * is § 6.2 A17's value, set by the floor's own driver on a delivered `feed.heartbeat` (`lobby-screen.js`'s frame
+ * `sky`). ⛔ NO TRANSITION: the sky STEPS to its new value in both of A17's columns (§ 6.2 A17, § 6.4). The drawing
+ * surface around the room is the sheet's own dark ground, with no sky on it (`surfaceStyle()`). The lobby draws no wall
+ * clock — that element is the floor's (§ 4.1).
  *
  * ⛔ THE NUMBERS ARE THE DRAWING's (§ 10.4's last bullet): the room's figures carry no fact. They are the reference
- * drawing's (`docs/design/lobby-preview/Lobby2G.dc.html`), kept at the size the operator accepted; the room's scene
+ * drawing's (`docs/design/lobby-preview/Lobby2G.dc.html`), at its own size; the room's scene
  * size and its ceiling grid are § 12's *Lobby room drawing* row.
  */
 
@@ -164,10 +163,9 @@ function shading(id, [x1, y1, x2, y2], opacity) {
 }
 
 /**
- * The ceiling's recessed panels (the operator's request of 2026-10-20, *evenly spaced rectangular lights in a grid
- * pattern*): `CEILING_GRID.across` bays of equal width across the near edge, a panel `PANEL_SHARE` of its bay centred in
- * each, and `CEILING_GRID.deep` equal bays in depth to the far wall, the panel the same share of its bay — each carried
- * to the vanishing point, so panels and gaps foreshorten alike.
+ * The ceiling's recessed panels, evenly spaced lights in a grid: `CEILING_GRID.across` bays of equal width across the
+ * near edge, a panel `PANEL_SHARE` of its bay centred in each, and `CEILING_GRID.deep` equal bays in depth to the far
+ * wall, the panel the same share of its bay — each carried to the vanishing point, so panels and gaps foreshorten alike.
  */
 const PANEL_SHARE = 200 / 360;
 

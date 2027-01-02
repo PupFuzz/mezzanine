@@ -1,9 +1,7 @@
 /**
- * card#13521 — THE RETURN THOUGHTS (FLOOR.md § 6.6 item 4, § 6.7 item 4, § 12's *Return lines*): what a walker thinks on
+ * THE RETURN THOUGHTS (FLOOR.md § 6.6 item 4, § 6.7 item 4, § 12's *Return lines*): what a walker thinks on
  * its walk back to its desk, in the thought bubble it carried out — one list for the walk back from the snack corner, one
- * for the walk back from the restroom. The operator's request, verbatim on the card: *"That bubble text should change
- * when they are returning to their desk. Generate some random relevant thoughts do display that make sense on their way
- * back to the desk."*
+ * for the walk back from the restroom.
  *
  * ⛔ THIS IS THE ONE HOME OF THE LINES. The scene picks one per break by the break's own seeded draw (`trips.js`'s
  * `snackBreak()`, `draw(key, 'snack-return-line:' + start) mod` the first list's length, and `restroomBreak()`,

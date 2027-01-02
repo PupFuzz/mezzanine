@@ -1,7 +1,6 @@
 /**
  * THE RIDE's TWO DOCUMENT-LEVEL HALVES — the module half of the elevator ride's arrival, and the departing
- * page's one `pageswap` rule. `docs/design/FLOOR.md` § 4.5 (the ride), § 12 (*Cab hold*), Appendix B row 23
- * (card#11795).
+ * page's one `pageswap` rule. `docs/design/FLOOR.md` § 4.5 (the ride), § 12 (*Cab hold*), Appendix B row 23.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE ARRIVAL IS DECIDED BY THE LAYOUT's HEAD SCRIPT, NOT HERE. A ride ends in a real navigation to

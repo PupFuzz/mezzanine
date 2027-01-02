@@ -1,6 +1,6 @@
 /**
  * THE `post_ref` MEMORY — `docs/design/FLOOR.md § 5.7`'s *the post, drawn once* row and § 12's
- * *Remembered coordination post identities* (card#12239). The one coordination state the floor keeps:
+ * *Remembered coordination post identities*. The one coordination state the floor keeps:
  * the identities of the posts it has already drawn, so a repeat of one fires no edge.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────

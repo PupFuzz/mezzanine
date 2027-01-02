@@ -1,8 +1,7 @@
 /**
  * THE RIDE's PAGE HALF — the phase performer both pages wire with their own cab dialog (`docs/design/FLOOR.md` § 4.5's
- * *One ride, one cab, one module*; card#11795 built it in `floor/main.js`, card#12113 hoisted it here at its second
- * caller, the lobby). The dialog is `resources/views/partials/ride-cab.blade.php`, included once per page under that
- * page's id prefix; `cabIds()` is the one statement here of the ids it declares.
+ * *One ride, one cab, one module*). The dialog is `resources/views/partials/ride-cab.blade.php`, included once per page
+ * under that page's id prefix; `cabIds()` is the one statement here of the ids it declares.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THIS FILE DECIDES NOTHING. Every ride decision is the page's screen's (`wire/ride.js`, which both screens hold):
@@ -13,7 +12,7 @@
  * (`floor/cab-paint.js`'s `paintCab()`, handed in), the ride's one timer (armed at one site, the previous cancelled), the
  * navigation to the screen's route — or, on a change to no ride, the teardown. A phase of no length
  * (`prefers-reduced-motion`) is performed at once. Within a phase whose cab shows the doors' view, the one other case: a
- * floor model the screen attached after the phase was entered (`scene.ride.view`, a press's fetch landing, card#12987)
+ * floor model the screen attached after the phase was entered (`scene.ride.view`, a press's fetch landing)
  * repaints the cab once.
  *
  * ⛔ THE DEPARTING PAGE's ONE `pageswap` LISTENER IS `skipUnlessCabLeaving()` (`wire/ride-arrival.js`), fed the page's
@@ -31,7 +30,7 @@ import { cabPanel } from '../floor/cab-panel.js';
 import { pageElement, sayIn } from './page-element.js';
 import { skipUnlessCabLeaving } from './ride-arrival.js';
 
-/** The phases whose cab is drawn with the doors' view in sight, so a floor model that arrives during one repaints it (card#12987). */
+/** The phases whose cab is drawn with the doors' view in sight, so a floor model that arrives during one repaints it. */
 const REPAINTED = Object.freeze(['entering', 'chosen', 'leaving']);
 
 /**
@@ -76,7 +75,7 @@ export function ridePage({ prefix, screen, paint, paintCab, elevator, lastRide, 
     let performed = null;
     let rideTimer = null;
 
-    /** The floor model the cab was last painted with (`scene.ride.view`, card#12987) — compared by identity, never re-derived. */
+    /** The floor model the cab was last painted with (`scene.ride.view`) — compared by identity, never re-derived. */
     let paintedView = null;
 
     /** The cab's drawing, from the frame's `scene.ride`, the model it carries recorded. */
@@ -157,7 +156,7 @@ export function ridePage({ prefix, screen, paint, paintCab, elevator, lastRide, 
             window.location.assign(ride.route);
             after(ride.ms, () => screen().abandoned());
         },
-        // A stay (Q1): the cab fades out and closes, focus back on the elevator after the close, the leaves close.
+        // A stay: the cab fades out and closes, focus back on the elevator after the close, the leaves close.
         staying: (ride) => {
             panel.inert = true;
             fade(cab, 1, 0, ride.fade_ms).then(() => {
@@ -199,7 +198,7 @@ export function ridePage({ prefix, screen, paint, paintCab, elevator, lastRide, 
         const phase = ride?.phase ?? null;
 
         if (phase === performed) {
-            // A floor model that arrived while the cab's doors are drawn — R1's data landing after the phase was entered —
+            // A floor model that arrived while the cab's doors are drawn — its data landing after the phase was entered —
             // repaints the cab ONCE: the screen memoises the model, so an unchanged one is the object last painted, and the
             // leaves are placed at the phase's elapsed time (`cabLeaves()`), so the repaint lands mid-motion.
             if (REPAINTED.includes(phase) && view.cab !== null && view.cab.view !== paintedView) {

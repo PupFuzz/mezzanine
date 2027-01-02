@@ -1,13 +1,9 @@
 /**
  * THE FAILURE RENDERS — `docs/design/FLOOR.md § 9`'s F4, F5, F6/F7 and F8, as words and flags a
- * drawing layer puts on screen. Appendix B row 8, card#7341 step 8.
+ * drawing layer puts on screen. Appendix B row 8.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ ONE HOME FOR THE WORDS, AND THE LOBBY READS THEM FROM HERE. Until step 8 the lobby's DOM file
- * (`lobby/main.js`) carried F4's *last known good*, its cold-start sentence and the read surface's
- * other refusals inline — decisions in a file whose header says it decides nothing, and a second
- * screen needing them would have been a second copy free to disagree. `storeUnavailableStatement`
- * moved here from `lobby/lobby-model.js`; since card#7341 step 9 the lobby renders `failureRender()`
+ * ⛔ ONE HOME FOR THE WORDS, AND THE LOBBY READS THEM FROM HERE. The lobby renders `failureRender()`
  * over the client protocol exactly as the floor does, so both pages read one set of words.
  *
  * ⛔ PURE. Every function reads a value it is handed — the client protocol's `feed` for

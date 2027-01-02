@@ -1,9 +1,9 @@
 /**
  * A FLOOR's WALLS AS BODIES — which of a floor's `wall` cells stand, where on the floor's cell grid each stands, and how
- * tall: hoisted out of `floor/door-view.js` (card#12987's door view, `docs/design/plan-12987-cab-door-view.md` § 3.2) at
- * its second caller, the scene (`floor/scene.js`'s `walls`, which the 3-D floor's world lifts — `floor/floor-world.js`,
- * `docs/design/plan-13033-stage2-3d-floor.md` § 3.1; card#13033 stage 2 slice 2). Pure and DOM-free; it imports only
- * modules the lobby page may load, as `door-view.js` does. `tools/design/door-view.selftest.mjs` is the hoist's control.
+ * tall. Both the cab's door view (`floor/door-view.js`, `docs/design/plan-12987-cab-door-view.md` § 3.2) and the scene
+ * (`floor/scene.js`'s `walls`, which the 3-D floor's world lifts — `floor/floor-world.js`,
+ * `docs/design/plan-13033-stage2-3d-floor.md` § 3.1) read it. Pure and DOM-free; it imports only
+ * modules the lobby page may load, as `door-view.js` does. `tools/design/door-view.selftest.mjs` tests it.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ A GRID is `{ map, origin, footprint, room, seed }`: a map document at its origin on the floor, the footprint it is
@@ -125,7 +125,7 @@ export function wallBodies(grids, cellsOf, T, slabs) {
 }
 
 /**
- * card#13033 — A RESTROOM DOOR's GEOMETRY, from the wall it is set into (FLOOR.md § 6.7 item 2; § 12's *Restroom door*):
+ * A RESTROOM DOOR's GEOMETRY, from the wall it is set into (FLOOR.md § 6.7 item 2; § 12's *Restroom door*):
  * computed once per door from the floor's wall BODIES — exactly what the 3-D floor and the cab's door view stand — and
  * read by every consumer. The tile spans the rows from its top, `cellOf().y + T − cell.h` (`cellOf()` answers the painted
  * FOOT cell), to its foot; where the distinct rows of wall bodies in the column against its right edge number every cell
@@ -133,7 +133,7 @@ export function wallBodies(grids, cellsOf, T, slabs) {
  * the footprint's top row cannot count that row, since `wallBodies()` leaves it out (the band stands there), and so
  * reads `back`.
  *
- * `back` answers today's face-on door: `{ facing, face: null, doorway: null, draw: null, plates }`, `plates` the tile's
+ * `back` answers the face-on door: `{ facing, face: null, doorway: null, draw: null, plates }`, `plates` the tile's
  * (`RESTROOM_PLATES.back`). A side door, in scene px for `right` (`left` mirrors in x), every figure from the PLACED cell
  * (`cellOf()`), as the wall bodies are, so the doorway is cut from exactly the wall cells the facing counted: the wall
  * FACE `x_w`, the placed tile's right edge; the DOORWAY, the wall strip over the span from the placed foot line back by

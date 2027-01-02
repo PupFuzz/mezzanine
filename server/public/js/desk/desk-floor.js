@@ -2,7 +2,7 @@
  * The FLOOR OF DESKS — `desk/desk-render.js` run over every seat the client protocol holds, on
  * `docs/design/FLOOR.md § 2.5`'s two re-render triggers for a desk, with every § 6.2 row the
  * apply path fires recorded in § 11's animation log through `wire/animation-set.js`.
- * Appendix B row 5, card#7341 step 5; the set it hands its frames to is row 6's, step 6.
+ * Appendix B row 5; the set it hands its frames to is row 6's.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ TWO TRIGGERS, AND THEY RE-RENDER DIFFERENT THINGS (§ 2.5).
@@ -16,12 +16,10 @@
  *     since then is a state change, and a state change drawn by the tick would be a desk moved
  *     by the clock with no held-render row behind it (§ 6.3's second forbidden form).
  *
- * ⛔ EVERY § 6.2 ROW GOES THROUGH `wire/animation-set.js`, AND THIS FILE STARTS NONE ITSELF
- * (card#7341 step 6). Step 5 entered and left each desk's held render here because the desk floor
- * was the only renderer there was; the SET is what owns a § 6.2 row, so what this file does now is
- * hand it the journal the protocol drained, the frame, the seats the frame was derived from, and
- * what § 11's precedence compares with the previous render — and hold no episode state of its own.
- * A second path into the log would be a second implementation of the one record AT-D3-1 reads.
+ * ⛔ EVERY § 6.2 ROW GOES THROUGH `wire/animation-set.js`, AND THIS FILE STARTS NONE ITSELF. The SET owns a § 6.2
+ * row: this file hands it the journal the protocol drained, the frame, the seats the frame was derived from, and
+ * what § 11's precedence compares with the previous render, and holds no episode state of its own. A second path
+ * into the log would be a second implementation of the one record AT-D3-1 reads.
  *
  * ⛔ A REFUSAL FROM THE LOG IS NOT CAUGHT. § 11 leaves "what a renderer does with a refusal" to the
  * step that builds one. A refusal here means this module asked the log for something impossible —
@@ -95,8 +93,8 @@ export class DeskFloor {
      *
      * ⛔ IT IS EXPOSED SO THAT A SCREEN ABOVE THIS ONE WRITES THROUGH THE SAME SET, never so that a
      * caller may reach past it: `floor/floor-screen.js` draws A16 and the three coordination rows,
-     * and a set of its own would be a second way into the one record AT-D3-1 reads — which is the
-     * defect step 6 removed between this file and the log.
+     * and a set of its own would be a second way into the one record AT-D3-1 reads — which would let two sets
+     * disagree about one episode.
      */
     get set() {
         return this.#set;
@@ -177,7 +175,7 @@ export class DeskFloor {
      * A slot is KEPT for the intern that left it while its walk out is on screen (`walkingOut`), and one that a delta of
      * this journal emptied until the journal's end — its walk out starts in this render, so no earlier one holds it.
      *
-     * `flips` is A24's input (card#12451): per such delta, the interns present on both sides whose `activity_state`
+     * `flips` is A24's input: per such delta, the interns present on both sides whose `activity_state`
      * changed, each with the state it left and the one it took — `{ key, cause, calls: [{ call_id, from, to }] }` — which
      * the scene fades the laptop of, from where it was to where the delta left it.
      */
@@ -259,12 +257,12 @@ export class DeskFloor {
 
             conditions.set(k, {
                 prior: model?.held ?? null,
-                // § 6.2 A23 (card#12448): the side table's held rendering under the same prior conditions.
+                // § 6.2 A23: the side table's held rendering under the same prior conditions.
                 prior_interns: model?.interns_held ?? null,
-                // § 6.2 A25 (card#12749): the snack trip's two halves under the same prior conditions.
+                // § 6.2 A25: the snack trip's two halves under the same prior conditions.
                 prior_snack: model?.snack_held ?? null,
                 prior_snack_interns: model?.snack_interns_held ?? null,
-                // § 6.2 A26 (card#12786): the restroom break's two halves, the same way.
+                // § 6.2 A26: the restroom break's two halves, the same way.
                 prior_restroom: model?.restroom_held ?? null,
                 prior_restroom_interns: model?.restroom_interns_held ?? null,
                 // § 6.2 A29: the room's pet, as this seat alone would hold it.
