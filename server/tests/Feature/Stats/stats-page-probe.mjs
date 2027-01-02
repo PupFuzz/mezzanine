@@ -1,19 +1,27 @@
 // THE STATS PAGE STARTED OVER A STAND-IN DOCUMENT — `stats/stats-page.js` as the page runs it, over the ids the served page
-// declares and a scripted server. argv[2]: the module directory, shipped or a mutated copy's. stdin:
-// `{"ids": [...], "hidden": [...], "box": <the furniture box>, "search": <the address's query>, "now": <ms>,
+// declares, each inside the one the page has it in, and a scripted server. argv[2]: the module directory, shipped or a mutated copy's. stdin:
+// `{"ids": [...], "parents": {<id>: <the id of the element round it, or null>}, "hidden": [...], "live": [<the ids the page marks `aria-live`>], "box": <the furniture box>, "search": <the address's query>, "now": <ms>,
 //   "answers": [{"on": <text its URL holds>, "status": n, "body": {...}, "wait": <ms>, "gate": <name>, "hourly": <bool>}], "steps": [<step>]}`;
-// the last answer that matches a URL is given: an `hourly` one is its body over every hour the URL asks for, and any other
+// the last answer that matches a URL is given: an `hourly` one is its body's first bucket over every bucket of the step and the stretch the URL asks for, and any other
 // refuses a stretch its body has no bucket in. One with a `gate` comes once a step `{"open": <its name>}` has let it. A step is `{"press": [<id>, <a button's words>|null]}`, `{"tick": <agent's name>}`,
 // `{"point": <x>, "on": <id>}` (no button held; `"kind"` as for a tap), `{"leave": <"mouse", or "pen">}`, `{"retry": <a smaller chart's title>}`, `{"tap": <x>, "kind": <"touch", or "pen">}` (these but the retry `"on"` a smaller chart by its title too), `{"drag": [<x>, <to x>, ...], "on": <id>}`, `{"hold": [<x>, <to x>, ...], "on": <id>}` (a drag not let go), `{"menu": <x>, "button": <2, or 0 for a Ctrl+click>, "on": <id>}` (a press whose lift the menu it opens keeps), `{"wheel": {...}}` (a
-// `WheelEvent`'s members), `{"key": <a key, "Shift+" before it>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. A step that is also
+// `WheelEvent`'s members), `{"focus": <id, or a smaller chart's title>}` (with `"part"` its `retry` button, its table's `summary` or the `box` the table scrolls in), `{"key": <a key, "Shift+" before it>, "on": <a smaller chart's title, or none for the main chart>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"tell": true, "on": <as for a key>}` (reads the chart's readout between two acts), `{"lose": true}` (the keyboard goes from its element and nothing is told), `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. A step that is also
 // `"soon"` is read, and followed by the next, while a waiting answer is still on its way, and one that is `"late"` waits for a slow one. stdout: a reading of the page
-// after its start and after each step: what each written element says while it shows, each smaller chart by its title, the addresses put in the bar, and
-// the reads made. Any other step's reads have ended by its reading, a waiting one included.
+// after its start and after each step: what each written element says while it shows, each smaller chart by its title, the addresses put in the bar,
+// the reads made, and as `spoken` each change of the words of an `aria-live` element, by the chart it is the readout of. Any other step's reads have ended by its reading, a waiting one included.
 import { readFileSync } from 'node:fs';
 import { Element } from '../Floor/fake-floor-page.mjs';
 
-const { ids, hidden, box, search, now, answers, steps } = JSON.parse(readFileSync(0, 'utf8'));
+const { ids, parents, hidden, live, box, search, now, answers, steps } = JSON.parse(readFileSync(0, 'utf8'));
 const classes = new Map();
+const texts = new Map();
+/** The elements brought into sight since the last reading. */
+const scrolled = [];
+/** What a live region was given to say since the last reading, and by whom. */
+const spoken = [];
+/** The page's timers that have not run, and how many reads are on their way that neither wait nor stand at a gate. */
+const timers = new Set();
+let busy = 0;
 const gates = new Map();
 const gate = (name) => gates.get(name) ?? gates.set(name, Promise.withResolvers()).get(name);
 
@@ -26,6 +34,25 @@ class Part extends Element {
             toggle: (c, on) => (on ? this.classes().add(c) : this.classes().delete(c)),
         };
     }
+
+    get textContent() { return texts.get(this) ?? ''; }
+
+    set textContent(text) {
+        if (text !== this.textContent && this.attrs['aria-live'] !== undefined) {
+            spoken.push([cards().find((card) => card.contains(this))?.attrs['aria-label'] ?? 'stats-chart', text]);
+        }
+
+        texts.set(this, text);
+    }
+
+    replaceChildren(...nodes) {
+        this.children.forEach((child) => { child.parentNode = null; });
+        super.replaceChildren(...nodes);
+    }
+
+    get isConnected() { return this.nearest((node) => node === body) !== null; }
+
+    closest(selector) { return selector === '[hidden]' ? this.nearest((node) => node.hidden) : super.closest(selector); }
 
     classes() { return classes.get(this) ?? classes.set(this, new Set()).get(this); }
 
@@ -54,23 +81,30 @@ class Part extends Element {
     setPointerCapture() {}
 
     focus() {
-        document.activeElement = this;
-        this.fire('focus');
+        if (document.activeElement !== this) {
+            document.activeElement.fire('blur');
+            document.activeElement = this;
+            this.fire('focus');
+        }
     }
+
+    scrollIntoView() { scrolled.push(ids.find((id) => page.get(id) === this)); }
 }
 
+const body = new Part('body');
 const page = new Map(ids.map((id) => [id, new Part(id)]));
 
+ids.forEach((id) => (page.get(parents[id]) ?? body).append(page.get(id)));
+
 hidden.forEach((id) => { page.get(id).hidden = true; });
+live.forEach((id) => page.get(id).setAttribute('aria-live', 'polite'));
 page.get('stats-body').dataset.furnitureBox = box;
-// The card holds its own parts, as the page nests them: where the keyboard is on one of them, it is on the card.
-page.get('stats-drill').append(...ids.filter((id) => id.startsWith('stats-drill-')).map((id) => page.get(id)));
-page.get('stats-plot').clientWidth = 1048;
+page.get('stats-plot').clientWidth = 1053;
 page.get('stats-strip').clientWidth = 1048;
 
 const make = (name) => new Part(name);
 
-globalThis.document = { activeElement: null, getElementById: (id) => page.get(id) ?? null, createElement: make, createElementNS: (ns, name) => make(name) };
+globalThis.document = { activeElement: body, getElementById: (id) => page.get(id) ?? null, createElement: make, createElementNS: (ns, name) => make(name) };
 
 const [reads, addresses, listening] = [[], [], {}];
 const bar = (state, title, address) => { addresses.push(address); window.location.search = address; };
@@ -80,8 +114,14 @@ globalThis.window = {
     location: { search, reload: () => addresses.push('reload') },
     history: { pushState: bar, replaceState: bar },
     // A still moment is a short one here, and ends inside the step that began it.
-    setTimeout: (fn, ms) => setTimeout(fn, ms / 30),
-    clearTimeout,
+    setTimeout(fn, ms) {
+        const timer = setTimeout(() => { timers.delete(timer); fn(); }, ms / 30);
+
+        timers.add(timer);
+
+        return timer;
+    },
+    clearTimeout: (timer) => { timers.delete(timer); clearTimeout(timer); },
     matchMedia: () => ({ matches: false, addEventListener() {} }),
     ResizeObserver: class { observe() {} },
     addEventListener: (type, fn) => { listening[type] = fn; },
@@ -89,20 +129,25 @@ globalThis.window = {
         reads.push(url);
 
         const { status, body, wait, gate: shut, hourly } = answers.findLast(({ on }) => url.includes(on));
-        const [from, to] = ['from', 'to'].map((end) => Date.parse(new URL(url, 'http://stats.test').searchParams.get(end)));
-
-        await new Promise((resolve) => setTimeout(resolve, wait ?? 0));
+        const asked = new URL(url, 'http://stats.test').searchParams;
+        const [from, to] = ['from', 'to'].map((end) => Date.parse(asked.get(end)));
 
         if (shut !== undefined) {
             await gate(shut).promise;
         }
+
+        const free = wait === undefined ? 1 : 0;
+
+        busy += free;
+        await new Promise((resolve) => setTimeout(resolve, wait ?? 0));
+        busy -= free;
 
         if (status === 0) {
             throw new TypeError('Failed to fetch');
         }
 
         if (hourly) {
-            return { status, ok: true, json: async () => everyHour(body, from, to) };
+            return { status, ok: true, json: async () => everyBucket(body, from, to, asked.get('step')) };
         }
 
         if (status === 200 && body?.buckets?.every(({ start, ms }) => Date.parse(start) >= to || Date.parse(start) + ms <= from)) {
@@ -113,39 +158,65 @@ globalThis.window = {
     },
 };
 
-/** An answer's first bucket repeated over every hour between two times. */
-function everyHour(body, from, to) {
-    const HOUR = 3_600_000;
-    const starts = [];
+const [HOUR, DAY] = [3_600_000, 86_400_000];
 
-    for (let at = Math.floor(from / HOUR) * HOUR; at < to; at += HOUR) {
-        starts.push(at);
+/** When the bucket of a step that holds a time begins, in UTC: a week's on its Monday. */
+const STARTS = {
+    '5m': (at) => Math.floor(at / (HOUR / 12)) * (HOUR / 12),
+    '1h': (at) => Math.floor(at / HOUR) * HOUR,
+    '1d': (at) => Math.floor(at / DAY) * DAY,
+    // The epoch was a Thursday.
+    '1w': (at) => (Math.floor((at / DAY + 3) / 7) * 7 - 3) * DAY,
+    '1mo': (at) => Date.UTC(new Date(at).getUTCFullYear(), new Date(at).getUTCMonth()),
+};
+
+/** An answer's first bucket repeated over every bucket of a step between two times, each collected whole. */
+function everyBucket(body, from, to, step) {
+    const startOf = STARTS[step];
+    const buckets = [];
+
+    for (let start = startOf(from); start < to;) {
+        // 31 days after a month begins is in the next one.
+        const length = { '5m': HOUR / 12, '1h': HOUR, '1d': DAY, '1w': 7 * DAY, '1mo': startOf(start + 31 * DAY) - start }[step];
+
+        buckets.push({ ...body.buckets[0], start: new Date(start).toISOString(), label_date: new Date(start).toISOString().slice(0, 10), ms: length, collected_ms: length });
+        start += length;
     }
 
     return {
         ...body,
-        buckets: starts.map((at) => ({ ...body.buckets[0], start: new Date(at).toISOString() })),
-        series: body.series.map(({ key, values }) => ({ key, values: Object.fromEntries(Object.entries(values).map(([name, [first]]) => [name, starts.map(() => first)])) })),
+        step,
+        buckets,
+        series: body.series.map(({ key, values }) => ({ key, values: Object.fromEntries(Object.entries(values).map(([name, [first]]) => [name, buckets.map(() => first)])) })),
     };
 }
 
 /** The parts of a drawing whose class is `name`. */
 const drawnAs = (name, node) => [...(node.attrs.class === name ? [node] : []), ...node.children.flatMap((child) => drawnAs(name, child))];
 
-/** The element the keyboard is on by its id, or `null` where it is on none that shows. */
+/** The element the keyboard is on by its id, or as a part of a smaller chart's card by its title, or `null` where it is on none that shows. */
 function focused() {
     const on = document.activeElement;
 
-    return on === null || on.nearest((node) => node.hidden) !== null ? null : ids.find((id) => page.get(id) === on) ?? on.name;
+    if (on === body || !on.isConnected || on.closest('[hidden]') !== null) {
+        return null;
+    }
+
+    const card = cards().find((each) => each.contains(on));
+
+    return ids.find((id) => page.get(id) === on) ?? (card === undefined ? on.name : `${card.attrs['aria-label']} ${on.name}`);
 }
 
 /** A smaller chart's card: the words over it, whether it is drawn and dimmed, its readout, and its table's rows. */
 function panel(card) {
     const [, said, trouble, retry, drawn] = card.children;
-    const [readout, , , table] = drawn.children;
+    const [readout, , plot, table] = drawn.children;
+    const [svg] = plot.children;
+    const [ring] = drawnAs('stats-ring', svg);
     const shows = (node) => (node.hidden ? null : node.words());
 
-    return { said: shows(said), trouble: shows(trouble), retry: shows(retry), drawn: !drawn.hidden, dimmed: drawn.classes().has('dimmed'), saidDimmed: said.classes().has('dimmed'), readout: readout.words(), rows: table.children[1].children[0].children[1]?.children.length ?? 0 };
+    return { said: shows(said), trouble: shows(trouble), retry: shows(retry), drawn: !drawn.hidden, dimmed: drawn.classes().has('dimmed'), saidDimmed: said.classes().has('dimmed'), readout: readout.words(), rows: table.children[1].children[0].children[1]?.children.length ?? 0,
+        scrolls: ['tabindex', 'role', 'aria-label'].map((name) => table.children[1].attrs[name] ?? null), stop: [svg.attrs.role, svg.attrs.tabindex, svg.attrs['aria-keyshortcuts']], name: svg.attrs['aria-label'] ?? null, live: readout.attrs['aria-live'] ?? null, ringed: ring?.attrs.visibility === 'visible' };
 }
 
 const cards = () => [...page.get('stats-states').children, ...page.get('stats-more').children];
@@ -161,6 +232,14 @@ function target(on) {
     const [, , plot] = drawn.children;
 
     return plot.children[0];
+}
+
+/** A part of a smaller chart's card beside its drawing. */
+function partOf(title, part) {
+    const [, , , retry, drawn] = cardOf(title).children;
+    const [summary, box] = drawn.children[3].children;
+
+    return { retry, summary, box }[part];
 }
 
 const said = ['problem', 'notice', 'trouble', 'offers', 'sign', 'range', 'filter-words', 'agents-trouble', 'readout', 'agents', 'table'];
@@ -182,6 +261,9 @@ function reading() {
         name: el('chart').attrs['aria-label'] ?? null,
         busy: el('card').attrs['aria-busy'] === 'true',
         focus: focused(),
+        live: el('readout').attrs['aria-live'] ?? null,
+        spoken: spoken.splice(0),
+        scrolled: scrolled.splice(0),
         // Where the ringed bar's left side is drawn, and what the sheets over the chart say.
         ring: ring?.attrs.visibility === 'visible' ? Number(ring.attrs.x) : null,
         sheets: drawnAs('stats-sheet-words', el('chart')).map((node) => node.textContent),
@@ -194,11 +276,21 @@ function reading() {
     return answer;
 }
 
-const settled = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
+const still = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** So long, and then, where the step is not one read early, until the page has nothing left to do: a busy machine runs its timers late. */
+async function settled(ms, whole = true) {
+    await still(ms);
+
+    while (whole && busy + timers.size > 0) {
+        await still(5);
+    }
+}
+
 const { startStatsPage } = await import(`${process.argv[2]}/stats-page.js`);
 
 startStatsPage(document, window);
-await settled();
+await settled(60);
 
 const readings = [reading()];
 
@@ -251,9 +343,13 @@ const ACTS = {
     on: () => {},
     kind: () => {},
     button: () => {},
+    part: () => {},
     wheel: ({ x = 0, times = 1, ...delta }) => { moving.push(Array.from({ length: times }, () => page.get('stats-chart').fire('wheel', x, 'mouse', { deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, ...delta }).prevented === true)); },
-    key: (key) => page.get('stats-chart').fire('keydown', 0, 'mouse', { key: key.replace('Shift+', ''), shiftKey: key.startsWith('Shift+') }),
+    focus: (on, { part }) => (part === undefined ? target(on) : partOf(on, part)).focus(),
+    key: (key, { on = 'stats-chart' }) => target(on).fire('keydown', 0, 'mouse', { key: key.replace('Shift+', ''), shiftKey: key.startsWith('Shift+') }),
     card: (key) => page.get('stats-drill').fire('keydown', 0, 'mouse', { key }),
+    tell: (_, { on = 'stats-chart' }) => told.push(on === 'stats-chart' ? page.get('stats-readout').words() : panel(cardOf(on)).readout),
+    lose: () => { document.activeElement = body; },
     row: (name) => click(page.get('stats-drill-agents').children.map((item) => item.children[0]).find((button) => button.children[1].textContent === name)),
     back: (query) => { window.location.search = query; listening.popstate(); },
     answers: (more) => answers.push(...more),
@@ -262,6 +358,8 @@ const ACTS = {
 
 /** What a drag read before it was let go, or whether each turn of a wheel was taken from the page. */
 const moving = [];
+/** The readouts read between two acts. */
+const told = [];
 
 for (const step of steps) {
     // Every act of one step runs before the page answers any of them.
@@ -271,8 +369,8 @@ for (const step of steps) {
         ACTS[act.replace(/\d+$/, '')](given, step);
     }
 
-    await settled(soon ? 20 : late ? 500 : undefined);
-    readings.push({ ...reading(), moving: moving.splice(0) });
+    await settled(soon ? 20 : late ? 500 : 60, soon === undefined);
+    readings.push({ ...reading(), moving: moving.splice(0), told: told.splice(0) });
 }
 
 process.stdout.write(JSON.stringify(readings));

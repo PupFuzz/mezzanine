@@ -1066,8 +1066,9 @@ statement into `#building-webgl` (a status line of its own: `#building-statement
 are listed below* — leaves `#building-canvas` and the camera row hidden, leaves the list in flow
 (`data-home="flow"`), paints no picture and constructs no painter. The list is the whole page then, and it is
 the same list the drawn page docks to its slabs (§ 3.4), so no second rendering exists. A renderer that **loses**
-its context later (`webglcontextlost`) stops painting and says that the browser lost its 3-D graphics, not that
-it offers no WebGL 2 (the 3-D floor's words: `plan-13033-stage2-3d-floor.md` § 7); `webglcontextrestored`
+its context later (`webglcontextlost`) stops painting and, in the view as it was built, repeated that same statement,
+which was wrong: the browser offers WebGL 2 and lost the context it had. The 3-D floor says that the browser lost its
+3-D graphics (`plan-13033-stage2-3d-floor.md` § 7). `webglcontextrestored`
 rebuilds the slabs from the last frame and **re-uploads every floor's texture, bypassing § 3.2's string compare**
 (the compare says whether the DRAWING changed, and a lost context has lost every upload regardless) — the canvases
 are still held as each `CanvasTexture`'s `image`, so the re-upload is Three's own `needsUpdate` over them and no

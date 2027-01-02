@@ -202,7 +202,10 @@ export class FleetClient {
     /** keys with a seat fetch (resync or insert) in flight. */
     #pendingSeats = new Set();
 
-    /** `connecting` until the first snapshot answers; then `live`, or `snapshot-failed` for good. */
+    /**
+     * Until a snapshot is applied: `connecting` while a read is out, `snapshot-failed` once the newest one has
+     * failed and until the next is issued. Then `live`, which nothing leaves.
+     */
     #phase = 'idle';
 
     /** The held `fleet{}`'s envelope `server_time` — Appendix A T40's filter reads it. */
@@ -614,15 +617,14 @@ export class FleetClient {
      * ⛔ `refreshing` ANSWERS "CAN A CHECK FOR THIS PAIR STILL RUN", NOT "HAS ONE RUN YET". Once
      * the budget has spent the pair and no discovery is in flight for it, the one check this pair
      * gets has already run and has not resolved the disagreement — saying *refreshing* past that
-     * point claims a refresh that is not happening. And once `phase` has left `'live'` for good no
-     * check can EVER run again, because the discrepancy check is only reached from a live
-     * dispatch: a client in `snapshot-failed` has no population to compare until the recovery's
-     * next cold read succeeds, so claiming a pending refresh there is claiming one nothing can start.
+     * point claims a refresh that is not happening. And while `phase` is not `'live'` no check
+     * runs (`#check()`): a client in `snapshot-failed` has no population to compare until a later cold
+     * read succeeds, so claiming a pending refresh there is claiming one nothing can start.
      *
      * ⚠ ONE REACHABLE STATE IS NOT CLOSED BY THAT, AND IS NAMED RATHER THAN DESIGNED AROUND: a
      * `live` page whose feed has quietly died has an unspent pair and no heartbeat coming, and
      * this still reports `refreshing: true` until § 9 F1's 45 s pass. From then the status strip
-     * says *feed down — polling* (`feed.silent`, `wire/status-strip.js`), and every poll is itself
+     * says *feed down — polling* (`feed.silent`, `floor/status-strip.js`), and every poll is itself
      * a full snapshot, so the disagreement is re-read on the 10 s cadence either way.
      */
     discrepancyState() {
@@ -857,7 +859,7 @@ export class FleetClient {
 
     /**
      * 45 s of silence. Inside the reload grace, clause (2) applies instead and the mode is left alone
-     * — the *reconnecting* the strip then reads is `wire/status-strip.js`'s, from `feed.silent`.
+     * — the *reconnecting* the strip then reads is `floor/status-strip.js`'s, from `feed.silent`.
      */
     #silenceElapsed() {
         this.#silenceTimer = null;
@@ -1129,9 +1131,10 @@ export class FleetClient {
             return;
         }
 
-        // D2 § 2.2: a snapshot `503` is `fleet_unavailable` — the store could not be read.
+        // D2 § 2.2: a snapshot `503` is `fleet_unavailable` — the store could not be read. A web server in
+        // front of the application answers one with a page of its own, which carries no instant.
         if (res.status === 503) {
-            this.#store = { server_time: res.body.server_time ?? null };
+            this.#store = { server_time: res.body?.server_time ?? null };
         } else {
             this.#refusal = { status: res.status, error: typeof res.body?.error === 'string' ? res.body.error : null };
         }

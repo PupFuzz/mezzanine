@@ -83,27 +83,29 @@
     @if ($browsers === [])
         <p>No browser is remembered for your account.</p>
     @else
-        <table>
-            <thead>
-                <tr><th scope="col">Browser</th><th scope="col">Remembered</th><th scope="col">Expires</th><th scope="col"></th></tr>
-            </thead>
-            <tbody>
-                @foreach ($browsers as $browser)
-                    <tr>
-                        <td>{{ $browser->name }}@if ($browser->current) <strong>(this browser)</strong>@endif</td>
-                        <td><x-utc-time :at="\Illuminate\Support\Carbon::parse($browser->created_at, 'UTC')" /></td>
-                        <td><x-utc-time :at="\Illuminate\Support\Carbon::parse($browser->expires_at, 'UTC')" /></td>
-                        <td>
-                            <form method="POST" action="{{ route('two-factor.browsers.forget', $browser->id) }}">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit">Forget</button>
-                            </form>
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
+        <x-table-box label="Remembered browsers">
+            <table>
+                <thead>
+                    <tr><th scope="col">Browser</th><th scope="col">Remembered</th><th scope="col">Expires</th><th scope="col"></th></tr>
+                </thead>
+                <tbody>
+                    @foreach ($browsers as $browser)
+                        <tr>
+                            <td>{{ $browser->name }}@if ($browser->current) <strong>(this browser)</strong>@endif</td>
+                            <td><x-utc-time :at="\Illuminate\Support\Carbon::parse($browser->created_at, 'UTC')" /></td>
+                            <td><x-utc-time :at="\Illuminate\Support\Carbon::parse($browser->expires_at, 'UTC')" /></td>
+                            <td>
+                                <form method="POST" action="{{ route('two-factor.browsers.forget', $browser->id) }}">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit">Forget</button>
+                                </form>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </x-table-box>
 
         <form method="POST" action="{{ route('two-factor.browsers.forget-all') }}">
             @csrf

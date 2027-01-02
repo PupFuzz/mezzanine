@@ -355,6 +355,7 @@ account can open, and the paths must hold no space or quote. An account that no 
 present has no such folder.
 
 `on` writes `light_hooks` to the config, restarts the flusher, waits for the new one and then rewrites the hooks.
+If that restart is refused, the switch is saved and the ordinary hooks stay wired until `node install.js` runs again.
 An agent that is already running normally takes the new hooks at once, because Claude Code watches the file. Running `node install.js` again, or upgrading, keeps the setting.
 
 `node install.js light-hooks off` puts the ordinary hooks back. The flusher finishes what waits and removes the folder.
@@ -481,7 +482,7 @@ the lock makes the extra exit 0) — and the first macOS install measures it.
 
 **Nothing supervises the flusher on Windows** (Option A, the operator's ruling of 2026-10-25, card#12335): no
 Scheduled Task, no cron analogue. The reporter's own hooks are the flusher's start — every hook that finds no
-fresh lock spawns one (`maybeRespawnFlusher`, D1 § 2.3) — so once the flusher stops, at logoff or when the
+fresh lock spawns one, unless a hook started one in the last 90 seconds that has not taken the seat (`maybeRespawnFlusher`, D1 § 2.3) — so once the flusher stops, at logoff or when the
 session that started it ends (unmeasured), the seat reads `offline` until a session's next hook starts another.
 A hook fires around a tool call, not inside one, so inside one `install.js` run no flusher would start, and the
 step therefore spawns `node <artifact> flusher` **unconditionally**, through the reporter's own spawn
@@ -549,7 +550,10 @@ loop, inside the same bound. Then the OS's start: cron's next minute (or a soone
 Linux, waited for up to 70 s; `launchctl kickstart -k gui/<uid>/com.pupfuzz.fleet-reporter` on macOS; the Windows
 start above. A holder that took the lock in that window running the previous build — a start that began before
 the artifact was replaced and had not written its lock when the stop looked — is stopped again; the restart ends
-with `holder`'s `PASS`, or refuses.
+with `holder`'s `PASS`, or refuses. Every refusal says that any setting changed before the restart is already saved:
+`set-descriptors`, `add-site` and the other commands that restart write the config first. After a rotation,
+`remove-site` or `add-site` it ends with what is still to do once the restart succeeds: the token to revoke, or the
+run that checks the new site.
 
 **Why the order is artifact first, then the stop** (D1 § 3.1, card#12180). A hook starts a flusher whenever it
 finds no live one, and it runs the path the hook was given, so stopping first lets a hook that fires before the

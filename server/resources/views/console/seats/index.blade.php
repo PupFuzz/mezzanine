@@ -33,64 +33,66 @@
         <p role="alert">Warning: {{ $warning }}</p>
     @endforeach
 
-    <table>
-        <thead>
-            <tr>
-                <th>Room</th><th>Seat</th><th>Character</th><th>Render state</th><th>Link</th>
-                <th>Last activity</th><th></th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse ($seats as $seat)
+    <x-table-box label="Agents">
+        <table>
+            <thead>
                 <tr>
-                    <td>
-                        {{-- The room move (card#13117, `App\Fleet\SeatMove`): a live room, or none. --}}
-                        <form method="POST" action="{{ route('admin.agents.room', $seat->seat_id) }}">
-                            @csrf
-                            @method('PATCH')
-                            <label for="room-{{ $seat->seat_id }}">Room</label>
-                            <select id="room-{{ $seat->seat_id }}" name="room">
-                                <option value="{{ $unassigned }}" @selected($seat->install_id === $unassigned)>Unassigned</option>
-                                @foreach ($rooms as $key => $name)
-                                    <option value="{{ $key }}" @selected($seat->install_id === $key)>{{ \App\Building\Rooms::label($key, $name) }}</option>
-                                @endforeach
-                            </select>
-                            <button type="submit">Move</button>
-                        </form>
-                    </td>
-                    <td>
-                        {{ $seat->seat_id }}
-                        {{-- The agents the console's landing page counts, in its words. --}}
-                        @if (\App\Fold\Badges::asksForUpdate($seat))
-                            <strong class="console-mark">needs a reporter update</strong>
-                        @endif
-                    </td>
-                    <td>@include('console.seats.species', ['seat' => $seat])</td>
-                    <td>{{ $seat->render_state }}</td>
-                    <td>{{ $seat->link_state }}</td>
-                    <td>
-                        @if ($seat->last_activity_received_at === null)
-                            —
-                        @else
-                            <x-utc-time :at="$seat->last_activity_received_at" />
-                        @endif
-                    </td>
-                    <td>
-                        <form method="POST"
-                              action="{{ route('admin.agents.retire', $seat->seat_id) }}">
-                            @csrf
-                            <label for="reason-{{ $seat->seat_id }}">Reason</label>
-                            <input id="reason-{{ $seat->seat_id }}"
-                                   name="reason" type="text" required maxlength="255">
-                            <button type="submit">Retire</button>
-                        </form>
-                    </td>
+                    <th>Room</th><th>Seat</th><th>Character</th><th>Render state</th><th>Link</th>
+                    <th>Last activity</th><th></th>
                 </tr>
-            @empty
-                <tr><td colspan="7">No seat has reported to this install yet.</td></tr>
-            @endforelse
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+                @forelse ($seats as $seat)
+                    <tr>
+                        <td>
+                            {{-- The room move (card#13117, `App\Fleet\SeatMove`): a live room, or none. --}}
+                            <form method="POST" action="{{ route('admin.agents.room', $seat->seat_id) }}">
+                                @csrf
+                                @method('PATCH')
+                                <label for="room-{{ $seat->seat_id }}">Room</label>
+                                <select id="room-{{ $seat->seat_id }}" name="room">
+                                    <option value="{{ $unassigned }}" @selected($seat->install_id === $unassigned)>Unassigned</option>
+                                    @foreach ($rooms as $key => $name)
+                                        <option value="{{ $key }}" @selected($seat->install_id === $key)>{{ \App\Building\Rooms::label($key, $name) }}</option>
+                                    @endforeach
+                                </select>
+                                <button type="submit">Move</button>
+                            </form>
+                        </td>
+                        <td>
+                            {{ $seat->seat_id }}
+                            {{-- The agents the console's landing page counts, in its words. --}}
+                            @if (\App\Fold\Badges::asksForUpdate($seat))
+                                <strong class="console-mark">needs a reporter update</strong>
+                            @endif
+                        </td>
+                        <td>@include('console.seats.species', ['seat' => $seat])</td>
+                        <td>{{ $seat->render_state }}</td>
+                        <td>{{ $seat->link_state }}</td>
+                        <td>
+                            @if ($seat->last_activity_received_at === null)
+                                —
+                            @else
+                                <x-utc-time :at="$seat->last_activity_received_at" />
+                            @endif
+                        </td>
+                        <td>
+                            <form method="POST"
+                                  action="{{ route('admin.agents.retire', $seat->seat_id) }}">
+                                @csrf
+                                <label for="reason-{{ $seat->seat_id }}">Reason</label>
+                                <input id="reason-{{ $seat->seat_id }}"
+                                       name="reason" type="text" required maxlength="255">
+                                <button type="submit">Retire</button>
+                            </form>
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="7">No seat has reported to this install yet.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </x-table-box>
 
     <p>
         Retiring a seat is not a deletion. The floor is
@@ -107,27 +109,29 @@
     --}}
     <h2>Retired seats</h2>
 
-    <table>
-        <thead>
-            <tr>
-                <th>Room</th><th>Seat</th><th>Character</th><th>Retired</th><th>By</th><th>Reason</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse ($retired as $seat)
+    <x-table-box label="Retired seats">
+        <table>
+            <thead>
                 <tr>
-                    <td>{{ $seat->install_id }}</td>
-                    <td>{{ $seat->seat_id }}</td>
-                    <td>@include('console.seats.species', ['seat' => $seat])</td>
-                    <td><x-utc-time :at="$seat->retired_at" /></td>
-                    <td>{{ $seat->retired_by }}</td>
-                    <td>{{ $seat->retired_reason }}</td>
+                    <th>Room</th><th>Seat</th><th>Character</th><th>Retired</th><th>By</th><th>Reason</th>
                 </tr>
-            @empty
-                <tr><td colspan="6">No seat has been retired on this install.</td></tr>
-            @endforelse
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+                @forelse ($retired as $seat)
+                    <tr>
+                        <td>{{ $seat->install_id }}</td>
+                        <td>{{ $seat->seat_id }}</td>
+                        <td>@include('console.seats.species', ['seat' => $seat])</td>
+                        <td><x-utc-time :at="$seat->retired_at" /></td>
+                        <td>{{ $seat->retired_by }}</td>
+                        <td>{{ $seat->retired_reason }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="6">No seat has been retired on this install.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </x-table-box>
 
     <p>
         The row, its author and its reason are kept for good, and the seat's events stay queryable

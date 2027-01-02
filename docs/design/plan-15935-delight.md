@@ -517,7 +517,8 @@ the existing `neutral` face. The faces are the second pull request of the slice
   running, it stands raised and still. Its presence is the claim; the wave adds nothing the still form
   lacks.
 - On the 3-D floor the pennant is a label anchored at the desk's corner at monitor height, so it shows from
-  every side of the orbit, where the raised paw does not.
+  every side of the orbit, where the raised paw does not. Every other label gives way to it
+  ([`plan-15935-practical-ux.md`](plan-15935-practical-ux.md) § 18).
 - **One definition, in one shared module.** `server/public/js/wire/needs-person.js` was created by the
   practical half's first pull request and is on this tree. It exports `isAsking(seat)`
   (`render_state` is `blocked`), `isStuck(seat)` (`stalled`), `needsPerson(seat, confirmed)` (confirmed, and

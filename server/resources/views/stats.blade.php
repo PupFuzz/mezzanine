@@ -56,7 +56,8 @@
 
         <section id="stats-card" class="stats-card" aria-labelledby="stats-heading">
             <h2 id="stats-heading">Agents and helpers</h2>
-            <p id="stats-trouble" class="stats-trouble" role="status" hidden></p>
+            {{-- This line and the sign below take the keyboard from what they stand in place of, and are no stops of their own. --}}
+            <p id="stats-trouble" class="stats-trouble" role="status" tabindex="-1" hidden></p>
             <p id="stats-offers" class="stats-offers" hidden></p>
 
             <div id="stats-drawn" hidden>
@@ -68,7 +69,7 @@
                     <li class="sheet">not collected</li>
                 </ul>
                 <div id="stats-plot" class="stats-plot">
-                    <svg id="stats-chart" class="stats-chart" role="group" tabindex="0" aria-describedby="stats-keys" aria-keyshortcuts="ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight + - Home End Enter Escape"></svg>
+                    <svg id="stats-chart" class="stats-chart" aria-describedby="stats-keys"></svg>
                     <div id="stats-drill" class="stats-drill" role="dialog" aria-labelledby="stats-drill-when" tabindex="-1" hidden>
                         <h3 id="stats-drill-when" class="stats-drill-when"></h3>
                         <button type="button" id="stats-drill-shut" aria-label="close">×</button>
@@ -83,7 +84,7 @@
                 </p>
                 <details class="stats-table">
                     <summary>Show as a table</summary>
-                    <div class="stats-table-box">
+                    <div class="stats-table-box" tabindex="0" role="region" aria-label="Agents and helpers, as a table">
                         <table aria-labelledby="stats-heading">
                             <thead><tr><th scope="col">Time</th><th scope="col">Agents working, on average</th><th scope="col">Agents that worked</th><th scope="col">Helpers running, on average</th><th scope="col">Note</th></tr></thead>
                             <tbody id="stats-table"></tbody>
@@ -95,7 +96,7 @@
             {{-- The records room's keeper, holding up the words that stand where a chart would. --}}
             <div id="stats-figure" class="stats-figure">
                 <img id="stats-keeper" alt="" hidden>
-                <p id="stats-sign" class="stats-sign"></p>
+                <p id="stats-sign" class="stats-sign" tabindex="-1"></p>
             </div>
         </section>
 

@@ -14,12 +14,28 @@ import { WAITING } from './stats-held.js';
 import { countWords, tableRows } from './stats-model.js';
 import { chartScale, timeTicks, valueTicks } from './stats-scale.js';
 
-/** The room round the plot, in CSS pixels: the value labels, the topmost one's half, the end labels', and the time labels. */
-const ROOM = { left: 34, top: 12, right: 14, bottom: 26 };
+/** The room one digit of a value label takes, in CSS pixels: a little over what it takes in DejaVu Sans, where an *m* takes 11.7. And the room from the label to the plot. */
+const FIGURE = 7.7;
+const FIGURE_GAP = 8;
 
-/** The least room one time label takes, and one letter of a dust sheet's words. */
+/**
+ * The room round the plot, in CSS pixels: the value labels, the topmost one's half, the end labels', and the time labels.
+ * The left is four digits' for every chart, and not a chart's own labels': the bands of charts one over another stand in
+ * line, and keep still while one is moved. It holds every label of an axis up to about 80 million (`1000`, `150k`, `80m`);
+ * past that, `100m` is cut.
+ */
+const ROOM = { left: Math.ceil(FIGURE_GAP + 4 * FIGURE), top: 12, right: 14, bottom: 26 };
+
+/**
+ * The least room from one time label to the next: a month's has a year in it. Each leaves the label beside the drawing's
+ * edge clear of its neighbour, towards which it is moved.
+ */
 const LABEL_WIDTH = 64;
-const LETTER_WIDTH = 6.2;
+const MONTH_WIDTH = 80;
+
+/** The room one letter of a time label takes, and one of a dust sheet's words: a little over what they take in DejaVu Sans. */
+const LABEL_LETTER = 7.5;
+const SHEET_LETTER = 7.2;
 
 /** A place in a drawing, to a tenth of a pixel. */
 export const f = (n) => Math.round(n * 10) / 10;
@@ -128,7 +144,7 @@ function workedShapes(buckets, scale, foot) {
  */
 export function sheetShapes({ why, from, to, words, short }, scale, area, dust = 'stats-dust') {
     const width = (to - from) * scale.band;
-    const said = [words, short].find((text) => text.length * LETTER_WIDTH < width - 12);
+    const said = [words, short].find((text) => text.length * SHEET_LETTER < width - 6);
     const dress = why === WAITING ? { class: 'stats-sheet-waiting' } : { class: 'stats-sheet', fill: `url(#${dust})` };
     const sheet = { el: 'rect', attrs: { ...dress, x: f(scale.left(from)), y: area.top, width: f(width), height: area.height, rx: Math.min(8, f(width / 2)) } };
 
@@ -153,10 +169,17 @@ export const hatch = (id) => ({
     }],
 });
 
-/** The times under a plot whose foot is at `foot`, of the buckets whose middle is in view. */
+/**
+ * The times under a plot whose foot is at `foot`, of the buckets whose middle is in view: each under its bucket's middle, or
+ * as near it as the whole label stays in the drawing.
+ */
 export function timeShapes({ buckets, step, number }, scale, foot) {
-    return timeTicks(buckets, step, LABEL_WIDTH / scale.band, number).filter((i) => scale.at(scale.middle(i)) !== null).map((i) => ({
-        el: 'text', attrs: { x: f(scale.middle(i)), y: foot + 18, 'text-anchor': 'middle' }, text: buckets[i].label,
+    const apart = (step === '1mo' ? MONTH_WIDTH : LABEL_WIDTH) / scale.band;
+
+    return timeTicks(buckets, step, apart, number).filter((i) => scale.at(scale.middle(i)) !== null).map((i) => ({
+        el: 'text',
+        attrs: { x: f(scale.inside(scale.middle(i), buckets[i].label.length * LABEL_LETTER / 2)), y: foot + 18, 'text-anchor': 'middle' },
+        text: buckets[i].label,
     }));
 }
 
@@ -165,7 +188,7 @@ export function axisShapes(chart, ticks, scale, area, words = countWords) {
     return [
         ...ticks.flatMap((value) => [
             { el: 'line', attrs: { class: 'stats-rule', x1: area.left, x2: area.left + area.width, y1: f(scale.y(value)), y2: f(scale.y(value)) } },
-            { el: 'text', attrs: { x: area.left - 8, y: f(scale.y(value) + 4), 'text-anchor': 'end' }, text: words(value) },
+            { el: 'text', attrs: { x: area.left - FIGURE_GAP, y: f(scale.y(value) + 4), 'text-anchor': 'end' }, text: words(value) },
         ]),
         ...timeShapes(chart, scale, area.top + area.height),
     ];
@@ -173,7 +196,7 @@ export function axisShapes(chart, ticks, scale, area, words = countWords) {
 
 /** Where a chart's bands and values stand in a drawing of this size: the same bands across for every chart as wide. */
 export function layout(chart, { width, height }, ticks = valueTicks(chart.most)) {
-    const area = { left: ROOM.left, top: ROOM.top, width: Math.max(1, width - ROOM.left - ROOM.right), height: height - ROOM.top - ROOM.bottom };
+    const area = { left: ROOM.left, right: ROOM.right, top: ROOM.top, width: Math.max(1, width - ROOM.left - ROOM.right), height: height - ROOM.top - ROOM.bottom };
 
     return { area, ticks, scale: chartScale(chart.shown ?? chart.buckets.length, ticks.at(-1), area, chart.lead) };
 }

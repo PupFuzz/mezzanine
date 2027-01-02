@@ -15,7 +15,8 @@
  * character's half-width, and stood by `anchorPoint()` that far along the camera's right — on the viewer's right, at its
  * height — at every twelfth of a turn of the camera; a desk's two at one point above its monitor's top, the status
  * hanging from it and the bubble standing on it (`PIN`), so neither covers the other; every other label centred on its
- * point at its desk's depth.
+ * point at its desk's depth, but the facts, which extend from their column's edge away from the desk, and a waiting desk's
+ * pennant, which extends over it (`away`).
  *
  * ⛔ A WALKER's POINT IS LEGAL (slice 5, the AT-D3-23/-31/-32/-33/-36 replays): every sampled point a walker stands at
  * on the floor, and every restroom threshold a visitor stands at, lifts inside the floor and on OPEN lattice — in none of
@@ -542,6 +543,13 @@ for (const { run, i, scene } of scenes) {
                 }
             } else if (l.anchor.depth !== d.depth_y || l.anchor.beside !== null || l.anchor.pin?.x !== 0.5 || l.anchor.pin?.y !== (onFloor(l) ? 1 : 0.5)) {
                 legs.labels.push(`${at} ${d.key}'s ${l.kind} label stands at depth ${l.anchor.depth}${l.anchor.beside === null ? '' : `, ${l.anchor.beside} px beside`} by ${JSON.stringify(l.anchor.pin)}, not ${onFloor(l) ? 'by its foot' : 'centred'} at its desk's ${d.depth_y}`);
+            }
+
+            const away = l.kind === 'facts' ? 1 : l.member === 'asking' ? -1 : undefined;
+            const plate = l.kind === 'facts' ? one('facts-plate') : undefined;
+
+            if (l.anchor.away !== away || (plate !== undefined && !near(l.anchor.x, plate.x))) {
+                legs.labels.push(`${at} ${d.key}'s ${l.prop ?? l.kind} extends to side ${l.anchor.away} of x ${l.anchor.x}, not to ${away}${plate === undefined ? '' : ` of its column's edge at ${plate.x}`}`);
             }
 
             const el = element[l.kind];

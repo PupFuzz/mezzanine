@@ -15,6 +15,7 @@ import { taskFacts } from '../wire/task.js';
 import { faceOf } from './desk-poses.js';
 import { GLANCE_BADGE, GLANCE_LINE, chipOf, glanceReason, needsYouLine, worded } from './state-words.js';
 import { stepLine } from './task-bubble.js';
+import { timesStep } from './work-act.js';
 
 export const NO_TASK = 'No task reported';
 
@@ -137,8 +138,8 @@ function lineOf(seat, nowMs) {
 }
 
 /**
- * A `working` seat's open call: its step's words and for how long, or only how long where the step has none. With no call
- * open, when the seat was last active.
+ * A `working` seat's step in its words, and for how long while the open call is that step; with no step, how long the open
+ * call has run. With no call open, when the seat was last active.
  */
 function workLine(seat, nowMs) {
     if ((seat.action ?? null) === null) {
@@ -146,7 +147,7 @@ function workLine(seat, nowMs) {
     }
 
     const doing = stepLine(seat.step);
-    const age = since(seat.action.started_received_at, nowMs);
+    const age = timesStep(seat) ? since(seat.action.started_received_at, nowMs) : null;
 
     return { doing, age: doing === null && age !== null ? `running for ${age}` : age };
 }

@@ -9,6 +9,8 @@
  * toward its luminance — then mixed `fade` of the way from the floor's colour (`showFloor()`). The 2-D desk fades into
  * the floor under it by its opacity; a 3-D desk stands over a floor, a wall and other furniture, so it takes on the
  * floor's colour instead of showing what is behind it — faded and quiet, never see-through and never darker than lit.
+ * A `fold_lag` desk's art is drawn under its lighting's `fade` times the layout's fold-lag fade (§ 7.4; `floor-world.js`'s
+ * `art_fade`), as the 2-D floor's two opacities multiply; its facts under its lighting alone.
  *
  * ⛔ TWO SOURCES OF THE FIGURES, ONE PATCH: the furniture is instanced across desks, so each instance carries its desk's
  * figures in a `deskLight` attribute (`lightAttribute()`); a screen and a body belong to one desk, so their materials
@@ -34,11 +36,11 @@ export function showFloor(rgb) {
     floor.value.set(...rgb);
 }
 
-/** `lighting`'s figures, `[fade, saturation]`. */
-export function lightOf(lighting) {
+/** `lighting`'s figures, `[fade, saturation]` — for a desk's art, its `fade` times the desk's `art_fade`. */
+export function lightOf(lighting, artFade = 1) {
     const { fade, saturation } = LIGHTING[lighting];
 
-    return [fade, saturation];
+    return [fade * artFade, saturation];
 }
 
 /**
@@ -86,22 +88,22 @@ export function treatEachInstance(material) {
     return treat(material, null);
 }
 
-/** The `deskLight` attribute of an instanced mesh whose instances stand at desks lit `lightings`, one member each. */
-export function lightAttribute(lightings) {
-    return new InstancedBufferAttribute(Float32Array.from(lightings.flatMap(lightOf)), 2);
+/** The `deskLight` attribute of an instanced mesh drawn under `figures`, one `lightOf()` pair an instance. */
+export function lightAttribute(figures) {
+    return new InstancedBufferAttribute(Float32Array.from(figures.flat()), 2);
 }
 
 /**
  * One desk's lighting, for the materials of the things that belong to it alone: `treat(material)` draws a material under
- * it, `set(lighting)` changes it for every one from the next frame, and `read()` is what they are drawn with.
+ * it, `set(lighting, artFade)` changes it for every one from the next frame, and `read()` is what they are drawn with.
  */
 export function deskLight() {
     const uniform = { value: new Vector2(1, 1) };
 
     return {
         treat: (material) => treat(material, uniform),
-        set: (lighting) => {
-            uniform.value.set(...lightOf(lighting));
+        set: (lighting, artFade = 1) => {
+            uniform.value.set(...lightOf(lighting, artFade));
         },
         read: () => uniform.value.toArray(),
     };

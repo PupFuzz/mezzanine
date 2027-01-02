@@ -9,7 +9,11 @@
  *   nothing pinned), and `began`, the instant its effect began there;
  * - `three_d` adds the label's `node` (the same number while it is the same element), whether it is `hidden` from the
  *   accessibility tree and `culled`, and its `desk`; `kept` is the kinds of the worded labels the overlap cull left — one
- *   label, every box being the same.
+ *   label, every box being the same. A waiting desk's pennant is left out of the world handed over: it hides every label
+ *   its box meets, so on this page it would hide them all, and no word would be left for a burst to hide.
+ * Beside them, `waiting` — the last scene with a waiting desk's pennant, that pennant stood at every desk, so that every
+ * pennant meets every other and every word: how many `pennants` the labels hold, how many of them the cull hid (`culled`),
+ * and the kinds of the worded labels it `kept`; `null` where no scene has one.
  *
  * ⚠ WHAT IT DOES NOT SEE: the stylesheet's motion, and where either drawing lands on the screen —
  * `tools/design/floor-ride.browser.mjs` and `floor3d.browser.mjs`'s `burst` rows read those.
@@ -63,15 +67,28 @@ const two = scenes.map(({ at, scene }) => {
     });
 });
 
-const container = new Element('div');
-const labels = floorLabels(container, new Group(), { select() {}, link: () => '', focused() {}, ride() {}, failed() {} }, { characters: null, props });
+/** The shipped labels over a container of their own. */
+const labelled = () => {
+    const container = new Element('div');
+
+    return { container, labels: floorLabels(container, new Group(), { select() {}, link: () => '', focused() {}, ride() {}, failed() {} }, { characters: null, props }) };
+};
+/** The kinds of the worded labels the last cull left. */
+const keptIn = (container) => container.children
+    .filter((e) => e.dataset.key !== 'elevator' && !['burst', 'prop'].includes(e.dataset.kind) && e.getAttribute('data-culled') === null)
+    .map((e) => e.dataset.kind);
+const isPennant = (label) => label.member === 'asking';
+
+const { container, labels } = labelled();
 const nodes = [];
 const three = scenes.map(({ scene }) => {
-    labels.sync(floorWorld(scene));
+    const world = floorWorld(scene);
+
+    labels.sync({ ...world, labels: world.labels.filter((label) => !isPennant(label)) });
     labels.cull();
 
     return {
-        kept: container.children.filter((e) => e.dataset.key !== 'elevator' && !['burst', 'prop'].includes(e.dataset.kind) && e.getAttribute('data-culled') === null).map((e) => e.dataset.kind),
+        kept: keptIn(container),
         bursts: container.children.filter((e) => e.dataset.kind === 'burst').map((e) => {
             if (!nodes.includes(e)) {
                 nodes.push(e);
@@ -82,4 +99,22 @@ const three = scenes.map(({ scene }) => {
     };
 });
 
-process.stdout.write(JSON.stringify({ two_d: two, three_d: three }));
+const waitingAtEveryDesk = () => {
+    const world = scenes.map(({ scene }) => floorWorld(scene)).findLast((w) => w.labels.some(isPennant));
+
+    if (world === undefined) {
+        return null;
+    }
+
+    const page = labelled();
+    const pennant = world.labels.find(isPennant);
+
+    page.labels.sync({ ...world, labels: [...world.labels.filter((label) => !isPennant(label)), ...world.desks.map(({ key }) => ({ ...pennant, key }))] });
+    page.labels.cull();
+
+    const pennants = page.container.children.filter((e) => e.dataset.member === 'asking');
+
+    return { pennants: pennants.length, culled: pennants.filter((e) => e.getAttribute('data-culled') !== null).length, kept: keptIn(page.container) };
+};
+
+process.stdout.write(JSON.stringify({ two_d: two, three_d: three, waiting: waitingAtEveryDesk() }));

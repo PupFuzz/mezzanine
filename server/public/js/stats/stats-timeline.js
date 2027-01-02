@@ -205,7 +205,12 @@ export function timeline(window, page) {
         range,
         /** The buckets held, by number: the first, and the last. */
         ends: () => [held.first, endOf(held) - 1],
-        numberAt: (time) => Math.floor(numberAt(held, time)),
+        /** The number of the bucket held that begins then, or `null`. */
+        numberOf(start) {
+            const i = held.cells.findIndex((cell) => cell.start === start);
+
+            return i === -1 ? null : held.first + i;
+        },
         timeAt: (number) => timeAt(held, number),
         /** By a share of the window's own width, later for a positive one. */
         pan: (share) => move(panned(shown, share * shown.count, limit())),

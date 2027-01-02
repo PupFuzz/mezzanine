@@ -301,6 +301,18 @@ textarea {
     background: var(--ground-deep);
 }
 
+/* No wider than what holds it: a menu is as wide as its longest option, and a textarea as its `cols`. */
+input,
+select,
+textarea {
+    max-width: 100%;
+}
+
+/* In a table it keeps its width, and the table scrolls inside its box. */
+td :is(input, select, textarea) {
+    max-width: none;
+}
+
 /* Text to read and copy, not to edit: the panel's own surface in place of a well, and a broken edge. */
 textarea:read-only {
     border-style: dashed;
@@ -337,6 +349,11 @@ th {
 code,
 pre {
     font-family: var(--face-mono);
+}
+
+/* A word longer than the line breaks at its end: a token, an address. */
+code {
+    overflow-wrap: break-word;
 }
 
 [role="alert"] {
@@ -385,6 +402,11 @@ main > form:has(label) {
 
 main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     width: 100%;
+}
+
+/* A form that holds a document is as wide as the document's text area, where the window has the room. */
+main > form:has(textarea) {
+    max-width: fit-content;
 }
 
 /* ── The page header — the brand, the nav and the account menu, on every page ─────────────────── */
@@ -833,6 +855,13 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
 .console-nav a[aria-current="page"] {
     border-color: var(--lamp);
     color: var(--lamp);
+}
+
+/* ── A table, or a document's lines (`components/table-box.blade.php`) — scrolls sideways inside its own box where the
+      window is narrower than it ── */
+
+.table-box {
+    overflow-x: auto;
 }
 
 /* ── The console's landing page — one card per module ─────────────────────────────────────────── */
@@ -2025,8 +2054,10 @@ main > section.lobby {
 
 /*
  * The 3-D floor's drawings among the labels (`floor3d/floor-labels.js`), a desk's prop, one frame of it shown at a time, and
- * the finish burst: no plaque, and no control, so a press on one reaches the camera. Each stands behind every plaque, whose words it may not cover: the labels'
- * renderer writes each label's `z-index` on the element, from 1 up, which only an `!important` rule outranks.
+ * the finish burst: no plaque, and no control, so a press on one reaches the camera. Each stands behind every plaque, whose
+ * words it may not cover; a pennant is whole all the same, because the cull hides every plaque that meets it
+ * (`floor3d/label-cull.js`). The labels' renderer writes each label's `z-index` on the element, from 1 up, which only an
+ * `!important` rule outranks.
  */
 .floor3d-prop,
 .floor3d-burst {
@@ -3835,14 +3866,14 @@ html:has(> .page-wall) {
     box-shadow: 0 0 0 3px var(--lamp-dim);
 }
 
-#stats-chart:focus-visible {
+.stats-chart:focus-visible {
     border-radius: 8px;
     outline: 3px solid var(--stats-helpers);
     outline-offset: 2px;
 }
 
 /* Pressed with a pointer, its bar is ringed already. */
-#stats-chart:focus:not(:focus-visible) {
+.stats-chart:focus:not(:focus-visible) {
     outline: none;
 }
 

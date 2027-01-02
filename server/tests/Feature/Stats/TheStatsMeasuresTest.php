@@ -81,14 +81,14 @@ class TheStatsMeasuresTest extends TestCase
         $answer = $this->answer([
             ['2026-12-28T14:00:00.000Z', $h, $h, $h / 2, 0, 1, $h], ['2026-12-28T15:00:00.000Z', $h, 0, null, null, null, null], ['2026-12-28T16:00:00.000Z', $h, $h / 2, $h, 0, 2, $h],
         ]);
-        $shapes = $this->probe($this->calls($answer) + ['stack' => ['stackDrawing', ['$' => 'charts', 'at' => 'states'], 348]])['stack']['shapes'];
+        $shapes = $this->probe($this->calls($answer) + ['stack' => ['stackDrawing', ['$' => 'charts', 'at' => 'states'], 353]])['stack']['shapes'];
         $bars = array_values(array_filter($shapes, fn (array $s): bool => str_starts_with($s['attrs']['class'] ?? '', 'stats-stack')));
 
-        // Bands of 100 px from x = 34, and a value axis of 172 px from 0 to 2: half an agent working and half unsure; then two working.
+        // Bands of 100 px from x = 39, and a value axis of 172 px from 0 to 2: half an agent working and half unsure; then two working.
         $this->assertSame([
-            ['stats-stack', 37, 141, 43, 'url(#stats-state-working)'],
-            ['stats-stack', 37, 98, 43, 'url(#stats-state-unsure)'],
-            ['stats-stack partial', 237, 12, 172, 'url(#stats-state-working)'],
+            ['stats-stack', 42, 141, 43, 'url(#stats-state-working)'],
+            ['stats-stack', 42, 98, 43, 'url(#stats-state-unsure)'],
+            ['stats-stack partial', 242, 12, 172, 'url(#stats-state-working)'],
         ], array_map(fn (array $s): array => [$s['attrs']['class'], $s['attrs']['x'], $s['attrs']['y'], $s['attrs']['height'], $s['attrs']['fill']], $bars));
         $this->assertCount(1, array_filter($shapes, fn (array $s): bool => ($s['attrs']['class'] ?? '') === 'stats-sheet'));
     }
@@ -108,6 +108,79 @@ class TheStatsMeasuresTest extends TestCase
 
         $this->assertSame([['18 Dec', '22 Dec', '26 Dec'], ['18 Dec', '22 Dec', '26 Dec']], $labels());
         $this->assertNotSame(...[...$labels($this->mutatedModules(['stats-measures.js', 'step, number, buckets, sheets, none', 'step, buckets, sheets, none'])), 'CONTROL: labels on other buckets than the main chart\'s went unseen']);
+    }
+
+    public function test_a_time_label_at_either_edge_of_a_chart_stands_whole_in_it_and_clear_of_the_next(): void
+    {
+        // 7.4 px a letter is "May 2026" at 12 px in DejaVu Sans, a wide face the browser may fall back to.
+        $cutOrMet = function (array $chart, int $width, ?string $modules = null): array {
+            $drawn = $this->probe(['main' => ['chartShapes', $chart, ['width' => $width, 'height' => 280]], 'stack' => ['stackDrawing', $chart, $width], 'lanes' => ['laneDrawing', $chart, $width, 'dust']], $modules);
+            $wrong = [];
+
+            foreach (['main' => $drawn['main'], 'stack' => $drawn['stack']['shapes'], 'lanes' => $drawn['lanes']['shapes']] as $which => $shapes) {
+                $labels = array_filter($shapes, fn (array $s): bool => ($s['attrs']['text-anchor'] ?? '') === 'middle' && ! isset($s['attrs']['class']));
+                $this->assertGreaterThan(1, count($labels));
+                $end = 0;
+
+                foreach ($labels as ['text' => $text, 'attrs' => ['x' => $x]]) {
+                    $half = strlen($text) * 7.4 / 2;
+                    $wrong = [...$wrong, ...$x - $half < $end || $x + $half > $width ? ["{$which}: {$text}"] : []];
+                    $end = $x + $half;
+                }
+            }
+
+            return $wrong;
+        };
+        $chart = fn (string $step, array $labels): array => ['step' => $step, 'number' => 0, 'most' => 1, 'unit' => 'agents', 'sheets' => [], 'name' => '',
+            'lanes' => [['key' => 'working', 'name' => 'a', 'values' => array_fill(0, count($labels), 1), 'whole' => '1', 'most' => 1, 'peak' => null]],
+            'buckets' => array_map(fn (string $label, int $i): array => ['label' => $label, 'minutes' => $i % 24 * 60, 'working' => 1, 'helpers' => 1, 'worked' => 1, 'partial' => false, 'absent' => null], $labels, array_keys($labels))];
+        // On a phone: a week of hours from a midnight; 19 months, whose last bucket has a label; two years of months, and ten.
+        $week = $chart('1h', array_map(fn (int $i): string => sprintf('%d Dec', 24 + intdiv($i, 24)), range(0, 168)));
+        $months = fn (int $count): array => $chart('1mo', array_map(fn (int $i): string => ($i % 12 === 9 ? 'Sept' : 'Dec').' '.(2016 + intdiv($i, 12)), range(0, $count - 1)));
+
+        foreach ([342, 382] as $width) {
+            $this->assertSame([], [...$cutOrMet($week, $width), ...$cutOrMet($months(19), $width), ...$cutOrMet($months(25), $width), ...$cutOrMet($months(119), $width)]);
+        }
+
+        // Being moved, the last label's bucket about to leave at the right.
+        $this->assertSame([], $cutOrMet(['lead' => 0, 'shown' => 18.6] + $months(19), 342));
+
+        $centred = $this->mutatedModules(['stats-scale.js', 'inside: (x, half) => clamp(x, half, width - half)', 'inside: (x) => x']);
+        $this->assertSame(['lanes: 24 Dec'], $cutOrMet($week, 342, $centred), 'CONTROL: a label cut at the left edge went unseen');
+        $this->assertContains('main: Dec 2017', $cutOrMet($months(19), 342, $centred), 'CONTROL: a label cut at the right edge went unseen');
+        $this->assertNotSame([], $cutOrMet($months(119), 342, $this->mutatedModules(['stats-view.js', 'MONTH_WIDTH = 80', 'MONTH_WIDTH = 64'])), 'CONTROL: two labels that meet went unseen');
+    }
+
+    public function test_a_value_figure_is_whole_in_its_drawing_and_every_charts_bands_begin_at_one_place(): void
+    {
+        $chart = fn (int $most): array => ['step' => '1d', 'number' => 0, 'most' => $most, 'unit' => 'agents', 'sheets' => [], 'name' => '', 'buckets' => [], 'lanes' => []];
+        $drawn = fn (?string $modules = null): array => $this->probe(array_merge(...array_map(fn (int $most): array => [
+            "main {$most}" => ['chartShapes', $chart($most), ['width' => 342, 'height' => 280]], "stack {$most}" => ['stackDrawing', $chart($most), 342],
+        ], [3, 1000, 8000, 120_000])), $modules);
+        $shapesOf = fn (array $drawing): array => $drawing['shapes'] ?? $drawing;
+        // 7.64 px is a digit at 12 px in DejaVu Sans, a wide face the browser may fall back to; its "k" is narrower.
+        $long = fn (string $text): float => strlen($text) * 7.64;
+        $cut = fn (array $drawings): array => array_values(array_unique(array_merge(...array_map(fn (array $d): array => array_column(array_filter($shapesOf($d),
+            fn (array $s): bool => ($s['attrs']['text-anchor'] ?? '') === 'end' && $s['attrs']['x'] < $long($s['text'])), 'text'), array_values($drawings)))));
+        $shipped = $drawn();
+
+        $this->assertContains('150k', array_column($shapesOf($shipped['main 120000']), 'text'));
+        $this->assertSame([], $cut($shipped));
+        $this->assertCount(1, array_unique(array_merge(...array_map(fn (array $d): array => array_column(array_column(array_filter($shapesOf($d), fn (array $s): bool => ($s['attrs']['class'] ?? '') === 'stats-rule'), 'attrs'), 'x1'), array_values($shipped)))));
+        $this->assertContains('1000', $cut($drawn($this->mutatedModules(['stats-view.js', 'left: Math.ceil(FIGURE_GAP + 4 * FIGURE)', 'left: 34']))), 'CONTROL: a figure cut at the edge went unseen');
+    }
+
+    public function test_a_dust_sheet_says_its_short_words_where_its_long_ones_would_run_over_its_neighbour(): void
+    {
+        $words = 'not collected — counting began Tue 15 Dec, 01:00';
+        $said = fn (int $width, ?string $modules = null): string => $this->probe([
+            'scale' => ['chartScale', 1, 1, ['left' => 18, 'top' => 0, 'width' => $width, 'height' => 34]],
+            'sheet' => ['sheetShapes', ['why' => 'before', 'from' => 0, 'to' => 1, 'words' => $words, 'short' => 'not collected'], ['$' => 'scale'], ['top' => 0, 'height' => 34]],
+        ], $modules)['sheet'][1]['text'];
+
+        // The words are some 340 px long in DejaVu Sans Bold at 12 px.
+        $this->assertSame(['not collected', $words], [$said(333), $said(390)]);
+        $this->assertSame($words, $said(333, $this->mutatedModules(['stats-view.js', 'SHEET_LETTER = 7.2', 'SHEET_LETTER = 6.2'])), 'CONTROL: words longer than their sheet went unseen');
     }
 
     // ── the tiles and the panels ─────────────────────────────────────────────────────────────
@@ -173,7 +246,7 @@ class TheStatsMeasuresTest extends TestCase
     public function test_a_panels_table_and_readout_say_every_bucket_drawn(): void
     {
         $charts = $this->charts($this->threeHours(['turns' => [8, null, 2], 'tool_calls' => [100, null, 0], 'tool_calls_failed' => [5, null, 0]]));
-        $out = $this->probe(['table' => ['panelTable', $charts['panels'][0]], 'newest' => ['panelReadout', $charts['panels'][0], null], 'gap' => ['panelReadout', $charts['panels'][0], 1]]);
+        $out = $this->probe(['table' => ['panelTable', $charts['panels'][0]], 'newest' => ['panelReadout', $charts['panels'][0], 2], 'gap' => ['panelReadout', $charts['panels'][0], 1]]);
 
         $this->assertSame(['Time', 'turns', 'tool calls', 'tool calls that failed', 'Note'], $out['table']['heads']);
         $this->assertSame([

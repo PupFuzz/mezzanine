@@ -316,7 +316,9 @@ function footOf(desk) {
  * top-left (`CSS2DObject`'s `center`): a label over its element is centred there; beside a sitter the status hangs from
  * the point and the bubble stands on it, both reaching right, so the two meet at one line and neither covers the other
  * at any zoom — a label's size is screen px, which no gap in the world would hold. A prop drawn on the floor stands on its
- * point by its foot, and a work act's by the corner of its foot nearer its sitter.
+ * point by its foot, and a work act's by the corner of its foot nearer its sitter. An anchor with an `away` — the side of
+ * its point its label extends to along the floor's `x`, `1` or `-1` — stands on its point by the edge that puts it there
+ * as the camera sees it (`floor3d/floor-labels.js`'s `place()`), and its pin gives the height alone.
  */
 export const PIN = Object.freeze({
     centre: Object.freeze({ x: 0.5, y: 0.5 }),
@@ -556,6 +558,8 @@ export function floorWorld(scene) {
             overflow: d.overflow,
             placeholder: d.placeholder,
             lighting: d.lighting,
+            // § 7.4's fade: the opacity the layout gave the desk's art — every art element or none — and 1 where it gave none
+            art_fade: d.elements.find((e) => e.opacity !== undefined)?.opacity ?? 1,
             slab: Object.freeze({ left: back.x, right: front.x, back: back.z, front: front.z, top: DESK_H_U, drawers: 'sitter' }),
             strap,
             // The furniture the theme draws for the desk (plan § 3.1's `parts`), each where its 2-D element stands: the
@@ -647,7 +651,13 @@ export function floorWorld(scene) {
         if (facts.length > 0) {
             const [plate] = of('facts-plate');
 
-            label('facts', plate ?? union(facts), { model: Object.freeze(facts.map((e) => Object.freeze({ kind: e.kind, text: e.text }))) });
+            // from the edge of its own column away from the desk, clear of the pennant at the desk's end
+            const column = plate ?? union(facts);
+
+            label('facts', column, {
+                anchor: Object.freeze({ ...anchor3d(column, d), x: column.x, away: 1 }),
+                model: Object.freeze(facts.map((e) => Object.freeze({ kind: e.kind, text: e.text }))),
+            });
         }
 
         if (d.bubble !== null) {
@@ -676,7 +686,7 @@ export function floorWorld(scene) {
             const along = Math.min(e.x + e.w / 2, plan.x + plan.w);
             const anchor = {
                 act: () => ({ x: d.anchor_x, depth: sitterZ, height: DESK_H / SCALE, beside: -reach, pin: PIN.left }),
-                asking: () => ({ ...centred, x: along, height: MONITOR_TOP / SCALE }),
+                asking: () => ({ ...centred, away: -1, x: along, height: MONITOR_TOP / SCALE }),
                 in_tray: () => ({ ...centred, x: along, height: 0, pin: PIN.foot }),
                 account_stuck: () => ({ ...centred, x: along, height: (strap.at.y - strap.h / 2) * UNIT, pin: PIN.buckle }),
             }[e.member]();
@@ -694,7 +704,8 @@ export function floorWorld(scene) {
     }
 
     // A bird's end in the world: a desk's anchor on the floor, its envelope set down on the desk's top; the birdhouse's
-    // perch or hole on the band, its picture row a height. The bird flies `BIRD_LIFT` above the point, as on the 2-D floor.
+    // perch on the band, its picture row a height. The bird flies `BIRD_LIFT` above the point, as on the 2-D floor; at the
+    // birdhouse's hole its body is centred on the hole itself (`HOP_SCALE`).
     const onDesk = (p) => Object.freeze({ ...at(p), y: DESK_H_U + BIRD_LIFT / UNIT });
     const onWall = (p) => Object.freeze({ x: at(p).x, y: (top - p.y + BIRD_LIFT) / UNIT, z: slab.box.z + BIRD_DEPTH });
     const effects = [];
@@ -713,7 +724,7 @@ export function floorWorld(scene) {
                 from,
                 to,
                 ledge: portal ? onWall(fx.perch.point) : null,
-                hole: portal ? onWall(fx.perch.hole) : null,
+                hole: portal ? onWall({ x: fx.perch.hole.x, y: fx.perch.hole.y + BIRD_LIFT }) : null,
                 lift: arcLift(Math.hypot(fx.to.x - fx.from.x, fx.to.y - fx.from.y)) / UNIT,
                 // the plan heading the bird faces as it flies, about `y` (0 toward +z)
                 heading: Math.atan2(to.x - from.x, to.z - from.z),

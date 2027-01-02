@@ -195,7 +195,7 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
             'the fade' => [[$layout, "            e.opacity = FOLD_LAG_OPACITY;\n", ''], 'ii-missing', 'fold-lag.fade'],
             'the fade on every desk' => [[$layout, "    if (desk.lag !== null) {\n        for (const e of elements) {", "    if (true) {\n        for (const e of elements) {"], 'ii-extra', 'fold-lag.fade'],
             'the hatch drawn back' => [[$layout, self::FADE, self::HATCH], 'ii-extra', 'lag-overlay'],
-            'the descriptor' => [[$layout, "        text('monitor-text', 'monitor', desk.action === null ? desk.desk_label : desk.monitor.text, R['monitor-text'],\n            { role: 'screen', lit: desk.monitor.lit });\n", ''], 'ii-missing', 'monitor-text'],
+            'the descriptor' => [[$layout, "        text('monitor-text', 'monitor', desk.monitor.glance, R['monitor-text'],\n            { role: 'screen', lit: desk.monitor.lit });\n", ''], 'ii-missing', 'monitor-text'],
             'the quiet age' => [[$layout, "    text('quiet-age', 'quiet_age', desk.quiet_age, R['quiet-age']);\n", ''], 'ii-missing', 'quiet-age'],
             'the flag off by one' => [[$layout, 'const n = flagCount(desk, row);', 'const n = flagCount(desk, row) + 1;'], 'ii-missing', 'flag'],
             'the flag dropped' => [[$layout, "        elements.push({\n            kind: 'flag',", "        false && elements.push({\n            kind: 'flag',"], 'ii-missing', 'flag'],
