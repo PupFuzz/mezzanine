@@ -300,7 +300,7 @@ final class FloorMap
                 throw new InvalidFloorMap(sprintf(
                     '%s declares `%s` as %s. docs/design/FLOOR.md § 10.3: the grid is `width`, '
                     .'`height`, `tilewidth` and `tileheight`, each a positive integer — it is the '
-                    .'room\'s pixel size, and since card#9292 it is also the room\'s FOOTPRINT on '
+                    .'room\'s pixel size, and it is also the room\'s FOOTPRINT on '
                     .'a planned floor (§ 4.6), which is why a map that does not state it is '
                     .'refused rather than stored.',
                     $what,

@@ -13,10 +13,8 @@ use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
- * The console's BUILDING LAYOUT module — card#9208's reversal (2026-09-12), ratified by the
- * operator in those terms (*"keep it in the console"*): `docs/design/FLOOR.md § 4.6`'s document
- * moved out of the deploy-time `config/building.php` and into
- * `docs/design/FLEET-STATE.md § 6.11`'s store.
+ * The console's BUILDING LAYOUT module: `docs/design/FLOOR.md § 4.6`'s document, edited in the
+ * console and kept in `docs/design/FLEET-STATE.md § 6.11`'s store.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ WHAT THIS SUITE HOLDS THAT THE STORE'S OWN DOES NOT: that the refusals REACH THE AUTHOR. A
@@ -48,7 +46,7 @@ class LayoutConsoleTest extends TestCase
         return (string) json_encode(['floors' => $floors], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
     }
 
-    /** A save from the form as the editor renders it now — its base the current revision (card#13117). */
+    /** A save from the form as the editor renders it now — its base the current revision. */
     private function save(string $document): TestResponse
     {
         return $this->actingAs($this->operator())->patch(route('admin.layout.update'), [
@@ -102,7 +100,7 @@ class LayoutConsoleTest extends TestCase
             ->assertSee('revision 1')
             ->assertSee(self::OPERATOR);
 
-        // card#9446: when it was saved, through the one converter.
+        // When it was saved, through the one converter.
         $this->assertSeesConvertedInstant($page, Layouts::current()->updated_at);
     }
 
@@ -168,7 +166,7 @@ class LayoutConsoleTest extends TestCase
             ->assertSee('current')
             ->assertSee(self::OPERATOR);
 
-        // card#9446: every revision's save, through the one converter.
+        // Every revision's save, through the one converter.
         foreach ([1, 2] as $revision) {
             $this->assertSeesConvertedInstant($page, Revisions::get(Revisions::LAYOUT, Revisions::LAYOUT_SUBJECT, $revision)->authored_at);
         }
@@ -233,12 +231,10 @@ class LayoutConsoleTest extends TestCase
 
     public function test_an_overlap_is_refused_at_the_layouts_own_save_and_names_both_rooms(): void
     {
-        // card#9292's rule at the surface. Neither room has an authored map, so both are measured
-        // against the SHIPPED DEFAULT's grid (§ 8.7, § 10.3) — and two rooms at one origin then
-        // cover the same pixels. ⭐ Until card#9269 vendored that file the refusal an operator met
-        // first was the missing default, and this arm asserted the file's name; the rule it is
-        // actually about is the one it asserts now. What must not happen, in either state, is a
-        // plan being stored with no extent ever measured.
+        // § 4.6's overlap rule at the surface. Neither room has an authored map, so both are
+        // measured against the SHIPPED DEFAULT's grid (§ 8.7, § 10.3) — and two rooms at one origin
+        // then cover the same pixels. What must not happen is a plan being stored with no extent
+        // ever measured.
         $this->save($this->document([['name' => 'sola', 'rooms' => [
             'sola' => ['form' => 'office', 'origin' => ['x' => 0, 'y' => 0]],
             'zeta' => ['form' => 'office', 'origin' => ['x' => 0, 'y' => 0]],
@@ -254,7 +250,7 @@ class LayoutConsoleTest extends TestCase
     }
 
     /**
-     * card#12845: the page tells the operator a floor may name its design, and names every design the build ships and
+     * The page tells the operator a floor may name its design, and names every design the build ships and
      * the house one — read off the registry the save checks against, so the page and the refusal cannot disagree.
      */
     public function test_the_page_names_every_design_a_floor_may_name(): void
@@ -271,7 +267,7 @@ class LayoutConsoleTest extends TestCase
     }
 
     /**
-     * § 4.6's `theme` at the WRITE (card#11046, docs/design/FLOOR.md § 10.6 item 5, AT-D3-25's selection
+     * § 4.6's `theme` at the WRITE (docs/design/FLOOR.md § 10.6 item 5, AT-D3-25's selection
      * half): a floor naming a theme the build does not ship is refused at the save by name, the themes it
      * does ship named beside it, and nothing is stored; a shipped name saves.
      */

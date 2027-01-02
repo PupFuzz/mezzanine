@@ -17,12 +17,12 @@ use Tests\Feature\Feed\OutboxWire;
 use Tests\TestCase;
 
 /**
- * The console's **Rooms** module and the Agents index's *Room* control — card#13117, plan-13117-seat-identity.md
- * § 4.1–§ 4.2 — and T22 (§ 5.5): `Layouts::amend()` decides against the document it replaces, and the textarea's
- * compare-and-swap refuses a save from a stale base.
+ * The console's **Rooms** module and the Agents index's *Room* control
+ * (`docs/design/plan-13117-seat-identity.md` § 4.1–§ 4.2), and its T22 (§ 5.5): `Layouts::amend()` decides
+ * against the document it replaces, and the textarea's compare-and-swap refuses a save from a stale base.
  *
  * ⚠ T22's *the second action blocked on the lock* is driven here in sequence, not with two connections: the suite
- * holds one (`php-tests.yml`'s header, card#7523). What sequence does prove is the property the lock serves — the
+ * holds one (`php-tests.yml`'s header). What sequence does prove is the property the lock serves — the
  * second action, rendered from the same base as the first, reads the first's result and either applies on top of
  * it or is refused naming the floor; a form-time decision would do neither.
  */
@@ -108,7 +108,7 @@ class RoomConsoleTest extends TestCase
         $wire = new OutboxWire;
         $wire->forget();
 
-        // The floor is found by its address (card#13117).
+        // The floor is found by its address.
         $this->create(['key' => 'nook', 'name' => 'The Nook', 'floor' => 'ground'])->assertSessionHasNoErrors();
 
         $this->assertSame(2, Layouts::version());

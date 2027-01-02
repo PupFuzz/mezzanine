@@ -193,7 +193,7 @@ final class DeskLayer
             throw new InvalidFloorMap(sprintf(
                 'Desk slot %s is not wholly inside this room\'s grid: it spans %g–%g × %g–%g '
                 .'and the grid is %d × %d pixels (%d × %d tiles of %d × %d). '
-                .'docs/design/FLOOR.md § 10.3 refuses it by name since card#9292, because the '
+                .'docs/design/FLOOR.md § 10.3 refuses it by name, because the '
                 .'grid is the room\'s FOOTPRINT on a planned floor (§ 4.6) and a desk drawn '
                 .'past it would overhang a neighbour the footprint check had passed, silently.',
                 $named,
