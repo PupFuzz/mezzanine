@@ -17,12 +17,11 @@
  *                                floor's rooms name, client-computed (§ 2.1 row 5 — the wire
  *                                has no per-install count)
  *   unrecognised remainder ..... the same, § 5.4, carrying the raw string
- *   the plaque (card#12113) .... § 4.1's rows over the same seats: the tally's chips (`render_state`),
- *                                agents and desks (`render_state`, through `deskDrawsCharacter()`),
- *                                the markers (`render_state`, `install_id`, `seat_id`), the attention
- *                                line and the ring (`render_state`, `link_state`, `install_id`, `seat_id`, `blocked_since`,
- *                                `stalled_since`, `api_error_type`, `activity.last_received_at`, `context.used_pct`,
- *                                `longest_open_call`)
+ *   the plaque .... § 4.1's rows over the same seats: the tally's chips (`render_state`), agents and desks (`render_state`,
+ *                                through `deskDrawsCharacter()`), the markers (`render_state`, `install_id`, `seat_id`),
+ *                                the attention line and the ring (`render_state`, `link_state`, `install_id`, `seat_id`,
+ *                                `blocked_since`, `stalled_since`, `api_error_type`, `activity.last_received_at`,
+ *                                `context.used_pct`, `longest_open_call`)
  *                                and the floor totals (`task.ref`, `open_calls`, `subagents_open`,
  *                                `activity.last_received_at`)
  *   fleet totals ............... `fleet.seats_total`, `fleet.seats_live` — NEVER RECOUNTED
@@ -38,20 +37,16 @@
  * ⛔ `fleet.max_fold_lag_ms` IS NOT RENDERED, here or on a floor: the derivation indicator renders
  * `fleet.fold`, and a stalled fold is the health line's problem sentence, which carries no figure (§ 7.4).
  *
- * ⛔ THE FLEET READOUTS RENDER NO DURATION, and card#9209 CHANGED THE REASON WITHOUT CHANGING THE
- * ANSWER. It published the duration FORMAT — D3 § 2.4's one function, § 12's row, § 13 decision 23 —
- * so *there is no format* is no longer true and is no longer why. What is still open is the WORDING:
- * § 5.3 asks for `sweep_last_run_at` and `ingest_last_receipt_at` "as an age" and no section
- * publishes the string either age is spoken in, which is § 14 item 17. A format with no ratified
- * wording still leaves a picked string as the one nobody ratified, so until that item closes this
- * renders each as the LABELLED TIMESTAMP the wire actually carries, in § 4.1's own `HH:MM:SS` form,
+ * ⛔ THE FLEET READOUTS RENDER NO DURATION. The duration FORMAT is published (D3 § 2.4's one function); the
+ * WORDING is not: § 5.3 asks for `sweep_last_run_at` and `ingest_last_receipt_at` "as an age" and no section
+ * publishes the string either age is spoken in, which is § 14 item 17. Until that item closes this renders each
+ * as the LABELLED TIMESTAMP the wire actually carries, in § 4.1's own `HH:MM:SS` form,
  * and subtracts nothing from anything.
  *
- * ⚠ THE PLAQUE'S AGES ARE THE EXCEPTION, AND § 4.1 IS WHERE THEY ARE WORDED (card#12113, seat rulings
- * listed at § 14 item 39(7)): the attention line's quiet age and long call in § 2.4's own wordings, and
- * the totals' *last activity N ago*. Each is the corrected clock less a server-clock instant
- * (`../wire/age-readout.js`, `../wire/duration.js`), and with no corrected clock — `nowMs` null — none
- * is drawn and the long-call threshold is not asked.
+ * ⚠ THE PLAQUE'S AGES ARE THE EXCEPTION, AND § 4.1 IS WHERE THEY ARE WORDED (§ 14 item 39(7)): the attention
+ * line's quiet age and long call in § 2.4's own wordings, and the totals' *last activity N ago*. Each is the
+ * corrected clock less a server-clock instant (`../wire/age-readout.js`, `../wire/duration.js`), and with no
+ * corrected clock — `nowMs` null — none is drawn and the long-call threshold is not asked.
  */
 
 import { RENDER_STATES, isRenderState } from './render-state.js';
@@ -69,14 +64,13 @@ import { NOT_REPORTED } from '../wire/null-render.js';
  * § 5.6's default, in decision 13's own word: "a null is rendered as **not reported**, never as a
  * zero … where the element's own space is drawn unconditionally, it reads *not reported*". The
  * indicators and the fleet readouts are drawn unconditionally, so they take this.
- * ⚠ The word is `../wire/null-render.js`'s, hoisted there at the desk, its third caller (card#7341
- * step 5), and re-exported so this module stays the lobby's one import.
+ * ⚠ The word is `../wire/null-render.js`'s, re-exported so this module stays the lobby's one import.
  */
 export { CONTEXT_ATTENTION_PCT, NOT_REPORTED };
 
 /**
- * Two of § 12's three directory rows (card#12113, each a seat ruling revisable there): the *Directory marker
- * cap* and the *Long-call threshold*. The third, the *Context attention threshold*, is `../wire/context-gauge.js`'s.
+ * Two of § 12's three directory rows: the *Directory marker cap* and the *Long-call threshold*. The third, the
+ * *Context attention threshold*, is `../wire/context-gauge.js`'s.
  *
  * ⛔ RESTATEMENTS OF § 12, GUARDED: a browser cannot read FLOOR.md, so the figures live here, and
  * `Tests\Feature\Floor\TheDirectoryPlaqueReadsWhatTheClientHoldsTest` parses § 12's rows on every run
@@ -120,8 +114,7 @@ export function pick(seats, order) {
  * `floorSummary()` its members joined, so the chips and the line cannot disagree.
  *
  * ⛔ ITERATING § 7.1's ORDER ALONE IS A FILTER, AND A FILTER DROPS A SEAT OUT OF ITS OWN FLOOR'S
- * COUNT. That is card#7943's class arriving through a COUNT instead of through a lookup, and it
- * breaks AT-D3-15 — the lobby never invents a count — in the direction nobody watches: four seats
+ * COUNT. It breaks AT-D3-15 — the lobby never invents a count — in the direction nobody watches: four seats
  * at the desks, three on the line, no error anywhere. So the ordered pass is followed by the
  * remainder: every value the floor holds that is in NO member set, named as unrecognised and
  * CARRYING THE RAW STRING (§ 5.4), in the order the floor holds them.
@@ -169,7 +162,7 @@ export function floorSummary(seats) {
     return stateChips(seats).map((chip) => chip.text).join(' · ');
 }
 
-/** The Unassigned floor's key — the address no named floor may take — and its name (§ 4.6, card#13117). */
+/** The Unassigned floor's key — the address no named floor may take — and its name (§ 4.6). */
 export const UNASSIGNED_FLOOR = 'unassigned';
 
 export const UNASSIGNED_NAME = 'Unassigned';
@@ -178,8 +171,8 @@ export const UNASSIGNED_NAME = 'Unassigned';
  * § 4.1 row 1: "one row per floor, the row being the link to the floor" — the floors the building
  * layout composes, then the UNASSIGNED floor while it holds a room.
  *
- * ⭐ A FLOOR IS NAMED AND ITS KEY IS THE SLUG OF ITS NAME (card#13117, § 4.6). `layout` is the validated,
- * normalised floors `GET /api/building` answered (D2 § 8.7): a list of `{ floor, name, aliases, rooms: [{ install,
+ * ⭐ A FLOOR IS NAMED AND ITS KEY IS THE SLUG OF ITS NAME (§ 4.6). `layout` is the validated, normalised floors
+ * `GET /api/building` answered (D2 § 8.7): a list of `{ floor, name, aliases, rooms: [{ install,
  * form }] }`, keyed server-side. What THIS function adds is § 4.6's one default rule — every room no delivered floor
  * places, that the snapshot REPORTS or that has an AUTHORED map (`authored`, `GET /api/building`'s `rooms[]`), is
  * drawn on the one Unassigned floor (key `unassigned`, named *Unassigned*, the house theme, sorted last, present only
@@ -206,7 +199,7 @@ export const UNASSIGNED_NAME = 'Unassigned';
  * own gets `null` from this function, never a building.
  *
  * `href` is § 4.4's `/floor/{floor}` route — D3's own published route, served since Appendix B
- * row 8 (card#7341 step 8), and never one minted here. § 4.1 says the row IS the link.
+ * row 8, and never one minted here. § 4.1 says the row IS the link.
  *
  * @param {list<string>} authored the rooms with an authored map, as `wire/building.js`'s `Building#authored` holds them
  */
@@ -234,7 +227,7 @@ export function floors(snapshot, layout, nowMs = null, authored = []) {
 
             const composed = { install_id, form: String(room?.form), reported: install_id in held };
 
-            // ⭐ § 4.6's PLAN (card#9292): a room on a PLANNED floor carries where it is drawn.
+            // ⭐ § 4.6's PLAN: a room on a PLANNED floor carries where it is drawn.
             // Carried through exactly as delivered and never re-derived — `origin` is a member
             // the server has already refused every bad form of (integers ≥ 0, `x` and `y` and
             // nothing else), and a second reading of that rule here is the drift this file's
@@ -248,21 +241,21 @@ export function floors(snapshot, layout, nowMs = null, authored = []) {
             return composed;
         });
 
-        // § 4.6 (card#13117): the floor's NAME and its former addresses, as the delivered document carries
+        // § 4.6: the floor's NAME and its former addresses, as the delivered document carries
         // them. The server has refused every name it would not deliver, so this reads the members rather than
         // re-deriving the rule.
         const name = String(floor?.name);
         const aliases = Array.isArray(floor?.aliases) ? floor.aliases.map(String) : [];
 
-        // § 4.6's `theme` (card#11046, FLOOR.md § 10.6 item 5): the name the delivered entry carries, or
+        // § 4.6's `theme` (FLOOR.md § 10.6 item 5): the name the delivered entry carries, or
         // null for the house theme. Read as the server delivered it — the server refused a non-string at
         // load — and never judged against the registry here: whether the build ships it is the floor
         // screen's to draw (§ 9 F23), and the lobby draws no interior.
         const theme = typeof floor?.theme === 'string' ? floor.theme : null;
 
-        // ⭐ § 4.6's PLAN, the floor's half (card#9292): its `hallway` — the corridor drawn at the
+        // ⭐ § 4.6's PLAN, the floor's half: its `hallway` — the corridor drawn at the
         // floor's origin UNDER its rooms — carried exactly as delivered, for `origin`'s reason
-        // above. The lobby draws no interior and ignores it (§ 4.1, card#9267); the floor route
+        // above. The lobby draws no interior and ignores it (§ 4.1); the floor route
         // reads "one floor, the rooms on it, and its plan — each room's `origin` and the floor's
         // `hallway`, or neither" (§ 4.6's reader table), and it reads it HERE rather than going
         // back to the raw document, because a second composition of one floor is two answers to
@@ -292,10 +285,10 @@ export function floorOf(seat, composed) {
 }
 
 /**
- * One floor row — since card#12113 the directory's PLAQUE: its key, its NAME, its former addresses,
- * its rooms, the link, and every row § 4.1's table gives the plaque, each over the seats the client
- * holds for EVERY install the floor's rooms name (§ 2.1 row 5), in room order, and the corrected clock
- * `nowMs` (`null` before the client has one, which draws no age and asks no age threshold).
+ * One floor row, the directory's PLAQUE: its key, its NAME, its former addresses, its rooms, the link, and every
+ * row § 4.1's table gives the plaque, each over the seats the client holds for EVERY install the floor's rooms
+ * name (§ 2.1 row 5), in room order, and the corrected clock `nowMs` (`null` before the client has one, which
+ * draws no age and asks no age threshold).
  *
  * ⭐ `name` IS RENDERED AND `floor` IS ROUTED (§ 4.6): the key is the slug of the name, computed by the
  * server and delivered — `href`, the sort in `floors()` and the cab's stops (`wire/ride.js`) read the
@@ -304,8 +297,8 @@ export function floorOf(seat, composed) {
  *
  * ⛔ THE ROW CARRIES NO SEAT OBJECT, only what is drawn from one (§ 4.1: "the lobby still draws no
  * desk"). A marker names its seat in its accessible name and carries no `seat_id` member of its own,
- * so a plate that grew a list of desks is still the defect
- * `TheBuildingCameraMovesTheViewerAndNeverTheFleetTest` looks for.
+ * so a plate that grew a list of desks is the defect `TheBuildingCameraMovesTheViewerAndNeverTheFleetTest` looks
+ * for.
  */
 function plate(floor, name, aliases, rooms, held, hallway, theme, nowMs) {
     const seats = rooms.flatMap((room) => held[room.install_id] ?? []);
@@ -318,7 +311,7 @@ function plate(floor, name, aliases, rooms, held, hallway, theme, nowMs) {
         hallway,
         name,
         aliases,
-        // § 4.6 (card#11046): the theme the entry names, or null — the Unassigned floor's is always null.
+        // § 4.6: the theme the entry names, or null — the Unassigned floor's is always null.
         theme,
         rooms,
         href: `/floor/${encodeURIComponent(floor)}`,
@@ -437,7 +430,7 @@ export function longestCall(seats, nowMs) {
  * own claims (`needingPerson()`'s order), and `blocked_since` is drawn as a time of day, never subtracted from
  * the server clock (§ 2.4).
  *
- * ⛔ THE LONG CALL IS `longest_open_call`, NEVER `action` (D2 § 8.2.1, card#12113): `action` is the
+ * ⛔ THE LONG CALL IS `longest_open_call`, NEVER `action` (D2 § 8.2.1): `action` is the
  * NEWEST open call, and an intern's call replaces a dispatch there while the dispatch stays open.
  */
 export function attention(seats, seatName, nowMs) {
@@ -514,11 +507,8 @@ function lastActivity(seats, nowMs) {
  * The seats the client protocol HOLDS, grouped by the install that is their room (§ 4.6) — in the
  * order the protocol holds them.
  *
- * ⚠ HOISTED HERE AT ITS SECOND CALLER (card#7341 step 9). The floor screen grouped the held map by
- * room for its geometry and projected it into a snapshot's shape for `floors()`; the lobby, which
- * since step 9 renders the protocol's population rather than a one-shot snapshot body of its own,
- * needs exactly the same two things. One projection, so the two screens cannot disagree about which
- * seats are in which room.
+ * The floor screen and the lobby both group the held map by room and project it into a snapshot's shape for
+ * `floors()`. One projection, so the two screens cannot disagree about which seats are in which room.
  *
  * @param {Iterable<object>} seats the held seat objects (`FleetClient#seats`' values)
  * @returns {Map<string, list<object>>}
@@ -631,17 +621,16 @@ function desks(n, spelled = String(n)) {
  * § 4.1's discrepancy check, in words: "when `Σ floors ≠ fleet.seats_total` the lobby renders the
  * disagreement in the floor's own nouns … It never silently picks a winner (AT-D3-15)."
  *
- * ⭐ THE OPERATOR'S RATIFIED SENTENCES (card#7341, 2026-09-15), quoted by § 4.1 at the counts they
- * were ratified at: *"showing 4 of 5 desks — one desk could not be read"* when the client holds
- * fewer desks than the building lists, and *"showing 5 desks — the building lists 4"* when it holds
- * more. They are TWO sentences, not one template with its numbers swapped: *showing 4 of 3 desks*
+ * ⭐ § 4.1's SENTENCES, quoted there at these counts: *"showing 4 of 5 desks — one desk could not be read"* when
+ * the client holds fewer desks than the building lists, and *"showing 5 desks — the building lists 4"* when it
+ * holds more. They are TWO sentences, not one template with its numbers swapped: *showing 4 of 3 desks*
  * is not a count this floor can render, so the N > M direction names the building's own count as
- * the claim (AT-D3-15). Neither says *client*, *fleet* or *seats* — the protocol's nouns, which the
- * operator could not parse — and neither claims a refresh.
+ * the claim (AT-D3-15). Neither says *client*, *fleet* or *seats* — the protocol's nouns, which a viewer does
+ * not know — and neither claims a refresh.
  *
- * The count agreement is ratified too (§ 4.1; card#7341, 2026-09-25): the ending spells its count
- * in words to NINE and in digits past it (*11 desks could not be read*), and every *desks* agrees
- * with the number it follows (*showing 0 of 1 desk*, *showing 1 desk — the building lists 0*).
+ * The count agrees too (§ 4.1): the ending spells its count in words to NINE and in digits past it (*11 desks
+ * could not be read*), and every *desks* agrees with the number it follows (*showing 0 of 1 desk*, *showing 1
+ * desk — the building lists 0*).
  *
  * `null` when they agree — the intact fixture's discriminating control: no notice. The condition is
  * `../wire/discrepancy-budget.js`'s `disagrees`, the one predicate the protocol's trigger asks too.
@@ -713,11 +702,10 @@ export function indicators(fleet) {
             label: 'sweep',
             member: 'fleet.sweep',
             value: typeof health.sweep === 'string' ? health.sweep : NOT_REPORTED,
-            // § 5.3: "`stalled` ⇒ indicator plus the age". The age's WORDING is § 14 item 17 —
-            // card#9209 published the format, not the string it is spoken in — so what
-            // is drawn is the instant itself, labelled, on every value — a dead sweep's last run
-            // is the fact, and hiding it unless `stalled` would make the indicator's own evidence
-            // conditional on the indicator's verdict.
+            // § 5.3: "`stalled` ⇒ indicator plus the age". The age's WORDING is open (§ 14 item 17) — the format
+            // is published, the string it is spoken in is not — so what is drawn is the instant itself,
+            // labelled, on every value — a dead sweep's last run is the fact, and hiding it unless `stalled`
+            // would make the indicator's own evidence conditional on the indicator's verdict.
             detail: `last run ${clockTime(health.sweep_last_run_at) ?? NOT_REPORTED}`,
         },
         {
@@ -746,7 +734,7 @@ export function indicators(fleet) {
  * ⚠ TWO FAILURES F17 DOES NOT WORD, because it words a status code and neither has one to name: a
  * request that never reached a status — worded as its snapshot twin is in `../wire/failure-render.js` — and a
  * `200` whose body is not a layout, which is F17's own words with what the code does not say added.
- * Neither string is ratified.
+ * Both strings are chosen here.
  */
 export function layoutStatement(failure) {
     if (failure === null) {
@@ -763,10 +751,10 @@ export function layoutStatement(failure) {
 }
 
 /**
- * The lobby's statement when its page script could not start (card#12319): said beside the page's other statements and in
+ * The lobby's statement when its page script could not start: said beside the page's other statements and in
  * the directory, in place of the placeholders, which would otherwise say WAITING for a snapshot that no stream will ever
  * bring. The cause is the thrown error's own message. Not a § 9 failure render — those are the protocol's, and a
- * lobby that did not start has no protocol running — and its wording is not ratified.
+ * lobby that did not start has no protocol running — and its wording is chosen here.
  */
 export function startFailure(error) {
     return `the lobby could not start — ${error instanceof Error ? error.message : String(error)}; reload the page to try again`;
@@ -794,9 +782,8 @@ function unclaimedRooms(snapshot) {
  * discrepancy, the feed status, the failure renders and the event log — and `main.js` renders the
  * strings and decides none of them.
  *
- * ⛔ NO DISCREPANCY AND NO STORE STATEMENT HERE, since card#7341 step 9. Both were computed from the
- * lobby's own one-shot snapshot body while the lobby fetched one; the disagreement is now the
- * protocol's pair (`FleetClient#discrepancyState()`) and the store statement the protocol's `feed`
+ * ⛔ NO DISCREPANCY AND NO STORE STATEMENT HERE. The disagreement is the protocol's pair
+ * (`FleetClient#discrepancyState()`) and the store statement the protocol's `feed`
  * (`failureRender()`), so a second derivation here would be a second answer free to disagree.
  *
  * `layout` is the floors the client holds — `null` when no layout request has ever succeeded — and

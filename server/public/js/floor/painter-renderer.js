@@ -1,21 +1,20 @@
 /**
  * THE FLOOR PAGE's 2-D RENDERER — `floor/painter.js`'s picture behind the renderer contract the floor page is written
- * against (`floor/floor-page.js`; `docs/design/plan-13033-stage2-3d-floor.md` § 4, card#13033 stage 2 slice 2).
+ * against (`floor/floor-page.js`; `docs/design/plan-13033-stage2-3d-floor.md` § 4).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THIS FILE DECIDES NOTHING. It is the floor page's camera and drawing as they were wired inline before the hoist:
- * the camera is the screen's (`floor/floor-screen.js`'s acts over `wire/camera.js`), shown through `wire/camera-view.js`
+ * ⛔ THIS FILE DECIDES NOTHING. It wires the floor page's camera and drawing: the camera is the screen's
+ * (`floor/floor-screen.js`'s acts over `wire/camera.js`), shown through `wire/camera-view.js`
  * — at once, or as a glide — and moved by the house gesture wire (`wire/camera-gestures.js`); the drawing is
- * `floor/painter.js`'s painter. It is the one home of `cameraGestures()` and `cameraView()` on the floor pages, so the
- * hoisted page imports neither.
+ * `floor/painter.js`'s painter. It is the one home of `cameraGestures()` and `cameraView()` on the floor pages, so the page
+ * imports neither.
  *
  * ⛔ THE CONTRACT, TWO HALVES (`floor-page.js`'s header states it for every renderer):
  *  · `camera(screen, moved)` at once, before the art answers — `show`, `current`, `fit`, `focus`, `uncover`, `resize`,
  *    `gestures(stage)` and `keys.acts` — because the page wires its surface, its gestures, its keys and *Fit* at load, so a resize before
  *    the art answers still reaches the screen;
  *  · `create(art, hooks)` once the art modules have answered (`loadArt()`), answering the drawing: `paint(scene,
- *    camera)`, `refresh(view)`, `paintCab(host, ride)`, `cabTheme(dialog)` — here the painter itself, constructed as
- *    the page constructed it.
+ *    camera)`, `refresh(view)`, `paintCab(host, ride)`, `cabTheme(dialog)` — here the painter itself.
  */
 
 import { createPainter } from './painter.js';

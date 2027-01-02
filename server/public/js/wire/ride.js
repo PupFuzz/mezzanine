@@ -1,6 +1,6 @@
 /**
  * THE ELEVATOR's RIDE — ONE STATE MACHINE FOR BOTH SCREENS (`docs/design/FLOOR.md` § 4.5's *One ride, one cab, one
- * module*; card#11795 built it in the floor screen, card#12113 hoisted it here at its second caller, the lobby).
+ * module*).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE RIDE IS A SCREEN's STATE, AND IT IS NEVER A FACT. A screen holds one `Ride` and asks it for `rideFrame()` —
@@ -23,17 +23,17 @@
  * ⛔ `beyond` IS DECIDED HERE, FROM THE STOP THE DOORS OPEN ON, NEVER BY THE PAINTER FROM THE PAGE IT RUNS ON (§ 4.5's
  * *Through the open doors at the LOBBY is the lobby*): before the choice the page's own stop, from `chosen` on the
  * chosen one; a floor's stop is `office`, the lobby's (`null`) is `lobby`. `stop` carries the key itself, from the same
- * expression (card#12987: the floor behind the doors is that floor).
+ * expression: the floor behind the doors is that floor.
  */
 
 import { LOOP_FPS } from './animation-set.js';
 import { CAB_HOLD_MS } from './ride-arrival.js';
 
-/** The cab's last stop (§ 4.5, Q2): the lobby, which has no floor key — its `href` is the page's own lobby link's. */
+/** The cab's last stop (§ 4.5): the lobby, which has no floor key — its `href` is the page's own lobby link's. */
 export const LOBBY_STOP = 'Lobby';
 
 /**
- * § 12's *Ride door motion* (card#12038): how long each of the ride's door motions takes, ms — the floor's leaves
+ * § 12's *Ride door motion*: how long each of the ride's door motions takes, ms — the floor's leaves
  * opening, the cab's closing on entry and opening on the choice, and the closing on a stay and on arrival. The ride's
  * OWN figure, not the walks' *Elevator leaves* frames: the ride's leaf motion is § 6.3's exception for the viewer's
  * own ride, which is not claim-bearing, so it is bound by no loop rate and moves continuously (the painter's
@@ -164,7 +164,7 @@ export class Ride {
     }
 
     /**
-     * `chosen`'s timer: the cab's doors are open. The current stop is a stay (Q1); any other stop is the ride's
+     * `chosen`'s timer: the cab's doors are open. The current stop is a stay; any other stop is the ride's
      * navigation, to the stop's own `href` — the plaque's for a floor (§ 4.4's route, never one built from a name),
      * the page's own lobby link for the lobby — with `#ride`, the one parameter the destination reads (§ 4.5).
      *
@@ -219,12 +219,12 @@ export class Ride {
     }
 
     /**
-     * THE BROWSER CLOSED THE CAB (card#11795 M5-1): a second Escape with no user activation between is not
-     * cancelable, and the dialog closes whatever its handler does. In `entering` the ride ends — the elevator
-     * answers the next press; in `chosen` and `leaving` the choice has committed the ride, so it proceeds and
-     * the cab is recorded closed, which the departing page's `pageswap` rule reads (`skipUnlessCabLeaving`): the
-     * snapshot would be the bare page, not the cab. `null` in every other phase — in `inside` the Escape is
-     * the stay (`escape()`), and there is no cab dialog in `staying`'s fade or on arrival.
+     * THE BROWSER CLOSED THE CAB: a second Escape with no user activation between is not cancelable, and the dialog
+     * closes whatever its handler does. In `entering` the ride ends — the elevator answers the next press; in `chosen`
+     * and `leaving` the choice has committed the ride, so it proceeds and the cab is recorded closed, which the
+     * departing page's `pageswap` rule reads (`skipUnlessCabLeaving`): the snapshot would be the bare page, not the
+     * cab. `null` in every other phase — in `inside` the Escape is the stay (`escape()`), and there is no cab dialog
+     * in `staying`'s fade or on arrival.
      */
     cabClosed() {
         const phase = this.#ride?.phase ?? null;
@@ -246,7 +246,7 @@ export class Ride {
 
     /**
      * Escape in the cab — the dialog's `cancel`, whose `cancelable` says whether the browser will close the
-     * dialog anyway: `inside`, the stay (`choose()` of the current stop, Q1); in any other phase the first
+     * dialog anyway: `inside`, the stay (`choose()` of the current stop); in any other phase the first
      * Escape is held (the page prevents its default), and one that cannot be held is the browser closing
      * the cab (`cabClosed()`).
      */
@@ -356,7 +356,7 @@ export class Ride {
      * `beyond`, the view behind the cab's doors: the stop they open on, `office` for a floor and `lobby` for the
      * lobby (§ 4.5). Before the choice that stop is the page's own; from `chosen` on, the chosen one. `stop` is that
      * stop itself — the floor's key, `null` for the lobby — from the same expression, so the screen resolves the floor
-     * behind the doors (`floor/door-view.js`) from the stop `beyond` names and never from the page (card#12987).
+     * behind the doors (`floor/door-view.js`) from the stop `beyond` names and never from the page.
      */
     sceneRide(now) {
         const ride = this.#ride;

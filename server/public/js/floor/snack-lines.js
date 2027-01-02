@@ -1,10 +1,6 @@
 /**
- * card#12785 — THE FOOD THOUGHTS (FLOOR.md § 6.6 item 4, § 12's *Snack lines*): what a BUSY walker thinks on its way to
- * the snack corner, in the thought bubble it carries. The operator's request of 2026-11-02, verbatim on the card: *"If
- * they go when busy, their thought bubble should have a witty comment relating to food"*, and the operator's ruling the
- * same day on the seat's draft (card#12785's comment 15002): *"Your thought bubbles texts are better than mine. Remove #1
- * and #2 thoughts and replace with your own. Generate more so that there are a total of 50 to randomly choose from"*.
- * The lines are that comment's list, verbatim and in its order.
+ * THE FOOD THOUGHTS (FLOOR.md § 6.6 item 4, § 12's *Snack lines*): what a BUSY walker thinks on its way to
+ * the snack corner, in the thought bubble it carries.
  *
  * ⛔ THIS IS THE ONE HOME OF THE LINES. The scene picks one per break by the break's own seeded draw
  * (`trips.js`'s `snackBreak()`, `draw(key, 'snack-line:' + start) mod` this list's length), so every viewer and every

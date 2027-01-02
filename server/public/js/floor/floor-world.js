@@ -1,9 +1,8 @@
 /**
  * THE FLOOR AS A WORLD — the scene (`floor/scene.js`'s `buildScene()`, the one decision about what stands where) lifted
- * into the stage-1 world: boxes, placed pieces, placed characters, label anchors, and the timelines of what moves off a
- * walker (the leaves, the birds), in world units. Pure, frozen, no DOM
- * and no Three — the 3-D floor's renderer (`floor3d/`, slice 4) draws it and decides nothing.
- * `docs/design/plan-13033-stage2-3d-floor.md` § 3.1 (card#13033 stage 2 slice 2); `docs/design/FLOOR.md` § 11's AT-D3-38.
+ * into world units: boxes, placed pieces, placed characters, label anchors, and the timelines of what moves off a
+ * walker (the leaves, the birds). Pure, frozen, no DOM and no Three — the 3-D floor's renderer (`floor3d/`) draws it and
+ * decides nothing. `docs/design/plan-13033-stage2-3d-floor.md` § 3.1; `docs/design/FLOOR.md` § 11's AT-D3-38.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ONE WORLD (§ 12's *Building view unit*): a world unit is `UNIT` scene px, `y` is up, and a floor is a
@@ -28,12 +27,11 @@
  * every walker the scene's effect with its legs. The heights are the door view's centimetres (`floor/door-view.js`) over
  * its `SCALE` and `UNIT`, so the floor through the cab's doors and the floor in 3-D agree with no new constant.
  *
- * ⛔ WHICH WAY A DESK FACES (plan § 3.4, the operator's ruling of 2026-10-06 and answer Q4 of 2026-11-11): the sitter is
- * on the BAND side of the desk — behind it as the 2-D viewer sees it, facing `+z` — the drawers face the sitter, the
- * monitor faces its sitter and an intern's laptop its intern. A sitter's line is half the slab's depth behind the slab's
- * back edge (no figure in the scene places a chair in plan); it sits there on its chair's seat, `SEAT_Y_U` up, and its
- * chair (`chair`, `chairAt()`) stands with its front on that line until a body drawn on it refits it
- * (`floor3d/seat-fit.js`).
+ * ⛔ WHICH WAY A DESK FACES (plan § 3.4): the sitter is on the BAND side of the desk — behind it as the 2-D viewer sees it,
+ * facing `+z` — the drawers face the sitter, the monitor faces its sitter and an intern's laptop its intern. A sitter's
+ * line is half the slab's depth behind the slab's back edge (no figure in the scene places a chair in plan); it sits there
+ * on its chair's seat, `SEAT_Y_U` up, and its chair (`chair`, `chairAt()`) stands with its front on that line until a body
+ * drawn on it refits it (`floor3d/seat-fit.js`).
  *
  * ⛔ WHICH WAY AN INTERN's SEAT FACES IS ITS DESK's DECLARATION (plan § 15.7): the scene's desk carries `seat_facing`
  * (`desk-layout.js`'s `SEAT_FACING`), the step in plan from a seat to the floor in front of it. Each couch and each intern
@@ -47,7 +45,7 @@
  * and one the scene read none for stands behind its foot line, its front on it. Its `anchor` names the face on `at`, and
  * its `plan` the box its body is fitted inside — its obstacle rect reaching to the wall's face — so a model deeper than
  * its tile allows, once turned, shrinks in plan rather than standing in a lane or in its neighbour. The snack tables and
- * the restroom door carry no reading and stand centred on their foot line as they always have; obstacles and routes
+ * the restroom door carry no reading and stand centred on their foot line; obstacles and routes
  * read the rects, which rule W leaves alone.
  *
  * `tests/Feature/Floor/floor-world-probe.mjs` drives it over the harness's scenes (`TheFloorIsTheScenesThirdRendererTest`).
@@ -358,8 +356,8 @@ export function anchorPoint(slab, anchor, right) {
 
 /**
  * WHERE A WALKER IS `tMs` into its effect — `route.js`'s `pointAt()` lifted onto the slab — with where it is drawn
- * (`floor`, `cab` or `inside`), or `null` for an effect with no legs. An intern on its seat's STEP (card#13033: the
- * router's straight step between its stool's foot and its front cell along the seat's facing, `route()`) is `step` — it
+ * (`floor`, `cab` or `inside`), or `null` for an effect with no legs. An intern on its seat's STEP (the router's straight
+ * step between its stool's foot and its front cell along the seat's facing, `route()`) is `step` — it
  * faces the front as it gets on or off — and is lifted as it crosses its couch: from the floor at the footprint's front
  * edge to its seat's height at its foot, in proportion to the way between along the facing, so it rises onto the cushion
  * as it steps back and comes down as it steps off, and stands at the seat's height where it is then drawn seated.
@@ -612,10 +610,9 @@ export function floorWorld(scene) {
         // The desk's labels in their one order — name, status, chip, facts, bubble (plan § 3.9), then the desk's props.
         const label = (kind, el, fields) => labels.push(Object.freeze({ key: d.key, kind, anchor: anchor3d(el, d), ...fields }));
         // The sitter's own words — what its screen shows and its bubble — stand beside it, on the viewer's right, clear of
-        // the body (the operator's ruling of 2026-11-19: they stood in front of the sitter, covering it): at the sitter's
-        // depth and centre line, a line above the monitor's top, reaching the character's half-width — the frame the 3-D
-        // body is drawn inside — the status hanging from that point and the bubble standing on it (`PIN`). At a
-        // desk that draws no body they start on the seat's line.
+        // the body, which they would cover from in front: at the sitter's depth and centre line, a line above the monitor's
+        // top, reaching the character's half-width — the frame the 3-D body is drawn inside — the status hanging from that
+        // point and the bubble standing on it (`PIN`). At a desk that draws no body they start on the seat's line.
         const reach = character === undefined ? 0 : character.w / 2;
         const beside = (pin) => Object.freeze({
             x: d.anchor_x,
@@ -633,7 +630,7 @@ export function floorWorld(scene) {
         }
 
         if (monitor !== undefined) {
-            // The screen's strings (the operator's Q4 answer): what the monitor shows.
+            // The screen's strings: what the monitor shows.
             labels.push(Object.freeze({
                 key: d.key,
                 kind: 'status',
@@ -801,7 +798,7 @@ export function floorWorld(scene) {
     });
     // Rule W: a piece the scene read a wall for (`against`) stands with its back on that wall's face, turned to face the
     // room; one it read none for stands behind its foot line, its front on it; a piece the rule leaves out (no `against`
-    // on its entry) stands centred on its foot line, as it always has. `plan` is the box, across and deep in the piece's
+    // on its entry) stands centred on its foot line. `plan` is the box, across and deep in the piece's
     // own frame (units), its body is fitted inside: its obstacle rect, reaching to the wall's face — a side piece along
     // its tile's foot strip, `min(w, h)` long.
     const standing = (s) => {

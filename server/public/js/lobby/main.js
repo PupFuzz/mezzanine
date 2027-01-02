@@ -11,7 +11,7 @@
  * (`LobbyPageWiringTest`); the room's paint and the directory's are `building-paint.js`'s and `directory.js`'s, which
  * probes drive on a stand-in DOM.
  *
- * ⛔ THE LOBBY RUNS THE CLIENT PROTOCOL (card#7341 step 9). `wire/live-page.js` constructs it with its scheduler — the
+ * ⛔ THE LOBBY RUNS THE CLIENT PROTOCOL. `wire/live-page.js` constructs it with its scheduler — the
  * floor page's own construction, shared — so this page opens the stream, reads the snapshot through the protocol and
  * renders the population the protocol holds. § 4.1's discrepancy trigger is the protocol's alone.
  *
@@ -39,16 +39,16 @@
  * wheel, the drag, the pinch, the keys, the zoom buttons and *Fit the lobby* are the floor page's own wires
  * (`wire/camera-gestures.js`, `wire/camera-keys.js`, `wire/camera-view.js`).
  *
- * ⭐ THE ELEVATOR RIDES AS THE FLOOR's DOES (§ 4.5, card#12113). The drawn elevator is a control in the room
- * (`building-paint.js`), and its press is the screen's `ride()`; everything after it — each phase's entry, the ride's
- * one timer, the cab dialog (`#lobby-cab`, `partials/ride-cab.blade.php` under the `lobby` prefix), a stop's press,
- * the cab's Escape, and the departing page's one `pageswap` rule — is `wire/ride-page.js`'s, which the floor wires with
- * its own dialog. This file hands it the screen, its paint, `floor/cab-paint.js`'s `paintCab()`, the drawn elevator
- * and the last painted frame's ride, and calls its `perform()` last in every paint. The cab and the room's cab are in
- * the house theme's elevator palette once `loadHousePalette()` answers. A press's fetches for the floor behind the cab's
- * doors (card#12987) each ask for a render as they land, so the cab repaints on the floor's arrival. The arrival is the layout head script's: the
- * screen is told before its first render, and the hold ends on the first frame that drew the room — `revealed()` is
- * called there and nowhere else.
+ * ⭐ THE ELEVATOR RIDES AS THE FLOOR's DOES (§ 4.5). The drawn elevator is a control in the room (`building-paint.js`),
+ * and its press is the screen's `ride()`; everything after it — each phase's entry, the ride's one timer, the cab dialog
+ * (`#lobby-cab`, `partials/ride-cab.blade.php` under the `lobby` prefix), a stop's press, the cab's Escape, and the
+ * departing page's one `pageswap` rule — is `wire/ride-page.js`'s, which the floor wires with its own dialog. This file
+ * hands it the screen, its paint, `floor/cab-paint.js`'s `paintCab()`, the drawn elevator and the last painted frame's
+ * ride, and calls its `perform()` last in every paint. The cab and the room's cab are in the house theme's elevator
+ * palette once `loadHousePalette()` answers. A press's fetches for the floor behind the cab's doors each ask for a render
+ * as they land, so the cab repaints on the floor's arrival. The arrival is the layout head script's: the screen is told
+ * before its first render, and the hold ends on the first frame that drew the room — `revealed()` is called there and
+ * nowhere else.
  */
 
 import { livePage } from '../wire/live-page.js';
@@ -118,11 +118,12 @@ const dock = dockingEntry(window, document, { building, layer, line: el('lobby-l
  * camera frames the room at.
  *
  * ⛔ WHILE THE ROOM IS NOT DRAWN THE SURFACE HAS NO SIZE OF ITS OWN, so it is measured under the drawn style and put
- * back (card#12319). Un-drawn, `#lobby-building` holds only the empty camera's layer, and `surfaceStyle(null)` gives it no height, so it measures ZERO high in every browser at every
- * window size; and `wire/camera.js` rightly refuses a surface with no area. Read as it stood, the page's first read —
- * the screen's camera, before any snapshot — threw, and the lobby never opened its stream. Both writes are in this
- * one synchronous call, so no frame is ever painted with the drawn style on an un-drawn page; `surfaceStyle()` sets
- * every member either way, so the put-back is exactly `paintScene()`'s un-drawn style.
+ * back. Un-drawn, `#lobby-building` holds only the empty camera's layer, and `surfaceStyle(null)` gives it no height, so
+ * it measures ZERO high in every browser at every window size; and `wire/camera.js` rightly refuses a surface with no
+ * area. Read as it stands, the page's first read — the screen's camera, before any snapshot — would throw, and the lobby
+ * would never open its stream. Both writes are in this one synchronous call, so no frame is ever painted with the drawn
+ * style on an un-drawn page; `surfaceStyle()` sets every member either way, so the put-back is exactly `paintScene()`'s
+ * un-drawn style.
  */
 function surface() {
     const drawn = layer.hasAttribute('data-drawn');
@@ -154,15 +155,15 @@ function unscroll() {
 
 /**
  * The room's zoom buttons — handed to `wire/camera-keys.js` to wire — its framing control, *Fit the lobby*, and the
- * gesture hint under the drawing: all four offered by `offerKeys()` on every camera shown (card#7343 c7692).
+ * gesture hint under the drawing: all four offered by `offerKeys()` on every camera shown.
  */
 const zoomButtons = { zoomIn: el('lobby-zoom-in'), zoomOut: el('lobby-zoom-out'), fit: el('lobby-fit'), hint: el('lobby-hint') };
 
 /**
  * THE PAGE's ONE CAMERA HOOK: one camera on the room — `wire/camera.js`'s `view` as the layer's CSS transform — and the
  * building line's counter-scale from that SAME camera (`showDirectory()`), on EVERY camera this function shows. Nothing
- * framed is no transform at all: the placeholders as they flow. The camera is offered only while it frames something
- * (card#7343 r4b): the keys, the zoom buttons, *Fit the lobby* and the drawing's tab stop are `offerKeys()`'s, from the
+ * framed is no transform at all: the placeholders as they flow. The camera is offered only while it frames something: the
+ * keys, the zoom buttons, *Fit the lobby* and the drawing's tab stop are `offerKeys()`'s, from the
  * screen's camera, never a glide's step towards it.
  */
 function view(camera) {
@@ -390,8 +391,8 @@ function paint(frame) {
 }
 
 /**
- * THE ELEVATOR's CAB (§ 4.5) — the page's `#lobby-cab` dialog, wired to the screen's ride by the module both pages
- * share (card#12113: one ride, one cab). The drawing is `cab-paint.js`'s `paintCab()`, from the frame's `scene.ride`.
+ * THE ELEVATOR's CAB (§ 4.5) — the page's `#lobby-cab` dialog, wired to the screen's ride by the module both pages share
+ * (one ride, one cab). The drawing is `cab-paint.js`'s `paintCab()`, from the frame's `scene.ride`.
  */
 const cab = ridePage({
     prefix: 'lobby',
@@ -407,7 +408,7 @@ const cab = ridePage({
 const WAITING = ['lobby-counts', 'lobby-stamp', 'lobby-feed', 'lobby-resyncs', 'lobby-totals', 'lobby-store', 'lobby-derivation', 'lobby-sweep', 'lobby-stats', 'lobby-ingest'];
 
 /**
- * ⛔ A LOBBY THAT CANNOT START SAYS SO, AND NEVER WAITS (card#12319). The screen — its camera included — is built
+ * ⛔ A LOBBY THAT CANNOT START SAYS SO, AND NEVER WAITS. The screen — its camera included — is built
  * before the stream is opened, so a throw there leaves no stream and no render, and every placeholder would say
  * *waiting for the fleet snapshot* for as long as the page is open. The statement at the top of the page and the directory
  * say instead that the lobby could not start, and why (`lobby-model.js`'s `startFailure()`); the error is re-thrown, so
@@ -434,7 +435,7 @@ try {
         reduce: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         lobby_href: el('lobby').dataset.lobbyHref,
         timers,
-        // card#12987: a ride's press-time fetch for the view behind the cab's doors asks for a render as it lands.
+        // A ride's press-time fetch for the view behind the cab's doors asks for a render as it lands.
         wake: requestRender,
     });
 } catch (error) {
@@ -458,7 +459,7 @@ const wall = wallOf({
 // The room's drawing stands first in the camera's layer, under the boards' boxes.
 layer.prepend(room.art);
 
-// § 4.5 (card#12039): the cab's drawing, its button popup and the room's cab in the house theme's elevator palette.
+// § 4.5: the cab's drawing, its button popup and the room's cab in the house theme's elevator palette.
 loadHousePalette().then((palette) => {
     cabTheme(cab.dialog, palette);
     themeRoomCab(room.cab, palette);
@@ -504,9 +505,8 @@ function fitRoom() {
 el('lobby-fit').addEventListener('click', fitRoom);
 
 // A plain wheel or a trackpad's two-finger scroll pans; a Ctrl+wheel or a trackpad's pinch zooms about the cursor; one
-// finger or the primary button drags to pan, and two fingers pinch to zoom about their midpoint (§ 4.5, the operator's
-// ruling of 2026-10-01 on card#11045) — the floor's wires, each leaving its event to the browser while the camera
-// frames nothing.
+// finger or the primary button drags to pan, and two fingers pinch to zoom about their midpoint (§ 4.5) — the floor's
+// wires, each leaving its event to the browser while the camera frames nothing.
 cameraGestures(building, { pan: screen.pan, zoom: screen.zoom, pinch: screen.pinch, drag: screen.drag, camera: screen.camera }, show);
 cameraKeys(building, zoomButtons, { zoomStep: screen.zoomStep, drag: screen.drag, camera: screen.camera }, show);
 // Focus can scroll the clipping surface; the camera alone moves the view (`unscroll()`).

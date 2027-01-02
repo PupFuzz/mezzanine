@@ -1,7 +1,7 @@
 // ── VENDORED — DO NOT EDIT ANYTHING BELOW THIS HEADER ─────────────────────────────────────────
 //
-// three.core.js — Three.js, the WebGL library the building view draws its stack with (card#13033;
-// docs/design/plan-13033-3d-view.md § 5).
+// three.core.js — Three.js, the WebGL library the building view draws its stack with
+// (docs/design/plan-13033-3d-view.md § 5).
 // The CORE: `./three.module.js` imports and re-exports it; a page imports that file,
 // never this one.
 // Vendored, unminified, so the page loads it from this server by relative path: no CDN and no

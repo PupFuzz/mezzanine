@@ -1,9 +1,9 @@
 /**
- * THE LOBBY ROOM's PAINT — `docs/design/FLOOR.md` § 4.1's room and its elevator (card#12113). `building-scene.js`'s
+ * THE LOBBY ROOM's PAINT — `docs/design/FLOOR.md` § 4.1's room and its elevator. `building-scene.js`'s
  * `roomArt()` and `windowArt()` are shapes deciding nothing about the DOM; `lobby/main.js` owns the drawing's place on
  * the page and wires it to the render loop. This module is the DOM operations between them — building the room's
- * drawing once, painting its window from A17's phase, and painting the elevator's leaves from the ride — extracted so a
- * node probe can drive them on a stand-in `document` (`Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest`,
+ * drawing once, painting its window from A17's phase, and painting the elevator's leaves from the ride — a module of its
+ * own, so a node probe can drive them on a stand-in `document` (`Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest`,
  * `Tests\Feature\Lobby\TheLobbysElevatorIsTheFloorsRideTest`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────

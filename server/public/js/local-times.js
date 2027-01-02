@@ -1,5 +1,5 @@
 /**
- * THE SERVER-RENDERED PAGES' HALF OF THE ONE CONVERTER (card#9446) — loaded by
+ * THE SERVER-RENDERED PAGES' HALF OF THE ONE CONVERTER — loaded by
  * `resources/views/layouts/app.blade.php` on every page.
  *
  * The server prints every instant as `<time datetime="…Z" data-utc>YYYY-MM-DD HH:MM:SS UTC</time>`

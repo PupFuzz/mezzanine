@@ -1,7 +1,6 @@
 /**
  * THE STATUS STRIP — `docs/design/FLOOR.md § 5.5`'s narration rows the floor carries, and § 4.2's
- * "persistent status strip carrying the same fleet indicators the lobby shows". Appendix B row 8,
- * card#7341 step 8.
+ * "persistent status strip carrying the same fleet indicators the lobby shows". Appendix B row 8.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ EVERY LINE HERE IS THE CLIENT TALKING ABOUT ITSELF (§ 2.1 row 7, § 5.5), and none of them may
@@ -18,7 +17,7 @@
  * the lobby shows", so this reads `lobby/lobby-model.js`'s `indicators()` over the `fleet{}` the
  * protocol holds, and the sweep, stats and ingest instants come out exactly as the lobby draws them —
  * labelled timestamps, which is what § 14 item 17 leaves both screens with until a wording is chosen.
- * The building's totals the floor's header carries (card#11045) are the lobby's `fleetTotals()` for the
+ * The building's totals the floor's header carries are the lobby's `fleetTotals()` for the
  * same reason, never a count of the desks this page holds.
  */
 
@@ -165,7 +164,7 @@ export function statusStrip(feed, fleet, options = {}) {
             ? `last message ${clockTime(feed.last_message?.server_time ?? null) ?? NOT_REPORTED}`
             : null,
         indicators: Object.freeze(indicators(fleet).map((row) => Object.freeze(row))),
-        // § 4.1 row 3 on the floor's header (card#11045): the building's `seats_total` / `seats_live`, the
+        // § 4.1 row 3 on the floor's header: the building's `seats_total` / `seats_live`, the
         // lobby's own words over the same `fleet{}` — read from the wire, never recounted (AT-D3-15).
         totals: fleetTotals(fleet),
         // § 9 F14 — `null` while every asset drawn has loaded, never an empty string.

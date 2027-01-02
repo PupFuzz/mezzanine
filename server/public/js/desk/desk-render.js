@@ -35,9 +35,9 @@
  *     is THIS file's is the § 7.3 TREATMENT: whether a lag, a `config_invalid` reporter, an
  *     unrecognised state or a desk with nobody at it permits the render's loop to run. The edge
  *     animations and the frames a loop is actually drawn at are the set's and a drawing layer's.
- *   · (Since Appendix B step 8, every one of § 7.6's six member sets is membership-tested here —
- *     `unrecognisedValues()` below — and a desk carrying any value outside its set is treated as
- *     not-current: its loop stops and the value is listed, raw, as unrecognised. AT-D3-11.)
+ *   · Every one of § 7.6's six member sets is membership-tested here — `unrecognisedValues()` below — and a desk
+ *     carrying any value outside its set is treated as not-current: its loop stops and the value is listed, raw, as
+ *     unrecognised (AT-D3-11).
  *   · The DRILL-DOWN's fidelity — the uncapped intern list, the transport, derivation and
  *     reporter blocks, the session — which is `drilldown/drilldown-model.js`'s (Appendix B step 10).
  *     The panel's header draws this file's label line and currency label rather than a copy of them
@@ -241,14 +241,14 @@ function lagLine(seat, stamp) {
  * ⛔ THE COUNT IS `subagents_open`, NEVER THE ARRAY'S LENGTH, and an empty array is NO stools —
  * not a stool count of zero (AT-D3-14: "the side table shows no stools rather than zero stools").
  *
- * ⛔ EACH STOOL STANDS AT ITS INTERN's KEPT SLOT (§ 6.2's *Interns ride the elevator too*, item 13; card#12450), the
+ * ⛔ EACH STOOL STANDS AT ITS INTERN's KEPT SLOT (§ 6.2's *Interns ride the elevator too*, item 13), the
  * map `desk/desk-floor.js` holds across deltas and hands in as `slots` — never its index in the newest-first array,
  * which a gain would shift. A caller holding no map (the drill-down's panel) gets the map a fresh replace delivers
  * (`rebuildSlots()`), the same assignment a reload draws. `seats` is the highest held slot plus one, so a hole a
  * departure left is an empty seat between interns.
  *
- * `activity` is the intern's own `subagents[].activity_state` (§ 8's *Working and idle interns*, card#12451): `working`
- * draws its laptop, `idle` none. `species` is its own `subagents[].species`, the body it is drawn in (card#13258).
+ * `activity` is the intern's own `subagents[].activity_state` (§ 8's *Working and idle interns*): `working`
+ * draws its laptop, `idle` none. `species` is its own `subagents[].species`, the body it is drawn in.
  */
 function sideTable(seat, slots = null) {
     const subagents = Array.isArray(seat.subagents) ? seat.subagents : [];
@@ -259,7 +259,7 @@ function sideTable(seat, slots = null) {
             call_id: s.call_id ?? null,
             slot: held.get(s.call_id),
             activity: s.activity_state ?? null,
-            // card#13258: the intern's own body, D2's delivered `subagents[].species`; `null` where the wire carries none,
+            // The intern's own body, D2's delivered `subagents[].species`; `null` where the wire carries none,
             // which the floor draws as § 9 F14's placeholder and never as another body.
             species: s.species ?? null,
             // § 5.6: **untitled**, never an invented title and never the type standing in for one.
@@ -424,7 +424,7 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
     return {
         install_id: seat.install_id,
         seat_id: seat.seat_id,
-        // card#12443 (D2 § 6.13): the body D2 allocated this seat — the character tree draws exactly it, and its
+        // D2 § 6.13: the body D2 allocated this seat — the character tree draws exactly it, and its
         // interns never wear it. D2 never sends a seat without it (`NOT NULL`, backfilled); an object that lacks it
         // carries `null`, which the painter draws as § 9 F14's placeholder and never as the key's own body.
         species: seat.character?.species ?? null,
@@ -448,7 +448,7 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
         currency_label: currency,
         desk_currency: currency === null ? null : deskCurrency(seat),
         dark,
-        // § 7.4: non-null exactly while the badge is up — the layout fades the desk's art on it (card#12346).
+        // § 7.4: non-null exactly while the badge is up — the layout fades the desk's art on it.
         lag: lagged
             ? { line: lagLine(seat, facts.derivation_stamp ?? null), glance: pictureLagLine(seat.derivation?.fold_lag_ms) }
             : null,
@@ -484,11 +484,11 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
         bubble: character ? taskBubble(seat) : null,
         held,
         interns_held: internsHeld('A23', ['working'], table, internsMove, options.reduce === true),
-        // § 6.2 A25 (card#12749, card#12785): the snack break's two halves — the seat's, held by its own `idle` or
-        // `working` (`SNACK_HELD`), and its interns'.
+        // § 6.2 A25: the snack break's two halves — the seat's, held by its own `idle` or `working` (`SNACK_HELD`),
+        // and its interns'.
         snack_held: character && SNACK_HELD.includes(state) ? heldRendering('A25', permitted, options.reduce === true) : null,
         snack_interns_held: internsHeld('A25', SNACK_HELD, table, internsMove, options.reduce === true),
-        // § 6.2 A26 (card#12786): the restroom break's two halves, held by the same values (`SNACK_HELD`).
+        // § 6.2 A26: the restroom break's two halves, held by the same values (`SNACK_HELD`).
         restroom_held: character && SNACK_HELD.includes(state) ? heldRendering('A26', permitted, options.reduce === true) : null,
         restroom_interns_held: internsHeld('A26', SNACK_HELD, table, internsMove, options.reduce === true),
     };
@@ -498,13 +498,12 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
  * The INTERNS' HALF of a held rendering, `id`: held while an intern the desk draws reads a
  * `subagents[].activity_state` in `states`, `null` while none does, whatever the seat's own state, since the field is
  * the intern's. An element with no `activity_state`, or an unrecognised one, holds nothing. The rows:
- *  · § 6.2 A23 `intern-type` (card#12448, card#12451) while one is `working` (FLOOR.md § 8's *Working and idle
- *    interns*). The driving fact is the reporter's word on the intern (D1 § 6.15): a working intern types at its laptop,
- *    an idle one sits still with no laptop, and a reporter that never says either leaves every open dispatch `working`
+ *  · § 6.2 A23 `intern-type` while one is `working` (FLOOR.md § 8's *Working and idle interns*). The driving fact is the
+ *    reporter's word on the intern (D1 § 6.15): a working intern types at its laptop, an idle one sits still with no
+ *    laptop, and a reporter that never says either leaves every open dispatch `working`
  *    (D2 § 8.2.1).
- *  · § 6.2 A25 `snack` (card#12749, card#12785; FLOOR.md § 6.6 item 1) and A26 `restroom` (card#12786, § 6.7 item 1)
- *    while one is in `SNACK_HELD` — `idle` or `working` (the operator's ruling of 2026-11-02, *"5. Yes, it goes"*, and
- *    its widening the same day to busy subagents).
+ *  · § 6.2 A25 `snack` (FLOOR.md § 6.6 item 1) and A26 `restroom` (§ 6.7 item 1)
+ *    while one is in `SNACK_HELD` — `idle` or `working`.
  *
  * Whether it draws MOTION is the desk's treatment verdict, `permitted` — no lag, no `config_invalid`, no unrecognised
  * value, the floor not stilled — on a desk that draws its character: the facts of a dark desk (`stale`, `offline`) are as

@@ -1,9 +1,9 @@
 /**
  * THE MESSAGE BIRD and THE BIRD PORTAL — the drawing of § 6.2's coordination edges (A19's traveller, A20's
  * ring) and of the birdhouse every floor's back wall carries, as plain shape lists the painter turns into
- * SVG (card#12241's art specification, the operator's choices of 2026-10-23: *"I choose the bird carrying the
- * envelope"*; the singing bird and one ring of notes; *"the birdhouse on a bracket … to the right of the
- * clock"*) — and the birdhouse's canvas form, which the 3-D floor's back wall is painted with.
+ * SVG (the bird carries an envelope to one desk, or sings in one ring of notes to all; the birdhouse stands on a
+ * bracket to the right of the clock) — and the birdhouse's canvas form, which the 3-D floor's back wall is painted
+ * with.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THIS FILE DRAWS AND DECIDES NOTHING. Which edge fires, from which desk to which, and for how many frames
@@ -20,7 +20,7 @@
 
 import { skyPaint } from './floor-layout.js';
 
-/** card#12241's palette, in the specification's own table order. */
+/** The drawing's palette. */
 export const PALETTE = Object.freeze({
     bird_body: '#6f9ac8',
     bird_outline: '#263d5e',
@@ -42,11 +42,11 @@ export const PALETTE = Object.freeze({
 
 const P = PALETTE;
 
-/** The bird drawn this many px above the point of its flight (the art specification's item 3). */
+/** The bird drawn this many px above the point of its flight. */
 export const BIRD_LIFT = 14;
 
 /**
- * card#12445: how small the portal bird is drawn as it vanishes into the birdhouse's hole, at the end of its hop in
+ * How small the portal bird is drawn as it vanishes into the birdhouse's hole, at the end of its hop in
  * (and the start of its hop out) — drawing only: the 2-D sheet's `hop` keyframes scale to it, the hop's path ends
  * where, at this size, the bird's body is centred on the hole, and the 3-D floor's bird shrinks to it the same way.
  */
@@ -109,11 +109,11 @@ export function legShapes() {
     ];
 }
 
-/** Where a STANDING bird's feet are, in its own coordinates (`standingLegShapes()`): card#12445's perched portal bird. */
+/** Where a STANDING bird's feet are, in its own coordinates (`standingLegShapes()`): the perched portal bird's. */
 export const FOOT_Y = 11;
 
 /**
- * card#12445: the legs of a bird standing on the birdhouse's perch — longer than in flight, so they show under the
+ * The legs of a bird standing on the birdhouse's perch — longer than in flight, so they show under the
  * body's rim, each with a toe forward, ending at `FOOT_Y`.
  */
 export function standingLegShapes() {
@@ -123,7 +123,7 @@ export function standingLegShapes() {
 }
 
 /**
- * card#12445: the point of a bird's flight at which it STANDS on the birdhouse's peg perch — its standing feet
+ * The point of a bird's flight at which it STANDS on the birdhouse's peg perch — its standing feet
  * (`FOOT_Y`, the bird drawn `BIRD_LIFT` px above its flight's point) on the peg's tip, the end nearest the viewer.
  * The portal bird lands here going out and stands here coming in (`floor/scene.js`'s `travel()`).
  *
@@ -143,7 +143,7 @@ function note() {
 
 /**
  * The broadcast's ring — a dotted circle of `radius` with sixteen notes on it — centred on the origin.
- * The painter scales the group from 0 to 1 over the ring's reach frames, as the ring always was.
+ * The painter scales the group from 0 to 1 over the ring's reach frames.
  */
 export function ringShapes(radius) {
     const shapes = [['circle', { cx: 0, cy: 0, r: radius, fill: 'none', stroke: P.notes, 'stroke-width': 2, 'stroke-dasharray': '2 6' }]];

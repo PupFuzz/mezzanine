@@ -1,9 +1,8 @@
 /**
  * The coordination layer's render model — `docs/design/FLOOR.md § 5.7`, as pure functions over the
- * `coord.round` messages of D2 § 8.3.3. Since the operator's ruling of 2026-10-23 (card#12239) every
- * coordination render is an EDGE fired by one post on arrival — A19's traveller, A20's ring and A22's
- * portal bird — and nothing is held: no thread, no line, no bead, no label (`coord.thread` is not
- * published, and A18 and A21 are retired rows of § 6.2).
+ * `coord.round` messages of D2 § 8.3.3. Every coordination render is an EDGE fired by one post on
+ * arrival — A19's traveller, A20's ring and A22's portal bird — and nothing is held: no thread, no
+ * line, no bead, no label (`coord.thread` is not published, and § 6.2 has no live A18 or A21).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ NO DOM AND NO SOCKET IN THIS FILE: every FACT the floor draws from a post is decided here and
@@ -18,9 +17,9 @@
  *      A name that does not resolve anchors nothing, is REPORTED (`unresolvedEnds()`, the client's
  *      event-log line) and does not suppress the rest of the post.
  *   2. NULL AND EMPTY ARE DIFFERENT ANSWERS on `targets`: `[]` is *this post reached nobody*, `null`
- *      is *the fan-out is not resolved here* — on every broadcast, by design (card#12239 r5).
+ *      is *the fan-out is not resolved here* — on every broadcast, by design.
  *   3. A BROADCAST IS THE RING ALONE: a post whose `to` carries `all` fires A20 and no traveller and
- *      no portal departure (the operator, card#12239 round 4).
+ *      no portal departure.
  */
 
 import { COORD_ROUND_MESSAGE } from './coord-members.js';
@@ -55,8 +54,7 @@ export const UNRESOLVED = 'unresolved';
  *
  * ⛔ THERE IS NO ELSE BRANCH. Not `seat_id = name`, not the first seat on the floor, not a
  * prefix match. D2 § 8.3.3: "equality between an agent name and a `seat_id` is a coincidence
- * this plane cannot check", and card#7957 exists to stop an unvalidated join becoming a
- * ratified one by being written here.
+ * this plane cannot check", and a guess written here would pass for a join somebody validated.
  */
 export function resolve(name, join, meta = EMPTY_META) {
     const agent = typeof name === 'string' ? name : String(name);
@@ -192,8 +190,7 @@ export function unresolvedEnds(round) {
  * `options.install_id` is the room. ⛔ A post whose `install_id` is not this room's, or whose `scope`
  * is not `room`, is not this room's and is counted `off_floor`, never drawn: a room-scope post
  * animates in the room its binding names and in no other (§ 5.7 property 3), and a fleet-scope post is
- * `fleetModel()`'s. The scope was `install` until card#13117, which renamed it with the server in one
- * deploy (the feed is browser-only, D2 § 8.1 row 2). A post repeated in the list is drawn once (`post_ref` is a post's identity).
+ * `fleetModel()`'s. A post repeated in the list is drawn once (`post_ref` is a post's identity).
  *
  * @param {list<object>} messages the feed's envelopes, in arrival order
  * @param {{install_id: string|null, join: object|null, reasons: object, checks: object}} options `join` `null` with no join:
@@ -240,20 +237,20 @@ export function coordModel(messages, options) {
     });
 }
 
-/** D2 § 8.3.3's two `scope` values (card#12239; `room` was `install` until card#13117). */
+/** D2 § 8.3.3's two `scope` values. */
 export const ROOM_SCOPE = 'room';
 
 export const FLEET_SCOPE = 'fleet';
 
 /**
- * The FLEET-scope posts of D2 § 8.3.3, rendered for ONE floor (card#12239; COORD-STORE.md § 6.1, D3 § 5.7
+ * The FLEET-scope posts of D2 § 8.3.3, rendered for ONE floor (COORD-STORE.md § 6.1, D3 § 5.7
  * property 3). Every name joins through the fleet arm — `floor/coord-join.js`'s `buildFleetJoin()`, whose
  * map is name → `keyOf()` key — and each resolved end is then a desk ON THIS FLOOR (its key is in
  * `options.here`) or a desk on another floor of the building. An end with no desk anchors nothing.
  *
- * Per post, the rules the operator ruled and nothing else:
+ * Per post, these rules and nothing else:
  *   - A20 when `to` carries `all` and the origin is a desk here — the ring, and nothing else: no traveller
- *     and no portal departure (r3 MINOR-2, settled by the operator);
+ *     and no portal departure;
  *   - otherwise A19 when the origin is a desk here, once per destination desk here;
  *   - D3 § 6.2's A22, the portal bird, when BOTH ends resolve and one is on another floor:
  *     `portal.departure` for an origin here with a destination elsewhere (once per post),

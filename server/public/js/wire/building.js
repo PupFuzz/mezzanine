@@ -1,8 +1,7 @@
 /**
  * The building surface's client — `docs/design/FLEET-STATE.md § 8.7`'s two endpoints, as every screen
  * reads them: the LAYOUT (`GET /api/building`) and each room's MAP
- * (`GET /api/building/rooms/{install_id}/map`), held by version. `docs/design/FLOOR.md` Appendix B
- * row 13, card#9208 build slice 3.
+ * (`GET /api/building/rooms/{install_id}/map`), held by version. `docs/design/FLOOR.md` Appendix B row 13.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ AN AUTHORED DOCUMENT IS FETCHED WHOLE AND BY VERSION, AND A MESSAGE ONLY SAYS ONE CHANGED
@@ -20,12 +19,11 @@
  * fetch, what to reuse, what a failure leaves — is driven under `node` against a scripted `fetch`
  * (`tests/Feature/Lobby/lobby-probe.mjs`) over bodies the real routes served.
  *
- * ⚠ WHO CALLS WHAT. The lobby screen (`lobby/lobby-screen.js`, Appendix B step 9) fetches the layout
- * once the client protocol's snapshot has applied, and applies `building.layout` off its own stream.
- * `enterRooms()` and both message applies are called by the floor screen (`floor/floor-screen.js`,
- * Appendix B step 7), which the floor page (`floor/main.js`, step 8) runs over the client protocol's
- * stream. They are exercised by `Tests\Feature\Building\TheClientHoldsRoomMapsByVersionTest`, the
- * lobby suite and the floor suite.
+ * ⚠ WHO CALLS WHAT. The lobby screen (`lobby/lobby-screen.js`) fetches the layout once the client protocol's
+ * snapshot has applied, and applies `building.layout` off its own stream.
+ * `enterRooms()` and both message applies are called by the floor screen (`floor/floor-screen.js`), which the
+ * floor page (`floor/main.js`) runs over the client protocol's stream. They are exercised by
+ * `Tests\Feature\Building\TheClientHoldsRoomMapsByVersionTest`, the lobby suite and the floor suite.
  */
 
 import { Backoff } from './backoff.js';
@@ -94,10 +92,9 @@ function isMapAnswer(body, installId) {
  * `map_version: null` — "the room is back on the shipped default" (D2 § 8.3's row) — and is named as
  * that rather than as a revision numbered `null`.
  *
- * The wording is § 2.5's, ratified by the operator (card#7342, 2026-09-25): the two members and
- * nothing else. The line is RETURNED, not written: the client's
- * event record is § 5.5's, built at Appendix B step 3 in `wire/fleet-client.js`; step 7 is what
- * delivers a `room.map` to this apply and writes the line it returns into that record.
+ * The wording is § 2.5's: the two members and nothing else. The line is RETURNED, not written: the client's
+ * event record is § 5.5's, in `wire/fleet-client.js`; the floor screen delivers a `room.map` to this apply and
+ * writes the line it returns into that record.
  */
 export function roomMapLine(installId, mapVersion) {
     return mapVersion === null
@@ -246,7 +243,7 @@ export class Building {
     }
 
     /**
-     * Where the layout request stands (card#11825): `pending` until a layout request has settled,
+     * Where the layout request stands: `pending` until a layout request has settled,
      * then `ready` when the last one succeeded and `failed` when it did not — a failure over a
      * layout held before it included, which is F17's *last known layout*.
      *
@@ -295,7 +292,7 @@ export class Building {
      *
      * ⛔ WHILE `failure` IS SET, `held` IS F16's EXTENT AND NOT A MAP TO DRAW: "the room renders its
      * desks with no map … the mapless room keeps the extent of the last map the client held for it".
-     * That render is step 7's.
+     * That render is the floor screen's (`floor/floor-screen.js`).
      */
     room(installId) {
         return this.#rooms.get(installId) ?? null;

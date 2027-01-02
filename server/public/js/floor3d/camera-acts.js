@@ -1,13 +1,12 @@
 /**
  * THE 3-D FLOOR's CAMERA ACTS — what the house keys wire (`wire/camera-keys.js`) is handed on the 3-D floor: the renderer
  * contract's `keys.acts` (`floor/floor-page.js`'s header), each a call on the controls' public methods. No DOM and no
- * Three: the controls are injected (`OrbitControls` on the page, slice 4; a stub recording its calls under `node`,
- * `tests/Feature/Floor/camera-acts-probe.mjs`). `docs/design/plan-13033-stage2-3d-floor.md` § 3.6 and § 12 item 3
- * (card#13033 stage 2 slice 2).
+ * Three: the controls are injected (`OrbitControls` on the page; a stub recording its calls under `node`,
+ * `tests/Feature/Floor/camera-acts-probe.mjs`). `docs/design/plan-13033-stage2-3d-floor.md` § 3.6 and § 12 item 3.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THE KEYBOARD MAP (the seat's ruling, plan § 12 item 3): an arrow turns —
- * `←`/`→` the azimuth, `↑`/`↓` the tilt, within the limits the controls hold — by the turn a drag of `PAN_STEP_PX`
+ * ⛔ THE KEYBOARD MAP (plan § 12 item 3): an arrow turns — `←`/`→` the azimuth, `↑`/`↓` the tilt, within the limits the
+ * controls hold — by the turn a drag of `PAN_STEP_PX`
  * across the stage makes (`wire/camera.js`'s `turnOf()`, a drag's rate); Shift + an arrow pans the target
  * along the floor by the same step; `+`/`−` and the zoom buttons dolly by the house notch (`ZOOM_STEP`); *Fit the floor*
  * sets the entry pose and ends a glide; Page Up / Page Down raise and lower the eye by `RISE_STEP` (`riseStep()`), and Alt + a vertical
@@ -17,12 +16,12 @@
  *
  * ⛔ RISING MOVES THE TARGET AND THE EYE BY ONE VECTOR, straight up or down, so the view's direction and distance are
  * kept; the clamp holds the target's `y` within 0 to `ROOM_H_U` and moves the eye back with it, and the polar
- * limit keeps the eye above the target. ONCE THE TARGET IS ON THE FLOOR, A LOWERING GOES ON WITH THE EYE ALONE (the
- * operator's answer to card#13033's Q4): the target stays, the eye comes straight down and the view tilts toward
- * level, down to the polar limit and the minimum distance; a raise from that pose repays the eye's own lowering first,
- * so Page Up retraces Page Down. A drag of `dy` px rises `dy` px of the scene at the target's distance — the
- * rate `OrbitControls` pans at (its `_pan()`), so the room follows the pointer when the eye looks level. A key's step
- * is a share of the room's height at every distance, so a press is the same climb close in and at the fit.
+ * limit keeps the eye above the target. ONCE THE TARGET IS ON THE FLOOR, A LOWERING GOES ON WITH THE EYE ALONE: the target
+ * stays, the eye comes straight down and the view tilts toward level, down to the polar limit and the minimum distance; a
+ * raise from that pose repays the eye's own lowering first, so Page Up retraces Page Down. A drag of `dy` px rises `dy` px
+ * of the scene at the target's distance — the rate `OrbitControls` pans at (its `_pan()`), so the room follows the pointer
+ * when the eye looks level. A key's step is a share of the room's height at every distance, so a press is the same climb
+ * close in and at the fit.
  */
 
 import { ZOOM_STEP, turnOf } from '../wire/camera.js';

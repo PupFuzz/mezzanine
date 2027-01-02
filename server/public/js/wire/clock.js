@@ -8,9 +8,9 @@
  * behaviour is a defect rather than a style choice — the first thing two copies do is agree with each
  * other until one of them is edited. Anything another screen needs of the wire's clock belongs here too.
  *
- * ⛔ THE VIEWER'S BROWSER ZONE, AND NOTHING ELSE (card#9446, the operator's ruling of 2026-09-14).
- * Storage and the wire stay UTC; the server emits UTC only; the zone an instant is SHOWN in is
- * whatever `Intl.DateTimeFormat().resolvedOptions().timeZone` says in the viewer's own browser.
+ * ⛔ THE VIEWER'S BROWSER ZONE, AND NOTHING ELSE. Storage and the wire stay UTC; the server emits UTC
+ * only; the zone an instant is SHOWN in is whatever `Intl.DateTimeFormat().resolvedOptions().timeZone`
+ * says in the viewer's own browser.
  * There is no stored per-user zone, no picker and no setting, and none is to be added here. With
  * JavaScript off the server's labelled UTC text stays on the page.
  *
@@ -74,9 +74,9 @@ function parts(ms, zone) {
 
 /**
  * `HH:MM:SS` in the viewer's zone, out of an `rfc3339_ms` wire instant (D2 § 8.2.1) — the form
- * `docs/design/FLOOR.md § 2.4` publishes for every *as of HH:MM:SS* stamp, § 4.1's *membership as
- * of*, § 5.7's coordination receipt stamps, and a seat-clock claim (which stays labelled *seat
- * clock* by its caller: the label names whose clock made the claim, not the zone it is shown in).
+ * `docs/design/FLOOR.md § 2.4` publishes for every *as of HH:MM:SS* stamp, § 4.1's *membership as of*,
+ * and a seat-clock claim (which stays labelled *seat clock* by its caller: the label names whose clock
+ * made the claim, not the zone it is shown in).
  *
  * ⛔ IT IS NOT A DURATION AND NEVER BECOMES ONE. § 2.4 draws that line itself — "a timestamp is
  * not a duration" — and the ages beside these stamps are `duration.js`'s.

@@ -1,7 +1,8 @@
 // ── VENDORED — DO NOT EDIT ANYTHING BELOW THIS HEADER ─────────────────────────────────────────
 //
-// SVGLoader.js — a Three.js addon, the SVG path loader: turns an SVG drawing's paths into shapes the geometry classes extrude or fill (the creature generator's feature silhouettes in 3-D) (card#13033 stage 2;
-// docs/design/plan-13033-stage2-3d-floor.md § 2.1 and § 5).
+// SVGLoader.js — a Three.js addon, the SVG path loader: turns an SVG drawing's paths into shapes the geometry classes
+// extrude or fill (the creature generator's feature silhouettes in 3-D) (docs/design/plan-13033-stage2-3d-floor.md
+// § 2.1 and § 5).
 // Vendored at the upstream path under `vendor/three/`, so its relative imports resolve unchanged. Its
 // `from 'three'` is a BARE specifier and is NOT rewritten: the page's import map resolves `three` to the
 // versioned URL of `../../../three.module.js` (`App\Support\PublicAsset::BARE_MODULES`).

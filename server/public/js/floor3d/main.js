@@ -1,8 +1,7 @@
 /**
- * THE 3-D FLOOR's DOM ENTRY — `docs/design/FLOOR.md` § 4.4's `/floor/{floor}/3d`: the hoisted floor page
- * (`floor/floor-page.js`, which owns the page's wiring and states its rules) over the 3-D renderer
- * (`floor3d/floor-paint.js`), on the 3-D route — its second caller. `docs/design/plan-13033-stage2-3d-floor.md` § 4 and
- * § 7 (card#13033 stage 2 slice 4).
+ * THE 3-D FLOOR's DOM ENTRY — `docs/design/FLOOR.md` § 4.4's `/floor/{floor}/3d`: the floor page (`floor/floor-page.js`,
+ * which owns the page's wiring and states its rules) over the 3-D renderer (`floor3d/floor-paint.js`), on the 3-D route.
+ * `docs/design/plan-13033-stage2-3d-floor.md` § 4 and § 7.
  *
  * ⛔ WITHOUT WebGL 2 NO RENDERER IS CONSTRUCTED (§ 7, m9): the statement is shown with its link to the 2-D floor, the
  * stage and the camera's controls are withdrawn, and the page runs over a renderer that draws nothing — so the list view

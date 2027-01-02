@@ -9,7 +9,7 @@
  * members, its order and its size — from `docs/design/FLEET-STATE.md` on every run and compares it
  * position by position, in both directions.
  *
- * ⛔ THERE IS NO `coord_thread` SET. Since card#12239 `coord.thread` is specified and not published
+ * ⛔ THERE IS NO `coord_thread` SET. `coord.thread` is specified and not published
  * (D2 § 8.3), so a member set for it here would be a client's copy of an object no wire carries.
  *
  * ⛔ THERE IS NO MEMBER SET FOR `attribution`, `carrier` OR `scope`'s values HERE. D2 declines to type

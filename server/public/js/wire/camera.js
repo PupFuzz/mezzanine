@@ -6,12 +6,10 @@
  * acts every screen gives its page over the camera it holds.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ ONE MACHINERY AT TWO SCALES (card#7341's scope addition, operator 2026-08-26: "same one zoom/pan
- * machinery serves both scales"). Nothing here knows what a floor is. It frames a RECT in a scene's
+ * ⛔ ONE MACHINERY AT TWO SCALES. Nothing here knows what a floor is. It frames a RECT in a scene's
  * own coordinates — the floor's scene extent on `/floor/{floor}` (row 15), the lobby's drawn room on `/`
- * (row 24, `lobby/lobby-screen.js`; the cross-section's plates at row 16 until card#12113) — so the second
- * scale is a second caller, never a second camera. What the second caller needed and the first did not —
- * zooming to one rect inside what is framed, the elevator inside the room — is
+ * (row 24, `lobby/lobby-screen.js`) — so the second scale is a second caller, never a second camera. What the lobby
+ * needs and the floor does not — zooming to one rect inside what is framed, the elevator inside the room — is
  * `focusOn()` here, not a function of its own there.
  *
  * ⛔ A MODEL AND NOT A PAGE, for the reason every renderer in Appendix B keeps the split: there is no
@@ -25,12 +23,11 @@
  * takes no § 6.2 row, and under `prefers-reduced-motion` it is a cut (`glideMs`).
  *
  * ⛔ THE NUMBERS BELOW ARE THE DRAWING's (§ 10.4's last bullet): FLOOR.md publishes no zoom step, no
- * zoom ceiling and no glide duration, because they carry no fact. The ratified reference's
+ * zoom ceiling and no glide duration, because they carry no fact. The reference's
  * (`docs/design/floor-preview/floor-preview.html`) are the worked example the step, the ceiling and
  * the glide were taken from. The reference zooms a step per wheel event whatever its size — the
- * defect `zoom()` states and does not copy — and zooms on the plain wheel, which the operator's ruling
- * of 2026-10-01 (card#11045) moved to Ctrl+wheel and the pinch, the plain wheel panning (`pan()`). So
- * the notch's scroll, the line's height and the arrow key's pan are this module's own.
+ * defect `zoom()` states and does not copy — and zooms on the plain wheel, which pans here (`pan()`), Ctrl+wheel and
+ * the pinch zooming. So the notch's scroll, the line's height and the arrow key's pan are this module's own.
  *
  * The value: `{ surface: {width, height}, bounds: {x, y, w, h} | null, zoom, x, y, fitted, view }` —
  * `surface` the drawing's size in CSS px; `bounds` the framed rect in scene px, `null` while nothing
@@ -53,14 +50,14 @@ export const NOTCH_PX = 100;
 /**
  * The gain on a Ctrl+wheel's scroll — every event `zoom()` takes. A browser delivers a trackpad pinch
  * as a wheel event with `ctrlKey` set, and its deltas are far smaller than a scroll's, so a pinch at the
- * scroll's rate barely zooms. d3-zoom's `defaultWheelDelta` (d3/d3-zoom `src/zoom.js`, read 2026-09-26)
+ * scroll's rate barely zooms. d3-zoom's `defaultWheelDelta` (d3/d3-zoom `src/zoom.js`)
  * multiplies a `ctrlKey` wheel delta by 10 for this reason, and this is that figure. A mouse's
  * Ctrl+notch, already a notch's scroll, saturates at the one-notch bound and is one step.
- * ⚠ NOT VERIFIED ON A REAL TRACKPAD: synthetic Ctrl+wheel events in headless Chromium were seen to zoom
- * (card#11045 PR-B); how a real pinch feels at this gain — on any browser or OS — has not been seen.
+ * ⚠ NOT VERIFIED ON A REAL TRACKPAD: synthetic Ctrl+wheel events in headless Chromium were seen to zoom; how a real
+ * pinch feels at this gain — on any browser or OS — has not been seen.
  * Safari's trackpad pinch does not come through this gain: `wire/camera-gestures.js` takes it as Safari's own
  * `gesture*` events, each a `pinch()` by its scale's ratio, and prevents the Ctrl+wheel Safari would send after
- * them (card#11045 PR-C).
+ * them.
  */
 export const PINCH_GAIN = 10;
 
@@ -117,9 +114,9 @@ export function unframe(camera) {
 
 /**
  * Whether the camera frames nothing — no scene extent handed over yet, or `unframe()`d since. The one
- * predicate a page's camera wire asks before it takes an event from the browser (card#7343 r4b, the
- * seat's ruling): `camera-gestures.js`'s and `camera-keys.js`'s every gate, and whether the keys and the
- * zoom buttons are offered at all (`camera-keys.js`'s `offerKeys()`).
+ * predicate a page's camera wire asks before it takes an event from the browser: `camera-gestures.js`'s and
+ * `camera-keys.js`'s every gate, and whether the keys and the zoom buttons are offered at all (`camera-keys.js`'s
+ * `offerKeys()`).
  */
 export function framesNothing(camera) {
     return camera.bounds === null;
@@ -139,8 +136,8 @@ export function fit(camera) {
 /**
  * Zoom to a rect INSIDE what is framed: the rect whole in the surface, centred, at the zoom that just
  * holds it — within the zoom range, then the clamp. What is framed does not change, so the viewer can
- * still zoom back out to the whole of it. The lobby's focus-into-view (row 24, card#12113): the room
- * stays framed and the view goes to the elevator or the board — row 16's zoom-to-a-plate until then.
+ * still zoom back out to the whole of it. The lobby's focus-into-view (row 24): the room
+ * stays framed and the view goes to the elevator or the board.
  */
 export function focusOn(camera, rect) {
     if (camera.bounds === null) {
@@ -227,8 +224,7 @@ export function zoomAt(camera, point, factor) {
 }
 
 /**
- * A touch screen's two-finger pinch, one step of it (§ 4.5, the operator's ruling of 2026-10-01 on
- * card#11045: *two-finger pinch on touch screens zooms*): zoom by `factor` — the fingers' spread over
+ * A touch screen's two-finger pinch, one step of it (§ 4.5): zoom by `factor` — the fingers' spread over
  * their spread at the last step — and carry the scene point that was under their midpoint `from` to
  * where the midpoint is now, `to` (both CSS px from the surface's top-left), then the clamp. So the
  * fingers zoom about their midpoint and, moving together, pan; `zoomAt()` is the one where the
@@ -247,19 +243,16 @@ export function pinch(camera, from, to, factor) {
 }
 
 /**
- * A plain wheel event — a mouse's notch, or a trackpad's two-finger scroll — as a PAN (§ 4.5, the
- * operator's ruling of 2026-10-01 on card#11045: *plain mouse wheel / two-finger trackpad scroll pans the
- * view in any direction*). The view moves the way the page would scroll: `deltaY` down moves it down the
- * scene and `deltaX` right moves it right, each in CSS px after `deltaMode` is normalised — pixels as
- * they are, lines at `LINE_PX`, pages at the surface's width (for `deltaX`) or height (for `deltaY`) —
- * then the clamp. Ctrl+wheel is `zoom()`'s, never this.
+ * A plain wheel event — a mouse's notch, or a trackpad's two-finger scroll — as a PAN (§ 4.5). The view moves the
+ * way the page would scroll: `deltaY` down moves it down the scene and `deltaX` right moves it right, each in CSS px
+ * after `deltaMode` is normalised — pixels as they are, lines at `LINE_PX`, pages at the surface's width (for
+ * `deltaX`) or height (for `deltaY`) — then the clamp. Ctrl+wheel is `zoom()`'s, never this.
  *
  * Returns the camera it leaves and whether the act CONSUMED the event — took it from the page's own
- * scroll. ⛔ THE EDGE RELEASES THE WHEEL TO THE PAGE (card#11045 Q3, the operator's ruling of 2026-10-01):
- * the wheel is consumed while the view can still move the wheel's way on an axis its delta moves along,
- * and released — `consumed: false`, the camera left as it is — once it can move that way on none, so the
- * page scrolls on past the drawing. Decided here, from where the clamp lets the view stand
- * (`panRange()`), and never inferred by a caller from an unchanged view. A camera that frames nothing
+ * scroll. ⛔ THE EDGE RELEASES THE WHEEL TO THE PAGE: the wheel is consumed while the view can still move the wheel's
+ * way on an axis its delta moves along, and released — `consumed: false`, the camera left as it is — once it can
+ * move that way on none, so the page scrolls on past the drawing. Decided here, from where the clamp lets the view
+ * stand (`panRange()`), and never inferred by a caller from an unchanged view. A camera that frames nothing
  * consumes nothing, and neither does a wheel that moves along no axis.
  *
  * @param {object} camera
@@ -272,7 +265,7 @@ export function pan(camera, { deltaX = 0, deltaY = 0, deltaMode = 0 }) {
         return { camera, consumed: false };
     }
 
-    // The edge (Q3): an axis takes the wheel only while the view can still move that axis's way.
+    // The edge: an axis takes the wheel only while the view can still move that axis's way.
     const [xs, ys] = panRange(camera);
     const room = (delta, pos, [low, high]) => (delta > 0 && pos < high) || (delta < 0 && pos > low);
     const consumed = room(deltaX, camera.x, xs) || room(deltaY, camera.y, ys);
@@ -289,11 +282,10 @@ export function pan(camera, { deltaX = 0, deltaY = 0, deltaMode = 0 }) {
 
 /**
  * A Ctrl+wheel event at a point on the surface — a mouse's Ctrl+notch, or a trackpad's pinch, which a
- * browser delivers as a wheel event with `ctrlKey` set (§ 4.5, the operator's ruling of 2026-10-01 on
- * card#11045) — as a ZOOM about that point by `ZOOM_STEP ** (-scroll / NOTCH_PX)`, where `scroll` is
- * `deltaY` in CSS px after `deltaMode` is normalised (pixels as they are, lines at `LINE_PX`, pages at
- * the surface's height), multiplied by `PINCH_GAIN`. A negative `deltaY` zooms in. One event scrolls at
- * most one notch either way, after the gain, so a mouse's Ctrl+notch is one step and an accelerated
+ * browser delivers as a wheel event with `ctrlKey` set (§ 4.5) — as a ZOOM about that point by `ZOOM_STEP **
+ * (-scroll / NOTCH_PX)`, where `scroll` is `deltaY` in CSS px after `deltaMode` is normalised (pixels as they are,
+ * lines at `LINE_PX`, pages at the surface's height), multiplied by `PINCH_GAIN`. A negative `deltaY` zooms in. One
+ * event scrolls at most one notch either way, after the gain, so a mouse's Ctrl+notch is one step and an accelerated
  * wheel, a page-mode event or a fast pinch cannot leap past one.
  *
  * ⛔ THE ZOOM IS PROPORTIONAL TO THE SCROLL AND NEVER A STEP PER EVENT. A trackpad fires dozens of

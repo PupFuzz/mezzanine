@@ -4,7 +4,7 @@
  * map gives a file, from the house's own models where it lists the kind as `BUILT` (the whole desk set, the armchair, the
  * cushion and the standing lamp), and from the theme's `piece3d()` part lists where it lists the kind as `PIECE3D`, and a kit piece the map lists as `DRESSED` carrying
  * the theme's `dressing3d()` part list on its top (the snack tables' coffee maker, donuts and cups). Where each placement stands is `floor3d/furniture-placements.js`'s.
- * `docs/design/plan-13033-stage2-3d-floor.md` § 3.4 and § 6 (card#13033 stage 2 slice 4).
+ * `docs/design/plan-13033-stage2-3d-floor.md` § 3.4 and § 6.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ONE INSTANCED MESH PER (PRIMITIVE, MATERIAL) PAIR — § 6's furniture term: a kit file is loaded once and each of its
@@ -31,10 +31,10 @@
  * with the face its `anchor` names on it: a piece against a wall turned to face the room, its back on the wall's face,
  * and a free one behind its foot line, each shrunk in plan where its model would not fit its tile (rule W,
  * `floor-world.js`); a restroom door set into a side wall faces the room from the wall's plane; a desk is fitted to its
- * slab, its drawers toward its sitter; a monitor faces its sitter (plan § 3.4, the operator's Q4 answer); a couch is
- * fitted to the box the world lays it in, at one scale up and across, as deep as that box (its row's footprint),
- * lengthened between its arms (`lengthened()`), so its seat is where the world seats its interns; a dressed piece is
- * fitted to its dressing's top and depth, and the dressing stands on it at the piece's foot.
+ * slab, its drawers toward its sitter; a monitor faces its sitter (plan § 3.4); a couch is fitted to the box the world lays
+ * it in, at one scale up and across, as deep as that box (its row's footprint), lengthened between its arms
+ * (`lengthened()`), so its seat is where the world seats its interns; a dressed piece is fitted to its dressing's top and
+ * depth, and the dressing stands on it at the piece's foot.
  *
  * ⛔ A FIRST-PARTY PIECE MAY CARRY SEE-THROUGH PARTS AND SWIMMERS (`resources/floor/themes/parts-3d.js`'s `glass()` and
  * `swimmer()`: the aquarium's water and fish). Its glass is one more merged geometry, drawn in a translucent material
