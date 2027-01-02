@@ -29,7 +29,8 @@ REDs plant their own defect in a copy and need no outside plant; those say so wh
   R-all-16  the atomic write: a symlinked settings.json stays one, its mode survives, a rename that fails leaves
             the target untouched; (Windows) a planted EBUSY is retried.
   R-all-17  a config the CHECKOUT's reporter refuses is never written.
-  R-all-18  add-site, remove-site, statusline, set-descriptors: refusals and success.
+  R-all-18  add-site, remove-site, statusline, set-descriptors: refusals and success; a restart that times out says the
+            new value is saved.
   R-all-21  (Linux) --render-shipping spawns nothing and writes nothing; another flag beside it refuses.
   R-all-22  issue-file: the stdin route, its refusals, and (Linux, macOS) --prompt at a pseudo-terminal.
   R-all-23  arrival judges only the refusals written during the run: a REJECTED file of older lines passes, a
@@ -572,6 +573,8 @@ def planted_copy(name: str, *edits) -> Path:
         p.write_text(shared.plant(p.read_text(encoding="utf-8"), (old, new), where=f"{f} (plant {name})"), encoding="utf-8")
     return d
 
+
+SAVED = "Any setting changed before this restart is already saved"      # how every refused restart ends
 
 PREVIOUS_RELEASE = "d0a8783d150129943df8815b09c809a477adeb7b"      # the reporter at 0.8.0
 
@@ -1164,6 +1167,7 @@ console.log(JSON.stringify(out));
         r = A.node(install=reworded / "install.js")
         check("R-all-26", "RED: an artifact whose drain loop is worded another way is installed and the flusher is then never stopped: NOTHING SENT",
               r.returncode != 0 and "NOTHING SENT" in r.stdout + r.stderr and A.lock_pid() == pid and pid_alive(pid), tail(r))
+        check("R-all-26", "  … and that refusal, a restart that stops before it signals, says what was changed is saved", SAVED in r.stderr, tail(r))
         # The previous release, pinned by commit, so it stays the previous one after this build merges.
         prev = subprocess.run(["git", "-C", str(HERE), "show", f"{PREVIOUS_RELEASE}:fleet-reporter/fleet-reporter.js"], capture_output=True)
         if prev.returncode != 0:
@@ -1452,6 +1456,15 @@ console.log(JSON.stringify(out));
               r.returncode == 0 and A.config()["descriptors"] == "paths" and "PASS: the lock holder runs the artifact" in r.stdout
               and None not in (old, new) and new != old and not pid_alive(old)
               and (IS_WIN or oct(Path(A.T["config"]).stat().st_mode & 0o777) == "0o600"), tail(r))
+        # A restart whose wait is over at once and never sees the new flusher: the timeout, on every OS.
+        late = planted_copy("restart-timeout",
+                            ("install/supervisor.js", "  const waitS = T.platform === 'linux' ? RESTART_WAIT_S : Math.ceil(reporter().K.LOCK_STALE_MS / 1000);\n", "  const waitS = 0;\n"),
+                            ("install/supervisor.js", "    if (h.live && l.pid !== old) {\n", "    if (false) {\n"))
+        r = A.node("set-descriptors", "none", install=late / "install.js")
+        check("R-all-18", "set-descriptors whose restart times out: exit 1, the new value in the config, and the message says it is saved",
+              r.returncode == 1 and A.config()["descriptors"] == "none" and "no flusher on the installed build holds the lock 0 s after the stop" in r.stderr
+              and SAVED in r.stderr and "the hooks and the flusher use it from now on" not in r.stdout, tail(r))
+        A.wait_flusher()
         A.node("set-descriptors", "full")
         # statusline
         if IS_WIN:
