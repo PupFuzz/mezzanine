@@ -175,12 +175,12 @@ const PIECES = Object.freeze({
         part('sphere', { r: 0.5 }, [0, h * 0.42, 0], P.colours[0], [0, 0, 0], [w, h * 0.85, w * 0.9]),
         part('sphere', { r: 0.5 }, [0, h * 0.75, -w * 0.15], P.colours[0], [0, 0, 0], [w * 0.7, h * 0.55, w * 0.55]),
     ],
-    // A globe on its stand: a wooden foot and post, a brass meridian ring, the sea and a land mass.
+    // A globe on its stand: a wooden foot closed under its post, a brass meridian ring, the sea and a land mass.
     globe: (P, { w, h }) => {
         const r = Math.min(w * 0.42, h * 0.3), cy = h - r * 1.05;
 
         return [
-            part('lathe', { points: [[w * 0.05, h * 0.06], [w * 0.3, h * 0.03], [w * 0.32, 0]] }, [0, 0, 0], P.wood),
+            part('lathe', { points: [[0, h * 0.06], [w * 0.3, h * 0.03], [w * 0.32, 0]] }, [0, 0, 0], P.wood),
             post(w * 0.04, cy - h * 0.05, 0, h * 0.05, 0, P.wood),
             part('sphere', { r }, [0, cy, 0], P.sea, [0, 0, 23.5]),
             part('sphere', { r: r * 0.5 }, [r * 0.55, cy + r * 0.25, r * 0.5], P.land, [0, 0, 0], [1, 0.8, 0.5]),

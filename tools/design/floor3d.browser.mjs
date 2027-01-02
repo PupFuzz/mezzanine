@@ -1850,7 +1850,7 @@ const ROWS = {
   },
 
   budget: {
-    what: '§ 6\'s budget on the cap floor, each term against its own bound and then the total: draw calls, triangles, texture memory and the .glb transfer',
+    what: '§ 6\'s budget on the cap floor in every theme of the registry, each term against its own bound and then the total: draw calls, triangles, texture memory and the .glb transfer',
     base: { run: capFloor(), media: REDUCE },
     plants: [
       ['the character merge dropped (an intern\'s laptop parts each a call)', { plant: [P('js/floor3d/creature-paint.js', '        groups.push(mergeGeometries(laptop, false));', '        groups.push(...laptop);'), P('js/floor3d/creature-paint.js', '        materials.push(toon({ map: open, vertexColors: true, transparent: true, opacity: 1 }));', '        for (let i = 1; i < groups.length; i++) materials.push(toon({ map: open, vertexColors: true, transparent: true, opacity: 1 }));')] }],
@@ -1861,9 +1861,19 @@ const ROWS = {
       ['every face at the 512 px bucket', { plant: [P('js/floor3d/creature-paint.js', 'export const FACE_TEXTURE = 256;', 'export const FACE_TEXTURE = 512;')] }],
       ['a 3 MB file added to the kind map', { plant: [P('art:floor/models/kenney-furniture-kit/map.js', "    bookcase: 'bookcaseOpen.glb',", "    bookcase: 'bulky.glb',")], files: { '/art/floor/models/kenney-furniture-kit/bulky.glb': Buffer.alloc(3 * 1048576) } }],
       ['the built pieces\' round corners at 12 chords (over the furniture\'s own stop, under the total)', { plant: [P('art:floor/models/house/models.js', 'const CHORDS = 4;', 'const CHORDS = 12;')] }],
+      ['a dozen more balls on the cottage theme\'s tea tables (over the stop in that theme alone)', { plant: [P('art:floor/themes/cottage/pieces-3d.js', "    parts.push(part('sphere', { r: tr }, [tx, ty, tz], P.teapot, [0, 0, 0], [1, 0.92, 1]));", "    for (let i = 0; i < 13; i++) parts.push(part('sphere', { r: tr }, [tx, ty, tz], P.teapot, [0, 0, 0], [1, 0.92, 1]));")] }],
     ],
     async run(chrome, c) {
-      const p = await open(chrome, c, { kit: false });
+      const read = [];
+      for (const theme of THEMES) read.push([theme, await this.inOneTheme(chrome, c, theme)]);
+      return {
+        defects: read.flatMap(([theme, { defects }]) => defects.map((x) => `${theme}: ${x}`)),
+        facts: Object.fromEntries(read.map(([theme, { facts }]) => [theme, facts])),
+      };
+    },
+    /** What the cap floor costs furnished in `theme`, and each bound it passes: a theme draws pieces of its own. */
+    async inOneTheme(chrome, c, theme) {
+      const p = await open(chrome, { ...c, run: inTheme(c.run, theme) }, { kit: false });
       if (p.failed) return { defects: [p.failed], facts: {} };
       try {
         await sleep(4000);
@@ -1880,6 +1890,7 @@ const ROWS = {
         const desks = i.desks.length;
         const total = Object.values(t).reduce((n, x) => n + x.calls, 0);
         const members = { ...i.room.members, rugs: i.rugs.draws };
+        if (i.ink?.theme !== theme) d.push(`CONTROL: the floor is furnished in the ${i.ink?.theme} theme`);
         if (S < desks || I < 8 * desks) d.push(`CONTROL: the cap floor drew ${S} seats and ${I} interns — not ${desks} desks each at the cap`);
         if (t.characters.calls > S + 2 * I) d.push(`characters ${t.characters.calls} calls > S + 2I = ${S + 2 * I}`);
         if (t.furniture.calls > FURNITURE) d.push(`furniture ${t.furniture.calls} calls > 22 k + ${DRESSINGS} = ${FURNITURE} (k = ${K}, the most primitives a kit file or materials a built model carries; a dressing each dressed kind)`);
@@ -1894,7 +1905,7 @@ const ROWS = {
         if (mb > BUDGET.textureMB) d.push(`${mb.toFixed(1)} MB of textures > ${BUDGET.textureMB} MB`);
         if (glbMB > BUDGET.glbMB) d.push(`${glbMB.toFixed(2)} MB of .glb > ${BUDGET.glbMB} MB`);
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
-        if (argOf('--out') !== null && !(c.plant ?? []).length) writeFileSync(join(argOf('--out'), 'floor3d-cap.png'), await p.shot());
+        if (argOf('--out') !== null && !(c.plant ?? []).length) writeFileSync(join(argOf('--out'), `floor3d-cap-${theme}.png`), await p.shot());
         const perDesk = (x) => (x / desks).toFixed(1);
         return { defects: d, facts: { desks, S, I, k: K, furnitureBound: FURNITURE, members, fixedOf: fixedOf(members), placements: i.placements, terms: t, calls: total, triangles: i.triangles, perDesk: { calls: perDesk(total), triangles: perDesk(i.triangles) }, textureMB: mb.toFixed(1), textures: i.textures.length, glbMB: glbMB.toFixed(3), glb: glb.length, memory: i.memory } };
       } finally { p.close(); }

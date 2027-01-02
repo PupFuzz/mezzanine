@@ -639,6 +639,9 @@ Read down the last two columns:
 the floor 130,658 in 159, the `.glb` transfer 0.078 MB in 9 files, and the placements those of [§ 5](#5-the-population).
 **After slice 3** (the same row, passing): the furniture 36,012 triangles in 39 draw calls, the floor 133,922 in 159, the
 `.glb` transfer 0.059 MB in 6 files, and the same placements.
+**The themes' own pieces differ, so each theme has its own furniture figure.** On 2027-01-02 the row reads the same floor
+at 36,164 triangles in the studio theme and 36,932 in the cottage theme, 68 under the stop figure: the cottage theme is
+the one that decides what may still be added.
 
 **The full scope does not fit under the stop figure.** Slices 1 to 3 do, with 988 triangles to
 spare — 3 % of the figure — and only with the couch drawn coarsely. Slice 4 on top of them is expected to pass it
@@ -702,12 +705,13 @@ pieces have not been modelled, and slice 4's caps and the stop figure of 40,200,
    and without a browser, **its triangles at or under its kind's cap** in the table above and **at most three
    materials**. A `BUILT` kind with no cap in the selftest's table is a defect.
 2. `floor3d.browser.mjs --row budget` gains one comparison beside its others: **the `furniture` term's triangles
-   against 37,000**, reported as a failure of the row. It also prints how many placements of each kind it drew,
+   against 37,000**, read in every theme of the registry and reported as a failure of the row under the theme's name. It also prints how many placements of each kind it drew,
    the population the caps rest on. The planted defect that turns the new comparison red: the round corners
    of the built slabs (`CHORDS` in `models.js`: the desk's, the chair's and the loose cushion's) raised from 4 to 12.
    Each such slab goes from 236 to 620 triangles, and the furniture term to 45,612 (read in the row's `--selftest` after
    slice 3) — over 37,000, and over the 40,200 of answer A — while the floor's total, 143,522, stays under 150,000: so
-   the plant reds this comparison and no older one, whichever figure the row holds.
+   the plant reds this comparison and no older one, whichever figure the row holds. A second plant, more balls on the
+   cottage theme's tea tables alone, turns the comparison red in that theme only.
 3. The row asserts its other terms and totals as today, with `k` read as the most primitives a kit file carries or
    materials a built model carries, whichever is more.
 
@@ -798,7 +802,7 @@ slice meets them:
 | 2 | the same, `files` leg (unchanged) | no `.glb` beside the map that no kind names | `desk.glb` put back |
 | 3 | the same, new `built` leg | every `BUILT` kind has a model; no vertex outside the declared box; the triangle and material caps of [§ 6](#6-budgets); no joint of an `extrude` part's outline turns as much as the edge rule's angle (`LOOK.edge.crease`, 40°), so no rounded corner is inked as an upright line ([§ 3.2](#32-what-rounder-is-as-rules) rule 1) | `chair` listed with no model; a knob moved 0.05 past the box; the corner segments raised from 4 to 16; a corner of the desk's top drawn as two chords with its middle joint on the circle (45°) |
 | 3a | the same, `closed` leg | every built model is a closed surface: each edge of its triangles is met from both sides, but where a part's open end stands within the box of a closed part, as a chair arm's two ends do in its pads. It reads the boxes, not the pads' rounded corners | the lamps' underside left out; the underside wound to face up; a chair arm's upper end moved 0.065 forward, out of the back pad |
-| 3b | the same, `openViews` leg | every theme's `piece3d` and `dressing3d` pieces but the restroom door set into a side wall (it has no open part), at their shipped tiles' sizes: no sampled point of an open part shows its back along a sampled view, unless a face drawn toward the eye stands before it. The views run from near above to the lowest tilt and a little up; an opening narrower than the sampling passes, and so does a tube open at both ends with an inner wall, since the leg looks only for faces seen from behind. A theme's piece may be open where nothing sees it, as a cup's foot is on its cloth, which the `closed` leg would refuse | the studio carafe with no inner face |
+| 3b | the same, `openViews` leg | every theme's `piece3d` and `dressing3d` pieces, the restroom door in the back wall and in each side wall among them, at their shipped tiles' sizes: no sampled point of an open part shows its back along a sampled view, unless a face drawn toward the eye stands before it. The views run from near above to the lowest tilt and a little up; an opening narrower than the sampling passes, and so does a tube open at both ends with an inner wall, since the leg looks only for faces seen from behind. A theme's piece may be open where nothing sees it, as a cup's foot is on its cloth, which the `closed` leg would refuse | the studio carafe with no inner face |
 | 4 | `seated-body-probe.mjs`, `chair` leg (`ASeatedCharacterIsClearOfItsFurnitureTest`), rewritten by fractions | the `CHAIR` record is the built chair's proportions: with the model stood by `fitted()` at a desk's own chair and again at a chair 1.8 times as wide and raised, every vertex is inside the four boxes `chairSolids()` gives for that placement, and the cushion's top is at that placement's seat top. The comparison of the record's `w`, `h` and `d` with a box's size is removed: the model's box is not the record's ([§ 3.4](#34-the-chair)) | the arms' radius doubled; the cushion lowered 0.02 |
 | 4a | the same, `seated` and `empty` legs, edited | each takes its chair's boxes from `chairSolids()` of the placement — the `seated` leg the four boxes, the `empty` leg their bound — and no longer from a file's box corner and the record's raw offsets. Left as it is, the `seated` leg would hold bodies clear of a chair narrower and lower than the one drawn, and pass. The `face` leg needs no edit in slice 1: it reads no chair (line 315) | a body seated 0.02 into the right arm of a chair fitted wide: `seat-fit.js`'s widening of the chair cut, in the probe's mutated copy of the tree, until a wide body's side stands 0.02 inside its arm |
 | 5 | the same, new `desk` leg | the built desk's highest point is the slab's top, and its top's bevel is at most `REST` | the top lowered 0.02; the bevel raised to 0.05 |
@@ -810,7 +814,7 @@ slice meets them:
 | 9 | `tools/floor-models/selftest.mjs`, `paint` leg, widened to `BUILT` kinds | `PAINT` names exactly the materials each file or model carries, each mapped to a colour of every theme's `PALETTE` | a part given a material `PAINT` lacks; `body`'s path misspelt for `cottage` |
 | 10 | `bin/asset-provenance.py` | `models.js` has its manifest row and hash; the two deleted files have none | the row left out |
 | 11 | `TheArtRouteServesOnlyWhatTheGatesJudgedTest` | the asset route serves `models.js` | — the existing rule: an unlisted file is refused |
-| 12 | `floor3d.browser.mjs --row budget` | [§ 6](#6-budgets), term by term, and the stop figure: the furniture term's triangles at or under 37,000 | the row's own plants, and for the stop figure the built slabs' corners at 20 chords ([§ 6](#6-budgets)). Its plant *a 3 MB file added to the kind map* is anchored on the desk's `FILES` line (line 1577) and goes stale: it is re-anchored on another kind's line and seen red |
+| 12 | `floor3d.browser.mjs --row budget` | [§ 6](#6-budgets), term by term, and the stop figure: the furniture term's triangles at or under 37,000, in every theme of the registry | the row's own plants, and for the stop figure the built slabs' corners at 12 chords and more balls on the cottage theme's tea tables ([§ 6](#6-budgets)). Its plant *a 3 MB file added to the kind map* is anchored on the desk's `FILES` line (line 1577) and goes stale: it is re-anchored on another kind's line and seen red |
 
 **Browser rows, run one at a time.** Every row below starts a browser, so each runs alone under the host's lock,
 one command a lock hold, never two at once and never in a loop inside the lock:
