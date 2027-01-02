@@ -6980,13 +6980,15 @@ read once, as the panel opens: a list taken from it would keep an intern that ha
 Past the cap it renders the seat-detail response's
 uncapped open-call list, as of that read, which [D2 § 8.2.3](FLEET-STATE.md#823-the-seat-detail-response) calls *"the
 drill-down's source"* and puts on the panel's fetch alone, so it is built with the drill-down at
-**step 10**. **Where the array then names an intern the response does not**, one that started after the panel was opened, the
-list is the array again, the newest eight, under *showing the first 8 helpers only*: the response would leave out the
-interns at work now. The panel does not read the detail again for it, since its two requests are the viewer's own act
-([§ 4.3](#43-the-desk-drill-down-panel)). That split is not bookkeeping: it is the whole of [§ 8.1](#81-the-cap-stays-at-8--the-arithmetic-and-the-reason)'s
+**step 10**. That split is not bookkeeping: it is the whole of [§ 8.1](#81-the-cap-stays-at-8--the-arithmetic-and-the-reason)'s
 reason for keeping the cap at 8. An earlier revision of Appendix B named *the side table* at step 10,
 which put two [§ 5.1](#51-the-desk) rows and one [§ 6.2](#62-the-animation-table--the-closed-set) row
 four steps after the tables that carry them.
+
+**Where the array then names an intern the response does not**, one that started after the panel was opened, the
+list is the array again, the newest eight, under *showing the first 8 helpers only*: the response would leave out the
+interns at work now. The panel does not read the detail again for it, since its two requests are the viewer's own act
+([§ 4.3](#43-the-desk-drill-down-panel)).
 
 | Rendered | Source | Rule |
 |---|---|---|
@@ -7073,8 +7075,8 @@ that JSON escapes, D2 § 8.2.1 leaves 221 B, and not even one fits.) Three reaso
 1. **The drill-down does not need a longer `subagents[]`.** Past the cap it reads the seat-detail response, whose open-call
    list is explicitly *"in full (not capped at 8)"*
    ([D2 § 8.2.3](FLEET-STATE.md#823-the-seat-detail-response)). So the panel that would benefit from a
-   longer array has every intern of the moment it was opened, and **raising the cap buys the drill-down nothing but the
-   ninth of the interns that start while it is open**.
+   longer array has every intern of the moment it was opened, and **raising the cap buys the drill-down
+   almost nothing**: one more row of those that started since.
    D2's item 9 says the cap is closed by the drill-down design; the drill-down design is what makes it
    unnecessary.
 2. **The only consumer that a longer array would serve is the floor's side table (the drill-down reads
