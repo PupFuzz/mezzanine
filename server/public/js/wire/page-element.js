@@ -1,6 +1,6 @@
 /**
- * What every page's wiring does to its own markup: find an element by id, write a line or a picture that hides itself when empty,
- * and keep the keyboard on something that shows.
+ * What every page's wiring does to its own markup: find an element by id, write a line, a list or a picture that hides itself when empty,
+ * and keep the keyboard on something that shows and can be used.
  */
 
 /**
@@ -35,8 +35,32 @@ export function sayIn(node, text) {
 }
 
 /**
- * Runs `change`, and where that hid or removed what had the keyboard, gives it to the element `standing()` then answers: the
- * browser would drop it to the page's body. A keyboard that is elsewhere stays where it is.
+ * One `<li>` in `node` per line, as `sayIn` writes it: an item is kept by its place, so a line that has not changed is left as
+ * it is, with what the reader selected in it. The list is hidden when there are none.
+ *
+ * @param {Document} doc
+ * @param {HTMLElement} node
+ * @param {list<string>} lines
+ */
+export function linesIn(doc, node, lines) {
+    const held = [...node.children];
+
+    lines.forEach((line, i) => {
+        const item = held[i] ?? doc.createElement('li');
+
+        sayIn(item, line);
+
+        if (i >= held.length) {
+            node.append(item);
+        }
+    });
+    held.slice(lines.length).forEach((item) => item.remove());
+    node.hidden = lines.length === 0;
+}
+
+/**
+ * Runs `change`, and where that hid, removed or disabled what had the keyboard, gives it to the element `standing()` then
+ * answers: the browser would drop it to the page's body. A keyboard that is elsewhere stays where it is.
  *
  * @param {Document} doc
  * @param {function(): void} change
@@ -47,7 +71,7 @@ export function keepKeyboard(doc, change, standing) {
 
     change();
 
-    if (!on.isConnected || on.closest('[hidden]') !== null) {
+    if (!on.isConnected || on.disabled || on.closest('[hidden]') !== null) {
         standing().focus({ preventScroll: true });
     }
 }

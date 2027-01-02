@@ -3,12 +3,11 @@
  * Appendix B row 10, card#7342.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THIS FILE DECIDES NOTHING, and that is the whole reason it is separate. There is no browser
- * on the build host, so nothing here is exercised by any check in this repository beyond a stub;
- * every string, every absence render and every selection is `drilldown-model.js`'s, which is pure
- * and is driven directly. If a rule appears below that is not in that module, it is in the wrong
- * file. What it does is put the model's strings into the `[data-panel-*]` slots the floor page
- * declares (`resources/views/floor.blade.php`), and hide a slot the model left empty — an absence
+ * ⛔ THIS FILE DECIDES NOTHING, and that is the whole reason it is separate: every string,
+ * every absence render and every selection is `drilldown-model.js`'s, which is pure. If a rule appears
+ * below that is not in that module, it is in the wrong file. What it does is put the model's strings
+ * into the `[data-panel-*]` slots the floor page declares
+ * (`resources/views/partials/floor-page.blade.php`), and hide a slot the model left empty — an absence
  * the model decided, drawn as an absence.
  *
  * ⛔ NO FETCH AND NO CLOCK LIVE HERE. The panel's two requests, its live patching and its stamps are
@@ -21,7 +20,7 @@
  * reduced-motion form, and § 6.5's "a snapshot never animates" covers the fetch it opened on.
  */
 
-import { pictureIn, sayIn } from '../wire/page-element.js';
+import { linesIn, pictureIn, sayIn } from '../wire/page-element.js';
 
 /** Text into a slot — hidden when the model left it empty — or nothing when the page has no such slot. */
 function put(root, selector, text) {
@@ -48,7 +47,7 @@ function putLabelled(root, selector, text) {
     return el;
 }
 
-/** A list slot, rebuilt from rows the model has already decided the text of; hidden when empty. */
+/** A list slot, a line for each row the model has decided the text of, with the row's data on it; hidden when empty. */
 function putRows(root, selector, rows) {
     const list = root.querySelector(selector);
 
@@ -56,18 +55,19 @@ function putRows(root, selector, rows) {
         return;
     }
 
-    list.replaceChildren(...rows.map((row) => {
-        const li = root.ownerDocument.createElement('li');
+    linesIn(root.ownerDocument, list, rows.map((row) => row.text));
+    rows.forEach(({ data = {} }, i) => {
+        const { dataset } = list.children[i];
 
-        for (const [key, value] of Object.entries(row.data ?? {})) {
-            li.dataset[key] = value === null || value === undefined ? '' : String(value);
+        // The line may have held another row before.
+        for (const key of Object.keys(dataset).filter((held) => !Object.hasOwn(data, held))) {
+            delete dataset[key];
         }
 
-        li.textContent = row.text;
-
-        return li;
-    }));
-    list.hidden = rows.length === 0;
+        for (const [key, value] of Object.entries(data)) {
+            dataset[key] = value === null || value === undefined ? '' : String(value);
+        }
+    });
 }
 
 /** The model's own parts of one line, joined; a part the model left null is not drawn. */
@@ -248,22 +248,12 @@ export function renderDrillDown(root, model, pictureOf) {
 
     // § 4.3's console row (card#9416): a link the model gave a URL for, opening in a new tab, and NO
     // LINE when it gave none — the paragraph hides with the link, so no bare label is left behind.
-    const link = root.querySelector('[data-panel-console]');
+    const link = putLabelled(root, '[data-panel-console]', model.console?.text ?? null);
 
-    if (link !== null) {
-        if (model.console === null) {
-            link.removeAttribute('href');
-            link.textContent = '';
-        } else {
-            link.setAttribute('href', model.console.url);
-            link.textContent = model.console.text;
-        }
-
-        link.hidden = model.console === null;
-
-        if (link.parentElement) {
-            link.parentElement.hidden = link.hidden;
-        }
+    if (model.console === null) {
+        link?.removeAttribute('href');
+    } else {
+        link?.setAttribute('href', model.console.url);
     }
 
     const counters = model.counters;
@@ -327,8 +317,7 @@ export function renderCompose(root, view) {
     const post = root.querySelector('[data-panel-compose-post]');
 
     if (post !== null) {
-        post.textContent = view.button ?? '';
-        post.hidden = view.button === null;
+        sayIn(post, view.button);
         post.disabled = !view.enabled;
     }
 }

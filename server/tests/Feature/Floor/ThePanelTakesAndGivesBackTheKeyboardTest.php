@@ -216,6 +216,8 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
     {
         $this->assertSame(['floor-panel', true], $this->last(['the desk is opened from the drawing',
             'the reader goes to Older activity', 'Older activity is pressed on the last page']));
+        // *Post*, disabled while its post is out.
+        $this->assertSame(['floor-panel', true], $this->last(['the desk is opened from the drawing', 'a message is being typed', 'Post is pressed and the answer is out']));
     }
 
     /** Escape is the page's wherever the reader is, and nobody's here in the cab or in an input method's composition. */
@@ -241,8 +243,10 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
                 [...$typing, 'the page repaints'], ['compose-text', true]],
             'a close that hands nothing back' => [[$module, '        if (held) {', '        if (false) {'],
                 ['the desk is opened from the drawing', 'Escape is pressed'], [self::DESK, false]],
-            'a repaint that drops a withdrawn control\'s focus' => [[$module, "held !== null && (held.disabled || held.closest('[hidden]') !== null)", 'false'],
+            'a repaint that drops a withdrawn control\'s focus' => [['../wire/page-element.js', "if (!on.isConnected || on.disabled || on.closest('[hidden]') !== null) {", 'if (false) {'],
                 ['the desk is opened from the drawing', 'the reader goes to Older activity', 'Older activity is pressed on the last page'], ['floor-panel', true]],
+            'a press on Post that leaves the keyboard on the disabled button' => [['../wire/page-element.js', ' || on.disabled', ''],
+                [...$typing, 'Post is pressed and the answer is out'], ['floor-panel', true]],
             'a refusal that hides the box being typed in' => [['../drilldown/main.js', " && text.value.trim() === ''", ''],
                 [...$typing, "the desk's card ends"], ['compose-text', true]],
             'a refusal that disables the box being typed in' => [['../drilldown/main.js', 'text.readOnly = !view.enabled;', 'text.disabled = !view.enabled;'],

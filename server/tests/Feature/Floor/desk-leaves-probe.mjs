@@ -447,7 +447,7 @@ function fakeRoot() {
         parentElement: { hidden: false, dataset: {} },
         setAttribute(k, v) { this.attrs[k] = v; },
         removeAttribute(k) { delete this.attrs[k]; },
-        replaceChildren(...c) { this.children = c; },
+        append(...c) { this.children.push(...c); },
     });
 
     return {

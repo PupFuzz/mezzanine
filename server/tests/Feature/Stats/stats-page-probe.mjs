@@ -5,7 +5,7 @@
 // the last answer that matches a URL is given: an `hourly` one is its body's first bucket over every bucket of the step and the stretch the URL asks for, and any other
 // refuses a stretch its body has no bucket in. One with a `gate` comes once a step `{"open": <its name>}` has let it. A step is `{"press": [<id>, <a button's words>|null]}`, `{"tick": <agent's name>}`,
 // `{"point": <x>, "on": <id>}` (no button held; `"kind"` as for a tap), `{"leave": <"mouse", or "pen">}`, `{"retry": <a smaller chart's title>}`, `{"tap": <x>, "kind": <"touch", or "pen">}` (these but the retry `"on"` a smaller chart by its title too), `{"drag": [<x>, <to x>, ...], "on": <id>}`, `{"hold": [<x>, <to x>, ...], "on": <id>}` (a drag not let go), `{"menu": <x>, "button": <2, or 0 for a Ctrl+click>, "on": <id>}` (a press whose lift the menu it opens keeps), `{"wheel": {...}}` (a
-// `WheelEvent`'s members), `{"focus": <id, or a smaller chart's title>}` (with `"part"` its `retry` button, its table's `summary` or the `box` the table scrolls in), `{"key": <a key, "Shift+" before it>, "on": <a smaller chart's title, or none for the main chart>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"tell": true, "on": <as for a key>}` (reads the chart's readout between two acts), `{"lose": true}` (the keyboard goes from its element and nothing is told), `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. A step that is also
+// `WheelEvent`'s members), `{"focus": <id, or a smaller chart's title>}` (with `"part"` its `retry` button, its table's `summary` or the `box` the table scrolls in; and with `"part": "tick"` an agent's name, for its box in the filter), `{"key": <a key, "Shift+" before it>, "on": <a smaller chart's title, or none for the main chart>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"tell": true, "on": <as for a key>}` (reads the chart's readout between two acts), `{"lose": true}` (the keyboard goes from its element and nothing is told), `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. A step that is also
 // `"soon"` is read, and followed by the next, while a waiting answer is still on its way, and one that is `"late"` waits for a slow one. stdout: a reading of the page
 // after its start and after each step: what each written element says while it shows, each smaller chart by its title, the addresses put in the bar,
 // the reads made, and as `spoken` each change of the words of an `aria-live` element, by the chart it is the readout of. Any other step's reads have ended by its reading, a waiting one included.
@@ -48,6 +48,15 @@ class Part extends Element {
     replaceChildren(...nodes) {
         this.children.forEach((child) => { child.parentNode = null; });
         super.replaceChildren(...nodes);
+    }
+
+    /** As a browser does, it takes the keyboard off what it holds. */
+    remove() {
+        if (this.contains(document.activeElement)) {
+            document.activeElement = body;
+        }
+
+        super.remove();
     }
 
     get isConnected() { return this.nearest((node) => node === body) !== null; }
@@ -194,17 +203,17 @@ function everyBucket(body, from, to, step) {
 /** The parts of a drawing whose class is `name`. */
 const drawnAs = (name, node) => [...(node.attrs.class === name ? [node] : []), ...node.children.flatMap((child) => drawnAs(name, child))];
 
-/** The element the keyboard is on by its id, or as a part of a smaller chart's card by its title, or `null` where it is on none that shows. */
+/** The element the keyboard is on by its id, as a part of a smaller chart's card by its title, or by its kind and words, or `null` where it is on none that shows and can be used. */
 function focused() {
     const on = document.activeElement;
 
-    if (on === body || !on.isConnected || on.closest('[hidden]') !== null) {
+    if (on === body || !on.isConnected || on.disabled || on.closest('[hidden]') !== null) {
         return null;
     }
 
     const card = cards().find((each) => each.contains(on));
 
-    return ids.find((id) => page.get(id) === on) ?? (card === undefined ? on.name : `${card.attrs['aria-label']} ${on.name}`);
+    return ids.find((id) => page.get(id) === on) ?? (card === undefined ? `${on.name} ${on.words()}`.trim() : `${card.attrs['aria-label']} ${on.name}`);
 }
 
 /** A smaller chart's card: the words over it, whether it is drawn and dimmed, its readout, and its table's rows. */
@@ -314,10 +323,13 @@ function press(node, path) {
         .forEach((x) => move(node, x, 1)));
 }
 
+/** An agent's box in the filter. */
+const tickOf = (name) => page.get('stats-agents').children.map((item) => item.children[0].children).find(([, , said]) => said.textContent === name)[0];
+
 const ACTS = {
     press: ([id, words]) => click(words === null ? page.get(id) : page.get(id).children.find((b) => b.textContent === words)),
     tick: (name) => {
-        const [box] = page.get('stats-agents').children.map((item) => item.children[0].children).find(([, , said]) => said.textContent === name);
+        const box = tickOf(name);
 
         box.checked = !box.checked;
         box.fire('change');
@@ -345,7 +357,7 @@ const ACTS = {
     button: () => {},
     part: () => {},
     wheel: ({ x = 0, times = 1, ...delta }) => { moving.push(Array.from({ length: times }, () => page.get('stats-chart').fire('wheel', x, 'mouse', { deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, ...delta }).prevented === true)); },
-    focus: (on, { part }) => (part === undefined ? target(on) : partOf(on, part)).focus(),
+    focus: (on, { part }) => (part === undefined ? target(on) : part === 'tick' ? tickOf(on) : partOf(on, part)).focus(),
     key: (key, { on = 'stats-chart' }) => target(on).fire('keydown', 0, 'mouse', { key: key.replace('Shift+', ''), shiftKey: key.startsWith('Shift+') }),
     card: (key) => page.get('stats-drill').fire('keydown', 0, 'mouse', { key }),
     tell: (_, { on = 'stats-chart' }) => told.push(on === 'stats-chart' ? page.get('stats-readout').words() : panel(cardOf(on)).readout),

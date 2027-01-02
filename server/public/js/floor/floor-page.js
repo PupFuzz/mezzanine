@@ -83,7 +83,7 @@
  */
 
 import { arrange } from '../wire/arrange.js';
-import { pageElement, sayIn } from '../wire/page-element.js';
+import { linesIn, pageElement, sayIn } from '../wire/page-element.js';
 import { livePage } from '../wire/live-page.js';
 import { startAgeTicker } from '../wire/age-readout.js';
 import { ROUTE_SEGMENTS, floorRoute, startFloorScreen } from './floor-screen.js';
@@ -122,26 +122,8 @@ export function startFloorPage(document, window, { renderer, route }) {
     const el = (id) => pageElement(document, 'the floor page', id);
     const say = (id, text) => sayIn(el(id), text);
 
-    /** One `<li>` in `node` per line a model has already decided the text of, a line that has not changed left as it is. */
-    function items(node, lines) {
-        const held = [...node.children];
-
-        lines.forEach((line, i) => {
-            const item = held[i] ?? document.createElement('li');
-
-            sayIn(item, line);
-
-            if (i >= held.length) {
-                node.append(item);
-            }
-        });
-        held.slice(lines.length).forEach((item) => item.remove());
-        node.hidden = lines.length === 0;
-    }
-
-    function list(id, lines) {
-        items(el(id), lines);
-    }
+    const items = (node, lines) => linesIn(document, node, lines);
+    const list = (id, lines) => items(el(id), lines);
 
     const root = el('floor');
 

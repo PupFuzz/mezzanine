@@ -92,8 +92,11 @@
 //   **stats-one** — there, the filter opens in the place of a bar's card, and by the keyboard a card in the place of the filter.
 //   **stats-keys** — with the keyboard alone, Tab meets every chart once, an arrow moves each one's bucket, and Enter on a smaller
 //   chart shows that bucket's card, from which Escape leads back to the chart.
-//   **stats-kept** — the browser's Back and Forward keys, and a press that goes with what it mends, leave the keyboard on what shows:
-//   the line that says why there is no chart, the sentence in a smaller chart's place, or the main chart.
+//   **stats-kept** — the browser's Back and Forward keys, and a press that goes with what it mends or is disabled by what it does,
+//   leave the keyboard on what shows: the line that says why there is no chart, the sentence in a smaller chart's place, the main
+//   chart, the filter's line where the agent the keyboard was on is not in the range, or the step in use at the present.
+//   **stats-ring** — the outline of every stop Tab makes in a chart's card, a table's box and a button over the main chart among
+//   them, is at least 3:1 against the card.
 //   **stats-turned** — a phone turned either way with a bar's card open shuts it and gives the chart the keyboard.
 //   **stats-finger** — one finger moved up the chart scrolls the page and moves no chart, and moved across it the reverse; and
 //   the chart and the strip leave the browser the upright way alone (`touch-action: pan-y`), which a page with nothing to

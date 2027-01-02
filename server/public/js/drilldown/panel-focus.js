@@ -9,6 +9,8 @@
  * elsewhere on the page — a retirement closes the panel with nobody pressing anything — is left where he is.
  */
 
+import { keepKeyboard } from '../wire/page-element.js';
+
 export class PanelFocus {
     #document;
 
@@ -58,20 +60,20 @@ export class PanelFocus {
     }
 
     paint(seatId, draw) {
-        const focused = this.#document.activeElement;
-        const held = this.#panel.contains(focused) ? focused : null;
-
         this.#seat = seatId;
         this.#panel.hidden = false;
-        draw();
+
+        if (this.#panel.contains(this.#document.activeElement)) {
+            // A control this render withdraws — *Older activity* on the last page, *Post* while its post is out — leaves the
+            // focus it had on the panel.
+            keepKeyboard(this.#document, draw, () => this.#panel);
+        } else {
+            draw();
+        }
 
         if (this.#entering === seatId) {
             this.#entering = null;
             this.#panel.focus();
-        } else if (held !== null && (held.disabled || held.closest('[hidden]') !== null)) {
-            // The control the reader was on is one this render withdrew — *Older activity* on the last page, *Post* while
-            // its post is out — so the panel keeps the focus the browser would drop to the page's body.
-            this.#panel.focus({ preventScroll: true });
         }
     }
 
