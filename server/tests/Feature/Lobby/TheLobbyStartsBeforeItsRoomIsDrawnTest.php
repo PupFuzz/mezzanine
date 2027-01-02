@@ -117,6 +117,39 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         $this->assertSame([], $this->attention($this->snapshot(), null, ['../wire/needs-person.js', '            writeEntries(doc, list, shown);', ''])[2]);
     }
 
+    /**
+     * While the layout's first answer is on its way the page waits, on the 1 s tick too: *no floor claimed* is § 9 F17's
+     * statement about a layout that could not be read, and nothing has failed here.
+     */
+    public function test_green_a_layout_still_on_its_way_claims_no_floor_missing(): void
+    {
+        $waiting = fn (array $http, ?string $dir = null): array => array_intersect_key(
+            $this->start(self::SURFACES['laptop'], ['/api/fleet/snapshot' => $this->snapshot()] + $http, ['late' => ['/api/fleet/snapshot'], 'later_ms' => 1000], $dir),
+            ['floors' => 0, 'layout_statements' => 0]);
+
+        $this->assertSame(['layout_statements' => [null, null], 'floors' => []], $waiting([]));
+
+        // CONTROLS — a tick that draws the building before the render that follows the layout, and a layout that failed.
+        $claimed = ['aimla — no floor claimed'];
+        $this->assertSame($claimed, $waiting([], $this->mutatedModules(['lobby-screen.js', 'this.#drawn.summary === null ? null : this.#summary()', 'this.#summary()']))['floors']);
+        $this->assertSame($claimed, $waiting(['/api/building' => null])['floors']);
+    }
+
+    /** A session that ends on the layout's retry is over in the page's readings at once: no later message repaints them. */
+    public function test_green_a_layout_retry_the_server_refuses_ends_the_feeds_reading(): void
+    {
+        $feed = fn (?string $dir): string => $this->start(self::SURFACES['laptop'], $this->tourHttp(),
+            ['layout_fails_once' => true, 'signed_out' => ['/api/building']], $dir)['feed']['text'];
+
+        $this->assertStringStartsWith('feed: not live since ', $feed(null));
+        $this->assertStringStartsWith('feed: connecting', $feed($this->mutatedModules(
+            ['lobby-screen.js', "        const feed = client.feed;
+", ''],
+            ['lobby-screen.js', "        // Before anything of the client is read:", "        const feed = client.feed;
+        // Before anything of the client is read:"],
+        )), 'CONTROL: the feed read before the refusal');
+    }
+
     /** The four-seat snapshot with its first seat stuck, beside the one that asks. */
     private function snapshot(): array
     {

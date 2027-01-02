@@ -120,8 +120,9 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         $kanban = $this->plaques($this->replay('lobby_markers'))['the-bridge'];
         $napping = array_values(array_filter($kanban['chips'], static fn (array $c): bool => $c['recognised'] === false));
         $this->assertSame([['state' => 'napping', 'count' => 1, 'recognised' => false, 'text' => '1 unrecognised (napping)']], $napping);
-        $this->assertSame($kanban['held'] - 1, $kanban['staffing']['agents'], 'the unrecognised seat is not an agent');
-        $this->assertSame($kanban['held'], $kanban['staffing']['desks'], 'the unrecognised seat is a desk');
+        $tallied = array_sum(array_column($kanban['chips'], 'count'));
+        $this->assertSame($tallied - 1, $kanban['staffing']['agents'], 'the unrecognised seat is not an agent');
+        $this->assertSame($tallied, $kanban['staffing']['desks'], 'the unrecognised seat is a desk');
     }
 
     /** § 4.1: *no agents here* on a plaque holding none — the composed floor with both rooms emptied. */
@@ -130,7 +131,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         $scenario = $this->withoutSeatsOf($this->fixture('lobby_plaque'), ['kanban', 'kanban-bridge']);
         $kanban = $this->plaques($this->probe($scenario)['runs'][0])['the-bridge'];
 
-        $this->assertSame(0, $kanban['held']);
+        $this->assertSame(0, $kanban['staffing']['desks']);
         $this->assertSame('the bridge, no agents here', $kanban['accessible_name']);
         $this->assertSame([], $kanban['chips']);
         $this->assertNull($kanban['attention']);
@@ -146,7 +147,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         $kanban = $this->plaques($this->replay('lobby_markers'))['the-bridge'];
 
         $this->assertCount($cap, $kanban['markers']['shown']);
-        $this->assertSame('+'.($kanban['held'] - $cap).' more', $kanban['markers']['more']);
+        $this->assertSame('+'.($kanban['staffing']['desks'] - $cap).' more', $kanban['markers']['more']);
         $this->assertSame('+2 more', $kanban['markers']['more'], 'fx-lobby\'s markers run holds fourteen');
         $names = array_column($kanban['markers']['shown'], 'name');
         // § 4.1 (card#13117): a seat on a plaque of several rooms is named by its `seat_id` alone, unique site-wide.

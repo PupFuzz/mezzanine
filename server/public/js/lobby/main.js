@@ -365,7 +365,7 @@ function paint(frame) {
 
         el('lobby-totals').textContent = summary.totals;
 
-        // Three indicators plus § 5.3's ingest recency, each into its OWN element — D2 § 8.2.4's "no aggregate rolls
+        // The indicators and § 5.3's ingest recency, each into its OWN element — D2 § 8.2.4's "no aggregate rolls
         // three health facts into one" held by the shape of the page.
         for (const indicator of summary.indicators) {
             el(`lobby-${indicator.key}`).textContent = indicator.detail === null

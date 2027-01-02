@@ -1,14 +1,14 @@
 /**
  * THE LOBBY SCREEN — `docs/design/FLOOR.md § 4.1`'s building summary over the client protocol: the drawn room and the
  * floor directory beside it, each plaque's figures, the fleet totals, the discrepancy check's words, the membership
- * stamp, the three indicators, the feed status with its resync count, the client's event record — and § 4.5's ride
+ * stamp, the indicators, the feed status with its resync count, the client's event record — and § 4.5's ride
  * from the room's elevator. Appendix B rows 9 and 24 (card#7341 step 9; card#12113).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT IS A MODEL AND NOT A PAGE. Every fact is decided here or in the pure modules it composes, and asserted
  * headlessly through the harness (`tests/Feature/Floor/fleet-client-probe.mjs`); its page is `lobby/main.js`, which
- * draws each frame and decides nothing. The same split `floor/floor-screen.js` keeps, for the same reason: there is no
- * browser on the build host.
+ * draws each frame and decides nothing. The same split `floor/floor-screen.js` keeps, for the same reason: a decision made
+ * here is checked under `node`, with no browser.
  *
  * ⛔ THE LOBBY RENDERS THE PROTOCOL'S POPULATION AND FETCHES NO SNAPSHOT OF ITS OWN. The protocol is the one § 4.1
  * trigger (`FleetClient#check`, one fetch per distinct `(N, M)`, a failed fetch spending nothing, one in flight), and
@@ -278,13 +278,13 @@ export class LobbyScreen {
      */
     draw() {
         const client = this.#client;
-        const feed = client.feed;
-        const layoutFailure = this.#building.layoutFailure;
 
-        if (layoutFailure?.status === 401) {
+        // Before anything of the client is read: a refusal ends the session, and no later message may come to draw it.
+        if (this.#building.layoutFailure?.status === 401) {
             client.readRefused(401);
         }
 
+        const feed = client.feed;
         const state = client.discrepancyState();
         const now = this.#clock.now();
         const room = feed.applied ? lobbyScene() : null;
@@ -302,7 +302,7 @@ export class LobbyScreen {
             // § 4.1's words over the protocol's own pair — and silence while no check can run.
             discrepancy: feed.applied && state !== null ? discrepancyNotice(state.held, state.total) : null,
             strip: statusStrip(feed, client.fleet),
-            failure: failureRender(client.feed),
+            failure: failureRender(feed),
             event_log: client.eventLog,
             narration: this.#narration,
             last_day: this.#lastDay.held,
@@ -342,6 +342,8 @@ export class LobbyScreen {
     /**
      * § 2.5's 1 s tick: the last drawn frame with the directory's ages and its long-call threshold re-read at the
      * corrected clock now — draining nothing, drawing no § 6.2 row and moving no camera, since a tick is not an apply.
+     * A frame drawn with no summary keeps none: the render that first draws the building waits for the layout's answer, and
+     * a tick that drew it sooner would say § 9 F17's *no floor claimed* of a layout that has not failed.
      * `null` with nothing drawn yet.
      */
     tickView() {
@@ -349,7 +351,7 @@ export class LobbyScreen {
             return null;
         }
 
-        this.#drawn = this.#withRide({ ...this.#drawn, summary: this.#summary() }, this.#clock.now());
+        this.#drawn = this.#withRide({ ...this.#drawn, summary: this.#drawn.summary === null ? null : this.#summary() }, this.#clock.now());
 
         return this.#drawn;
     }

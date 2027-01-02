@@ -73,7 +73,7 @@ class TheLobbySaysItsBuildingAndItsHealthInOneLineEachTest extends TestCase
         $counted = "            snapshot?.fleet ?? null,\n            nowMs,";
 
         return [
-            'the agents recounted from the seats held' => [['lobby-model.js', $counted, "            { seats_total: held, seats_live: held },\n            nowMs,"], 'a building that lists one more'],
+            'the agents recounted from the seats held' => [['lobby-model.js', $counted, "            { seats_total: snapshot.installs[0].seats.length, seats_live: 4 },\n            nowMs,"], 'a building that lists one more'],
             'an all-quiet count' => [['lobby-model.js', '!countShown(picture) || needing.length === 0', '!countShown(picture)'], 'nobody needs a person'],
             'a count over a picture that is not current' => [['lobby-model.js', '!countShown(picture) || needing.length === 0', 'needing.length === 0'], 'a minute of silence'],
             'the chips in the wire\'s words' => [['lobby-model.js', 'recognised ? glanceWord(state, seen[state])', 'recognised ? state'], 'a building read'],

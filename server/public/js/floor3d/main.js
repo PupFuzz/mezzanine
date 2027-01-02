@@ -64,7 +64,8 @@ function inWorld() {
         });
     } catch (error) {
         console.error(error);
-        document.getElementById('floor3d-why').textContent = error.message;
+        // The markup goes on with a comma, and Three.js ends its message with a full stop.
+        document.getElementById('floor3d-why').textContent = error.message.replace(/\.$/, '');
         webgl(false);
 
         return listOnly();

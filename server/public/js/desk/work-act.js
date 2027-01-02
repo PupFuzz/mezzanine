@@ -30,7 +30,7 @@ export const ACT_OF_TOOL = Object.freeze({
 export const ANY_OTHER_ACT = 'tool';
 
 /** The tools that hand work to a helper: calling one is waiting on it. */
-const DISPATCH = Object.freeze(['Agent', 'Task']);
+export const DISPATCH_TOOLS = Object.freeze(['Agent', 'Task']);
 
 /** The acts with nothing on the desk: the character's pose is the whole of them. */
 const BARE_ACTS = Object.freeze(['think', 'work']);
@@ -79,7 +79,7 @@ export function ownTool(seat) {
 
     const action = seat.action ?? null;
 
-    return action === null || isHelperCall(action) || DISPATCH.includes(action.tool_name) ? null : action.tool_name;
+    return action === null || isHelperCall(action) || DISPATCH_TOOLS.includes(action.tool_name) ? null : action.tool_name;
 }
 
 /**

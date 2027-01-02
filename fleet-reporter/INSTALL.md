@@ -544,7 +544,7 @@ does.
 
 `restart` stops the flusher **by pid, with that test**: it sends `SIGTERM` (on Windows the termination is immediate, and D1 § 2.3 absorbs it: state is saved by temp file
 and rename) and waits a bound derived from the artifact's constants, `K.FLUSH_MS + K.REQUEST_MS × (1 + 2 ×
-laneDrain's round cap)`, or ends `NOT STOPPED`. It reads the round cap from the text of `laneDrain`'s loop line in
+laneDrain's round cap)`, or ends `NOT STOPPED`, naming `install.js restart` as the retry. It reads the round cap from the text of `laneDrain`'s loop line in
 the installed artifact, so that line keeps its exact wording; a drain a spool append wakes is one round of the same
 loop, inside the same bound. Then the OS's start: cron's next minute (or a sooner hook) on
 Linux, waited for up to 70 s; `launchctl kickstart -k gui/<uid>/com.pupfuzz.fleet-reporter` on macOS; the Windows

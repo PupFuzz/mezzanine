@@ -125,9 +125,9 @@ class TheDirectoryListsTheComposedFloorsTest extends FeedTestCase
 
         // § 2.1 row 5: the plate's summary counts the seats of EVERY install its rooms name —
         // one seat each here, so the composed plate holds two and the Unassigned one holds one. A
-        // summary that counted only the first room's seats would read `held: 1` on both.
-        $this->assertSame(2, $plates[0]['held']);
-        $this->assertSame(1, $plates[1]['held']);
+        // summary that counted only the first room's seats would read one desk on both.
+        $this->assertSame(2, $plates[0]['staffing']['desks']);
+        $this->assertSame(1, $plates[1]['staffing']['desks']);
         $this->assertSame([['install_id' => 'aimla', 'form' => 'open', 'reported' => true]], $plates[1]['rooms']);
 
         // ⛔ CONTROL 15 — § 4.6's default rule removed from the client. The unplaced install
@@ -160,14 +160,14 @@ class TheDirectoryListsTheComposedFloorsTest extends FeedTestCase
 
         $this->assertSame(['sola', 'unassigned'], array_column($plates, 'floor'));
         $this->assertSame([true, false], array_column($plates[0]['rooms'], 'reported'));
-        $this->assertSame(1, $plates[0]['held'], 'an unreported room contributed to the held count');
+        $this->assertSame(1, $plates[0]['staffing']['desks'], 'an unreported room contributed to the held count');
 
         // THE CONTROL: provision `zeta` and the same room on the same floor flips to reported.
         $this->issueToken('zeta', 'zeta-solo');
         $flipped = $this->probe(['snapshot' => $this->oneFloor(), 'layout' => $layout])['plates'];
 
         $this->assertSame([true, true], array_column($flipped[0]['rooms'], 'reported'));
-        $this->assertSame(2, $flipped[0]['held']);
+        $this->assertSame(2, $flipped[0]['staffing']['desks']);
     }
 
     // ── the FLOOR'S NAME, card#13117 (its LABEL, card#9273, until then) ────────────────────

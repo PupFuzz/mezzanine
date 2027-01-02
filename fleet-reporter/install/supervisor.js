@@ -168,8 +168,9 @@ function stopBoundMs(T) {
     * (1 + 2 * num(/for \(let round = 0; round < (\d+);/, "laneDrain's round cap"));
 }
 /* Stop the flusher `flusher.lock` names, by pid, only when that pid runs this artifact's `flusher`. Returns
- * the pid it stopped, or null when none ran. */
-function stopFlusher(T) {
+ * the pid it stopped, or null when none ran. `retry` ends the refusal of a flusher that did not stop: the command that
+ * tries again. */
+function stopFlusher(T, retry = ': run install.js restart to try again') {
   const h = lockHolder(T);
   if (!h.live) { say(`${h.why}: no flusher to stop, nothing signalled`); return null; }
   const held = h.held, pid = held.pid;
@@ -178,7 +179,7 @@ function stopFlusher(T) {
   process.kill(pid, T.platform === 'win32' ? undefined : 'SIGTERM');
   const t0 = Date.now();
   while (alive(pid)) {
-    if (Date.now() - t0 > bound) refuse(`flusher pid ${pid} still running ${bound / 1000} s after it was told to stop, past K.FLUSH_MS + K.REQUEST_MS x (1 + 2 x laneDrain rounds): NOT STOPPED`);
+    if (Date.now() - t0 > bound) refuse(`flusher pid ${pid} still running ${bound / 1000} s after it was told to stop, past K.FLUSH_MS + K.REQUEST_MS x (1 + 2 x laneDrain rounds): NOT STOPPED${retry}`);
     sleepSync(250);
   }
   say(`flusher pid ${pid} exited ${Math.round((Date.now() - t0) / 1000)} s after ${T.platform === 'win32' ? 'it was terminated' : 'SIGTERM'}`);
