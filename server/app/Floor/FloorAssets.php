@@ -3,46 +3,33 @@
 namespace App\Floor;
 
 /**
- * ⛔ THE ONE PLACE THAT KNOWS WHERE THE REPOSITORY'S ASSETS LIVE — `resources/floor/` and, since
- * card#7341 step 11, `resources/characters/` beside it (`docs/design/FLOOR.md § 10.3`, § 10.1,
- * Appendix B row 14). Every caller that needs a path under either tree asks here and none spells
- * one for itself: `App\Floor\FloorMap` resolves the tilesets an authored map names, § 10.3's
- * **shipped default** is read from the same tree by `App\Floor\ShippedDefaultMap`, the furniture
- * box by `App\Floor\FurnitureBox`, and the **asset route** (`App\Http\Controllers\ArtController`,
- * `/art/floor/{path}` and `/art/characters/{path}`) serves both trees to the browser through
- * `served()` below.
+ * ⛔ THE ONE PLACE THAT KNOWS WHERE THE REPOSITORY'S ASSETS LIVE — `resources/floor/` and `resources/characters/`
+ * beside it (`docs/design/FLOOR.md § 10.3`, § 10.1). Every caller that needs a path under either tree asks here and
+ * none spells one for itself, the **asset route** (`App\Http\Controllers\ArtController`, `/art/floor/{path}` and
+ * `/art/characters/{path}`) included, which serves both trees to the browser through `served()` below.
  *
- * ⛔ THE CHARACTER TREE IS NAMED HERE RATHER THAN IN A SIBLING CLASS (row 14: "extended to name the
- * character tree's root beside the floor's rather than sibling'd"), because the `realpath`
- * containment below is the one path test in this application and a second class holding a second
- * copy of it is a second place for `../` to get through.
+ * ⛔ BOTH TREES ARE NAMED IN THIS ONE CLASS, because the `realpath` containment below is the one path test in this
+ * application, and a second class holding a second copy of it is a second place for `../` to get through.
  *
  * ⚠ IT IS OUTSIDE THE LARAVEL APPLICATION, and deliberately: the asset root is the REPOSITORY's
  * (`docs/design/FLOOR.md § 10.1`'s two gates run over it, and `docs/ATTRIBUTION.md` carries its
- * rows), while `server/` is one deployable inside that repository. `base_path('..')` is the same
- * hop `Tests\Feature\Feed\SeatObjectMatchesTheDocumentTest` already makes to read D2. And it is
- * SERVED by this application's own process (the asset route) — no deploy-time copy into
- * `server/public/`, no web-server alias, nothing that needs root (operator ruling 2026-09-13).
+ * rows), while `server/` is one deployable inside that repository. This application's own process SERVES it (the
+ * asset route): no deploy-time copy into `server/public/`, no web-server alias, nothing that needs root.
  *
- * ⚠ AND THE ROOT MAY NOT EXIST. Nothing here creates it and nothing here fails when it is
- * missing: a checkout that has not vendored the tileset yet is a state the callers each answer
- * in their own terms — a map naming a tileset is refused, a room with no authored map has no
- * extent to read (`App\Building\RoomExtents`), and the asset route answers 404. A helper that
- * threw here would turn all of them into the same unhelpful failure.
+ * ⚠ AND THE ROOT MAY NOT EXIST, or may lack a file. Nothing here fails when it does: the callers each answer in their
+ * own terms — a map naming a tileset is refused, a room with no authored map has no extent to read
+ * (`App\Building\RoomExtents`), and the asset route answers 404.
  */
 final class FloorAssets
 {
     /**
-     * § 10.1 clause 1's two TILESET spellings. Both are admitted because the clause admits both
-     * and "the choice between them stays the implementer's" — the one the repository ships today
-     * is the XML `.tsx`, and a map naming a `.tsj` somebody vendors later must not be refused for
-     * a reason the document does not have.
+     * § 10.1 clause 1's two TILESET spellings. The repository's own is the XML `.tsx`; a map naming a vendored `.tsj`
+     * must not be refused for a reason the document does not have.
      */
     public const TILESET_SPELLINGS = ['.tsx', '.tsj'];
 
     /**
-     * The two asset trees, by the name the asset route mounts each at. The floor's is the default
-     * of every method below, because every caller before the asset route asked about it alone.
+     * The two asset trees, by the name the asset route mounts each at. The floor's is the default of every method below.
      */
     public const TREES = [
         'floor' => '../resources/floor',
@@ -52,7 +39,7 @@ final class FloorAssets
     /**
      * § 10.1 clause 1's file types — the files Gate 1 has judged — each with the media type the
      * asset route serves it as. A file under either tree whose extension is not a key here is
-     * NOT SERVED, whatever it is: "a file the gate never saw cannot be served" (Appendix B row 14).
+     * NOT SERVED, whatever it is: "a file the gate never saw cannot be served".
      *
      * ⛔ THIS IS A RESTATEMENT OF § 10.1 CLAUSE 1's LIST AND IT IS GUARDED, NOT TRUSTED:
      * `Tests\Feature\Floor\TheArtRouteServesOnlyWhatTheGatesJudgedTest` re-derives the list from

@@ -141,7 +141,7 @@ class LayoutConsoleTest extends TestCase
         $this->assertSame(1, Revisions::history(Revisions::LAYOUT, Revisions::LAYOUT_SUBJECT)->count());
     }
 
-    public function test_the_same_document_submitted_by_a_browser_with_crl_f_is_still_a_no_op(): void
+    public function test_the_same_document_submitted_by_a_browser_with_windows_line_endings_is_still_a_no_op(): void
     {
         // ⭐ THE ROUND TRIP THAT WOULD OTHERWISE MINT A REVISION PER SAVE. The HTML form spec says
         // a textarea is submitted with CRLF; the document an operator pasted in has LF. Without

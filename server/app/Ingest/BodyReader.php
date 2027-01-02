@@ -35,13 +35,10 @@ final class BodyReader
         // 415". Those are not the same test, and this ingest applies the FORMER: parameters are
         // ignored and the media type must be `application/json`.
         //
-        // The reason is this card's fourth requirement. A refusal here is `415`, which
-        // § 11.5 lists as NOT retryable, so it quarantines the batch permanently. Matching the
-        // full string would refuse a conforming client that omitted the charset — the parameter
-        // is optional in every JSON media-type registration — for a difference that changes
-        // nothing about how the bytes parse. A validation rule stricter than the schema turning
-        // a benign difference into a permanent seat outage is the exact failure § 6.1's
-        // `harness_label` incident records, and it is not worth re-minting on a semicolon.
+        // A refusal here is `415`, which § 11.5 lists as NOT retryable, so it quarantines the batch
+        // permanently. Matching the full string would refuse a conforming client that omitted the
+        // charset — the parameter is optional in every JSON media-type registration — for a difference
+        // that changes nothing about how the bytes parse.
         $contentType = (string) $request->header('Content-Type', '');
 
         if (! self::isJson($contentType)) {
@@ -75,40 +72,25 @@ final class BodyReader
 
         // ── step 3 ───────────────────────────────────────────────────────────────────────────
         //
-        // ⛔ ASSOCIATIVE DECODE IS OFF. `json_decode($raw,
-        // true)` maps BOTH `{}` and `[]` onto the same PHP value — `[]` — after which no check
-        // anywhere downstream can tell a JSON object from a JSON array, because the distinction
-        // the wire draws has already been destroyed. That is not a cosmetic loss: D1 § 12.1 step
-        // 9 refuses an event whose `data` is not an object, so an ingest that cannot see the
-        // difference must either refuse `{}` (which § 6.0 permits, and which § 12.4 then makes
-        // cost the batch's ≤ 199 valid neighbours, permanently, § 11.5) or accept `[]` (which
-        // § 12.1 refuses).
-        //
-        // Decoding objects as `stdClass` keeps the distinction the producer actually sent, so
-        // the four checks that turn on it each get a true answer instead of a guess, and each
-        // refuses for the reason it actually has rather than a nearby one:
+        // ⛔ ASSOCIATIVE DECODE IS OFF. `json_decode($raw, true)` maps BOTH `{}` and `[]` onto the same
+        // PHP value, `[]`, after which no check downstream can tell a JSON object from a JSON array —
+        // and D1 § 12.1 step 9 refuses an event whose `data` is not an object. An ingest that cannot
+        // see the difference must either refuse `{}` (which § 6.0 permits, and which § 12.4 makes cost
+        // the batch's ≤ 199 valid neighbours, permanently, § 11.5) or accept `[]` (which § 12.1
+        // refuses). Decoding objects as `stdClass` keeps the distinction the producer sent, and each
+        // check that turns on it refuses for the reason it actually has:
         //
         //   1. this one (`! $decoded instanceof \stdClass`, below);
-        //   2. `BatchValidator`'s `events` (`! is_array || ! array_is_list`, which wants an ARRAY
-        //      and could not otherwise tell an empty OBJECT from an empty one);
+        //   2. `BatchValidator`'s `events`, which wants an ARRAY;
         //   3. `EventValidator`'s event, and 4. its `data` — both `Wire::isJsonObject`.
         //
-        // ⚠ TWO OF THE FOUR SHARE A PREDICATE; THE OTHER TWO ARE HAND-ROLLED HERE AND IN
-        // `BatchValidator`. `grep -rn isJsonObject server/app/` prints the definition and every
-        // call site, and IS the count; a number written here is not. Here `{}` is ACCEPTED
-        // (§ 6.0's all-null event) and `[]` is REFUSED — two outcomes, so the distinction has to
-        // survive the decode, which is this whole note. The console's authored-document readers
-        // (`App\Building\BuildingLayout`, `App\Floor\FloorMap`) decode the same way — a layout's
-        // `"floors": []` is the empty building and `{}` is a typo — and ask `instanceof \stdClass` inline, as the check below does: `App\Building`
-        // does not reach into `App\Ingest`, a layering convention this tree keeps by hand.
+        // The console's authored-document readers (`App\Building\BuildingLayout`, `App\Floor\FloorMap`)
+        // decode the same way and ask `instanceof \stdClass` inline, as the check below does:
+        // `App\Building` does not reach into `App\Ingest`, a layering convention this tree keeps by hand.
         //
-        // It also preserves the SPELLING through to the store: `Wire::serialize` writes `{}` for
-        // an empty object where an associative decode would have written `[]`, and D2 § 6.4 calls
-        // `events.data`'s heartbeat objects "verbatim".
-        //
-        // JSON arrays are UNAFFECTED — they decode to PHP lists exactly as before, which is why
-        // `events` is still read with `array_is_list`. `Wire::field` reads both shapes, so the
-        // twenty field reads in § 12.1's steps 6–10 are untouched.
+        // It also preserves the SPELLING through to the store: `Wire::serialize` writes `{}` for an
+        // empty object where an associative decode would have written `[]`, and D2 § 6.4 calls
+        // `events.data`'s heartbeat objects "verbatim". A JSON array is a PHP list either way.
         try {
             $decoded = json_decode($raw, false, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException $e) {
@@ -120,19 +102,13 @@ final class BodyReader
         }
 
         // A SHALLOW cast, and shallow is what makes it safe: the envelope becomes the array the
-        // pipeline and `BatchValidator` already index, while every NESTED value — `events`, and
-        // each event's `data` — keeps the type the decoder gave it. Casting deeply (or decoding
-        // associatively) is the erasure this change exists to undo.
+        // pipeline and `BatchValidator` index, while every NESTED value — `events`, and each event's
+        // `data` — keeps the type the decoder gave it.
         //
-        // ⚠ An empty body object `{}` now reaches step 6 rather than being refused here, and
-        // that is D1's own order rather than a widening: step 3's condition is "body parses as
-        // JSON and is a JSON object", which `{}` satisfies on both counts — the "and is a JSON
-        // object" half is the rule the check above has always enforced and which D1 had left
-        // unwritten until this card wrote it (§ 12.1 step 3, § 12.2's `malformed_body` row) —
-        // and § 12.1's closing note requires that "the version answer
-        // must be reachable even for a batch that is wrong in other ways". `{}` is refused
-        // either way — it is `400 unsupported_schema_version` naming the accepted set instead of
-        // `400 malformed_body`, which is the answer a stuck seat can act on.
+        // ⚠ An empty body object `{}` passes here and is refused at step 6, which is D1's order: step
+        // 3's condition is "body parses as JSON and is a JSON object", and § 12.1's closing note
+        // requires that "the version answer must be reachable even for a batch that is wrong in other
+        // ways". Its answer is `400 unsupported_schema_version`, naming the accepted set.
         return (array) $decoded;
     }
 
