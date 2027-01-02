@@ -1,6 +1,6 @@
 /**
  * What every page's wiring does to its own markup: find an element by id, write a line or a picture that hides itself when empty,
- * and keep the keyboard on something that shows.
+ * and keep the keyboard on something that shows and can be used.
  */
 
 /**
@@ -35,8 +35,8 @@ export function sayIn(node, text) {
 }
 
 /**
- * Runs `change`, and where that hid or removed what had the keyboard, gives it to the element `standing()` then answers: the
- * browser would drop it to the page's body. A keyboard that is elsewhere stays where it is.
+ * Runs `change`, and where that hid, removed or disabled what had the keyboard, gives it to the element `standing()` then
+ * answers: the browser would drop it to the page's body. A keyboard that is elsewhere stays where it is.
  *
  * @param {Document} doc
  * @param {function(): void} change
@@ -47,7 +47,7 @@ export function keepKeyboard(doc, change, standing) {
 
     change();
 
-    if (!on.isConnected || on.closest('[hidden]') !== null) {
+    if (!on.isConnected || on.disabled || on.closest('[hidden]') !== null) {
         standing().focus({ preventScroll: true });
     }
 }

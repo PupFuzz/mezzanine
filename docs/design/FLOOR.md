@@ -616,10 +616,10 @@ omission.
   **timestamp**, not a duration ([§ 7.3](#73-currency-labels-what-a-non-live-desk-may-claim),
   [§ 7.6](#76-the-three-remaining-member-sets-published-so-membership-is-testable)); an earlier
   revision wrote *(3h 12m ago)* there, which subtracted a seat clock from the server's and is exactly
-  what the rule below forbids. The **fleet banner** carries no duration
-  ([§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy)), and its words are this document's:
-  [D2 § 2.3](FLEET-STATE.md#23-a-frozen-fold-is-the-dangerous-degradation) fixes its **trigger** and its
-  **threshold** — *"fleet health is degraded; D3 shows a fleet banner"* — and no wording.
+  what the rule below forbids. The **fleet banner** carries no duration: its line is fixed words
+  ([§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy)), and `fleet.max_fold_lag_ms` is drawn nowhere.
+  The words are this document's: [D2 § 2.3](FLEET-STATE.md#23-a-frozen-fold-is-the-dangerous-degradation) fixes the
+  banner's **trigger** and its **threshold** — *"fleet health is degraded; D3 shows a fleet banner"* — and no wording.
 
   **One rendered string on this page looks like an age and is not:** a `stale`/`offline` desk's
   ***no data since 14:18***, which is `delivery.no_data_since` rendered as a **timestamp**
@@ -3053,10 +3053,21 @@ stops leaves at its stop. **A helper can still be missing beside a waiting desk*
   overlapping requests; and, on a seat before reporter `0.11.15`, one carried across a `/clear` that ended the wait, whose running command
   the reporter closed then (from `0.11.15` that command is carried with it, card#16177);
 - the machine restarted during the wait, or, on a seat before `0.11.6`, the reporter did: it leaves for good;
-- the seat's reporting was switched off for a time during the wait, and its hour was up then.
+- the seat's reporting was switched off for a time during the wait, and its hour was up then;
+- the server was behind on the seat's reports when its hour came up, and had not yet read that it was at work or asking for a person.
+  It can stay missing after the server has caught up, until the person answers and it starts its next command.
+
+**A helper that has finished can still be shown.** Beside a waiting desk, one that finished while the seat's reporting was
+switched off stays if reporting was on again when its hour came up: until the agent that launched it next ends a turn, or its session
+ends, and at the latest an hour after the wait ends. And while the server is
+behind on a seat's reports, a finished helper stays until the server reads its stop, or until its hour is up at a desk that waits for
+nobody; as the server catches up, one it had let go can step back in and leave again several times. The desk is marked *running
+behind* meanwhile ([§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy)).
+[`plan-16149-keep-showing-wait.md` § 17](plan-16149-keep-showing-wait.md#17-what-the-floor-shows-for-helpers-while-the-server-is-behind-and-after-it-catches-up)
+lists every case and how long it lasts.
 
 **A seat that is out of contact for 15 minutes loses its helpers, and one that is back still waiting has them back within a minute**, each on the
-terms above. One that stopped while the seat was out of contact, or died in a restart of its machine, is seen to step out of the elevator
+terms above, or once the server has read its reports if the server is behind on them. One that stopped while the seat was out of contact, or died in a restart of its machine, is seen to step out of the elevator
 and walk back in, because the seat's first word is that it is there and the helper's end comes behind it.
 
 ⭐ **The strap — a stop that prompting the agent again will not end.** A stalled desk — `isStuck()` in
@@ -6794,9 +6805,9 @@ places on this document by name:
    outside the fade.
 2. **Fleet-wide**, `fleet.fold == "lagging"`: the derivation indicator changes, no banner.
 3. **Fleet-wide**, `fleet.fold == "stalled"` — any seat past 300 s: **a fleet banner** — D2 requires
-   the banner and this document writes it ([§ 2.4](#24-the-clock-and-every-age-on-the-page)) —
-   the problem line [§ 5.3](#53-the-fleet-on-both-screens) words, which says the calculation has stopped and
-   carries no figure: `fleet.max_fold_lag_ms` is rendered on no page (**`named-not-rendered`**).
+   the banner and this document writes it — reading *The state calculation has stopped. What each agent
+   is shown doing may be out of date.* ([§ 5.3](#53-the-fleet-on-both-screens)). It says so while the fold is behind and still
+   catching up as well, and it names no age: how far behind a desk is, that desk says.
 
 ### 7.5 What a degraded desk may never look like
 
