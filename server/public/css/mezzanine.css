@@ -3845,11 +3845,6 @@ html:has(> .page-wall) {
     cursor: grab;
 }
 
-/* A finger put down on the ring round a bar is the chart's own from the start: taken over from the ring, a drag would end after its first step. */
-#stats-chart > * {
-    pointer-events: none;
-}
-
 #stats-overview:active,
 #stats-chart:active {
     cursor: grabbing;
