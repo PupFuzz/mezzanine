@@ -1,11 +1,12 @@
 # release-facts.yml — run `bin/release-facts.py` on every PR and on every push to `main`, and check that
-# it never prints the token it reads with.
+# it never prints the token it reads with and still finds the release-PR policy line in `CLAUDE.md`.
 #
-# WHAT IT DOES. Runs the reporter's token selftest, then the reporter itself over this checkout, and
+# WHAT IT DOES. Runs the reporter's selftest, then the reporter itself over this checkout, and
 # puts the report in the job log and the run's step summary. The report is `bin/release-facts.py`'s
 # docstring to describe; it is not restated here.
 #
-# WHAT CAN RED IT. The selftest (a reporter that printed the token), and the reporter's
+# WHAT CAN RED IT. The selftest (a reporter that printed the token, or that no longer finds the
+# policy line), and the reporter's
 # exit 1: a job a pull_request runs declaring a key that makes its status context differ from its job id.
 # That is the one fact the reporter CHECKS rather than prints, because every "is this lane required?"
 # answer in this repository joins a ruleset's context against a job id. A live read that fails, a
