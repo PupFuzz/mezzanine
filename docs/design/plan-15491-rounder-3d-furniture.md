@@ -445,7 +445,7 @@ rebuild, the median of 60 in each of three runs:
 The first stand pays for it once: building and marking the built models of those desks took 164 to 199 ms of
 processor time after slice 1 and 254 to 323 ms after slice 2, cold and on the same host. Slice 3 makes three more kinds
 there: in a later run, six desks with two couches each took 187 to 231 ms on slice 2's tree and 235 to 295 ms on
-slice 3's, fifteen cold runs of each, turn about, so it adds about a fifth.
+slice 3's, fifteen cold runs of each, turn about, so it adds about a quarter.
 
 **How it is checked.** [§ 8](#8-tests-and-checks-each-able-to-fail) row 8a holds the rule in `ink-probe.mjs`
 with a planted defect for the continuation and for each of its guards, and row 8b holds every stood mesh to the
@@ -482,7 +482,7 @@ cushion leans back 15° inside the box the kit's stood in.
 **As built in slice 3.** The two lamps are one shape (`models.js`'s `lamp()`) at two sizes: a tapered shade with a closed
 top and a turned-in foot. The shade is three lathes of one step each, not one of three: a lathe shades its whole profile
 round, which leaves no crease for the line of [§ 3.2](#32-what-rounder-is-as-rules) rule 5, and apart they carry one at each
-rim for the same triangles. Its underside is open, because the camera never goes below the floor. The desk lamp's box keeps
+rim for the same triangles. Its underside is open and it has no inner wall: from a camera tilted to near floor level the background shows through a standing lamp's shade. The desk lamp's box keeps
 the kit's depth for its width, so `ON_DESK_DEPTH` does not change, and the round shade stands clear of the box's front and
 back; the standing lamp's box is as deep as it is wide. The monitor is a shell leaning back 20° on a post and an oval foot,
 and the material `metal` is a flat plate set into its front, 12 triangles over the estimate. The plate's front is the screen's

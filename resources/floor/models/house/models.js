@@ -163,8 +163,8 @@ const leant = (x, y, z, { lift, back }) => {
 
 /**
  * A desk's monitor: a round-cornered shell leaning back on a post and an oval foot, its screen a flat plate standing
- * `proud` of the shell's front, `edge` in from the shell's sides — far enough that the plate's square corners stay on the
- * shell's flat front, inside its bevel and its round corners. The plate's front is the screen's face, which
+ * `proud` of the shell's front, `edge` in from the shell's sides — far enough that the plate's square corners reach the
+ * edge of the shell's flat front with no margin to spare (they pass it by about 0.0015). The plate's front is the screen's face, which
  * `server/public/js/floor3d/monitor-screen.js`'s `MONITOR` records.
  */
 const MONITOR = (() => {
@@ -187,7 +187,7 @@ const MONITOR = (() => {
  * A lamp — the desk's or the standing one: a round shade on a stem and a round foot.
  *
  * `w`, `h` and `d` are its box. `shade` is the height of its shade's lower rim; the shade is as wide as the box just above
- * that rim and `crown` of it at the top, and open underneath, since the floor is never seen from below. `foot` and `footH`
+ * that rim and `crown` of it at the top, and open underneath with no inner wall, which a camera near floor level sees through. `foot` and `footH`
  * are the foot's radius and height, `stem` the stem's radius.
  */
 const lamp = ({ w, h, d, shade, crown, foot, footH, stem }) => {
