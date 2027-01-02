@@ -12,6 +12,12 @@ final class ComposeTarget
 
     public const COORD_THREAD = 'coord_thread';
 
+    /**
+     * A card's label, `card#<id>`, as `task_ref` and a post's `expected_ref` spell it: the unanchored
+     * body `Anchored::pattern()` takes, capturing the id.
+     */
+    public const CARD_LABEL = 'card#([1-9][0-9]*)';
+
     public function __construct(
         public readonly string $kind,
         public readonly int|string $address,
@@ -21,10 +27,15 @@ final class ComposeTarget
     /** § 15.6 arm 1 — the joined card. */
     public static function boardComment(int $cardId): self
     {
-        return new self(self::BOARD_COMMENT, $cardId, 'card#'.$cardId);
+        return new self(self::BOARD_COMMENT, $cardId, self::cardLabel($cardId));
     }
 
-    /** § 15.6 arm 2 — the declared agent name, refused by `ComposeChannels::for()` in the first build. */
+    public static function cardLabel(int $cardId): string
+    {
+        return 'card#'.$cardId;
+    }
+
+    /** § 15.6 arm 2 — the declared agent name, which `ComposeChannels::for()` refuses. */
     public static function coordThread(string $name): self
     {
         return new self(self::COORD_THREAD, $name, $name);

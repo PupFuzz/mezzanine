@@ -7,7 +7,7 @@ use Illuminate\Database\QueryException;
 
 /**
  * A store failure inside the coordination receipt's write, carried WITHOUT the statement's bindings —
- * `docs/design/FLEET-STATE.md § 6.12`'s fault discipline (r1 F3; AT-D2-27's leak leg), card#12239.
+ * `docs/design/FLEET-STATE.md § 6.12`'s fault discipline (AT-D2-27's leak leg).
  *
  * ⛔ NO `previous`, EVER. A `QueryException` carries its bindings in its message, and the outbox insert's
  * bindings are the serialized `coord.round` — body-derived names D1 § 18.10 says no diagnostic path may

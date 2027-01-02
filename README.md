@@ -224,7 +224,7 @@ last active operator.
 ### The authenticator entry's name
 
 Your authenticator app names this site's entry after the **site's own hostname**: the first label of
-`APP_URL`'s host, so `https://sandboxmezzanine.neeba.com` enrols as `sandboxmezzanine`, and each host
+`APP_URL`'s host, so `https://mezzanine.example.com` enrols as `mezzanine`, and each host
 gets an entry you can tell apart from the others. It deliberately does not read `APP_NAME`, which is
 `Mezzanine` everywhere and also names the session cookie and the cache prefix. A host that wants a
 different name sets `TWO_FACTOR_ISSUER` in `.env`. `App\Auth\TwoFactorIssuer` owns the derivation

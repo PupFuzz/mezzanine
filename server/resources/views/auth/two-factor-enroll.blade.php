@@ -1,8 +1,8 @@
 {{--
-    ⛔ CARD#9445. The branch is chosen by `hasCompletedTwoFactorEnrolment()` FIRST and by
-    `two_factor_secret` only after it. The page used to test the secret alone, and a secret is present
-    both mid-enrolment and after it — so a confirmed account was shown the QR code, the recovery codes,
-    the code form and "Start over" again, and read that as a failed enrolment. A confirmed account
+    ⛔ The branch is chosen by `hasCompletedTwoFactorEnrolment()` FIRST and by `two_factor_secret` only
+    after it: a secret is present both mid-enrolment and after it, so the secret alone would show a
+    confirmed account the QR code, the recovery codes, the code form and "Start over" again, which
+    reads as a failed enrolment. A confirmed account
     sees none of those controls here; the confirm POST itself lands on the dashboard
     (`App\Http\Responses\TwoFactorConfirmedResponse`), and this state is what the back button or a
     bookmark reaches.
@@ -16,7 +16,7 @@
     @if (auth()->user()->hasCompletedTwoFactorEnrolment())
         <p>
             Two-factor authentication is on for your account. Each sign-in asks for a code from your
-            authenticator app, except on a browser you choose to remember for 30 days.
+            authenticator app, except on a browser you choose to remember for {{ \App\Auth\RememberedBrowser::LIFETIME_DAYS }} days.
         </p>
 
         <p>
@@ -42,11 +42,8 @@
             {!! auth()->user()->twoFactorQrCodeSvg() !!}
 
             {{--
-                ⛔ CARD#9077's DEFECT, FIXED HERE. The recovery codes have existed in the store since the
-                2FA migration and `auth/two-factor-challenge.blade.php` has always offered to accept
-                one — but nothing displayed them, so the challenge screen offered a path the user had
-                never been given the means to take, and losing the authenticator was a permanent
-                lockout.
+                The recovery codes are shown here because `auth/two-factor-challenge.blade.php` offers to
+                accept one: without them, losing the authenticator is a lockout.
 
                 ⚠ THE GATE IN FRONT OF THESE CODES IS `two-factor.enable`'s, AND IT HOLDS FOR THE SESSION
                 THAT RAN IT. The route here carries only `auth`. Reaching this branch means
@@ -54,7 +51,7 @@
                 `password.confirm` (`config/fortify.php` sets `confirmPassword => true`) — so the
                 session that generated the secret proved the password within the confirmation window.
                 A LATER session of an account that enabled and never confirmed reaches this branch on
-                `auth` alone. A confirmed account never reaches it (card#9445): the branch above
+                `auth` alone. A confirmed account never reaches it: the branch above
                 serves it, and its codes are behind `password.confirm` at `two-factor.codes`.
             --}}
             <h2>Recovery codes — write these down now</h2>

@@ -9,16 +9,15 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * The unauthenticated half of card#9077 — the four screens a locked-out operator walks: ask, told
- * the same sentence whatever is true, type the code, told to sign in again.
+ * The emailed two-factor reset as a locked-out person walks it: ask, be told the same sentence
+ * whatever is true, type the code, be told to sign in again.
  *
  * ⛔ EVERY ANSWER ON THE REQUEST PATH IS THE SAME SENTENCE, THE SAME STATUS AND THE SAME LOCATION.
  * `App\Auth\TwoFactorReset::request()` returns `void` precisely so that this controller has nothing
  * to branch on: an address with no account, a retired account, an account that never enrolled and
  * an account that just had a code mailed to it all leave here identically. Anything else is a
- * user-enumeration oracle on an endpoint that needs no credential to reach — and this application
- * already pays for that property on the login path (`App\Auth\ActiveUserProvider`), so a new
- * unauthenticated endpoint that leaked it would hand back what that class buys.
+ * user-enumeration oracle on an endpoint that needs no credential to reach, and would hand back what
+ * `App\Auth\ActiveUserProvider` buys on the login path.
  *
  * ⛔ THE REFUSAL WHEN MAIL IS NOT CONFIGURED IS A HOST-LEVEL FACT AND IS SHOWN TO EVERYONE. It says
  * nothing about any account, so it is not an oracle; and it is shown rather than swallowed because

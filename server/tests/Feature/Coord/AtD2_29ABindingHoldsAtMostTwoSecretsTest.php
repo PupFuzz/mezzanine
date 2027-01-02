@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Coord;
 
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -105,11 +106,11 @@ class AtD2_29ABindingHoldsAtMostTwoSecretsTest extends CoordTestCase
     {
         $this->artisan('mezzanine:coord-hook:revoke', ['hook' => $this->fleet['hook']])->assertSuccessful();
 
-        $exit = \Illuminate\Support\Facades\Artisan::call('mezzanine:coord-hook:issue', [
+        $exit = Artisan::call('mezzanine:coord-hook:issue', [
             'repository' => $this->spec()->repository('fleet'), '--scope' => 'fleet', '--shared-identity' => 'false',
             '--secret-out' => "{$this->dir}/out.secret", '--hook-request-out' => "{$this->dir}/out.request.json",
         ]);
-        $output = \Illuminate\Support\Facades\Artisan::output();
+        $output = Artisan::output();
 
         $this->assertSame(0, $exit);
         $secret = $this->secretFile('out');
@@ -159,6 +160,27 @@ class AtD2_29ABindingHoldsAtMostTwoSecretsTest extends CoordTestCase
             ->expectsOutputToContain('--shared-identity must be')->assertFailed();
         $this->issue(['repository' => 'not a repository', '--scope' => 'fleet', '--shared-identity' => 'true'], 'd')
             ->expectsOutputToContain('is not `<owner>/<repo>`')->assertFailed();
+    }
+
+    public function test_an_existing_file_an_unknown_or_revoked_binding_and_a_given_repository_are_refused_by_name(): void
+    {
+        $before = DB::table('coord_hook_secrets')->count();
+
+        file_put_contents("{$this->dir}/kept.request.json", 'kept');
+        $this->issue(['--hook' => $this->install['hook']], 'kept')
+            ->expectsOutputToContain('kept.request.json already exists, and this command never overwrites a file. Nothing was issued.')->assertFailed();
+        $this->assertSame('kept', file_get_contents("{$this->dir}/kept.request.json"));
+        $this->assertFileDoesNotExist("{$this->dir}/kept.secret");
+
+        $this->issue(['--hook' => 'mzh_unknown'], 'unknown')
+            ->expectsOutputToContain('no unrevoked binding "mzh_unknown". Nothing was issued.')->assertFailed();
+        $this->artisan('mezzanine:coord-hook:revoke', ['hook' => $this->fleet['hook']])->assertSuccessful();
+        $this->issue(['--hook' => $this->fleet['hook']], 'revoked')
+            ->expectsOutputToContain(sprintf('no unrevoked binding "%s". Nothing was issued.', $this->fleet['hook']))->assertFailed();
+        $this->issue(['repository' => 'synthetic-org/another-fixture', '--hook' => $this->install['hook']], 'both')
+            ->expectsOutputToContain('repository is the binding\'s own and is not given with --hook. Nothing was issued.')->assertFailed();
+
+        $this->assertSame($before, DB::table('coord_hook_secrets')->count());
     }
 
     private function hookRef(): int

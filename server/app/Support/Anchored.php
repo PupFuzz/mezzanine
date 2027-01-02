@@ -16,8 +16,8 @@ final class Anchored
     /**
      * `$body` anchored and delimited for `preg_match()`. `D` makes `$` the end of the subject:
      * without it PCRE's `$` also matches before one trailing newline, so `"seat\n"` would pass
-     * as a slug that no reporter's `seat` can ever equal (card#11253), and `"abc-sess\n"` as a
-     * session ID no other event's can equal (card#11263).
+     * as a slug that no reporter's `seat` can ever equal, and `"abc-sess\n"` as a session ID no
+     * other event's can equal.
      */
     public static function pattern(string $body): string
     {

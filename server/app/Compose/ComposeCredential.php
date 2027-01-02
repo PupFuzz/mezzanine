@@ -51,8 +51,8 @@ final class ComposeCredential
             throw new ComposeRefused(ComposeRefused::UNCONFIGURED, key: 'BOARD_API_BASE');
         }
 
-        // F6: `BOARD_IDS` empty lives HERE and only here — a read over zero boards has no winner to
-        // compare, so it is never `target_moved`; a malformed list is equally unusable, and is named.
+        // An empty `BOARD_IDS` is refused here and nowhere later: a read over zero boards has no winner
+        // to compare, so it would read as `target_moved`. A malformed list is equally unusable.
         $raw = trim((string) config('mezzanine.board.board_ids'));
 
         try {

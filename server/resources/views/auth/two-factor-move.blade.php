@@ -1,5 +1,5 @@
 {{--
-    Card#9471. The secret this page shows is PENDING: it lives in the session, not on the account,
+    The secret this page shows is PENDING: it lives in the session, not on the account,
     and `App\Http\Controllers\Auth\TwoFactorMoveController` owns why. Leaving without confirming
     changes nothing.
 --}}

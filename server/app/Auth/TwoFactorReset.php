@@ -13,14 +13,13 @@ use Illuminate\Support\Str;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 
 /**
- * ⛔ THE EMAILED TWO-FACTOR RESET — card#9077, on the operator's ruling: *"2FA. Implement a reset —
- * I am fine with a reset going to the existing email address of the user account."*
+ * ⛔ THE EMAILED TWO-FACTOR RESET: a one-use code, mailed to the account's own address, that clears its
+ * second factor.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⚠⚠ WHAT THIS FEATURE COSTS, STATED FIRST BECAUSE IT IS THE WHOLE POINT OF IT. An email-based
+ * ⚠⚠ WHAT THIS FEATURE COSTS. An email-based
  * reset DOWNGRADES two-factor authentication to mailbox possession: anyone who controls the
- * account's mailbox can strip the second factor. That is inherent to the mechanism, not a defect
- * in this implementation, and the operator accepted it knowingly. It is exactly why the
+ * account's mailbox can strip the second factor. That is inherent to the mechanism. It is why the
  * destination is the address ALREADY ON THE ACCOUNT and is never a request parameter — an
  * attacker must not be able to REDIRECT the reset, only to intercept it. There is no
  * "send my code to…" field anywhere in this application.
@@ -33,17 +32,16 @@ use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
  * second factor, so `App\Http\Middleware\EnsureTwoFactorSatisfied` sends the next sign-in to the
  * enrolment screen: the same forced-enrolment path a brand-new account takes.
  *
- * ⛔ A CONSUMED RESET ENDS EVERY SESSION OF THE ACCOUNT AND VOIDS ITS REMEMBER-ME COOKIES (card#12964),
- * and FORGETS ITS REMEMBERED BROWSERS (card#12179) — neither by anything in this class: the disable
+ * ⛔ A CONSUMED RESET ENDS EVERY SESSION OF THE ACCOUNT AND VOIDS ITS REMEMBER-ME COOKIES, and
+ * FORGETS ITS REMEMBERED BROWSERS — neither by anything in this class: the disable
  * action's write of the two-factor columns fires `App\Models\User`'s update hook, which calls
  * `App\Auth\AccountSessions::end()`, keeping no session because the reset runs signed out, and
  * `App\Auth\RememberedBrowser::forgetAll()`.
- *   · Until card#12964 this class argued the opposite: nulling `two_factor_confirmed_at` sends every
- *     existing session to the enrolment screen, so ending them looked like a second mechanism. That
- *     left a hole. Enrolling needs `password.confirm`, and a session that re-proved the password within
- *     `auth.password_timeout` satisfies it from its own session data, so a copied session cookie
- *     could enrol an authenticator of its holder's choosing after the owner's reset. Ending the
- *     sessions closes it.
+ *   · Nulling `two_factor_confirmed_at` already sends every existing session to the enrolment
+ *     screen, and that alone would leave a hole. Enrolling needs `password.confirm`, and a session
+ *     that re-proved the password within `auth.password_timeout` satisfies it from its own session
+ *     data, so a copied session cookie could enrol an authenticator of its holder's choosing after
+ *     the owner's reset. Ending the sessions closes that.
  *   · The owner loses nothing by it: they still have their password, and signing in with it lands
  *     on the enrolment screen.
  *
@@ -55,10 +53,9 @@ use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
  * path additionally does one insert and one synchronous mail send, so against a real SMTP
  * transport a matched address is measurably slower than an unmatched one.
  * Queueing the notification would flatten that, and is deliberately NOT done here: this
- * application registers no queued jobs and no host runs a worker (`routes/console.php` schedules
- * `mezzanine:purge` and nothing else), so `ShouldQueue` against Laravel's default queue connection,
- * `database`, would mean the mail is never sent at all, on every host, silently —
- * trading a timing oracle for a broken feature. The PR body carries this on the unclosed list.
+ * application registers no queued jobs and no host runs a worker, so `ShouldQueue` against Laravel's
+ * default queue connection, `database`, would mean the mail is never sent at all, on every host,
+ * silently — trading a timing oracle for a broken feature.
  *
  * ⛔ THE RETIREMENT FILTER SITS IN FRONT OF BOTH HALVES. `User::scopeActive()` is the one spelling
  * of "still a user" and both `request()` and `consume()` read through it — the second one because
@@ -111,16 +108,14 @@ final class TwoFactorReset
      *   1. `MAIL_MAILER=log` is `config/mail.php`'s default and `.env.example`'s value. Under it,
      *      `Illuminate\Mail\Transport\LogTransport` writes the ENTIRE rendered message — reset code
      *      included — into `storage/logs/`. Minting a code on such a host would put a live
-     *      credential in a log file, which is precisely what canon #20 forbids, and it would do it
-     *      on the default configuration.
+     *      credential in a log file, on the default configuration.
      *   2. Under `log` or `array` nothing is delivered, so the flow would answer "if that address
      *      has an account, a code has been sent" and be lying on every host that has not configured
      *      a transport.
      *
      * Refusing at the surface makes the deployment prerequisite VISIBLE on the page an operator is
-     * looking at while locked out, which is the whole of card#9077's "preflight, not a 3am
-     * discovery". `php artisan mezzanine:mail:preflight` is the same check, runnable BEFORE it is
-     * needed.
+     * looking at while locked out. `php artisan mezzanine:mail:preflight` is the same check,
+     * runnable BEFORE it is needed.
      *
      * ⚠ IT READS THE TRANSPORT, NOT THE MAILER NAME. A mailer named `primary` whose transport is
      * `log` is the same leak as one named `log`, and a name check would pass it.
@@ -139,14 +134,13 @@ final class TwoFactorReset
      */
     public static function isAvailable(): bool
     {
-        $mailer = (string) config('mail.default');
-        $transport = (string) config("mail.mailers.{$mailer}.transport");
+        return ! in_array(self::transport(), ['', 'log', 'array'], true);
+    }
 
-        if ($transport === '') {
-            return false;
-        }
-
-        return ! in_array($transport, ['log', 'array'], true);
+    /** The default mailer's transport, or an empty string when the mailer is not configured. */
+    public static function transport(): string
+    {
+        return (string) config('mail.mailers.'.config('mail.default').'.transport');
     }
 
     /**
@@ -196,8 +190,10 @@ final class TwoFactorReset
         RateLimiter::hit($mailed, 3600);
 
         $code = self::mint();
+        $now = now();
+        $expiresAt = $now->copy()->addMinutes(self::TTL_MINUTES);
 
-        DB::transaction(function () use ($user, $code, $ip): void {
+        DB::transaction(function () use ($user, $code, $ip, $now, $expiresAt): void {
             // AT MOST ONE LIVE CODE PER ACCOUNT. Requesting again invalidates the previous code
             // rather than adding a second live one — otherwise a mail-bomb attempt would also be a
             // way to widen the set of values that work.
@@ -209,28 +205,26 @@ final class TwoFactorReset
             DB::table(self::TABLE)->insert([
                 'user_id' => $user->getKey(),
                 'token_hash' => self::fingerprint($code),
-                'created_at' => now(),
-                'expires_at' => now()->addMinutes(self::TTL_MINUTES),
+                'created_at' => $now,
+                'expires_at' => $expiresAt,
                 'requested_ip' => $ip,
             ]);
         });
 
-        // The REQUEST half of card#9077's audit obligation. The code is not here and must never be
+        // The REQUEST half of the audit trail. The code is not here and must never be
         // — what is recorded is that somebody asked, for which account, and from where.
         Log::info('two-factor reset requested', [
             'user_id' => $user->getKey(),
             'ip' => $ip,
-            'expires_at' => now()->addMinutes(self::TTL_MINUTES)->toIso8601String(),
+            'expires_at' => $expiresAt->toIso8601String(),
         ]);
 
         // ⛔ `notify()` ON THE USER MODEL, which routes to `$user->email` — the STORED address.
         // There is no addressing decision to get wrong here and no parameter that could carry one.
         //
-        // ⛔ AND A TRANSPORT FAILURE IS SWALLOWED, WHICH IS THE OPPOSITE OF WHAT IT LOOKS LIKE.
-        // Found in this card's own review: without the catch, a refused SMTP connection raises, the
-        // request 500s — and it 500s ONLY on the branch where an enrolled account was found, because
-        // every other branch returned above without sending. A configured-but-broken transport would
-        // therefore have turned this endpoint into the exact user-enumeration oracle the rest of the
+        // ⛔ A TRANSPORT FAILURE IS SWALLOWED, because it can only happen on the branch where an
+        // enrolled account was found: every other branch returned above without sending. Raised, it
+        // would make a configured-but-broken transport the user-enumeration oracle the rest of the
         // class is built to avoid: 302 means "no such enrolled account", 500 means "there is one".
         // Swallowing keeps the answer identical, and the failure is not lost — it goes to the log,
         // where the operator reads it, and `mezzanine:mail:preflight` is what finds it BEFORE
@@ -249,7 +243,7 @@ final class TwoFactorReset
 
             Log::error('two-factor reset code could not be sent — the token was discarded', [
                 'user_id' => $user->getKey(),
-                'transport' => config('mail.mailers.'.config('mail.default').'.transport'),
+                'transport' => self::transport(),
                 ...ExceptionFacts::of($e),
             ]);
         }
@@ -316,7 +310,7 @@ final class TwoFactorReset
             // "start over".
             (new DisableTwoFactorAuthentication)($user);
 
-            // ⛔ THE CONSUMPTION HALF OF THE AUDIT OBLIGATION, at `warning` rather than `info`:
+            // ⛔ THE CONSUMPTION HALF OF THE AUDIT TRAIL, at `warning` rather than `info`:
             // this line records that a security control was removed from an account, and it is the
             // line an operator greps for after an incident. The row carries the same three facts;
             // this is the copy that reaches a log shipper.

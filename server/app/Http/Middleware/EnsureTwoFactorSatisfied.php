@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Refuse any request whose session has not completed second-factor enrolment.
  *
- * WHY THIS EXISTS AT ALL. Fortify treats two-factor authentication as opt-in per user, and
+ * Fortify treats two-factor authentication as opt-in per user, and
  * that is not a configuration setting — it is the shape of the login pipeline.
  * `Laravel\Fortify\Actions\RedirectIfTwoFactorAuthenticatable::handle()` challenges only a
  * user that already has both `two_factor_secret` and `two_factor_confirmed_at`; every other
@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
  * (vendor/laravel/fortify/src/Actions/RedirectIfTwoFactorAuthenticatable.php:54-62, read at
  * v1.38.0). So `auth` alone answers "did somebody prove a password", never "did somebody
  * prove a second factor". This middleware is the difference, and it is the only reason the
- * three gated surfaces can be described as MFA-gated.
+ * routes behind it can be described as MFA-gated.
  *
  * FAIL POSTURE: CLOSED, in both branches. No authenticated user, or an authenticated user
  * with no confirmed second factor, is refused. There is no path through `handle()` that
@@ -39,7 +39,7 @@ class EnsureTwoFactorSatisfied
      * The gate's DECISION, without the pipeline around it: the refusal a request earns, or null
      * if it earns none.
      *
-     * ⚠ EXTRACTED AT THE SECOND CALLER, WHICH IS `App\Http\Middleware\FleetReadGate`.
+     * ⚠ `App\Http\Middleware\FleetReadGate` CALLS IT TOO.
      * `docs/design/FLEET-STATE.md § 9` gives the read plane TWO credentials, and the token branch
      * must be adjudicated before the session branch (see that class) — so this decision has to be
      * reachable from inside another middleware rather than only from a pipeline position in front

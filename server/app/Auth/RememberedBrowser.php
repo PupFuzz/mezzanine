@@ -9,9 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Cookie;
 
 /**
- * ⛔ CARD#12179 · "REMEMBER THIS BROWSER FOR 30 DAYS" — the one reader and writer of
- * `remembered_browsers`, on the operator's request: a ticked box on the two-factor code page, and
- * that browser signs in on the password alone for the next 30 days.
+ * ⛔ "REMEMBER THIS BROWSER" — the one reader and writer of `remembered_browsers`: a ticked box on the
+ * two-factor code page, and that browser signs in on the password alone for the next `LIFETIME_DAYS`.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⚠⚠ WHAT THIS FEATURE COSTS. It relaxes the second factor for one browser: whoever holds that
@@ -40,10 +39,10 @@ use Symfony\Component\HttpFoundation\Cookie;
  * every writer this application and Fortify have (see that hook for the list) — and when the account
  * is retired, which `App\Admin\UserRetirement::retire()` calls directly because it writes
  * `retired_at` through the query builder, where no model event fires. The account's own "Forget all"
- * calls it too, and its "Forget" calls `forget()` (card#12186,
- * `App\Http\Controllers\Auth\RememberedBrowserController`).
+ * calls it too, and its "Forget" calls `forget()`
+ * (`App\Http\Controllers\Auth\RememberedBrowserController`).
  *
- * ⛔ CARD#12186 · THE ACCOUNT LISTS AND FORGETS ITS OWN BROWSERS. `listFor()` and `forget()` are the
+ * ⛔ THE ACCOUNT LISTS AND FORGETS ITS OWN BROWSERS. `listFor()` and `forget()` are the
  * "Remembered browsers" section of the recovery codes page (`two-factor.codes`). Both are scoped by
  * `user_id` IN THE QUERY, so a row id belonging to another account matches nothing and forgets
  * nothing. `listFor()` never selects `token_hash`: what it returns is everything the page may print.
@@ -138,17 +137,7 @@ final class RememberedBrowser
      */
     public static function recognises(Request $request, User $user): bool
     {
-        $token = $request->cookie(self::COOKIE);
-
-        if (! is_string($token) || $token === '') {
-            return false;
-        }
-
-        $id = DB::table(self::TABLE)
-            ->where('token_hash', self::fingerprint($token))
-            ->where('user_id', $user->getKey())
-            ->where('expires_at', '>', now())
-            ->value('id');
+        $id = self::presentedId($request, $user);
 
         if ($id === null) {
             return false;
@@ -174,16 +163,14 @@ final class RememberedBrowser
      */
     public static function forget(int $userId, int $id): ?object
     {
-        $row = DB::table(self::TABLE)
-            ->where('user_id', $userId)
-            ->where('id', $id)
-            ->first(['id', 'label', 'created_at']);
+        $owned = DB::table(self::TABLE)->where('user_id', $userId)->where('id', $id);
+        $row = (clone $owned)->first(['id', 'label', 'created_at']);
 
         if ($row === null) {
             return null;
         }
 
-        DB::table(self::TABLE)->where('user_id', $userId)->where('id', $id)->delete();
+        $owned->delete();
 
         return self::named($row);
     }
@@ -197,13 +184,7 @@ final class RememberedBrowser
      */
     public static function listFor(Request $request, User $user): array
     {
-        $token = $request->cookie(self::COOKIE);
-        $currentId = is_string($token) && $token !== ''
-            ? DB::table(self::TABLE)
-                ->where('token_hash', self::fingerprint($token))
-                ->where('user_id', $user->getKey())
-                ->value('id')
-            : null;
+        $currentId = self::presentedId($request, $user);
 
         return DB::table(self::TABLE)
             ->where('user_id', $user->getKey())
@@ -212,7 +193,7 @@ final class RememberedBrowser
             ->orderByDesc('id')
             ->get(['id', 'label', 'created_at', 'expires_at'])
             ->map(function (object $row) use ($currentId): object {
-                $row->current = $currentId !== null && (int) $row->id === (int) $currentId;
+                $row->current = (int) $row->id === $currentId;
 
                 return self::named($row);
             })
@@ -241,10 +222,26 @@ final class RememberedBrowser
         };
     }
 
+    /** The id of `$user`'s unexpired row that this request's cookie names, or null. */
+    private static function presentedId(Request $request, User $user): ?int
+    {
+        $token = $request->cookie(self::COOKIE);
+
+        if (! is_string($token) || $token === '') {
+            return null;
+        }
+
+        return DB::table(self::TABLE)
+            ->where('token_hash', self::fingerprint($token))
+            ->where('user_id', $user->getKey())
+            ->where('expires_at', '>', now())
+            ->value('id');
+    }
+
     /**
-     * Give a row the name it is listed under: its label, or — for a row written before labels
-     * existed (card#12186's migration), or whose user agent named nothing `label()` knows — the date
-     * it was remembered, in UTC.
+     * Give a row the name it is listed under: its label, or — for a row that has none, because its
+     * user agent named nothing `label()` knows or it is older than the column — the date it was
+     * remembered, in UTC.
      */
     private static function named(object $row): object
     {
