@@ -835,10 +835,10 @@ export function seatSolid(box, character) {
  * - `depth`, the couch's depth in plan, chosen as the house theme's drawn couch is deep: it leaves an AISLE of
  *   `STOOL_H + STOOL_ROW_GAP − depth` px between one row's couch and the next row's, which a back-row intern walks;
  * - `front`, how far in front of its row's foot line the couch's front edge stands: the 3-D seat's depth at this depth
- *   is the file's seat share of it, and an intern's foot (its stool's foot, the row's foot line) stands at about the
- *   middle of it — `floor-world-probe.mjs`'s `seating` leg holds every foot on its seat;
+ *   is the couch's seat share of it (`floor-world.js`'s `COUCH`), and an intern's foot (its stool's foot, the row's foot
+ *   line) stands at about the middle of it — `floor-world-probe.mjs`'s `seating` leg holds every foot on its seat;
  * - `arm`, how far the couch reaches past its row's first and last stool rects: the 3-D couch's arms' outer faces —
- *   `COUCH_MARGIN` outside the intern's frame (`internOverdraw()`), then the file's arm thickness at the couch's scale —
+ *   `COUCH_MARGIN` outside the intern's frame (`internOverdraw()`), then the couch's arm thickness at the couch's scale —
  *   stand inside it, which the same leg holds.
  */
 export const COUCH_FOOTPRINT = Object.freeze({ depth: 24, front: 9, arm: 18 });
