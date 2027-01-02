@@ -358,7 +358,7 @@ final class Sweep
     //
     // A seat waiting on a human stays `blocked` until an event ends the wait, so an attention
     // request has no time-derived exit and this process has nothing to do for one (§ 4.4). The
-    // numbers of the other jobs are fixed: this file, its tests and § 4 cite them.
+    // numbers of the other jobs are fixed: this file, its tests and § 2.1 cite them.
 
     // ── JOB 4: compaction ceilings (§ 4.6) ───────────────────────────────────────────────────
 

@@ -27,17 +27,18 @@ use Illuminate\Support\Facades\DB;
  * "nothing retires — WHICH IS CORRECT, because retirement is an operator act and no timeout may
  * ever stand in for one."
  *
- * ⛔ THE WHOLE ACT IN ONE TRANSACTION, AND THIS IS THE ONLY PRODUCER OF THREE OF ITS PARTS (§ 4.10):
+ * ⛔ THE WHOLE ACT IN ONE TRANSACTION, THREE PARTS OF WHICH NO TIME-DERIVED WRITER MAKES (§ 4.10):
  *
  *   `render_state`   the sweeper WOULD reach `retired` — but "up to a sweep pass late, and writing
  *                    a transition row whose `cause` says `staleness_sweep` for a change an operator
  *                    made".
- *   `cause: operator` the § 6.4 ENUM member no other writer records.
+ *   `cause: operator` the § 6.4 ENUM member an operator's act records; a room move
+ *                    (`App\Fleet\SeatMove`) records it too, the sweeper never.
  *   `seat.retired`   the wire message a client removes the desk on.
  *
  * So this does the three columns, the recomputed `render_state`, the `cause: operator` transition
  * row, the `state_version` bump and the publish, in ONE transaction, and it is the only producer
- * of the last three. "The sweeper's own recompute then AGREES with it on every later pass rather
+ * of `seat.retired`. "The sweeper's own recompute then AGREES with it on every later pass rather
  * than racing it, because § 4.2 makes `retired` a function of `retired_at`, which by then is set."
  *
  * ⛔ THE SEAT'S INGEST TOKENS ARE REVOKED IN THE SAME TRANSACTION, FOR GOOD, so its reporter is refused from the

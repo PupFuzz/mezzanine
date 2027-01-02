@@ -93,9 +93,10 @@ final class Derivation
     {
         return match ($f->lastTurnEndReason) {
             // ⚠ `stop_hook` REACHES THIS TABLE TWO WAYS. One is an aborted turn: `aborted_call_ids`
-            // non-empty. The other is a turn that ended CLEAN with a background task still open: rule
-            // 4 requires `background_tasks_open == 0`, so a turn that ended while a dispatched
-            // subagent was still running falls through to this table with an empty aborted list — the
+            // non-empty. The other is a turn that ended CLEAN with a background-task count that is not
+            // zero, or that the reporter did not send: rule 4 requires `background_tasks_open == 0`,
+            // so a turn that ended while a dispatched subagent was still running, or whose count is
+            // missing, falls through to this table with an empty aborted list — the
             // state § 4.8 row 4 describes as "`unknown` until the subagent's next `tool.start`".
             //
             // There is no truthful member for the second. § 6.4's `unknown_reason` ENUM has seven,
