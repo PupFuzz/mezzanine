@@ -7,7 +7,7 @@ const path = require('path');
 const cp = require('child_process');
 const crypto = require('crypto');
 
-const { RESTART_WAIT_S, refuse, say, step, sleepSync, exists, reporter, which } = require('./base.js');
+const { RESTART_WAIT_S, Refusal, refuse, say, step, sleepSync, exists, reporter, which } = require('./base.js');
 const { cronMarks, cronBlock, launchdPlist, lockPath, CRON_SAFE } = require('./platform.js');
 const { powershell, attemptDir } = require('./owner-only.js');
 const { coordConfig, resolver } = require('./seats.js');
@@ -252,8 +252,16 @@ function startFlusherWin32(ctx) {
     sleepSync(250);
   }
 }
-/* Stop the running flusher and have the OS's start run the installed build, then check it does (U6). */
+/* Stop the running flusher and have the OS's start run the installed build, then check it does (U6). A caller
+ * that changes the config writes it before it restarts, so a refusal here, a timeout included, leaves the new value
+ * in place: the message says so, in words that stay true for a caller that changed nothing. */
 function restart(ctx) {
+  try { restartFlusher(ctx); } catch (e) {
+    if (e instanceof Refusal) e.message += '. Any setting changed before this restart is already saved';
+    throw e;
+  }
+}
+function restartFlusher(ctx) {
   const T = ctx.T;
   step('restart', 'stops the flusher, then waits for its next start on the installed build');
   const old = stopFlusher(T);
