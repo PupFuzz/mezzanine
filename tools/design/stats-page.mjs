@@ -100,6 +100,7 @@ export const statsPlants = ([upright, side]) => {
     'stats-finger': [css, '    touch-action: pan-y;\n    cursor: grab;', '    touch-action: none;\n    cursor: grab;', [upright, side]],
     'stats-finger auto': [css, '    touch-action: pan-y;\n    cursor: grab;', '    touch-action: auto;\n    cursor: grab;', [upright, side]],
     'stats-finger ring': ['js/wire/camera-gestures.js', 'event.target === element && ', '', [upright]],
+    'stats-click': [css, '#stats-chart > * {\n    pointer-events: none;', '#stats-chart > * {\n    pointer-events: auto;'],
     'stats-stands': [css, '        min-height: 2.9em;\n        margin-left: 0;', '        margin-left: 0;', [upright]],
     'stats-stands readout': [css, '        min-height: 4.35em;\n', '', [upright]],
     'stats-one': ['js/stats/stats-sheet.js', '            if (narrow.matches) {\n                filter.open = false;\n            }\n', '', [upright]],
@@ -286,12 +287,15 @@ async function fingerDefects(b) {
 
   await centre();
   const { y } = await read();
-  // On an upright phone the press lands on the ring the one before has left there, as a finger's second on a chart does.
+  // On an upright phone the finger comes down where the ring of the press before stands. The shapes take presses for this one
+  // move, so that it begins on the ring and what is read is the gesture's own handing over, not the stylesheet's.
+  await b.evaluate(`document.head.append(Object.assign(document.createElement('style'), { id: 'shapes-pressed', textContent: '#stats-chart > * { pointer-events: auto; }' }))`);
   const from = `Date.parse(new URLSearchParams(location.search).get('from'))`;
   await b.evaluate(`window.address = location.search; window.from = ${from}`);
   // Lifted while it moves it would be a flick, and the browser makes no click of a tap that comes soon after one.
   await finger(b, middle, [middle[0] + 120, middle[1]], 100);
   const did = await ended('location.search !== window.address');
+  await b.evaluate(`document.getElementById('shapes-pressed').remove()`);
   const { hours, band } = await b.evaluate(`({ hours: (window.from - ${from}) / ${HOUR}, band: document.querySelector('#stats-chart .stats-ring').getBBox().width })`);
   if (!did || Math.abs(hours - 120 / band) > 1.5) out.push(['stats-finger', `a finger moved 120 px across the chart moves it ${hours} bars of ${band} px`]);
   const across = await read();
@@ -301,6 +305,29 @@ async function fingerDefects(b) {
     const left = await b.evaluate(`getComputedStyle(document.getElementById('${id}')).touchAction`);
     if (left !== 'pan-y') out.push(['stats-finger', `#${id} leaves the browser "${left}" of a finger's moves, not pan-y`]);
   }
+
+  return out;
+}
+
+/** A mouse pressed on the tallest bar and let go after the chart was drawn again in between, as it is when more of the record comes: its card opens. */
+async function clickDefects(b) {
+  await b.evaluate(`document.getElementById('stats-chart').scrollIntoView({ block: 'center' })`);
+  const at = await b.evaluate(`(() => {
+    const boxes = [...document.querySelectorAll('#stats-chart > *')].map((shape) => shape.getBoundingClientRect()).filter(({ width }) => width > 4 && width < 60);
+    const { left, top, width, height } = boxes.sort((one, other) => other.height - one.height)[0];
+    return { x: left + width / 2, y: top + height / 2 };
+  })()`);
+  const mouse = (type, buttons) => b.page('Input.dispatchMouseEvent', { type, ...at, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
+
+  await mouse('mouseMoved', 0);
+  await mouse('mousePressed', 1);
+  await b.evaluate(`window.shape = document.querySelector('#stats-chart > *'); document.getElementById('stats-plot').style.width = document.getElementById('stats-plot').clientWidth - 1 + 'px'`);
+  await until(b, '!window.shape.isConnected', 'its chart again at a new width');
+  await mouse('mouseReleased', 0);
+  await b.evaluate(DRAWN);
+  const out = await cardOpen(b) ? [] : [['stats-click', 'a press on a bar that the chart is drawn again under opens no card']];
+  await b.evaluate(`document.getElementById('stats-drill-shut').click(); document.getElementById('stats-plot').style.width = ''`);
+  await b.evaluate(DRAWN);
 
   return out;
 }
@@ -545,6 +572,7 @@ export async function statsDefects(chrome, url, { phones, widths, ...sizes }) {
     await b.load(url);
     say('1280x800', await keptDefects(b));
     await b.load(url);
+    say('1280x800', await clickDefects(b));
 
     for (const width of widths) {
       await b.page('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });

@@ -1393,9 +1393,10 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
 - **The chart stands still while a finger moves it.** Under 700 px the range in words and the chart's readout
   keep room for two lines and three, so that the page does not shift as their words change. A busy bar that was collected
   only in part can take a fourth.
-- **A drag may begin on any shape of the chart**, the ring round a bar included: a browser gives a touch to the shape it
-  lands on, and `wire/camera-gestures.js` ends a drag only where the chart itself loses the pointer, never where that shape
-  hands it over to the chart.
+- **The chart is pressed, never a shape in it** (`pointer-events`): a redraw replaces every shape, and one that lands while
+  a mouse button is down on a bar would take the press with it, so that the browser sends no click and the bar's card does
+  not open. A finger's drag does not rest on this: `wire/camera-gestures.js` ends one only where the chart itself loses the
+  pointer, never where a shape hands it over to the chart.
 - **The tiles** are two across under 700 px and four from there on.
 - **A chart's own bars and squares are as wide as the chart leaves them**, under 44 px: a finger that
   misses one reads its neighbour in the readout and taps again.

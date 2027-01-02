@@ -367,8 +367,8 @@ export function cameraGestures(element, acts, show) {
         release();
     });
 
-    // A capture the browser revoked with no `pointerup` or `pointercancel` of its own — the element left the
-    // document, say — ends the press as a cancel does: otherwise the press stays held, and the next touch,
+    // A capture lost with no `pointerup` or `pointercancel` of its own — released by a script's
+    // `releasePointerCapture()`, say — ends the press as a cancel does: otherwise the press stays held, and the next touch,
     // under a new `pointerId`, is read as its pinch's second finger. Only a pointer the press still holds:
     // a pinch's lifted finger loses its capture after its `pointerup` has already handed the drag to the
     // other, and a press that ended normally loses its capture after `release()` — neither is ended twice,

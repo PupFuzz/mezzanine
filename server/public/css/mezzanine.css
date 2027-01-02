@@ -3845,6 +3845,11 @@ html:has(> .page-wall) {
     cursor: grab;
 }
 
+/* A redraw replaces every shape of the chart, under a held mouse button too: the press lands on the chart itself, or the browser sends no click on its release. */
+#stats-chart > * {
+    pointer-events: none;
+}
+
 #stats-overview:active,
 #stats-chart:active {
     cursor: grabbing;
