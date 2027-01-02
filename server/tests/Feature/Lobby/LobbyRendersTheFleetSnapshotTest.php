@@ -309,7 +309,7 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
         $recounting = $this->mutatedModules([
             'lobby-model.js',
             'totals: fleetTotals(snapshot?.fleet),',
-            'totals: `${held} agents · ${held} reporting`,',
+            'totals: ((n) => `${n} agents · ${n} reporting`)(snapshot.installs.flatMap((install) => install.seats).length),',
         ]);
         $short = $body;
         array_shift($short['installs'][0]['seats']);

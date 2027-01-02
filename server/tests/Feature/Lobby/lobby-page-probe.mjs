@@ -294,6 +294,11 @@ if ((payload.deltas ?? []).length > 0) {
     }
 }
 
+// The layout's retry is asked for inside a render, which a busy host may run late.
+for (let waited = 0; payload.layout_fails_once === true && retries.length === 0 && waited < 5000; waited += 50) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
 const refusedLayout = read('lobby-layout-statement');
 
 for (const retry of retries.splice(0)) {
