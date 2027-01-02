@@ -282,9 +282,9 @@ class TheStatsPageTest extends FeedTestCase
 
     public function test_a_smaller_chart_forgets_what_was_tapped_on_the_view_before(): void
     {
-        // The sixth bar of each view: of 24, and then of 168, across the same 1232 px from x = 34.
+        // The sixth bar of each view: of 24, and then of 168, across the same 1227 px from x = 39.
         $pen = ['on' => 'Where the time went', 'kind' => 'pen'];
-        $steps = [['tap' => 316] + $pen, ['press' => ['stats-ranges', '7 days']], ['point' => 74] + $pen, ['leave' => 'pen'] + $pen];
+        $steps = [['tap' => 316] + $pen, ['press' => ['stats-ranges', '7 days']], ['point' => 79] + $pen, ['leave' => 'pen'] + $pen];
         $read = fn (?string $modules = null): array => array_map(fn (array $r): string => substr($r['panels']['Where the time went']['readout'], 0, strlen('Wed 26 Aug, 11:00')), $this->readings($steps, $this->everyHour(), $modules));
         $shown = $read();
 
@@ -433,7 +433,7 @@ class TheStatsPageTest extends FeedTestCase
             $this->assertSame('Wed 26 Aug, 11:00', $dead[0], "CONTROL: keys that do nothing on {$on} went unseen");
         }
 
-        $lost = $press('Where the time went', ['Shift+ArrowLeft'], $this->mutatedModules(['stats-panel-view.js', 'pointed = on === svg || on === said || pointed === kept() ? pointed : null;', 'pointed = null;']))['panels']['Where the time went'];
+        $lost = $press('Where the time went', ['Shift+ArrowLeft'], $this->mutatedModules(['stats-panel-view.js', 'pointed = held || pointed === kept() ? pointed : null;', 'pointed = null;']))['panels']['Where the time went'];
         $this->assertFalse($lost['ringed'], 'CONTROL: a keyboard that loses its bucket as the chart follows went unseen');
     }
 
@@ -646,7 +646,7 @@ class TheStatsPageTest extends FeedTestCase
         $stays = ['when' => $bar, 'ringed' => true, 'card' => $bar, 'range' => 'Mon 24 Aug, 12:00 — Tue 25 Aug, 12:00 · your local time'];
 
         $this->assertSame($stays, $open());
-        $this->assertNotSame($stays, $open($this->mutatedModules(['stats-panel-view.js', 'on === svg || on === said || pointed === kept()', 'on === svg || on === said'])), 'CONTROL: the open bar forgotten by its chart went unseen');
+        $this->assertNotSame($stays, $open($this->mutatedModules(['stats-panel-view.js', 'held || pointed === kept()', 'held'])), 'CONTROL: the open bar forgotten by its chart went unseen');
     }
 
     public function test_a_read_that_fails_on_a_page_with_no_chart_leaves_it_standing(): void
@@ -846,7 +846,7 @@ class TheStatsPageTest extends FeedTestCase
         [, $open, $crossed, $other, $shut] = $this->readings([['tap' => 950], ['point' => 100], ['tap' => 100], ['key' => 'ArrowRight']], $this->everyHour());
         $of = fn (array $reading): array => [substr($reading['readout'], 0, strlen('Wed 26 Aug, 09:00')), $reading['ring'], substr($reading['card']['when'] ?? '', 0, strlen('Wed 26 Aug, 09:00'))];
 
-        $this->assertSame(['Wed 26 Aug, 09:00', 909.0, 'Wed 26 Aug, 09:00'], array_map(fn ($v) => is_int($v) ? (float) $v : $v, $of($open)));
+        $this->assertSame(['Wed 26 Aug, 09:00', 914.0, 'Wed 26 Aug, 09:00'], array_map(fn ($v) => is_int($v) ? (float) $v : $v, $of($open)));
         $this->assertSame($of($open), $of($crossed), 'whatever bar a pointer crosses');
         $this->assertSame(['Tue 25 Aug, 13:00', 'Tue 25 Aug, 13:00'], [$of($other)[0], $of($other)[2]], 'until another is pressed');
         $this->assertSame(['Tue 25 Aug, 14:00', ''], [$of($shut)[0], $of($shut)[2]], 'and a key that moves off it shuts the card');
@@ -873,7 +873,7 @@ class TheStatsPageTest extends FeedTestCase
             $this->assertSame([[], []], [$back['reads'], $back['addresses']], $address);
             $this->assertSame([$first['range'], $first['name'], $first['pressed'], $first['panels'], $first['tiles']], [$back['range'], $back['name'], $back['pressed'], $back['panels'], $back['tiles']], $address);
             $band = 1000 / $back['rows'];
-            $this->assertEqualsWithDelta(0, abs(fmod($back['ring'] - 34 + $band / 2, $band) - $band / 2), 0.1, 'and is drawn at rest, on whole bars');
+            $this->assertEqualsWithDelta(0, abs(fmod($back['ring'] - 39 + $band / 2, $band) - $band / 2), 0.1, 'and is drawn at rest, on whole bars');
         }
     }
 
