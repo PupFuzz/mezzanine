@@ -1,5 +1,5 @@
 /**
- * What every page's wiring does to its own markup: find an element by id, write a line or a picture that hides itself when empty,
+ * What every page's wiring does to its own markup: find an element by id, write a line, a list or a picture that hides itself when empty,
  * and keep the keyboard on something that shows and can be used.
  */
 
@@ -32,6 +32,30 @@ export function sayIn(node, text) {
     }
 
     node.hidden = text === null || text === undefined || text === '';
+}
+
+/**
+ * One `<li>` in `node` per line, as `sayIn` writes it: an item is kept by its place, so a line that has not changed is left as
+ * it is, with what the reader selected in it. The list is hidden when there are none.
+ *
+ * @param {Document} doc
+ * @param {HTMLElement} node
+ * @param {list<string>} lines
+ */
+export function linesIn(doc, node, lines) {
+    const held = [...node.children];
+
+    lines.forEach((line, i) => {
+        const item = held[i] ?? doc.createElement('li');
+
+        sayIn(item, line);
+
+        if (i >= held.length) {
+            node.append(item);
+        }
+    });
+    held.slice(lines.length).forEach((item) => item.remove());
+    node.hidden = lines.length === 0;
 }
 
 /**

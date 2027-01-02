@@ -4,10 +4,9 @@
  * it touches. Appendix B row 10, card#7342.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ EVERY DECISION THIS PANEL MAKES IS IN THIS FILE, AND `main.js` MAKES NONE. There is no
- * browser on the build host, so the DOM half is exercised by nothing but a stub; keeping every
- * string, every absence render and every selection here is what keeps the unverifiable half free of
- * judgement. If a rule appears in `main.js` that is not here, it is in the wrong file.
+ * ⛔ EVERY DECISION THIS PANEL MAKES IS IN THIS FILE, AND `main.js` MAKES NONE: every string, every
+ * absence render and every selection is here, and the DOM half only writes them. If a rule appears in
+ * `main.js` that is not here, it is in the wrong file.
  *
  * ⛔ IT RENDERS WHAT THE WIRE CARRIES AND NOTHING ELSE. Every value below names a member of
  * `docs/design/FLEET-STATE.md § 8.2.1` (the seat object) or of § 8.2.3's `detail` / § 8.2's
@@ -109,7 +108,7 @@ export const WINDOWED_SERVER_BADGES = Object.freeze(['seq_gap', 'seq_collision',
  * with its `N` where the cell has one. Its **Origin** column beside it.
  *
  * ⛔ A GUARDED COPY, NOT A TRUSTED ONE. A browser cannot read FLOOR.md, so a line for every row of its table lives
- * here — each cell's words, with the code quotes the document sets them in dropped — — and `Tests\Feature\Floor\TheDrillDownSpeaksTheDocumentsBadgeLinesTest` re-derives both
+ * here — each cell's words, with the code quotes the document sets them in dropped — and `Tests\Feature\Floor\TheDrillDownSpeaksTheDocumentsBadgeLinesTest` re-derives both
  * columns from § 7.2's table on every run and set-differences both directions, so a line edited in
  * either place reds.
  */
@@ -160,7 +159,7 @@ export const RAISED_BY = Object.freeze({
 });
 
 /**
- * The panel's UNCAPPED INTERN LIST, out of § 8.2.3's open-call list: the calls that DISPATCHED
+ * The intern list past the seat object's cap, out of § 8.2.3's open-call list: the calls that DISPATCHED
  * an intern — `is_dispatch`, D2 § 6.4's own column on `calls`. D3 § 5.2's selection sentence and
  * § 8's *the full list* row state it (operator ruling 2026-09-25, card#7342).
  *
@@ -469,7 +468,11 @@ function panelGauge(context, age, sc) {
 }
 
 /**
- * § 4.3's **interns** row — the uncapped list from `detail`, with `subagents_open` beside it.
+ * § 4.3's **interns** row, with `subagents_open` beside it.
+ *
+ * ⛔ THE LIST IS THE SEAT OBJECT's `subagents[]` WHILE THAT HOLDS EVERY OPEN INTERN, AND `detail`'s PAST ITS CAP. Deltas patch
+ * the array while the panel is open; `detail` is read once, as it opens, so its list keeps an intern that has finished and
+ * never gains one. Past the cap `detail` alone holds them all, as of that read.
  *
  * ⛔ THE COUNT IS `subagents_open` AND NEVER `rows.length`. § 8: "the count is the wire's, never
  * `subagents.length`"; § 2.1 lists counting the array among the client's forbidden computations.
@@ -491,6 +494,8 @@ function panelGauge(context, age, sc) {
 function internBlock(seat, missingDetail, sc) {
     const open = seat?.subagents_open ?? null;
     const detail = seat?.detail ?? null;
+    const subagents = Array.isArray(seat?.subagents) ? seat.subagents : [];
+    const held = () => subagents.map((subagent) => internRow(subagent, subagent.started_at, sc));
 
     if ((detail === null || detail === undefined) && missingDetail === WAITING) {
         return { open, statement: LIST_WAITING, rows: [], listed: false };
@@ -500,36 +505,35 @@ function internBlock(seat, missingDetail, sc) {
         // F11's fallback — the seat object's own capped array, and the sentence that says so. With
         // no failed request behind it (a body that simply carried no `detail`), the list still has
         // no uncapped source, and it says the same thing.
-        const rows = (Array.isArray(seat?.subagents) ? seat.subagents : []).map((s) => ({
-            call_id: s.call_id ?? null,
-            label: s.title ?? UNTITLED,
-            untitled: (s.title ?? null) === null,
-            type: s.subagent_type ?? null,
-            // card#12451 (§ 8's *Working and idle interns*): the intern's own state, spelled out — `working` or `idle`,
-            // never an age (the wire carries no instant for it).
-            activity: s.activity_state ?? null,
-            started_at: sc(s.started_at),
-        }));
+        const rows = held();
 
         return { open, statement: LIST_NOT_SOURCED, rows, listed: rows.length > 0 };
     }
 
-    const rows = internCalls(detail.open_calls).map((call) => ({
+    const rows = subagents.length === open ? held() : internCalls(detail.open_calls).map((call) => internRow(call, call.opened_at, sc));
+
+    return { open, statement: null, rows, listed: rows.length > 0 };
+}
+
+/**
+ * One intern's row, from an element of `subagents[]` or one of `detail`'s dispatch calls: the two carry the same members but
+ * for the name of the start.
+ */
+function internRow(call, startedAt, sc) {
+    return {
         // The join key, and the only thing an untitled intern has (§ 5.6, AT-D3-4's GREEN).
         call_id: call.call_id ?? null,
         label: call.title ?? UNTITLED,
         untitled: (call.title ?? null) === null,
         // § 5.6: a null `subagent_type` draws no type tag; the label is unaffected.
         type: call.subagent_type ?? null,
-        // card#12451: the intern's own state off the uncapped list, which carries it on every dispatch call (D2 § 8.2.3).
+        // § 8's *Working and idle interns*: `working` or `idle`, never an age — the wire carries no instant for it.
         activity: call.activity_state ?? null,
         // § 8: a seat-clock claim, "rendered as a labelled timestamp and never as *how long it
         // has been running*" — there is no server-clock start for a subagent on any read
         // surface, so no duration exists to render and none is invented.
-        started_at: sc(call.opened_at),
-    }));
-
-    return { open, statement: null, rows, listed: rows.length > 0 };
+        started_at: sc(startedAt),
+    };
 }
 
 /**
