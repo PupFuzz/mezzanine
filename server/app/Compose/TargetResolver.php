@@ -3,6 +3,7 @@
 namespace App\Compose;
 
 use App\Support\Anchored;
+use App\Support\CardLabel;
 
 /**
  * `docs/design/BOARD-TASK.md § 15.6` step B — the seat row's arms, in order, from the row alone.
@@ -21,7 +22,7 @@ final class TargetResolver
     public function resolve(object $seatRow): ComposeTarget
     {
         if ($seatRow->task_source === 'board_card' && is_string($seatRow->task_ref)
-            && preg_match(Anchored::pattern(ComposeTarget::CARD_LABEL), $seatRow->task_ref, $m) === 1) {
+            && preg_match(Anchored::pattern(CardLabel::PATTERN), $seatRow->task_ref, $m) === 1) {
             return ComposeTarget::boardComment((int) $m[1]);
         }
 

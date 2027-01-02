@@ -2,6 +2,7 @@
 
 namespace App\Coord;
 
+use App\Fold\Clock;
 use App\Ingest\Wire;
 use App\Support\Anchored;
 use App\Support\Slug;
@@ -82,12 +83,12 @@ final class Derive
 
             $postRef = $threadRef.'-c'.$id;
             $body = is_string($comment['body'] ?? null) ? $comment['body'] : '';
-            $postedAt = self::wireTime($comment['created_at'] ?? null);
+            $postedAt = self::postedAt($comment['created_at'] ?? null);
             $opening = false;
         } else {
             $postRef = $threadRef;
             $body = is_string($issue['body'] ?? null) ? $issue['body'] : '';
-            $postedAt = self::wireTime($issue['created_at'] ?? null);
+            $postedAt = self::postedAt($issue['created_at'] ?? null);
             $opening = true;
         }
 
@@ -282,9 +283,11 @@ final class Derive
         $counts[$name] = ($counts[$name] ?? 0) + 1;
     }
 
-    /** GitHub's ISO-8601 stamp as rfc3339_ms, or null when absent or unreadable. */
-    private static function wireTime(mixed $value): ?string
+    /** When GitHub says a comment or a thread was posted, as rfc3339_ms; null when its stamp is absent or unreadable. */
+    private static function postedAt(mixed $value): ?string
     {
-        return Wire::parseTimestamp($value)?->format('Y-m-d\TH:i:s.v\Z');
+        $at = Wire::parseTimestamp($value);
+
+        return $at === null ? null : Clock::wireAt($at);
     }
 }

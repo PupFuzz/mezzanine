@@ -19,14 +19,14 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The console's **Floors** module: name a floor, rename it (the old
- * address kept as a former one, or taken over from another floor), draw it in a theme, forget a former address, create
- * a floor holding a room, and place a room on a floor. Every act is one `App\Building\FloorEdits` closure handed to
- * `Layouts::amend()`, so each is decided against the document the write replaces, under the layout's lock; this
- * controller turns their refusals and their consequences (`FloorEditReport`) into the sentence the operator reads.
+ * The console's **Floors** module: name a floor, rename it (the old address kept as a former one, or taken over from
+ * another floor), draw it in a theme, forget a former address, create a floor holding a room, and place a room on a
+ * floor. Every act is one `App\Building\FloorEdits` closure handed to `Layouts::amend()`, so each is decided against the
+ * document the write replaces, under the layout's lock; this controller turns their refusals and their consequences
+ * (`FloorEditReport`) into the sentence the operator reads.
  *
- * ⚠ THERE IS NO *REMOVE A FLOOR* ACT: the reader refuses a floor of no rooms, so every floor holds one and the act could only ever
- * refuse. A floor goes with its last room — placed on another floor, or retired.
+ * ⚠ THERE IS NO *REMOVE A FLOOR* ACT: the reader refuses a floor of no rooms, so every floor holds one and the act could
+ * only ever refuse. A floor goes with its last room — placed on another floor, or retired.
  */
 class BuildingFloorsController extends Controller
 {

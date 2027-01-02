@@ -8,6 +8,7 @@ use App\Building\Layouts;
 use App\Building\RevisionDiff;
 use App\Building\Revisions;
 use App\Floor\FloorThemes;
+use App\Http\Controllers\Concerns\AnswersConsoleActs;
 use App\Http\Controllers\Concerns\ReviewsRevisions;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
@@ -34,6 +35,7 @@ use Illuminate\Http\Response;
  */
 class LayoutController extends Controller
 {
+    use AnswersConsoleActs;
     use ReviewsRevisions;
 
     /** What the editor offers when nothing was ever saved: § 4.6's empty building. */
@@ -67,7 +69,7 @@ class LayoutController extends Controller
         $document = AuthoredDocument::fromForm($validated['layout']);
 
         try {
-            $version = Layouts::save($document, (string) $request->user()->email, (int) $validated['base_layout_version']);
+            $version = Layouts::save($document, self::by($request), (int) $validated['base_layout_version']);
         } catch (InvalidBuildingLayout $e) {
             return back()->withInput()->withErrors(['layout' => $e->getMessage()]);
         }
@@ -132,7 +134,7 @@ class LayoutController extends Controller
     public function restore(Request $request, int $revision): RedirectResponse
     {
         try {
-            $version = Layouts::restore($revision, (string) $request->user()->email);
+            $version = Layouts::restore($revision, self::by($request));
         } catch (InvalidBuildingLayout $e) {
             return redirect()->route('admin.layout.revisions')->withErrors(['revision' => $e->getMessage()]);
         }

@@ -14,6 +14,7 @@ use App\Compose\TargetResolver;
 use App\Read\ReadRefusal;
 use App\Read\SeatRow;
 use App\Support\Anchored;
+use App\Support\CardLabel;
 use App\Support\Slug;
 use App\Support\UtcTime;
 use Illuminate\Http\JsonResponse;
@@ -60,7 +61,7 @@ class DeskComposeController extends Controller
             $text = $this->text($request);
             $expected = $request->input('expected_ref');
 
-            if (! is_string($expected) || (preg_match(Anchored::pattern(ComposeTarget::CARD_LABEL), $expected) !== 1
+            if (! is_string($expected) || (preg_match(Anchored::pattern(CardLabel::PATTERN), $expected) !== 1
                 && preg_match(Anchored::pattern(Slug::AGENT_NAME), $expected) !== 1)) {
                 throw new ComposeRefused(ComposeRefused::EXPECTED_REF);
             }
@@ -148,7 +149,7 @@ class DeskComposeController extends Controller
         }
 
         $winner = $row->board_user_id === null ? null : ($winners[(int) $row->board_user_id] ?? null);
-        $live = $winner === null ? null : ComposeTarget::cardLabel((int) $winner['id']);
+        $live = $winner === null ? null : CardLabel::of((int) $winner['id']);
 
         if ($live !== $shown) {
             throw new ComposeRefused(ComposeRefused::TARGET_MOVED, ref: $live, moved: 'board');

@@ -70,6 +70,7 @@ class BuildingLayoutTest extends TestCase
         $this->refuses(['floors' => [['id' => 'y', 'plan' => 'z']]], 'declares the members `id`, `plan`');
         $this->refuses(['floors' => [['rooms' => []]]], 'Floor #0 declares no rooms');
         $this->refuses(['floors' => [['theme' => 1, 'rooms' => ['sola' => ['form' => 'loft']]]]], 'Floor #0 declares no `name`');
+        $this->refuses(['floors' => [['name' => 'sola', 'theme' => 1, 'rooms' => ['sola' => ['form' => 'loft']]]]], 'Floor #0 declares a `theme` of type int');
         $this->refuses(['floors' => [$sound, ['name' => 'Sola', 'rooms' => ['sola' => ['form' => 'loft']]]]], 'Room `sola` is on floor `sola` and again');
         $this->refuses(['floors' => [$sound, ['name' => 'Sola', 'rooms' => ['zeta' => ['form' => 'open']], 'hallway' => []]]], 'would both be at the address');
     }

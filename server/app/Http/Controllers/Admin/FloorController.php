@@ -12,6 +12,7 @@ use App\Floor\FloorMap;
 use App\Floor\Floors;
 use App\Floor\InvalidFloorMap;
 use App\Floor\TiledMap;
+use App\Http\Controllers\Concerns\AnswersConsoleActs;
 use App\Http\Controllers\Concerns\ReviewsRevisions;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
@@ -51,6 +52,7 @@ use Illuminate\Validation\Rule;
  */
 class FloorController extends Controller
 {
+    use AnswersConsoleActs;
     use ReviewsRevisions;
 
     public function index(): View
@@ -210,7 +212,7 @@ class FloorController extends Controller
     public function restore(Request $request, string $installId, int $revision): RedirectResponse
     {
         try {
-            $version = Floors::restore($installId, $revision, (string) $request->user()->email);
+            $version = Floors::restore($installId, $revision, self::by($request));
         } catch (InvalidFloorMap|InvalidBuildingLayout $e) {
             return redirect()->route('admin.floors.revisions', $installId)->withErrors(['revision' => $e->getMessage()]);
         }
@@ -245,16 +247,14 @@ class FloorController extends Controller
     {
         $map = FloorMap::parse(AuthoredDocument::fromForm($document));
 
-        // ⛔ `S` BEFORE, READ BEFORE THE WRITE — § 10.3: "a save that changes `S` re-slots EVERY
-        // desk in that room … and the console shows `S` before and after a save for exactly that
-        // reason". It is what an operator needs to know they have just moved every desk, and it
-        // is unreadable a line later, so it is taken here rather than reconstructed — and the
-        // reserved desk before with it, from the same parse.
+        // ⛔ THE SLOT COUNT AND THE RESERVED DESK AS THEY ARE BEFORE THE WRITE, both from one parse of the map it
+        // replaces. § 10.3: "a save that changes `S` re-slots EVERY desk in that room … and the console shows `S`
+        // before and after a save for exactly that reason".
         $previous = FloorMap::readable(Floors::forInstall($installId)?->map);
         $before = $previous?->slots;
 
         try {
-            $version = Floors::save($installId, $map, (string) $request->user()->email);
+            $version = Floors::save($installId, $map, self::by($request));
         } catch (InvalidFloorMap|InvalidBuildingLayout $e) {
             return back()->withInput()->withErrors(['map' => $e->getMessage()]);
         }
@@ -302,7 +302,7 @@ class FloorController extends Controller
     public function remove(Request $request, string $installId): RedirectResponse
     {
         try {
-            $removed = Floors::remove($installId, (string) $request->user()->email);
+            $removed = Floors::remove($installId, self::by($request));
         } catch (InvalidBuildingLayout $e) {
             return redirect()->route('admin.floors.index')->withErrors(['floor' => $e->getMessage()]);
         }
