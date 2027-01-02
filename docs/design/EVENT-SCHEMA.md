@@ -7102,8 +7102,8 @@ names `422 invalid_batch` and steps 9–10 name `422 invalid_event`; this table 
 `index` that a batch-level failure has no value for. `error` is the field a reporter branches on
 ([§ 12.2](#122-error-responses)'s own opening sentence), so one code for two conditions makes a
 malformed envelope indistinguishable from a bad event 137 in the one place that distinction is
-diagnosable. Reporter behaviour is unchanged either way — `fleet-reporter.js`'s `classify()` treats
-any `422` as permanent — so the cost was paid entirely by whoever had to work out which check
+diagnosable. Reporter behaviour is the same for both codes — `fleet-reporter.js`'s `classify()` treats
+a `422` carrying either `error` as permanent — so the cost was paid entirely by whoever had to work out which check
 fired. (Split 2026-08-25, card#7338.)
 
 **`field` is DOTTED for a `data` key and bare for a common field** — `data.descriptor`, but

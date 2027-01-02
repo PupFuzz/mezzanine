@@ -170,7 +170,7 @@ final class FloorMapFixture
     }
 
     /**
-     * A valid map of a chosen GRID — which since card#9292 is the room's FOOTPRINT on a planned
+     * A valid map of a chosen GRID — which is the room's FOOTPRINT on a planned
      * floor (`docs/design/FLOOR.md § 4.6`), so this is how a test says *this room is this big*.
      * Its desk slots are `slots()`'s, at the furniture box from the room's corner, so the grid
      * must hold `$slots` boxes side by side: since § 14 item 28(1) no room smaller than one box

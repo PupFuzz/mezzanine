@@ -93,9 +93,8 @@ return new class extends Migration
          * would answer the wrong question after a re-open; reusing `compaction_open_since` would
          * silently switch the ceiling onto the SEAT's clock, which is the defect § 4.7 is a whole
          * table about. § 4.7 also explains why this is a plain receipt column and not a third
-         * materialized `*_due_at`: it names the two due-times it materializes
-         * (`calls.orphan_due_at`, `attention_requests.ceiling_at`) and this ceiling is not among
-         * them.
+         * materialized `*_due_at`: it names the one due-time it materializes
+         * (`calls.orphan_due_at`) and this ceiling is not it.
          */
         Schema::table('sessions', function (Blueprint $table) {
             $table->dateTime('compaction_open_received_at', 3)->nullable()->after('compaction_open_since');
