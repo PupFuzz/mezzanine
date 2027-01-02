@@ -124,6 +124,7 @@ class FloorsConsoleTest extends FeedTestCase
             ->assertSessionHas('status', fn (string $s) => str_contains($s, 'a former address of floor The Burrow'));
 
         $this->assertSame($revisions + 1, DB::table('authored_revisions')->where('kind', Revisions::LAYOUT)->count(), 'one revision');
+        $this->assertSame('ops@example.com', DB::table('authored_revisions')->where('kind', Revisions::LAYOUT)->where('revision', Layouts::version())->value('authored_by'));
         $this->assertCount(1, $wire->ofType('building.layout'), 'one message');
         $floors = $this->floors();
         $this->assertSame([], $floors['the-burrow']['aliases']);

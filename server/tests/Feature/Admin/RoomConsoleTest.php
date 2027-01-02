@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Building\Layouts;
+use App\Building\Revisions;
 use App\Building\RoomRefused;
 use App\Building\Rooms;
 use App\Coord\HookBinding;
@@ -111,6 +112,7 @@ class RoomConsoleTest extends TestCase
         $this->create(['key' => 'nook', 'name' => 'The Nook', 'floor' => 'ground'])->assertSessionHasNoErrors();
 
         $this->assertSame(2, Layouts::version());
+        $this->assertSame('ops@example.com', DB::table('authored_revisions')->where('kind', Revisions::LAYOUT)->where('revision', 2)->value('authored_by'));
         $this->assertCount(1, $wire->ofType('building.layout'));
         $this->assertSame(['aimla' => ['aimla', 'nook']], $this->placement());
         // The rest of the floor's entry is the operator's and stays as authored.
