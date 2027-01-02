@@ -846,6 +846,30 @@ class TheStatsPageTest extends FeedTestCase
         $this->assertNull($focus($back, $usable)[2], 'CONTROL: and one lost to the Back key');
     }
 
+    /** Ranges of fewer than 24 buckets, which a step button would otherwise stretch to 24. */
+    public function test_a_press_on_the_step_already_in_use_does_nothing(): void
+    {
+        $unheeded = ['stats-page.js', 'if (key !== view.step) {', 'if (true) {'];
+
+        foreach (['7 days' => '1 day', '12 months' => '1 month'] as $range => $step) {
+            $again = ['press' => ['stats-steps', $step]];
+            $steps = [['press' => ['stats-steps', $step]], ['press' => ['stats-ranges', $range]], ['press' => ['stats-earlier', null]], ['press' => ['stats-later', null]], $again, $again];
+            $run = fn (?string $modules = null): array => array_slice($this->readings($steps, $this->everyHour(), $modules), -3);
+            $kept = fn (array $reading): array => array_intersect_key($reading, array_flip(['range', 'pressed', 'focus', 'later', 'busy', 'rows']));
+
+            [$there, $once, $twice] = $run();
+            $this->assertSame([[$step, $range], "button {$step}"], [$there['pressed'], $there['focus']]);
+
+            foreach ([$once, $twice] as $reading) {
+                $this->assertSame([$kept($there), [], []], [$kept($reading), $reading['addresses'], $reading['reads']], $range);
+            }
+
+            [, $stretched] = $run($this->mutatedModules($unheeded));
+            $this->assertNotSame($there['range'], $stretched['range'], "CONTROL: {$range} stretched by the press went unseen");
+            $this->assertNotSame([[], []], [$stretched['addresses'], $stretched['reads']], 'CONTROL: and its entry and its reads');
+        }
+    }
+
     public function test_an_agent_that_leaves_the_filter_under_the_keyboard_leaves_it_on_the_filters_line(): void
     {
         $before = '?step=1h&from=2026-08-24T12:00:00.000Z&to=2026-08-25T12:00:00.000Z';

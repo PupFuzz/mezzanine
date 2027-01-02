@@ -109,8 +109,8 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
 
     public function test_3_a_hidden_row_is_never_a_part(): void
     {
-        $dir = $this->mutatedModules(['../drilldown/main.js', "        li.textContent = row.text;\n",
-            "        li.textContent = row.text;\n        li.hidden = selector === '[data-panel-badges]' || selector === '[data-panel-interns]';\n"]);
+        $dir = $this->mutatedModules(['../drilldown/main.js', "        const { dataset } = list.children[i];\n",
+            "        const { dataset } = list.children[i];\n        list.children[i].hidden = selector === '[data-panel-badges]' || selector === '[data-panel-interns]';\n"]);
         $findings = $this->probeRun([$dir])['results'][0]['findings'];
 
         foreach (['badges', 'interns'] as $slot) {

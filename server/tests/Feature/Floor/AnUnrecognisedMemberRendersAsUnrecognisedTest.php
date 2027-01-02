@@ -140,7 +140,7 @@ class AnUnrecognisedMemberRendersAsUnrecognisedTest extends TestCase
             .'const desks = JSON.parse(require("fs").readFileSync(0, "utf8"));'
             .'const measure = (t) => ({ w: [...String(t)].length * 6, h: 12 });'
             .'console.log(JSON.stringify(desks.map(({ model, seat }) => {'
-            .'  const list = { children: [], hidden: false, replaceChildren(...c) { this.children = c; } };'
+            .'  const list = { children: [], hidden: false, append(...c) { this.children.push(...c); } };'
             .'  const root = { querySelector: (s) => (s === "[data-panel-unrecognised]" ? list : null),'
             .'    ownerDocument: { createElement: () => ({ dataset: {}, textContent: "" }) } };'
             .'  renderDrillDown(root, drillDownModel({ ...seat, server_time: "2026-08-23T14:23:14.900Z" }, null, { now_ms: Date.parse("2026-08-23T14:23:15Z") }), () => null);'

@@ -56,7 +56,7 @@ function stubRoot() {
         querySelector(selector) {
             if (!slots.has(selector)) {
                 slots.set(selector, Object.assign(el(), {
-                    replaceChildren: (...kids) => { slots.get(selector).children = kids; },
+                    append: (...kids) => { slots.get(selector).children.push(...kids); },
                     setAttribute: (k, v) => { slots.get(selector).attributes[k] = v; },
                     removeAttribute: (k) => { delete slots.get(selector).attributes[k]; },
                 }));

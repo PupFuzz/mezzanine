@@ -1,0 +1,1 @@
+- **card#16030** — **On the Stats page a press on the step already in use leaves the chart as it is.** Each range keeps its length, as 7 days in steps of a day or 12 months in steps of a month, so *Enter* held down on *later* stops at the present with the range that was chosen. Such a press adds nothing to the browser's history and reads nothing from the server.
