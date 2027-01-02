@@ -145,13 +145,14 @@ async function until(b, test, what) {
   throw new Error(`the stats page never showed ${what}`);
 }
 
-/** One finger put down at the first place, moved to the last, and lifted. */
-async function finger(b, from, to = from) {
+/** One finger put down at the first place, moved to the last, and lifted, once it has stood still for `rest` ms. */
+async function finger(b, from, to = from, rest = 0) {
   const at = (x, y) => [{ x, y }];
   await b.page('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(...from) });
   for (let i = 1; i <= 10 && to !== from; i += 1) {
     await b.page('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(...from.map((v, axis) => v + (to[axis] - v) * i / 10)) });
   }
+  await new Promise((resolve) => setTimeout(resolve, rest));
   await b.page('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 }
 
@@ -288,7 +289,8 @@ async function fingerDefects(b) {
   // The press lands on the ring that the one before has left there, as a finger's second on a chart does.
   const from = `Date.parse(new URLSearchParams(location.search).get('from'))`;
   await b.evaluate(`window.address = location.search; window.from = ${from}`);
-  await finger(b, middle, [middle[0] + 120, middle[1]]);
+  // Lifted while it moves it would be a flick, and the browser makes no click of a tap that comes soon after one.
+  await finger(b, middle, [middle[0] + 120, middle[1]], 100);
   const did = await ended('location.search !== window.address');
   const { hours, band } = await b.evaluate(`({ hours: (window.from - ${from}) / ${HOUR}, band: document.querySelector('#stats-chart .stats-ring').getBBox().width })`);
   if (!did || Math.abs(hours - 120 / band) > 1.5) out.push(['stats-finger', `a finger moved 120 px across the chart moves it ${hours} bars of ${band} px`]);
