@@ -7,7 +7,8 @@ use Tests\TestCase;
 
 /**
  * **A turn that finishes bursts once** (`docs/design/FLOOR.md` § 6.2 A27, § 11 AT-D3-39): which delivered change fires the
- * row, how long the floor holds it, and what both floors draw of it, over `fx-burst`'s runs.
+ * row, how long the floor holds it, and what both floors draw of it, over `fx-burst`'s runs. The same probe's labels carry
+ * the 3-D floor's overlap cull, so it also reads § 5.1's rule that the cull keeps every waiting desk's pennant over the words.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ `working → idle` IS NOT A TURN'S END BY ITSELF. The sweeper reaches the same pair when it closes a call left open under a
@@ -72,6 +73,22 @@ class ATurnThatFinishesBurstsOnceTest extends TestCase
     public function test_a_turn_that_ends_on_another_floor_draws_no_burst_here(): void
     {
         $this->assertSame([], $this->elsewhereDefects());
+    }
+
+    public function test_the_overlap_cull_keeps_every_waiting_desks_pennant_and_no_words_that_meet_one(): void
+    {
+        $this->assertSame([], $this->pennantDefects());
+    }
+
+    /** ⛔ THE CONTROLS on the pennants: one outside the cull hides no words, and one only first in it hides the next pennant. */
+    public function test_the_pennant_check_reds_on_each_defect_planted(): void
+    {
+        foreach ([
+            'a pennant outside the cull' => ["Object.freeze(['pennant', 'name',", "Object.freeze(['name',"],
+            'a pennant that is not held' => ["held.get(id).place === 'pennant' }", 'false }'],
+        ] as $what => [$anchor, $replacement]) {
+            $this->assertNotSame([], $this->pennantDefects($this->mutatedModules(['../floor3d/floor-labels.js', $anchor, $replacement])), "CONTROL ({$what}) did not bite");
+        }
     }
 
     /** ⛔ THE CONTROLS on the desk a burst stands over. */
@@ -321,6 +338,18 @@ class ATurnThatFinishesBurstsOnceTest extends TestCase
         $elements = count(array_unique(array_column(array_merge(...array_column($read['three_d'], 'bursts')), 'node')));
 
         return $elements === 1 ? $defects : [...$defects, "the 3-D burst is {$elements} elements over its life, not one"];
+    }
+
+    /** @return list<string> every way the cull departs from keeping each pennant, and no words, where they all meet */
+    private function pennantDefects(?string $dir = null): array
+    {
+        $read = $this->probe(['scenes' => $this->scenesRoundTheBurst($this->floorRun(self::RUN))], $dir, self::PROBE)['waiting'];
+        $this->assertGreaterThan(1, $read['pennants'] ?? 0, 'fewer than two pennants stood — the run would show nothing about one meeting another');
+
+        return [
+            ...($read['culled'] === 0 ? [] : ["the overlap cull hides {$read['culled']} of {$read['pennants']} pennants"]),
+            ...($read['kept'] === [] ? [] : ['the overlap cull keeps '.json_encode($read['kept']).' over a pennant']),
+        ];
     }
 
     /** @return list<array{at: int, scene: array<string, mixed>}> the scenes drawn from the turn's end until the burst is long gone */
