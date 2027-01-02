@@ -230,6 +230,8 @@ const TABLES_PLANTS = {
   'tables controls': ['css/mezzanine.css', 'textarea {\n    max-width: 100%;', 'textarea {\n    max-width: none;', [PHONES[0]]],
   'tables code': ['css/mezzanine.css', 'code {\n    overflow-wrap: break-word;', 'code {\n    overflow-wrap: normal;', [PHONES[0]]],
   keyboard: ['users', ' tabindex="0"', '', [PHONES[0]]],
+  'keyboard role': ['users', ' role="region"', '', [PHONES[0]]],
+  'keyboard name': ['users', / aria-label="[^"]*"(?= tabindex="0")/, '', [PHONES[0]]],
 };
 
 /** The windows a wall screen is measured in: two televisions, a monitor on its end, a tablet and a phone. */
