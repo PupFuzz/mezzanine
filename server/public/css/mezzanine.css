@@ -301,6 +301,18 @@ textarea {
     background: var(--ground-deep);
 }
 
+/* No wider than what holds it: a menu is as wide as its longest option, and a textarea as its `cols`. */
+input,
+select,
+textarea {
+    max-width: 100%;
+}
+
+/* In a table it keeps its width, and the table scrolls inside its box. */
+td :is(input, select, textarea) {
+    max-width: none;
+}
+
 /* Text to read and copy, not to edit: the panel's own surface in place of a well, and a broken edge. */
 textarea:read-only {
     border-style: dashed;
@@ -337,6 +349,11 @@ th {
 code,
 pre {
     font-family: var(--face-mono);
+}
+
+/* A word longer than the line breaks at its end: a token, an address. */
+code {
+    overflow-wrap: break-word;
 }
 
 [role="alert"] {
@@ -385,6 +402,11 @@ main > form:has(label) {
 
 main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     width: 100%;
+}
+
+/* A form that holds a document is as wide as the document's text area, where the window has the room. */
+main > form:has(textarea) {
+    max-width: fit-content;
 }
 
 /* ── The page header — the brand, the nav and the account menu, on every page ─────────────────── */
@@ -835,7 +857,8 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     color: var(--lamp);
 }
 
-/* ── The console's tables — each scrolls sideways inside its own box where the window is narrower than it ── */
+/* ── A table, or a document's lines (`components/table-box.blade.php`) — scrolls sideways inside its own box where the
+      window is narrower than it ── */
 
 .table-box {
     overflow-x: auto;

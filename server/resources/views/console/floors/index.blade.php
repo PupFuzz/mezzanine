@@ -83,7 +83,7 @@
         </section>
     @endif
 
-    <div class="table-box">
+    <x-table-box label="Room maps">
         <table>
             <thead>
                 <tr>
@@ -170,7 +170,7 @@
                 @endforelse
             </tbody>
         </table>
-    </div>
+    </x-table-box>
 
     <p><a href="{{ route('admin.floors.create') }}">Author a room's map</a></p>
 
