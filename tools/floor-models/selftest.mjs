@@ -56,7 +56,7 @@ const { LOOK } = await load('server', 'public', 'js', 'floor3d', 'look.js');
  * The most triangles each built kind may cost (`docs/design/plan-15491-rounder-3d-furniture.md` § 6): its slice's share
  * of the furniture's stop figure, over how many of the kind the fullest floor stands.
  */
-const CAPS = Object.freeze({ desk: 900, chair: 900 });
+const CAPS = Object.freeze({ desk: 900, chair: 900, sideTable: 640, armchair: 640, cushion: 240 });
 /** The most materials a built model may carry: each is a draw call for its kind. */
 const MATERIALS_MAX = 3;
 

@@ -34,10 +34,10 @@
  * effects, both ways, each bird flying between its two ends lifted (a desk's top, or the birdhouse's picture row as a
  * height) and above the chord between them at its flight's middle, gone after its last part.
  *
- * ⛔ AN INTERN SITS ON ITS COUCH, BETWEEN ITS ARMS (the `seating` leg): the kit's sofa is measured here off the file the kind
- * map names — its box, its seat (the up-facing level of most area), the arms standing above the seat at both its ends, and
- * no vertex between the arms' thicknesses, so lengthening it moves an arm and stretches nothing else — and the world's
- * record of it (`COUCH`) must be that measure. Each couch's seat and arms are then where the file's stand at the couch's
+ * ⛔ AN INTERN SITS ON ITS COUCH, BETWEEN ITS ARMS (the `seating` leg): the couch's model is measured here as the
+ * furniture builds it — its box, its seat (the highest of its wide up-facing levels), the arms standing above the seat at both its
+ * ends, the back's front face, and no vertex between the arms' thicknesses, so lengthening it moves an arm and stretches
+ * nothing else — and the world's record of it (`COUCH`) must be those proportions. Each couch's seat and arms are then where the model's stand at the couch's
  * box (one scale up and across, the arms their thickness at it; as deep as its row's footprint, `couchFootprint()`, and
  * inside it), and every intern's foot is on a seat at its height, its frame (`internOverdraw()`, which holds every chibi's
  * ink) `COUCH_MARGIN` inside the arms, and no couch in its desk.
@@ -56,7 +56,7 @@
  *
  * ⛔ THE FRONT IS THE WAY THE DESK DECLARES ITS SEATS FACE (plan § 15.7 slice 1; the `seating` and `steps` legs): over every
  * scene as drawn, and over each again with every desk declaring its seats face sideways (`SIDEWAYS`, a facing no layout
- * ships), each couch's turn, its placement's front as the furniture stands it (`fitted()` over the kit sofa's box) and each
+ * ships), each couch's turn, its placement's front as the furniture stands it (`fitted()` over the couch's box) and each
  * intern's turn point along the desk's `seat_facing`; and, sideways, an intern walker's step from straight out along the
  * facing onto its stool's foot rises as the `steps` leg holds — so the axis is read off the declaration, never assumed.
  *
@@ -71,7 +71,7 @@
  *
  * ⛔ A PIECE STANDS AGAINST THE WALL ITS TILE TOUCHES (the `standing` leg, rule W — `docs/design/plan-13033-stage2-3d-floor.md`
  * § 15.3): every standing piece but the snack tables, the restroom door and the pet's bed carries the scene's reading of its wall, the
- * plan's § 15.4 reading of the shipped default pinned row by row; each such piece's model — the kit's file through
+ * plan's § 15.4 reading of the shipped default pinned row by row; each such piece's model — the kit's file or the built one through
  * `furniture.js`'s `fitted()`, or every theme's part list through `placedParts()` — lies in plan inside its obstacle rect
  * reaching to its wall's face, its back on that face (a free piece's front on its foot line), a free piece unturned. A
  * fixture map with one piece against each wall (the band, also under a picture taller than the room reaches; a partition
@@ -88,7 +88,6 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readGlb } from '../../../../tools/floor-models/glb.mjs';
 
 const wire = process.argv[2];
 const floor = join(wire, '..', 'floor');
@@ -101,7 +100,7 @@ const { PET_BED } = await import(pathToFileURL(join(floor, 'pet.js')).href);
 const { keyOf } = await import(pathToFileURL(join(wire, 'seat-key.js')).href);
 const { COUCH_FOOTPRINT, STOOL_CAP, STOOL_FRAME, couchFootprint } = await import(pathToFileURL(join(floor, 'desk-layout.js')).href);
 const KIT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'resources', 'floor', 'models', 'kenney-furniture-kit');
-const { DRESSED, FILES, PIECE3D } = await import(pathToFileURL(join(KIT, 'map.js')).href);
+const { BUILT, DRESSED, FILES, MODELS, PIECE3D } = await import(pathToFileURL(join(KIT, 'map.js')).href);
 const { CAB, CAB_FITTINGS } = await import(pathToFileURL(join(floor, 'cab-paint.js')).href);
 const { SCALE } = await import(pathToFileURL(join(floor, 'door-view.js')).href);
 const { RESTROOM_DOOR, mapTiles, obstaclesOf } = await import(pathToFileURL(join(floor, 'map-tiles.js')).href);
@@ -114,7 +113,7 @@ registerHooks({ resolve: (specifier, context, next) => (specifier === 'three' ? 
 
 const { Box3, Matrix4, Vector3 } = await import(THREE);
 const { GLTFLoader } = await import(pathToFileURL(join(wire, '..', 'vendor', 'three', 'examples', 'jsm', 'loaders', 'GLTFLoader.js')).href);
-const { fitted, placedParts } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'furniture.js')).href);
+const { builtModel, fitted, placedParts } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'furniture.js')).href);
 const { placementsOf } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'furniture-placements.js')).href);
 const SCREEN = await import(pathToFileURL(join(wire, '..', 'floor3d', 'monitor-screen.js')).href);
 const { DETAIL, partGeometry } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'part-geometry.js')).href);
@@ -189,96 +188,90 @@ function besideDefects(l, d, w, character, slab, X, Z) {
 const FACT_KINDS = ['label', 'currency', 'lag', 'gauge-pct', 'badge', 'flag', 'stool-more', 'quiet-age'];
 
 /**
- * The kit's couch measured off its file, in the file's units: its box, and its seat — the up-facing level of most area,
- * its top `y` and its extent across (`left`, `right`, the arms' inner faces) and in depth (`back`, `front`, `+z` the
- * front) — or the defects that keep it from being a couch the world can seat interns on and lengthen.
+ * The couch's model measured as the furniture builds it, in the model's units: its box, and its seat — its top `y` the
+ * highest of its wide up-facing levels, its extent across (`left`, `right`, the arms' inner faces), and in depth from the back's
+ * front face (`back`) to its own front (`front`, `+z` the front) — or the defects that keep it from being a couch the world
+ * can seat interns on and lengthen.
  */
-function measureCouch(file) {
-    const { json: gltf, bin } = readGlb(join(KIT, file));
+function measureCouch({ primitives, box }) {
     const defects = [];
-    const read = (index) => {
-        const a = gltf.accessors[index];
-        const view = gltf.bufferViews[a.bufferView];
-        const [bytes, get] = { 5126: [4, 'readFloatLE'], 5123: [2, 'readUInt16LE'], 5125: [4, 'readUInt32LE'] }[a.componentType];
-        const n = { VEC3: 3, SCALAR: 1 }[a.type];
-        const stride = view.byteStride ?? bytes * n;
-        const start = (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
-
-        return Array.from({ length: a.count }, (_, i) => Array.from({ length: n }, (__, k) => bin[get](start + i * stride + k * bytes)));
-    };
-    const identity = (node) => (node.matrix === undefined) && [0, 0, 0].every((v, k) => (node.translation?.[k] ?? 0) === v)
-        && [0, 0, 0, 1].every((v, k) => (node.rotation?.[k] ?? v) === v) && [1, 1, 1].every((v, k) => (node.scale?.[k] ?? 1) === v);
-
-    if (!gltf.nodes.every(identity)) {
-        defects.push(`${file} places a mesh by a transform this measure does not read`);
-    }
-
     const points = [];
     const ups = new Map();
 
-    for (const mesh of gltf.meshes) {
-        for (const p of mesh.primitives) {
-            const P = read(p.attributes.POSITION);
-            const I = read(p.indices).map(([v]) => v);
+    for (const { geometry } of primitives) {
+        const position = geometry.getAttribute('position');
+        const P = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i));
 
-            points.push(...P);
+        points.push(...P);
 
-            for (let t = 0; t < I.length; t += 3) {
-                const [a, c, e] = [P[I[t]], P[I[t + 1]], P[I[t + 2]]];
-                const u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-                const v = [e[0] - a[0], e[1] - a[1], e[2] - a[2]];
-                const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-                const area = Math.hypot(...n);
+        for (let t = 0; t < P.length; t += 3) {
+            const [a, b, c] = [P[t], P[t + 1], P[t + 2]];
+            const n = new Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a));
+            const area = n.length();
 
-                if (area > 0 && n[1] / area > 1 - EPS) {
-                    const level = ups.get(a[1].toFixed(6)) ?? { y: a[1], area: 0, tris: [] };
+            if (area > 0 && n.y / area > 1 - EPS) {
+                const level = ups.get(a.y.toFixed(6)) ?? { y: a.y, area: 0, tris: [] };
 
-                    level.area += area / 2;
-                    level.tris.push([a, c, e]);
-                    ups.set(a[1].toFixed(6), level);
-                }
+                level.area += area / 2;
+                level.tris.push(a, b, c);
+                ups.set(a.y.toFixed(6), level);
             }
         }
     }
 
-    const span = (k) => [Math.min(...points.map((q) => q[k])), Math.max(...points.map((q) => q[k]))];
-    const [x, y, z] = [span(0), span(1), span(2)];
-    const top = [...ups.values()].sort((a, c) => c.area - a.area)[0];
-    const at = (k, f) => f(...top.tris.flat().map((q) => q[k]));
-    const seat = { y: top.y, left: at(0, Math.min), right: at(0, Math.max), back: at(2, Math.min), front: at(2, Math.max) };
-    const armL = seat.left - x[0];
-    const armR = x[1] - seat.right;
-    const higher = [...ups.values()].filter((l) => l.y > seat.y).flatMap((l) => l.tris.flat());
+    // the base under the seat is as wide a level, and hidden; the tops of the arms and the back are slivers
+    const widest = Math.max(...[...ups.values()].map((l) => l.area));
+    const top = [...ups.values()].filter((l) => l.area > widest / 2).sort((a, c) => c.y - a.y)[0];
+    const mid = (box.min.x + box.max.x) / 2;
+    const above = points.filter((q) => q.y > top.y + EPS);
+    // an arm reaches the front of the seat; the back stops short of it
+    const fore = above.filter((q) => q.z > (box.min.z + box.max.z) / 2);
+    const left = Math.max(...fore.filter((q) => q.x < mid).map((q) => q.x));
+    const right = Math.min(...fore.filter((q) => q.x > mid).map((q) => q.x));
+    const between = above.filter((q) => q.x > left + EPS && q.x < right - EPS);
+    const seat = { y: top.y, left, right, back: Math.max(...between.map((q) => q.z)), front: box.max.z };
+    const armL = left - box.min.x;
+    const armR = box.max.x - right;
 
-    if (!(higher.some((q) => q[0] <= seat.left + EPS) && higher.some((q) => q[0] >= seat.right - EPS)) || !(armL > 0 && armR > 0)) {
-        defects.push(`${file} has no arm standing above its seat at each end`);
+    if (!(armL > 0 && armR > 0 && Number.isFinite(left) && Number.isFinite(right))) {
+        defects.push('the couch has no arm standing above its seat at each end');
     }
 
-    if (points.some((q) => q[0] > seat.left + armL + EPS && q[0] < seat.right - armR - EPS)) {
-        defects.push(`${file} has a vertex between its arms' thicknesses, so lengthening it between its arms would stretch it`);
+    if (between.length === 0) {
+        defects.push('the couch has no back standing above its seat between its arms');
     }
 
-    return { box: { x, y, z }, seat, defects };
+    if (points.some((q) => q.x > left + armL + EPS && q.x < right - armR - EPS)) {
+        defects.push('the couch has a vertex between its arms\' thicknesses, so lengthening it between its arms would stretch it');
+    }
+
+    // the cushion's bevel narrows its flat top: how far inside the seat's front edge that top ends
+    if (!(Math.max(...top.tris.map((q) => q.z)) > box.max.z - SEAT_LIP)) {
+        defects.push(`the couch's seat ends ${box.max.z - Math.max(...top.tris.map((q) => q.z))} behind its front (+z), so its depth is not measured back from it`);
+    }
+
+    return { box: { x: [box.min.x, box.max.x], y: [box.min.y, box.max.y], z: [box.min.z, box.max.z] }, seat, defects };
 }
 
-const SOFA = measureCouch(FILES.sideTable);
+/** The most a couch's flat seat may end behind its front edge: a rounded edge, in the model's units. */
+const SEAT_LIP = 0.03;
+const SOFA = measureCouch(builtModel(MODELS.sideTable));
 
 legs.seating.push(...SOFA.defects);
 
-// The world's record of the couch is the file's measure (float32 in the file, decimals in the record: within EPS).
+// The world's record of the couch is the model's proportions: each figure of the model in the record's units, up and across
+// by the height's scale and in depth by the depth's (float32 in the model, decimals in the record: within EPS).
 {
     const { box, seat } = SOFA;
-    const want = { w: box.x[1] - box.x[0], h: box.y[1] - box.y[0], d: box.z[1] - box.z[0], y: seat.y - box.y[0], left: seat.left - box.x[0], right: seat.right - box.x[0], back: seat.front - seat.back };
-    const got = { w: W.COUCH.w, h: W.COUCH.h, d: W.COUCH.d, y: W.COUCH.seat.y, left: W.COUCH.seat.left, right: W.COUCH.seat.right, back: W.COUCH.seat.back };
+    const unit = W.COUCH.h / (box.y[1] - box.y[0]);
+    const deep = W.COUCH.d / (box.z[1] - box.z[0]);
+    const want = { w: (box.x[1] - box.x[0]) * unit, y: (seat.y - box.y[0]) * unit, left: (seat.left - box.x[0]) * unit, right: (seat.right - box.x[0]) * unit, back: (seat.front - seat.back) * deep };
+    const got = { w: W.COUCH.w, y: W.COUCH.seat.y, left: W.COUCH.seat.left, right: W.COUCH.seat.right, back: W.COUCH.seat.back };
 
     for (const k of Object.keys(want)) {
         if (!near(got[k], want[k])) {
-            legs.seating.push(`the world's COUCH records ${k} ${got[k]}, ${FILES.sideTable} measures ${want[k]}`);
+            legs.seating.push(`the world's COUCH records ${k} ${got[k]}, the couch's model measures ${want[k]}`);
         }
-    }
-
-    if (!(seat.front === box.z[1])) {
-        legs.seating.push(`${FILES.sideTable}'s seat does not reach its front (+z), so its depth is not measured back from it`);
     }
 }
 
@@ -1122,19 +1115,19 @@ for (const { run, i, scene } of scenes) {
 }
 
 // ── rule W (plan § 15.3): each piece stands against the wall its tile touches, its back on it, or behind its foot line ──
-// The kit's boxes, as the furniture fits them: each file the kind map names, loaded by Three's own loader.
-const kitBoxes = new Map(await Promise.all(Object.entries(FILES).map(async ([kind, file]) => {
+// The boxes the furniture fits: each file's the kind map names, loaded by Three's own loader, and each built model's.
+const modelBoxes = new Map([...await Promise.all(Object.entries(FILES).map(async ([kind, file]) => {
     const b = readFileSync(join(KIT, file));
     const gltf = await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), '');
 
     return [kind, new Box3().setFromObject(gltf.scene)];
-})));
+})), ...BUILT.map((kind) => [kind, builtModel(MODELS[kind]).box])]);
 // ── the screens: each desk's screen picture lies on its monitor's screen face, as the furniture stands the monitor ──
 {
     const file = FILES.monitorFrame;
     const b = readFileSync(join(KIT, file));
     const gltf = await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), '');
-    const box = kitBoxes.get('monitorFrame');
+    const box = modelBoxes.get('monitorFrame');
     // The screen face: the `metal` primitive's front-facing vertices, in the file's frame, and their normal.
     const face = [];
     const front = new Vector3();
@@ -1305,17 +1298,17 @@ function standingLeg(scene, world, at, expect) {
             }
         }
 
-        // The model's plan through the furniture's own matrix: a kit file's box fitted, or every theme's part list placed.
-        const boxes = FILES[s.kind] !== undefined
-            ? [kitBoxes.get(s.kind).clone().applyMatrix4(fitted(kitBoxes.get(s.kind), p))]
+        // The model's plan through the furniture's own matrix: a file's or a built model's box fitted, or every theme's part list placed.
+        const boxes = modelBoxes.has(s.kind)
+            ? [modelBoxes.get(s.kind).clone().applyMatrix4(fitted(modelBoxes.get(s.kind), p))]
             : PIECE3D.includes(s.kind) ? PIECE3DS.map((piece3d) => piece3d(s.kind, { w: p.w, h: p.h, px: 1 / W.UNIT })).filter((parts) => parts !== null)
                 .map((parts) => { const b = partsBox(parts); return b.applyMatrix4(placedParts(b, p)); }) : [];
 
-        // How far a kit body was shrunk in plan to fit its rect (its width across the turn, over its tile's): printed, the
+        // How far such a body was shrunk in plan to fit its rect (its width across the turn, over its tile's): printed, the
         // figure the plan's § 15.3 as-built note derives from here rather than restates.
-        if (FILES[s.kind] !== undefined) {
-            const m = fitted(kitBoxes.get(s.kind), p).elements;
-            const k = (Math.hypot(m[0], m[1], m[2]) * kitBoxes.get(s.kind).getSize(new Vector3()).x) / p.w;
+        if (modelBoxes.has(s.kind)) {
+            const m = fitted(modelBoxes.get(s.kind), p).elements;
+            const k = (Math.hypot(m[0], m[1], m[2]) * modelBoxes.get(s.kind).getSize(new Vector3()).x) / p.w;
 
             if (k < 1 - 1e-9) {
                 printed.shrunk[`${s.kind}@${s.x},${s.y}`] = Number(k.toFixed(3));
@@ -1468,7 +1461,7 @@ for (const { run, i, scene } of scenes) {
 // way an intern's step onto its seat is measured — read over every scene as drawn, and over each again with every desk
 // declaring its seats face sideways (`SIDEWAYS`), a facing no layout ships, so the axis is read off the declaration ──
 const SIDEWAYS = Object.freeze({ x: -1, y: 0 });
-const sofaBox = kitBoxes.get('sideTable');
+const sofaBox = modelBoxes.get('sideTable');
 /** The plan direction `{x, z}` a matrix that stands a kit piece turns the piece's front (`+z`) to. */
 const frontOf = (m) => {
     const v = new Vector3(0, 0, 1).transformDirection(m);
@@ -1501,7 +1494,7 @@ for (const { run, i, scene } of scenes) {
                 }
             }
 
-            // Each couch's placement, as the furniture stands it: the kit sofa's front turned along the facing.
+            // Each couch's placement, as the furniture stands it: the couch's front turned along the facing.
             for (const p of placed.filter((x) => x.desk === d.key)) {
                 printed.facing.placed++;
 

@@ -132,6 +132,12 @@ its date, its decider and the scope of what it moved. The original row above sta
   [`docs/design/plan-15491-rounder-3d-furniture.md`](design/plan-15491-rounder-3d-furniture.md). **What does NOT move:**
   every other kind is still the kit's or the theme's, and the gate still admits `.glb`.
 
+- **D-07 · the couch, the armchair and the cushion are first-party too — operator, 2027-01-01 (card#15491, the answer to
+  that plan's second question: everything that stands beside a character, and no further).** Three more kinds move to
+  `BUILT`, and their kit files left the tree with their rows. **What moves:** the entry above now covers the desk, its
+  chair and its couches, the armchair and the cushion. **What does NOT move:** the lamps and the monitor are still the
+  kit's until the plan's next step; the bookcase, the tables, the coat rack, the plant and the books stay the kit's.
+
 - **D-08 · the target is named — operator, 2026-09-14.**
   D-08 reads *"App deploys to a **separate host** (operator provisions; target TBD)"*. The
   operator named the target on the 2026-09-14 Decision Docket: the production host is

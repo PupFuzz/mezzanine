@@ -11,6 +11,11 @@
 // cushion's top, the arms and the back pad stand inside the boxes a sitter is fitted to (`chairSolids()`), at every width
 // and height a chair is stretched to. `server/tests/Feature/Floor/seated-body-probe.mjs` reds when one leaves them.
 //
+// THE COUCH IS HELD TO THE WORLD's `COUCH` RECORD the same way: its seat's top, its arms' inner faces and its back's front
+// face are where that record seats the interns. The floor lengthens it by moving everything right of its middle
+// (`furniture.js`'s `lengthened()`), so every vertex stands at one arm or the other and a seat slab runs its whole length.
+// `server/tests/Feature/Floor/floor-world-probe.mjs`'s `seating` leg measures the model and reds when one drifts.
+//
 // `tools/floor-models/selftest.mjs` holds every model to its box, its triangle cap, three materials at most, and corners
 // that turn too little at each joint to be inked as an upright line.
 
@@ -18,28 +23,40 @@ import { block, part, post } from '../../themes/parts-3d.js';
 
 const DEG = Math.PI / 180;
 
-/** The chords a slab's corner is cut into, their joints on the quarter circle. */
+/** The chords a slab's round corner is cut into. */
 const CHORDS = 4;
+
+/** A round corner: its chords' joints on the quarter circle, one straight run to the next, about its centre and over its radius. */
+const ROUND = Object.freeze(Array.from({ length: CHORDS + 1 }, (_, i) => [Math.cos(((90 * i) / CHORDS) * DEG), Math.sin(((90 * i) / CHORDS) * DEG)]));
+
+/**
+ * A corner of two chords that turns evenly, 30° at each of its three joints: with its middle joint on the circle it would
+ * turn 45° there, which the edge rule (`look.js`'s `LOOK.edge.crease`) inks as an upright line.
+ */
+const COARSE = Object.freeze([[1, 0], [(3 - Math.sqrt(3)) / 2, (3 - Math.sqrt(3)) / 2], [0, 1]]);
 
 /** `p` drawn in the material `name`. */
 const of = (name, p) => Object.freeze({ ...p, material: name });
 
-/** A rounded rectangle's outline, `w` by `d` about its middle, its corners of radius `r`. */
-const outline = (w, d, r) => [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]].flatMap(([sx, sy, from]) =>
-    Array.from({ length: CHORDS + 1 }, (_, i) => {
-        const a = (from + (90 * i) / CHORDS) * DEG;
+/** A rounded rectangle's outline, `w` by `d` about its middle, its corners of radius `r` drawn as `corner`, turned a quarter at each. */
+const outline = (w, d, r, corner) => [[1, 1, (x, y) => [x, y]], [-1, 1, (x, y) => [-y, x]], [-1, -1, (x, y) => [-x, -y]], [1, -1, (x, y) => [y, -x]]]
+    .flatMap(([sx, sy, turned]) => corner.map(([cx, cy]) => {
+        const [x, y] = turned(cx, cy);
 
-        return [sx * (w / 2 - r) + r * Math.cos(a), sy * (d / 2 - r) + r * Math.sin(a)];
+        return [sx * (w / 2 - r) + r * x, sy * (d / 2 - r) + r * y];
     }));
 
 /** What an `extrude` of a rounded rectangle takes: `thick` in all, every edge of both faces bevelled `b`. */
-const slab = (w, d, thick, r, b) => ({ points: outline(w, d, r), depth: thick - 2 * b, bevel: b, bevelSize: b });
+const slab = (w, d, thick, r, b, corner) => ({ points: outline(w, d, r, corner), depth: thick - 2 * b, bevel: b, bevelSize: b });
 
 /** A slab lying flat, `w` across, `d` deep and `h` tall, its foot at height `y`. */
-const lying = ({ w, h, d, r, b, y }) => part('extrude', slab(w, d, h, r, b), [0, y + b, 0], undefined, [-90, 0, 0]);
+const lying = ({ w, h, d, r, b, y, corner = ROUND }) => part('extrude', slab(w, d, h, r, b, corner), [0, y + b, 0], undefined, [-90, 0, 0]);
+
+/** `p` moved `z` toward the front. */
+const moved = (p, z) => Object.freeze({ ...p, at: Object.freeze([p.at[0], p.at[1], p.at[2] + z]) });
 
 /** A slab standing up, `w` across, `h` tall and `d` thick, its foot at height `y` and its back at depth `z`. */
-const standing = ({ w, h, d, r, b, y, z }) => part('extrude', slab(w, h, d, r, b), [0, y + h / 2, z + b]);
+const standing = ({ w, h, d, r, b, y, z, corner = ROUND }) => part('extrude', slab(w, h, d, r, b, corner), [0, y + h / 2, z + b]);
 
 /** The desk: a thick moulded top over a rounded body, four drawers on its sitter's side and a plain panel on the room's. */
 const DESK = Object.freeze({
@@ -75,4 +92,54 @@ const CHAIR = Object.freeze({
     ]),
 });
 
-export const MODELS = Object.freeze({ desk: DESK, chair: CHAIR });
+/**
+ * A lounge seat — the couch or the armchair: a base slab on four square feet, one seat slab from arm to arm, a back slab
+ * and, at each end, an arm that is one upright oval cylinder lying front to back.
+ *
+ * `w`, `h` and `d` are its box; `arm` each arm's thickness in from the box's side and `armTop` its height, which puts the
+ * arm's widest point above the seat, where a sitter meets it; `seat` the seat's top; `back` the back slab's thickness, its
+ * back on the box's; `foot` a foot's side; `r` the corners' radius in plan, and `backR` the back's.
+ */
+const lounge = ({ w, h, d, arm, armTop, seat, back, foot, r, backR }) => {
+    const lift = 0.055;
+    const base = seat * 0.68;
+    // the arms and the back stand a little way into the base, and the seat a little way into the arms and the back
+    const into = 0.03;
+    const armFoot = base - 2 * into;
+    const seatDepth = d - back + into;
+    const at = w / 2 - foot * 0.75 - arm * 0.2;
+    const deep = d / 2 - foot * 0.75 - 0.01;
+
+    return Object.freeze({
+        box: Object.freeze({ w, h, d }),
+        parts: Object.freeze([
+            ...[-at, at].flatMap((x) => [-deep, deep].map((z) => of('legs', block(foot, lift + 0.01, foot, x, 0, z)))),
+            of('cover', lying({ w: w - arm * 0.4, h: base - lift, d: d - 0.02, r, b: 0.025, y: lift, corner: COARSE })),
+            of('cover', moved(lying({ w: w - 2 * arm + 2 * into, h: seat - base + into, d: seatDepth, r, b: 0.025, y: base - into, corner: COARSE }), d / 2 - seatDepth / 2)),
+            of('cover', standing({ w: w - arm, h: h - base + into, d: back, r: backR, b: 0.02, y: base - into, z: -d / 2, corner: COARSE })),
+            ...[-1, 1].map((s) => of('cover', part('cylinder', { radius: arm / 2, height: d - 0.03 },
+                [s * (w - arm) / 2, (armFoot + armTop) / 2, 0], undefined, [90, 0, 0], [1, 1, (armTop - armFoot) / arm]))),
+        ]),
+    });
+};
+
+/** A couch's size over the world's `COUCH` record's units, up and across: as tall as the floor stands one. */
+const COUCH_UNIT = 0.56 / 0.46;
+
+/** The interns' couch, which the floor lengthens to its row, as deep as the floor stands one. */
+const COUCH = lounge({
+    w: 0.98 * COUCH_UNIT, h: 0.56, d: 0.24,
+    arm: 0.0901714 * COUCH_UNIT, armTop: 0.44, seat: 0.28, back: (1 - 0.3198286 / 0.41) * 0.24,
+    foot: 0.045, r: 0.05, backR: 0.11,
+});
+
+/** The armchair of a lounge corner, at its tile's size. */
+const ARMCHAIR = lounge({ w: 0.72, h: 0.64, d: 0.6, arm: 0.14, armTop: 0.5, seat: 0.32, back: 0.13, foot: 0.06, r: 0.08, backR: 0.16 });
+
+/** The loose cushion: one plump pad stood on its edge, leaning back. */
+const CUSHION = Object.freeze({
+    box: Object.freeze({ w: 0.24, h: 0.16, d: 0.0924 }),
+    parts: Object.freeze([of('cover', part('extrude', slab(0.24, 0.1615, 0.064, 0.06, 0.027, ROUND), [0, 0.0784, -0.0048], undefined, [-15, 0, 0]))]),
+});
+
+export const MODELS = Object.freeze({ desk: DESK, chair: CHAIR, sideTable: COUCH, armchair: ARMCHAIR, cushion: CUSHION });
