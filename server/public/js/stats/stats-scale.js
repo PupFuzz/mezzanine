@@ -9,12 +9,12 @@ import { wireAt } from '../wire/clock.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
+export const DAY = 24 * HOUR;
 
 /**
  * The time steps, finest first. `ms` is a bucket's length — a month's is the average one, used to size a view and never to
- * place a bucket, which is the server's. `longest` is the longest range one request may ask for (§ 9.3), in days: the
- * shortest that many years can be.
+ * place a bucket, which is the server's. `longest` is the longest range one request may ask for (§ 9.3), in days: for the week
+ * and the month that is 5 years and 10, at the fewest days so long a stretch has before 2100.
  */
 export const STEPS = Object.freeze([
     { key: '5m', name: '5 min', ms: 5 * MINUTE, longest: 7 },
@@ -107,9 +107,7 @@ export function finerView({ start, end }, step, agents, now) {
 /** The step one finer (`-1`) or one coarser (`1`), or `null` past either end. */
 export const neighbourStep = (key, by) => STEPS[STEPS.findIndex((step) => step.key === key) + by]?.key ?? null;
 
-/**
- * The most buckets a zoom shows at a step: `MOST`, or as many as one request may ask for where that is fewer.
- */
+/** The most buckets a zoom shows at a step: `MOST`, or as many as one request may ask for where that is fewer. */
 export function mostShown(key) {
     const { ms, longest } = stepOf(key);
 

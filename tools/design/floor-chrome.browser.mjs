@@ -98,9 +98,11 @@
 //   **stats-ring** — the outline of every stop Tab makes in a chart's card, a table's box and a button over the main chart among
 //   them, is at least 3:1 against the card.
 //   **stats-turned** — a phone turned either way with a bar's card open shuts it and gives the chart the keyboard.
-//   **stats-finger** — one finger moved up the chart scrolls the page and moves no chart, and moved across it takes
-//   the chart as far as it goes, on an upright phone from the ring round a bar, and leaves the page; and the chart and the strip leave the browser the
-//   upright way alone (`touch-action: pan-y`), which a page with nothing to scroll sideways shows in no other way.
+//   **stats-finger** — on the page as it is served, one finger moved up the chart scrolls the page and moves no chart, and moved
+//   across it takes the chart as far as it goes and leaves the page; and the chart and the strip leave the browser the upright way
+//   alone (`touch-action: pan-y`), which a page with nothing to scroll sideways shows in no other way.
+//   **stats-handed** — the same move across under a style the check adds and no user has: it lets the chart's shapes take the press,
+//   on an upright phone the ring round a bar, so that the drag is seen to go on after the shape has handed the finger to the chart.
 //   **stats-click** — a mouse pressed on a bar and let go after the chart was drawn again in between opens the bar's card.
 //   **stats-stands** — on an upright phone the chart stands in one place while the words over it go from short to long, as they do when it is moved.
 //

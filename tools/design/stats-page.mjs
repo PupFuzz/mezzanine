@@ -99,7 +99,8 @@ export const statsPlants = ([upright, side]) => {
     'stats-shut': ['js/stats/stats-sheet.js', "shut.addEventListener('click', close);", '', [upright]],
     'stats-finger': [css, '    touch-action: pan-y;\n    cursor: grab;', '    touch-action: none;\n    cursor: grab;', [upright, side]],
     'stats-finger auto': [css, '    touch-action: pan-y;\n    cursor: grab;', '    touch-action: auto;\n    cursor: grab;', [upright, side]],
-    'stats-finger ring': ['js/wire/camera-gestures.js', 'event.target === element && ', '', [upright]],
+    'stats-finger across': ['js/stats/stats-moves.js', 'drag: (dx) => { acts.pan(across(-dx)); },', 'drag: () => {},', [upright, side]],
+    'stats-handed': ['js/wire/camera-gestures.js', 'event.target === element && ', '', [upright]],
     'stats-click': [css, '#stats-chart > * {\n    pointer-events: none;', '#stats-chart > * {\n    pointer-events: auto;'],
     'stats-stands': [css, '        min-height: 2.9em;\n        margin-left: 0;', '        margin-left: 0;', [upright]],
     'stats-stands readout': [css, '        min-height: 4.35em;\n', '', [upright]],
@@ -265,8 +266,9 @@ async function oneSheetDefects(b) {
 }
 
 /**
- * One finger: up scrolls the page and leaves the chart, sideways pans the chart and leaves the page. Each move is read once
- * it has ended: a scroll, which runs on after the lift, at its `scrollend`, and a pan when it has written the address.
+ * One finger: up scrolls the page and leaves the chart, sideways pans the chart and leaves the page, on the page as it is served
+ * and again where the chart's shapes take the press. Each move is read once it has ended: a scroll, which runs on after the lift,
+ * at its `scrollend`, and a pan when it has written the address.
  */
 async function fingerDefects(b) {
   const out = [];
@@ -285,21 +287,28 @@ async function fingerDefects(b) {
   if (!didScroll || up.y <= before.y) out.push(['stats-finger', 'a finger moved up the chart does not scroll the page']);
   if (up.range !== before.range) out.push(['stats-finger', 'a finger moved up the chart moves the chart']);
 
-  await centre();
-  const { y } = await read();
-  // On an upright phone the finger comes down where the ring of the press before stands. The shapes take presses for this one
-  // move, so that it begins on the ring and what is read is the gesture's own handing over, not the stylesheet's.
+  /** One finger moved 120 px across the chart, which takes the chart as far and leaves the page, or a defect of `check`'s. */
+  async function across(check) {
+    await centre();
+    const { y } = await read();
+    const from = `Date.parse(new URLSearchParams(location.search).get('from'))`;
+    await b.evaluate(`window.address = location.search; window.from = ${from}`);
+    // Lifted while it moves it would be a flick, and the browser makes no click of a tap that comes soon after one.
+    await finger(b, middle, [middle[0] + 120, middle[1]], 100);
+    const did = await ended('location.search !== window.address');
+    const { hours, band } = await b.evaluate(`({ hours: (window.from - ${from}) / ${HOUR}, band: document.querySelector('#stats-chart .stats-ring').getBBox().width })`);
+    if (!did || Math.abs(hours - 120 / band) > 1.5) out.push([check, `a finger moved 120 px across the chart moves it ${hours} bars of ${band} px`]);
+    const after = await read();
+    if (after.y !== y) out.push([check, `a finger moved across the chart scrolls the page by ${after.y - y} px`]);
+  }
+
+  // The stylesheet keeps every press from the shapes. Here they take it, so that on an upright phone the finger comes down on the
+  // ring of the press before and what is read is the gesture's own handing over from shape to chart. First of the two, since a
+  // drag takes that ring from under the finger's place.
   await b.evaluate(`document.head.append(Object.assign(document.createElement('style'), { id: 'shapes-pressed', textContent: '#stats-chart > * { pointer-events: auto; }' }))`);
-  const from = `Date.parse(new URLSearchParams(location.search).get('from'))`;
-  await b.evaluate(`window.address = location.search; window.from = ${from}`);
-  // Lifted while it moves it would be a flick, and the browser makes no click of a tap that comes soon after one.
-  await finger(b, middle, [middle[0] + 120, middle[1]], 100);
-  const did = await ended('location.search !== window.address');
+  await across('stats-handed');
   await b.evaluate(`document.getElementById('shapes-pressed').remove()`);
-  const { hours, band } = await b.evaluate(`({ hours: (window.from - ${from}) / ${HOUR}, band: document.querySelector('#stats-chart .stats-ring').getBBox().width })`);
-  if (!did || Math.abs(hours - 120 / band) > 1.5) out.push(['stats-finger', `a finger moved 120 px across the chart moves it ${hours} bars of ${band} px`]);
-  const across = await read();
-  if (across.y !== y) out.push(['stats-finger', `a finger moved across the chart scrolls the page by ${across.y - y} px`]);
+  await across('stats-finger');
 
   for (const id of ['stats-chart', 'stats-overview']) {
     const left = await b.evaluate(`getComputedStyle(document.getElementById('${id}')).touchAction`);

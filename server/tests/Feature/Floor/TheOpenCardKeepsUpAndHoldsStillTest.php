@@ -24,6 +24,12 @@ class TheOpenCardKeepsUpAndHoldsStillTest extends TestCase
         $this->assertSame([['draft the D1 event schema'], ['check the changelog', 'draft the D1 event schema'], []], $this->helpers());
     }
 
+    /** Past eight the feed names the newest eight alone, and the one answer read at the open cannot name a later helper. */
+    public function test_a_ninth_helper_leaves_the_newest_eight_and_a_note_that_says_so(): void
+    {
+        $this->assertSame([array_map(static fn (int $i): string => "helper {$i}", range(8, 1)), 'showing the first 8 helpers only'], $this->nine());
+    }
+
     public function test_a_repaint_leaves_what_the_reader_selected(): void
     {
         $this->assertTrue($this->stillSelected());
@@ -43,6 +49,8 @@ class TheOpenCardKeepsUpAndHoldsStillTest extends TestCase
     {
         $this->assertNotSame($this->helpers(), $this->helpers($this->mutatedModules(
             ['../drilldown/drilldown-model.js', 'subagents.length === open', 'false'])), 'CONTROL (the list as of the open) did not bite');
+        $this->assertSame([['draft the D1 event schema'], ''], $this->nine($this->mutatedModules(
+            ['../drilldown/drilldown-model.js', 'subagents.some(({ call_id: id }) => !read.has(id))', 'false'])), 'CONTROL (the list as of the open, past eight) did not bite');
         $this->assertFalse($this->stillSelected($this->mutatedModules(
             ['../wire/page-element.js', "const item = held[i] ?? doc.createElement('li');", "held[i]?.remove();\n        const item = doc.createElement('li');"],
             ['../wire/page-element.js', 'if (i >= held.length) {', 'if (true) {'])), 'CONTROL (a list made again on every paint) did not bite');
@@ -59,6 +67,14 @@ class TheOpenCardKeepsUpAndHoldsStillTest extends TestCase
 
         return array_map(static fn (array $step): array => array_map(
             static fn (string $line): string => explode(' · ', $line)[0], $step['helpers']), array_slice($seen, 2));
+    }
+
+    /** @return array{list<string>, string} the labels on a card opened with one helper once eight more are at work, and the note over them */
+    private function nine(?string $dir = null): array
+    {
+        $card = last($this->steps([...self::OPEN, 'eight more helpers are dispatched'], dir: $dir, answers: [self::DETAIL => $this->detail()]));
+
+        return [array_map(static fn (string $line): string => explode(' · ', $line)[0], $card['helpers']), $card['helpers_note']];
     }
 
     private function stillSelected(?string $dir = null): ?bool
