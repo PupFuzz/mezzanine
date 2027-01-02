@@ -1887,9 +1887,10 @@ w3), so no change to the facts plaque alone makes row 130 true.
 
 ### 18.2 What a viewer sees
 
-- **A standing pennant is always whole.** From every pose and at every width, no plaque is drawn
-  over it. A plaque that would cross it is hidden, as two plaques that would cross each other
-  already are, and comes back when the view moves.
+- **A standing pennant is always whole.** From every pose and at every width, no desk's plaque is
+  drawn over it, a name shown for the keyboard's focus apart. A plaque that would cross it is hidden,
+  as two plaques that would cross each other already are, and comes back when the view moves. The
+  thought of an agent walking past is outside the cull and can pass in front of one.
 - **At the opening view the facts are still on the desk.** The facts plaque starts at the edge of
   its own column, beside the pennant, and extends away from the desk over its own couch, from in
   front and from behind. The pennant stands just inside the desk's end instead of astride it.
@@ -1923,13 +1924,15 @@ poses. *(D) A taller pennant over the monitor*: row 130's own rejected (C).
 
 ### 18.4 The population, and what this does not cover
 
-Every label kind that can stand over a pennant is every place in `PRIORITY`
+Every kind of desk label that can stand over a pennant is every place in `PRIORITY`
 (`grep -n "const PRIORITY" server/public/js/floor3d/floor-labels.js`); R1 covers them all by being
 first, so a kind added later is covered without an edit. The labels that stay outside the cull are
 the ones `placeOf()` gives no place: the padlock, the in-tray and the burst. They are drawings at
 `z-index: 0` like the pennant, and document order decides between them; a desk both waiting and
-stuck on its account draws its padlock at the desk's front, below the pennant's height. Not
-defended: the furniture and the walls, which are the canvas and always under every label.
+stuck on its account draws its padlock at the desk's front, below the pennant's height. The thought
+of an agent walking past is no desk's label: `floor3d/body-paint.js` draws it, outside the cull, and
+it can pass in front of a pennant. Not defended: the furniture and the walls, which are the canvas
+and always under every label.
 
 **The helper is not fixed by this section.** R2 leaves the plaque over the couch. Whether a label
 may cover a helper is § 18.7's question.
@@ -1950,6 +1953,9 @@ The figures in § 18.1 are read off the layout and one picture; § 18.9 has what
 - **`tests/Feature/Floor/label-cull-probe.mjs`** (`TheThreeDFloorsLabelsCullInReadingOrderTest`): a
   `held` box last in reading order, meeting a kept word. Today the word is kept; after R1 it is
   culled and the held one kept. Plant: drop `held` in `cullOverlaps()`.
+- **`tests/Feature/Floor/burst-paint-probe.mjs`** (`ATurnThatFinishesBurstsOnceTest`): a pennant at
+  every desk of a stand-in page where every label's box is the same one. `floor-labels.js`'s cull
+  keeps every pennant and no words. Plants: `pennant` taken out of `PRIORITY`; `held` never handed on.
 - **`tools/design/floor3d.browser.mjs`, the `labels` row**, on a run with waiting desks (no row of
   the file has one today: `grep -n blocked tools/design/floor3d.browser.mjs` prints nothing, so the
   row's run gains seats with `render_state: 'blocked'`, as `strap`'s run sets `stalled`). At the
@@ -2011,5 +2017,5 @@ its six desks (`waitingFloor()` in `tools/design/floor3d.browser.mjs`):
 | 390 × 844 | 0, 1 | 5 |
 
 The `labels` row reads the 1,600 × 1,100 and the 390 × 844 views, because every waiting desk's facts are shown at the
-first before the change. On a phone every waiting desk's name gives way (and at 1,280 × 800 two desks' status lines with their names) to its pennant until the view is closer; the
-list view and the roster carry the names.
+first before the change. On a phone every waiting desk's name gives way to its pennant until the view is closer. At 1,280 × 800 two desks' names
+do, and those two desks' status lines with them. The list view and the roster carry the names.
