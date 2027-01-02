@@ -1,8 +1,8 @@
 # Plan — rounder furniture on the 3-D floor, the desk and the chair first (card#15491)
 
-**Status:** a design and a build plan. Slice 1, the desk and the chair, is built to option A of
-[§ 11](#11-questions-for-the-operator)'s first question; the second's answer is B, so slices 2 and 3 follow and slice 4
-does not. Figures and sentences about *today* are of the tree before slice 1. It answers the operator's choice of 2026-12-23 on
+**Status:** a design and a build plan. Slice 1, the desk and the chair, and slice 2, the couch, the armchair and the
+cushion, are built to option A of [§ 11](#11-questions-for-the-operator)'s first question; the second's answer is B, so
+slice 3 follows and slice 4 does not. Figures and sentences about *today* are of the tree before slice 1. It answers the operator's choice of 2026-12-23 on
 card#15491 (comment 22957): *"Rounder 3D furniture: YES (large; design first)."* The card's rule holds for every
 slice below: proposals come with before-and-after pictures, and nothing ships until the operator picks it.
 
@@ -414,21 +414,36 @@ second review read the chair's as strokes fanning across the inside of an arm an
 a side facet seen edge-on, along the outline (the review's reading). The builder re-runs part 4 against the rule
 as built into `edgeMarks()` and looks at any piece that exceeds this table before the pictures go to the operator.
 
-**One piece is moved after it is marked.** The couch's file is marked when it loads (`furniture.js:140`) and
-lengthened afterwards, by moving its vertices (`lengthened()`, line 225). Today's marks are 0s and 1s that do not
+**One piece is moved after it is marked.** The couch is marked when its model is made and
+lengthened afterwards, by moving its vertices (`furniture.js`'s `lengthened()`). Today's marks are 0s and 1s that do not
 depend on a triangle's shape; a continued line's marks are distances, and a triangle stretched after marking
 carries stale ones. **Measured** beside Appendix B's program (not part of it), on the kit's couch lengthened by
 half and by the whole of its length: 8 of its 128 triangles carry marks that differ from those of marking after
-lengthening, and the inked pixels that differ are 16 at most in a view of the 24. Slice 1 therefore has
-`lengthened()` mark its geometry after it moves the vertices, which costs one marking of the couch for each
-length a floor stands, not measured; [§ 8](#8-tests-and-checks-each-able-to-fail) row 8b holds it.
+lengthening, and the inked pixels that differ are 16 at most in a view of the 24. So
+`lengthened()` marks its geometry after it moves the vertices; [§ 8](#8-tests-and-checks-each-able-to-fail) row 8b
+holds it. Marking the built couch costs about 6 ms of processor time warm (**measured** under node on the loaded host,
+the median of 40). `furniture.js` therefore keeps each lengthened couch with the other models, so a length is marked
+once, the first time a floor stands it, and not again when the furniture is rebuilt. On the built couch the marks come
+out the same at every length tried (half a unit shorter to 0.8 longer, no triangle of 628 differing), because every
+crease that a stretched triangle touches runs along the couch; the marking is kept so that this need not hold of the
+next shape.
 
 **What it costs.** Nothing per frame. Once per geometry, when it is marked: **measured** under node on the loaded
 host, marking the 23 pieces took 87 to 117 ms as today and the rule 104 to 147 ms more over three runs, in a
 prototype that builds its own edge table where `edgeMarks()` already holds one — so marking about doubles as
-prototyped, and the build's figure is not measured. The house theme's pieces are marked again on each
-rebuild of the furniture (`furniture.js:287`), so the cost recurs there; slice 1 records the `first` row's
-first-scene time before and after.
+prototyped. The house theme's pieces are marked again on each rebuild of the furniture (`mergedParts()`), so the cost
+recurs there. The couch was marked again on each rebuild too, as slice 1 left it; since slice 2 it is not. **Measured**
+under node on the loaded host — six desks with two couches each, one desk's lighting changed a time, processor time a
+rebuild, the median of 60 in each of three runs:
+
+| Tree | Two rows of four places | A row of four and a row of three |
+|---|---|---|
+| before slice 1 | 1.2 to 1.7 ms | 1.7 ms |
+| slice 1 | 3.3 to 3.8 ms | 4.1 to 4.6 ms |
+| slice 2 | 0.9 to 1.0 ms | 1.2 to 1.3 ms |
+
+The first stand pays for it once: building and marking the built models of those desks took 164 to 199 ms of
+processor time after slice 1 and 254 to 323 ms after slice 2, cold and on the same host.
 
 **How it is checked.** [§ 8](#8-tests-and-checks-each-able-to-fail) row 8a holds the rule in `ink-probe.mjs`
 with a planted defect for the continuation and for each of its guards, and row 8b holds every stood mesh to the
@@ -452,9 +467,15 @@ pictures; what is fixed here is the shape of each and the record it must keep.
 **The couch is one geometry for each length a floor stands**, as today (`shapesOf()`, `furniture.js:497`), so its
 draw calls do not change. Today one file is lengthened by moving every vertex right of the seat's middle
 (`furniture.js:225`, `lengthened()`), which keeps a slab's corners round and cannot repeat a cushion. With one seat
-slab either that or a model written as a function of its length serves; slice 2 chooses, against its pictures.
-Either way the couch is marked at the length it stands: from slice 1 on `lengthened()` marks after it moves the
-vertices ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)), and a model built at its length is marked as built.
+slab either that or a model written as a function of its length serves. **Slice 2 keeps the first**: one model,
+lengthened by `lengthened()`, which marks it at the length it stands
+([§ 3.8](#38-the-edge-line-on-a-rounded-edge)) and keeps it for the next rebuild.
+
+**As built in slice 2.** The couch and the armchair are one shape (`models.js`'s `lounge()`) at two sizes. An arm is the
+table's cylinder drawn oval, taller than it is wide: the `COUCH` record gives an arm a tenth of the couch's width, and a
+round one that thin would stand clear of the base. The couch is authored at the size the floor stands it, its figures
+the record's by fractions of its box as the chair's are ([§ 3.4](#34-the-chair)), so no value of `COUCH` changes. The
+cushion leans back 15° inside the box the kit's stood in.
 
 **Slice 5 carries one decision that is the operator's and is not asked now.** With no `.glb` left, the asset gate's
 admission of `.glb` (`FLOOR.md` § 10.1) protects nothing. Removing a format the gate accepts changes what the
@@ -581,10 +602,10 @@ what its slice's allowance holds once multiplied by how many of the kind the cap
 | 1 | desk | 6 | 198 | 900 | 6 × 702 = 4,212 | 864, measured |
 | 1 | chair | 6 | 588 | 900 | 6 × 312 = 1,872 | 872, measured |
 | | **slice 1** | | | | **6,084, allowance 6,100** | **+ 5,700, measured** |
-| 2 | couch | 12 | 128 | 640 | 12 × 512 = 6,144 | 628, estimate |
-| 2 | armchair | 2 | 128 | 640 | 2 × 512 = 1,024 | 628, estimate |
-| 2 | cushion | 1 | 50 | 240 | 1 × 190 = 190 | 236, estimate |
-| | **slice 2** | | | | **7,358, allowance 7,400** | **+ 7,186, estimate** |
+| 2 | couch | 12 | 128 | 640 | 12 × 512 = 6,144 | 628, measured |
+| 2 | armchair | 2 | 128 | 640 | 2 × 512 = 1,024 | 628, measured |
+| 2 | cushion | 1 | 50 | 240 | 1 × 190 = 190 | 236, measured |
+| | **slice 2** | | | | **7,358, allowance 7,400** | **+ 7,186, measured** |
 | 3 | monitor | 6 | 72 | 320 | 6 × 248 = 1,488 | 300, estimate |
 | 3 | desk lamp | 6 | 76 | 320 | 6 × 244 = 1,464 | 304, estimate |
 | 3 | floor lamp | 2 | 76 | 320 | 2 × 244 = 488 | 304, estimate |
@@ -600,6 +621,9 @@ Read down the last two columns:
 | slice 2 | 33,304 | 32,748 | 4,252 | 130,658 |
 | slice 3 | 36,744 | 35,940 | 1,060, or 256 at the caps | 133,850 |
 | slice 4 | — | 39,160 | **over by 2,160** | 137,070 |
+
+**Read on the drawn cap floor after slice 2** (`--row budget`, passing): the furniture 32,748 triangles in 39 draw calls,
+the floor 130,658 in 159, the `.glb` transfer 0.078 MB in 9 files, and the placements those of [§ 5](#5-the-population).
 
 **The full scope does not fit under the stop figure.** Slices 1 to 3 do, by estimate, with 1,060 triangles to
 spare — 3 % of the figure — and only with the couch drawn coarsely. Slice 4 on top of them is expected to pass it
@@ -652,11 +676,10 @@ where the even-turn corner has none — so that shape is not offered at any cap.
 the couch's and the armchair's slabs are 48 triangles a slab more, 144 a piece and 2,016 over the fourteen stood,
 which takes the furniture expected after slice 3 from 35,940 to 37,956, over the stop figure by 956.
 
-**Which of these are estimates.** Measured: today's terms, the kit's triangles, the desk, the chair, the unit
-costs. Estimates: every *expected* figure of slices 2 to 4, since no couch, lamp, monitor or standing piece has
-been modelled; slice 4's caps and the stop figure of 40,200, which rest on those; and whether a couch, a lamp or
-a monitor drawn within its cap — the couch and the monitor at two-chord corners — still reads as round, which only
-its slice's pictures show. The populations the caps rest on are measured, on a drawn floor
+**Which of these are estimates.** Measured: today's terms, the kit's triangles, the desk, the chair, the couch, the
+armchair, the cushion, the unit costs. Estimates: every *expected* figure of slices 3 and 4, since no lamp, monitor or
+standing piece has been modelled; slice 4's caps and the stop figure of 40,200, which rest on those; and whether a lamp
+or a monitor drawn within its cap — the monitor at two-chord corners — still reads as round, which only its slice's pictures show. The populations the caps rest on are measured, on a drawn floor
 ([§ 5](#5-the-population)).
 
 **How it is checked.**
@@ -666,11 +689,11 @@ its slice's pictures show. The populations the caps rest on are measured, on a d
    materials**. A `BUILT` kind with no cap in the selftest's table is a defect.
 2. `floor3d.browser.mjs --row budget` gains one comparison beside its others: **the `furniture` term's triangles
    against 37,000**, reported as a failure of the row. It also prints how many placements of each kind it drew,
-   the population the caps rest on. The planted defect that turns the new comparison red: the corners of the
-   built desk's and chair's slabs raised from 4 to 20 chords in `models.js`. Each of the 24 slabs goes from 236 to
-   1,004 triangles (measured), the furniture term to an estimated 43,994 — over 37,000, and over the 40,200 of
-   answer A — while the floor's total, an estimated 141,904, stays under 150,000: so the plant reds this
-   comparison and no older one, whichever figure the row holds.
+   the population the caps rest on. The planted defect that turns the new comparison red: the round corners
+   of the built slabs (`CHORDS` in `models.js`: the desk's, the chair's and the loose cushion's) raised from 4 to 12.
+   Each such slab goes from 236 to 620 triangles, and the furniture term to 42,348 (read in the row's `--selftest` after
+   slice 2) — over 37,000, and over the 40,200 of answer A — while the floor's total, 140,258, stays under 150,000: so
+   the plant reds this comparison and no older one, whichever figure the row holds.
 3. The row asserts its other terms and totals as today, with `k` read as the most primitives a kit file carries or
    materials a built model carries, whichever is more.
 
@@ -749,7 +772,9 @@ slice meets them:
 
 - Row 6 counts a kit file's primitives, a built model's materials and a placeholder's boxes.
 - Row 8b's other plants are a first-party piece's parts marked one by one before they are merged, and a couch whose
-  lengthening moves one corner of a triangle and not the others.
+  lengthening moves one corner of a triangle and not the others. From slice 2 on that last one, with the file's marks
+  kept, is the plant for the couch: the built couch's marks do not change with its length
+  ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)).
 - The `marks` leg's helper `lines()` reads an edge as a line where its marks are 0 at both of its ends: a continued line
   stands in the marks of an edge that is no crease, 0 at one corner alone.
 
@@ -794,8 +819,9 @@ shade's material renamed, so it no longer glows), the `screens` leg (plant: the 
 shell) and `look-probe.mjs`'s `pool` leg held to the built floor lamp (plant: the pool laid round another kind);
 slice 4, `snack-dressing-probe.mjs` (plant: the table's top 0.03 under its dressing) and the selftest's widened
 `dressing` leg (plant: a `DRESSED` kind in neither `FILES` nor `BUILT`). In each, the `standing` leg of
-`floor-world-probe.mjs` measures the slice's standing kinds off their models (plant: a model's box widened past its
-tile). Every other reader of the kind map that a slice reds is in [§ 5](#5-the-population)'s table.
+`floor-world-probe.mjs` measures the slice's standing kinds off their models (plant: one of the kinds left
+out of `BUILT`; a model's box widened past its tile is shrunk into it by `fitted()` and reds nothing here). Every other
+reader of the kind map that a slice reds is in [§ 5](#5-the-population)'s table.
 
 ## 9. The documents each slice makes wrong
 
@@ -851,8 +877,10 @@ sandbox's checkout is the live one.
    corner of an empty chair's cushion and the desk's long edge, each filling the picture, for the new pieces and
    for today's — today's drawn twice, from the base commit and under the head's marking of lines, so what the
    marking changes on furniture that is not replaced can be seen ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)). Six
-   sheets. The *today* rows are drawn from the pull request's base commit by the same tool. Slice 2's close sheet
-   adds a couch's corner, from above and from the side, and slice 3's the monitor's: the two-chord corner is the
+   sheets. The *today* rows are drawn from the pull request's base commit by the same tool. Slice 2 adds
+   a sheet for each theme and phase of a couch at each length a row makes it, the armchair and the cushion
+   (`lounge-<theme>-<phase>.png`), and its close sheet a couch's corner, from above and from the side; slice 3's adds
+   the monitor's: the two-chord corner is the
    coarsest shape in this plan, and whether it reads as round is the eye's
    ([§ 3.2](#32-what-rounder-is-as-rules) rule 1).
 2. **The whole floor** — `node tools/design/floor3d.browser.mjs --row look --out <dir>`, run once on the base
@@ -1067,8 +1095,6 @@ request's head must not move between the pictures and the merge; if it does, the
   seen only in a software drawing of that slab. No couch or monitor has been modelled, and row 3's check of an
   outline's turn is not built.
 - **A theme change in a tab left open across the release.** Read in the code; not run.
-- **The stop figure's planted defect.** Its 43,994 is arithmetic from a slab measured at 1,004 triangles; the
-  builder sees it red.
 - **Answer A's figures.** Slice 4's caps and the stop figure of 40,200 are arithmetic on estimates.
 - **A real GPU, a phone, a frame rate, and the operator's reading.**
 

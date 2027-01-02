@@ -9018,7 +9018,7 @@ theme draws INTO and never moves.
    (card#13033 stage 2, `docs/design/plan-13033-stage2-3d-floor.md` § 3.4): a function from a standing kind and its
    inputs to a first-party part list the 3-D floor draws where the furniture kit has no piece; a theme that exports
    none falls back to the kit's or the house theme's. A third source is no export of a theme: a kind the kind map lists
-   as `BUILT` — the desk and its chair — is a first-party model built in code from `resources/floor/models/house/models.js`
+   as `BUILT` — the desk, its chair and its couches, the armchair and the cushion — is a first-party model built in code from `resources/floor/models/house/models.js`
    (`docs/design/plan-15491-rounder-3d-furniture.md` § 3.1), one shape for every theme, each of its materials coloured
    from the theme's `PALETTE` by the kind map as a kit file's are — and, **optionally, `dressing3d`** (card#13033): a function
    from a kit kind the furniture kit's map lists as `DRESSED` and its inputs to what the theme stands on the kit's
@@ -9195,7 +9195,7 @@ theme draws INTO and never moves.
    or a band document it cannot rasterise, and a furniture-kit file it cannot fetch or parse (an HTTP error included) — a standing kind's as
    `theme:<name>/scenery:<kind>`, a desk part's as the `theme:<name>/desk:<seat_id>` of every desk it stands at — or the
    kit's kind map, as every kind and every desk's set at once; so its tile is left undrawn, its desks draw the
-   placeholder and the strip reads the same line. A built kind has no file to fail: the desk and its chair cannot be drawn
+   placeholder and the strip reads the same line. A built kind has no file to fail: the desk, its chair and its couches cannot be drawn
    only where the kind map itself did not load. There the placeholder is the plain box a desk stands as while its
    models load, and its character sits behind it on a plain block at its chair's place and seat height. ⚠ **The
    fallback fill is not the theme's floor and does not try to be:** it is one sheet token for every theme,
@@ -13243,7 +13243,7 @@ the world half's own test.*
   `COUCH_FOOTPRINT.front` allows for the plan distance between them; the `seating` leg holds every couch as deep as its
   row's footprint and inside it across. **Twenty-second RED — the pop:** the walker lifted only at its foot → the height
   jumps by the whole seat between two samples. **Twenty-third RED — no lift:** the walker never lifted → it stands on the
-  floor at its foot. **Twenty-fourth RED — the file's depth:** the couch as deep as the file at the couch's height scale →
+  floor at its foot. **Twenty-fourth RED — the record's depth:** the couch as deep as its record at the couch's height scale →
   the `seating` leg's depth assertion fails.
 - **The restroom door in its side wall (card#13033, `docs/design/plan-13033-restroom-wall-door.md` § 8 slice 2),** each
   planted in the shipped tree, seen red on the leg that names it and held in the test as a planted control — its
@@ -15656,6 +15656,7 @@ snapshot, from D2) is a prerequisite for everything from step 3 onward.
 | 97 | card#16148 — built 2026-12-29: **a helper that returns while it is leaving turns back to the stool it left** ([§ 6.2](#62-the-animation-table--the-closed-set) items 13, 15, 16, 17, 19 and 20; [§ 13](#13-decisions-taken-revisable-at-review) row 146) — `desk/intern-slots.js`'s kept slots; `desk/desk-floor.js`'s `renderWith()`, which is handed them; `floor/in-flight.js`'s `walkingOut()` and its cancel of a walk out whose intern is back; `floor/walks.js`'s `internNets()`, `headsIn()`, `laptopFade()` and `internArrival()`; `floor3d/body-paint.js`'s laptop, from the walk's own fade; `tools/design/gen-fx-helper-returns.mjs` | [AT-D3-45](#at-d3-45-a-helper-that-returns-while-it-is-leaving-turns-back-to-the-stool-it-left) |
 | 98 | card#15935 — built 2027-01-01: **the fold-lag fade on the 3-D floor** ([§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy) item 1; [§ 12](#12-every-number-and-where-it-comes-from)'s *Fold-lag fade*; [§ 13](#13-decisions-taken-revisable-at-review) row 149; `docs/design/plan-13033-stage2-3d-floor.md` § 17) — `floor/floor-world.js`'s `art_fade`; `floor3d/desk-light.js`'s `lightOf()`, which every art caller hands it: `floor3d/furniture-placements.js`, `floor3d/body-paint.js` with the marks' opacity, `floor3d/floor-labels.js`'s props, `floor3d/desk-straps.js`, whose straps wear a material each; `floor3d/shade-rects.js`'s lamp glow | [AT-D3-5](#at-d3-5-a-degraded-seat-is-visibly-degraded)'s second RED on the 3-D floor: `TheThreeDFloorDimsADegradedDeskTest`, `ADeskPropIsDrawnTest`, `TheThreeDFloorGlowsAfterDarkTest` and the browser tool's `lag` row |
 | 99 | card#15491 slice 1 — built 2027-01-01 (the operator's choices of 2026-12-23 and 2027-01-01; `docs/design/plan-15491-rounder-3d-furniture.md` § 7): **on the 3-D floor the desk and its chair are rounded, first-party models built in code** ([§ 10.6](#106-themes--a-floors-design-and-the-house-theme) item 1; [§ 12](#12-every-number-and-where-it-comes-from)'s *Floor 3-D furniture edge*) — `resources/floor/models/house/models.js`; the kind map's `BUILT` and `MODELS`; `floor3d/furniture.js`'s `builtModel()`; `floor3d/ink.js`'s `continueLines()`, which carries a crease's line across a flat quad; the kit's `desk.glb` and `chairDesk.glb` gone | no acceptance test of [§ 11](#11-acceptance-tests) of its own; the plan's § 8 names the checks: `tools/floor-models/selftest.mjs`'s `built` leg, `seated-body-probe.mjs`'s `chair` and `desk` legs, `ink-probe.mjs`'s `continued` leg, and `tools/design/floor3d.browser.mjs`'s `budget` row with the furniture's stop figure |
+| 100 | card#15491 slice 2 — built 2027-01-01 (`docs/design/plan-15491-rounder-3d-furniture.md` § 7): **on the 3-D floor the interns' couches, the armchair and the loose cushion are rounded, first-party models built in code** ([§ 10.6](#106-themes--a-floors-design-and-the-house-theme) item 1) — three more models in `resources/floor/models/house/models.js`, listed in the kind map's `BUILT`; `floor3d/furniture.js` lengthens the couch's model to each row and keeps each length once made; the kit's `loungeSofa.glb`, `loungeChair.glb` and `pillow.glb` gone | no acceptance test of [§ 11](#11-acceptance-tests) of its own; the plan's § 8 names the checks: `tools/floor-models/selftest.mjs`'s `built` leg with the three kinds' caps, `floor-world-probe.mjs`'s `seating` leg held to the couch's model and its `standing` leg to the armchair's and the cushion's, `ink-probe.mjs`'s `furniture` leg, and `tools/design/floor3d.browser.mjs`'s `budget` row |
 
 **Three of these are hard requirements before anything downstream may treat this floor as honest:**
 **AT-D3-1** (no animation without its event — the operator's principle, made into a test),
