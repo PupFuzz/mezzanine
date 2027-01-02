@@ -7,7 +7,7 @@
  * argv: the floor's module directory (the shipped `public/js/floor`, or a mutated copy's). stdin: JSON
  * `{ "ids": [<every id the page declares>], "root": {<the page's `#floor` data attributes>}, "http": {<path>: <body>},
  *    "route": "2d" | "3d", "seat": <the desk the panel is opened on>, "other": <another desk>, "steps": [<step>, …] }`.
- * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows", "scrolled", "moves", "dock", "peek", "tags", "activity", "older", "details", "pictures", "said" }, …]` — after each step, where focus is (`body`, an element's id,
+ * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows", "scrolled", "moves", "dock", "peek", "tags", "activity", "older", "details", "pictures", "said", "helpers", "flags", "selected" }, …]` — after each step, where focus is (`body`, an element's id,
  * `desk:<seat>` in the drawing, `card:<seat>` in the roster, `row:<seat>` or `summary` in the list, or a panel slot's name), whether the panel is open,
  * what the message box holds, whether it is read-only with no button beside it, and the Desks list's rows in order, each
  * `[<its first line>, <its link>, <its other lines>]`; whether a `focus()` in the step let the browser scroll to it; and the moves the page asked the camera for in the step, each
@@ -16,7 +16,8 @@
  * offers older ones, and what its Details are called; the size of the picture shown on each roster card, by agent, and on the open card, by
  * `card`, `null` where none is; and every different
  * `[<tab title>, <the header's count>, <the roster's header>, <the health pill>]` that stood on the page as the step began, where it was read in
- * the step and at its end, in order.
+ * the step and at its end, in order; the card's helpers, a line each; its warnings, each `[<its text>, <its data attributes>]`; and whether what the
+ * reader selected on the card is selected still, `null` before anything is: a browser drops a selection whose text is written again or taken out.
  *
  * ⛔ WHAT THE STAND-IN DOES WITH FOCUS is a browser's rule and no more: `focus()` does nothing on an element that is
  * hidden, disabled, out of the document or no tab stop, and an element that stops being one of those, with focus on it, drops
@@ -206,6 +207,17 @@ function settle() {
     }
 }
 
+/** The line of the card the reader selected, or `null`, and whether its text has been written since. */
+let selected = null;
+let rewritten = false;
+
+function select(line) {
+    const text = line.textContent;
+
+    selected = line;
+    Object.defineProperty(line, 'textContent', { get: () => text, set: () => { rewritten = true; } });
+}
+
 let hooks = null;
 let moves = [];
 let gone = false;
@@ -321,6 +333,21 @@ function said(t, held, more) {
 
 const heldSeat = (id) => http['/api/fleet/snapshot'].installs.flatMap((install) => install.seats).find((s) => s.seat_id === id);
 
+/** A delta of the open desk's, each at the version after the last. */
+function patched(patch) {
+    const held = Object.assign(heldSeat(seat), patch);
+
+    held.state_version += 1;
+    said('seat.delta', held, { state_version: held.state_version, patch });
+}
+
+async function helpersBecome(change) {
+    const subagents = change(heldSeat(seat).subagents);
+
+    patched({ subagents, subagents_open: subagents.length });
+    await sleep(150);
+}
+
 const STEPS = {
     'the page loads': () => until(() => desk(seat) !== undefined && row(seat) !== undefined),
     'the desk is opened from the drawing': async () => { desk(seat).focus(); desk(seat).press(); await until(opened); },
@@ -335,6 +362,13 @@ const STEPS = {
         said('seat.delta', held, { state_version: held.state_version + 1, patch: { task: null } });
         await until(() => slot('[data-panel-compose-post]').hidden);
     },
+    'a helper is dispatched': () => helpersBecome((held) => [{ ...held[0], call_id: 'call-new', title: 'check the changelog' }, ...held]),
+    'every helper finishes': () => helpersBecome(() => []),
+    "the agent's reporter is switched off": async () => {
+        patched({ enabled: false });
+        await sleep(150);
+    },
+    'the reader selects a helper': () => select(slot('[data-panel-interns]').children[0]),
     "the reader goes to the desk's row": () => row(seat).focus(),
     'another agent is retired': async () => {
         const held = heldSeat(other);
@@ -421,6 +455,7 @@ function pictures() {
 
 /** What stands on the page in the four places that say who needs a person, or whether that can be said. */
 const says = () => JSON.stringify([document.title, ...['attention-count', 'floor-roster-count', 'floor-health-text'].map((id) => page.get(id).textContent)]);
+const shownLines = (name) => (slots.get(name)?.hidden === false ? slots.get(name).children : []);
 const seen = [];
 
 for (const step of steps) {
@@ -433,7 +468,9 @@ for (const step of steps) {
         unsendable: slots.get('compose-text')?.readOnly === true && slots.get('compose-post').hidden, rows: lines(), scrolled, moves,
         dock: shared.dataset.dock, peek: page.get('floor-peek').hidden ? null : page.get('floor-peek').children.find((part) => part.getAttribute('class') === 'roster-name').textContent,
         tags: page.get('floor2d-tags')?.dataset.mode ?? null, activity: (slots.get('activity-plain')?.children ?? []).map((line) => line.textContent),
-        older: !page.get('floor-panel-more').hidden, details: slots.get('details-note')?.textContent ?? null, pictures: pictures(), said: [...shown, says()].filter((line, i, all) => all.indexOf(line) === i).map((line) => JSON.parse(line)) });
+        older: !page.get('floor-panel-more').hidden, details: slots.get('details-note')?.textContent ?? null, pictures: pictures(),
+        helpers: shownLines('interns').map((line) => line.textContent), flags: shownLines('flags').map((line) => [line.textContent, { ...line.dataset }]),
+        selected: selected === null ? null : selected.isConnected && !rewritten, said: [...shown, says()].filter((line, i, all) => all.indexOf(line) === i).map((line) => JSON.parse(line)) });
 }
 
 console.log(JSON.stringify(seen));
