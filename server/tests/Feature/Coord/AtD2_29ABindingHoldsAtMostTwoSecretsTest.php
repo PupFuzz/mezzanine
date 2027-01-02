@@ -162,7 +162,7 @@ class AtD2_29ABindingHoldsAtMostTwoSecretsTest extends CoordTestCase
             ->expectsOutputToContain('is not `<owner>/<repo>`')->assertFailed();
     }
 
-    public function test_an_existing_file_an_unknown_binding_and_a_given_repository_are_refused_by_name(): void
+    public function test_an_existing_file_an_unknown_or_revoked_binding_and_a_given_repository_are_refused_by_name(): void
     {
         $before = DB::table('coord_hook_secrets')->count();
 
@@ -174,6 +174,9 @@ class AtD2_29ABindingHoldsAtMostTwoSecretsTest extends CoordTestCase
 
         $this->issue(['--hook' => 'mzh_unknown'], 'unknown')
             ->expectsOutputToContain('no unrevoked binding "mzh_unknown". Nothing was issued.')->assertFailed();
+        $this->artisan('mezzanine:coord-hook:revoke', ['hook' => $this->fleet['hook']])->assertSuccessful();
+        $this->issue(['--hook' => $this->fleet['hook']], 'revoked')
+            ->expectsOutputToContain(sprintf('no unrevoked binding "%s". Nothing was issued.', $this->fleet['hook']))->assertFailed();
         $this->issue(['repository' => 'synthetic-org/another-fixture', '--hook' => $this->install['hook']], 'both')
             ->expectsOutputToContain('repository is the binding\'s own and is not given with --hook. Nothing was issued.')->assertFailed();
 
