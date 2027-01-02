@@ -489,8 +489,7 @@ step therefore spawns `node <artifact> flusher` **unconditionally**, through the
 (`detached`, `stdio: 'ignore'`, `windowsHide`, `unref`, and the user's home folder as its working directory, so the
 folder the installer ran from stays free to delete or rename; D1 P-7) and `COORD_CONFIG` from the resolver; the
 flusher's own `acquireLock` makes a loser exit 0, so the installer carries no copy of the respawn's lock logic.
-A lock that names no running flusher (the stale-lock test below) is removed first: a terminated flusher leaves its own, and a
-lock younger than `K.LOCK_STALE_MS` would hold this one start off.
+A lock that names no running flusher (the stale-lock test below) is removed first, as the stop does.
 It then waits, bounded by the artifact's `K.LOCK_STALE_MS`, for a lock naming a live flusher of this artifact (the stale-lock test below), and prints `flusher
 started pid N`, `flusher already running pid N`, or `NO FLUSHER` and exits 1.
 
@@ -529,9 +528,9 @@ flusher as stale (card#12571's review, round 2). Its three answers:
 
 - **live**: the stop signals it; the holder check compares its `began_at` with the artifact's install instant.
 - **stale** — the pid is dead, or began after `started_at`: its flusher died (a reboot, say) and the pid, if alive,
-  is another process's. It names no flusher: nothing is signalled, the step says `… the lock is stale: no flusher
-  to stop, nothing signalled`, and it goes on: the Windows start removes such a lock, and elsewhere
-  the reporter's own `acquireLock` takes it over once it is `K.LOCK_STALE_MS` old.
+  is another process's. It names no flusher: nothing is signalled, and the stop says `… the lock is stale: no flusher
+  to stop, nothing signalled`, removes that lock and goes on. A flusher that was
+  killed or crashed leaves its lock, and one younger than `K.LOCK_STALE_MS` turns every new start away.
 - **unknown** — the pid is alive and the lock has no usable `started_at` (or, on Linux, a `start_ticks` that is not
   a whole number), or the process's start cannot be read: **refused**, loudly and naming the pid and the lock,
   because a flusher cannot then be told from a reused pid. The uninstall makes this test before it removes

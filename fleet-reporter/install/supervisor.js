@@ -119,8 +119,8 @@ const START_SLACK_MS = 2500;
  * AFTER the lock's started_at (the flusher's process began before it wrote the lock). So:
  *   live   ⇔ the pid is alive AND it began no later than started_at + START_SLACK_MS;
  *   stale  ⇔ the pid is dead, OR it began after that — its flusher died and the pid is another process's, which
- *            names no flusher: nothing is signalled and nothing is refused, and the reporter's `acquireLock` takes
- *            the lock over once it is K.LOCK_STALE_MS old;
+ *            names no flusher: nothing is signalled and nothing is refused, and the stop and the Windows start
+ *            remove the lock (`removeDeadLock`);
  *   unknown ⇔ the pid is alive and the lock's started_at, or the process's start, cannot be read: REFUSED, loudly,
  *            because a flusher cannot then be told from a reused pid (fail closed, never open).
  * On LINUX, a lock carrying `start_ticks` — the flusher's own /proc start in clock ticks since boot, written since
@@ -167,12 +167,21 @@ function stopBoundMs(T) {
   return num(/\bFLUSH_MS:\s*(\d+)/, 'K.FLUSH_MS') + num(/\bREQUEST_MS:\s*(\d+)/, 'K.REQUEST_MS')
     * (1 + 2 * num(/for \(let round = 0; round < (\d+);/, "laneDrain's round cap"));
 }
+/* Remove the `flusher.lock` of a flusher that no longer runs, `held` being what it says. A flusher that is killed or
+ * crashes leaves its lock, and one younger than K.LOCK_STALE_MS turns every new start away, whoever makes it. Read again
+ * first: a start that has taken the lock since keeps it. */
+function removeDeadLock(T, held) {
+  const now = readLock(T);
+  if (!held || !now || now.pid !== held.pid || now.started_at !== held.started_at) return;
+  fs.rmSync(lockPath(T), { force: true });
+  say(`removed flusher.lock naming pid ${held.pid}`);
+}
 /* Stop the flusher `flusher.lock` names, by pid, only when that pid runs this artifact's `flusher`. Returns
  * the pid it stopped, or null when none ran. `retry` ends the refusal of a flusher that did not stop: the command that
  * tries again. */
 function stopFlusher(T, retry = ': run install.js restart to try again') {
   const h = lockHolder(T);
-  if (!h.live) { say(`${h.why}: no flusher to stop, nothing signalled`); return null; }
+  if (!h.live) { say(`${h.why}: no flusher to stop, nothing signalled`); removeDeadLock(T, h.held); return null; }
   const held = h.held, pid = held.pid;
   const bound = stopBoundMs(T);
   // On Windows process.kill terminates outright; D1 § 2.3 absorbs that (state is saved by temp file and rename).
@@ -183,6 +192,7 @@ function stopFlusher(T, retry = ': run install.js restart to try again') {
     sleepSync(250);
   }
   say(`flusher pid ${pid} exited ${Math.round((Date.now() - t0) / 1000)} s after ${T.platform === 'win32' ? 'it was terminated' : 'SIGTERM'}`);
+  removeDeadLock(T, held);
   return pid;
 }
 /* Whether the flusher that wrote the lock `held` runs the INSTALLED artifact (card#12476). The artifact's install
@@ -229,9 +239,8 @@ function holder(T) {
 /* The Windows start (D6 § 3.4): one `node <artifact> flusher`, UNCONDITIONALLY, through the reporter's own spawn
  * (`spawnFlusher`, D1 P-7), so the installer's flusher runs in the user's home and not in the folder the installer
  * was run from, which it would otherwise hold for its whole life (card#12471). The flusher's `acquireLock` makes a
- * loser exit 0 at once, so this file holds no copy of the respawn's lock logic. A lock that names no running flusher
- * is removed first: a flusher the stop terminates, or one that crashed, leaves its own, and a lock younger than
- * K.LOCK_STALE_MS would hold this one start off with nothing to make another. Then a wait, bounded by the artifact's
+ * loser exit 0 at once, so this file holds no copy of the respawn's lock logic. The lock of a flusher
+ * that no longer runs is removed first, since nothing makes a second start. Then a wait, bounded by the artifact's
  * K.LOCK_STALE_MS, for a lock naming a live pid. */
 function startFlusherWin32(ctx) {
   const T = ctx.T;
@@ -239,11 +248,8 @@ function startFlusherWin32(ctx) {
   const cc = resolver(ctx, true);
   if (cc) env.COORD_CONFIG = cc; else delete env.COORD_CONFIG;
   if (T.configArg) env.FLEET_REPORTER_CONFIG = T.configArg;
-  const left = lockHolder(T), now = readLock(T);
-  if (left.held && !left.live && now && now.pid === left.held.pid && now.started_at === left.held.started_at) {
-    fs.unlinkSync(lockPath(T));
-    say(`removed flusher.lock naming pid ${now.pid}`);
-  }
+  const left = lockHolder(T);
+  if (!left.live) removeDeadLock(T, left.held);
   const child = reporter().spawnFlusher(T.js, env);
   const bound = require(T.js).K.LOCK_STALE_MS, t0 = Date.now();
   for (;;) {
