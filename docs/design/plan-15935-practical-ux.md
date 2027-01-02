@@ -1,8 +1,8 @@
 # Plan — the practical half of the UI/UX improvement (card#15935)
 
-**Status:** a design, built in the pull requests of § 12. What is built is in `FLOOR.md`'s Appendix B,
-and where the two differ `FLOOR.md` is right. §§ 1 to 17 are written as they stood before the build; § 18
-is a later amendment, built too.
+**Status:** a design, built in the pull requests of § 12. What is built is in `FLOOR.md` § 13 rows 123 to 132
+and the sections they cite, and where the two differ `FLOOR.md` is right. §§ 1 to 17 are written mostly as they
+stood before the build (§ 9.3's *As built* bullet and D3's answer are later); § 18 is a later amendment, built too.
 
 **Scope:** the eight practical slices of card#15935 — a roster, readable desks, the agent panel as a
 card, one health line, one page shell, the lobby directory, narrow screens, and the admin landing
