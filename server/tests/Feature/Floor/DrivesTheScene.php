@@ -71,23 +71,35 @@ trait DrivesTheScene
      */
     protected function stuckScene(?string $dir = null, array $failed = []): array
     {
+        return $this->sceneWhereAll(['render_state' => 'stalled', 'activity_state' => 'stalled', 'api_error_type' => 'billing_error', 'stalled_since' => '2026-08-23T14:20:00.000Z', 'blocked_since' => null, 'unknown_reason' => null], $dir, $failed);
+    }
+
+    /** As `stuckScene()`, with every live seat waiting on a person, so each of their desks stands the pennant. */
+    protected function waitingScene(?string $dir = null, array $failed = []): array
+    {
+        return $this->sceneWhereAll(['render_state' => 'blocked', 'activity_state' => 'blocked', 'api_error_type' => null, 'stalled_since' => null, 'blocked_since' => '2026-08-23T14:20:00.000Z', 'unknown_reason' => null], $dir, $failed);
+    }
+
+    /** The shipped default's last scene with every live seat's members in `$state` as given there. */
+    private function sceneWhereAll(array $state, ?string $dir, array $failed): array
+    {
         $run = 'scene_default';
         $fixture = $this->fixture($run);
 
         return $this->sceneOf($run, $dir, [
-            'http' => $this->stuckOnTheAccount($fixture['http']),
+            'http' => $this->withLiveSeats($fixture['http'], $state),
             'floor' => [...$fixture['floor'], 'asset_failures' => $failed === [] ? [] : [['at_ms' => 50, 'assets' => $failed]]],
         ]);
     }
 
-    /** What a run's `http` serves, every live seat of it stuck on its account. */
-    private function stuckOnTheAccount(array $node): array
+    /** What a run's `http` serves, `$state` laid over every live seat of it. */
+    private function withLiveSeats(array $node, array $state): array
     {
         if (isset($node['seat_id'], $node['render_state']) && $node['link_state'] === 'live') {
-            $node = [...$node, 'render_state' => 'stalled', 'activity_state' => 'stalled', 'api_error_type' => 'billing_error', 'stalled_since' => '2026-08-23T14:20:00.000Z', 'blocked_since' => null, 'unknown_reason' => null];
+            $node = [...$node, ...$state];
         }
 
-        return array_map(fn (mixed $v): mixed => is_array($v) ? $this->stuckOnTheAccount($v) : $v, $node);
+        return array_map(fn (mixed $v): mixed => is_array($v) ? $this->withLiveSeats($v, $state) : $v, $node);
     }
 
     /**

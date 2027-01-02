@@ -368,6 +368,10 @@ const STEPS = {
     "the window is a phone's": () => onPhone({ w: 390, h: 844, stage: 464, panel: { left: 0, top: 338, right: 390, bottom: 844 } }),
     "the window is a phone's, its card a short one": () => onPhone({ w: 390, h: 844, stage: 464, panel: { left: 0, top: 640, right: 390, bottom: 844 } }),
     "the window is a phone's on its side": () => onPhone({ w: 844, h: 390, stage: 320, panel: { left: 388, top: 109, right: 828, bottom: 382 } }),
+    'the page can draw no 3-D floor': () => {
+        document.getElementById('floor').dataset.webgl = 'none';
+        drawing.scrollIntoView = () => moves.push('the drawing');
+    },
     'the window is 35 px lower': () => sized({ window: height.window - 35 }),
     'the window is 35 px taller': () => sized({ window: height.window + 35 }),
     // The clocks 46 s on with nothing said by the server, read as the page's own tick leaves it, before any render.

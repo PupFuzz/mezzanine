@@ -1,8 +1,8 @@
 # Plan — the practical half of the UI/UX improvement (card#15935)
 
-**Status:** a proposal, revised after design review. Nothing here is built, and no section of
-`FLOOR.md` or `FLEET-STATE.md` is amended by this file: § 13 lists the amendments each pull request
-carries.
+**Status:** a design, built in the pull requests of § 12. What is built is in `FLOOR.md`'s Appendix B,
+and where the two differ `FLOOR.md` is right. §§ 1 to 17 are written as they stood before the build; § 18
+is a later amendment, built too.
 
 **Scope:** the eight practical slices of card#15935 — a roster, readable desks, the agent panel as a
 card, one health line, one page shell, the lobby directory, narrow screens, and the admin landing
@@ -1890,7 +1890,8 @@ w3), so no change to the facts plaque alone makes row 130 true.
 - **A standing pennant is always whole.** From every pose and at every width, no desk's plaque is
   drawn over it, a name shown for the keyboard's focus apart. A plaque that would cross it is hidden,
   as two plaques that would cross each other already are, and comes back when the view moves. The
-  thought of an agent walking past is outside the cull and can pass in front of one.
+  marks and thoughts `floor3d/body-paint.js` draws over a body — a state's mark, a chat's speech mark,
+  the thought of an agent walking past — are outside the cull and can pass in front of one.
 - **At the opening view the facts are still on the desk.** The facts plaque starts at the edge of
   its own column, beside the pennant, and extends away from the desk over its own couch, from in
   front and from behind. The pennant stands just inside the desk's end instead of astride it.
@@ -1910,7 +1911,7 @@ R1 is the guarantee and R2 is what keeps R1 from costing the opening view its fa
 `PIN`'s own rule (`floor-world.js:313`: *a label's size is screen px, which no gap in the world would
 hold*): the two labels extend to opposite sides of two points 18 scene px apart, so from in front
 and from behind they cannot meet at any zoom, a phone's included. The stylesheet's `z-index: 0`
-stays: no desk label is drawn over the pennant once what meets it is hidden (the thought of an agent walking past is outside the cull and can pass in front of one), and a culled name shown for
+stays: no desk label is drawn over the pennant once what meets it is hidden (the marks and thoughts over a body are outside the cull and can pass in front of one, § 18.2), and a culled name shown for
 the keyboard's focus may still stand over one, which is the focus rule's and is kept.
 
 On top of PR 883 (`light()` takes `desk.art_fade`): no line of R1 or R2 is one it changes.
@@ -1929,9 +1930,10 @@ Every kind of desk label that can stand over a pennant is every place in `PRIORI
 first, so a kind added later is covered without an edit. The labels that stay outside the cull are
 the ones `placeOf()` gives no place: the padlock, the in-tray and the burst. They are drawings at
 `z-index: 0` like the pennant, and document order decides between them; a desk both waiting and
-stuck on its account draws its padlock at the desk's front, below the pennant's height. The thought
-of an agent walking past is no desk's label: `floor3d/body-paint.js` draws it, outside the cull, and
-it can pass in front of a pennant. Not defended: the furniture and the walls, which are the canvas
+stuck on its account draws its padlock at the desk's front, below the pennant's height. The marks
+and thoughts `floor3d/body-paint.js` draws over a body — the state's mark, the chat's speech mark and a
+walking agent's thought — are no desk's labels: they are outside the cull and can pass in front of a
+pennant. Not defended: the furniture and the walls, which are the canvas
 and always under every label.
 
 **The helper is not fixed by this section.** R2 leaves the plaque over the couch. Whether a label

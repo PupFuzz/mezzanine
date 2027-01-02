@@ -404,9 +404,15 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     width: 100%;
 }
 
-/* A form that holds a document is as wide as the document's text area, where the window has the room. */
+/* ── A form that holds a document — the building layout's and the room maps' editors ──────────── */
+
+/* As wide as its text area and the padding round it, where the window has the room; the text area is a line of its own, its button under it. */
 main > form:has(textarea) {
     max-width: fit-content;
+}
+
+main > form > textarea {
+    display: block;
 }
 
 /* ── The page header — the brand, the nav and the account menu, on every page ─────────────────── */
