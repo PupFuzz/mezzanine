@@ -622,8 +622,8 @@ meanwhile is not counted until its launch is read. Once the server has caught up
 php artisan mezzanine:stats --from="2026-01-10 18:45:00" --to="2026-01-11 15:30:00"
 ```
 
-That takes out the time after each stop the fold has now read, false returns included, adds the helpers launched meanwhile (to an hour after
-the launch, where the floor dropped one during the catch-up), and sums the hours again. Do it within 14 days, while the reports
+That takes out the time after each stop the fold has now read, false returns included, adds the helpers launched meanwhile (where the floor
+dropped one during the catch-up, to an hour after the last of its commands read before the drop, or after its launch if none was), and sums the hours again. Do it within 14 days, while the reports
 are held. Three things stay as they are. A helper that was at work while the floor had let it go counts as away, because the Stats
 count what the floor showed. One that is still wrongly shown, its end never reported, is still counted. And the
 `helper_returns` rows the catch-up wrote, one for each time a helper was put back, stay until the purge takes them: no figure
