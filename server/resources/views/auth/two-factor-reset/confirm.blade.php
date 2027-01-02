@@ -1,5 +1,5 @@
 {{--
-    Card#9077 step 2, screen 2. The code arrives by EMAIL and is TYPED here — it is never in a URL,
+    The code arrives by EMAIL and is TYPED here — it is never in a URL,
     so it reaches no access log, no `Referer` header and no browser history
     (`App\Notifications\TwoFactorResetCode` owns that argument).
 

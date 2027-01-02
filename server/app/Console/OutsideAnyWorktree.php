@@ -7,7 +7,7 @@ use Symfony\Component\Process\Process;
 /**
  * A file a credential is written to must lie OUTSIDE every git worktree — COORD-STORE.md § 3.2's rule
  * for `mezzanine:coord-hook:issue --secret-out` / `--hook-request-out`, and the same rule
- * `tools/coord/capture-delivery.py` applies to a capture (card#12239).
+ * `tools/coord/capture-delivery.py` applies to a capture.
  *
  * ⛔ FAIL CLOSED. The path's directory is accepted ONLY when `git -C <dir> rev-parse
  * --is-inside-work-tree` exits 128 saying it is not a git repository. Exit 0 (inside a worktree), any
@@ -32,7 +32,7 @@ final class OutsideAnyWorktree
         try {
             $git = new Process(['git', '-C', $dir, 'rev-parse', '--is-inside-work-tree']);
             $git->run();
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return 'git could not be run, so whether the path is inside a worktree is unknown';
         }
 

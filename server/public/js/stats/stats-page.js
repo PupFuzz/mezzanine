@@ -268,6 +268,10 @@ export function startStatsPage(doc, window) {
     let asked = 0;
     /** The view whose answer is on its way, or `null`. */
     let pending = null;
+    /** Where the window stood when that view was asked for, as the address of a view, or `null` with no chart. */
+    let stood = null;
+    /** The view on its way that a move has taken the place of, until the move ends, or `null`. */
+    let left = null;
     /**
      * The view every chart of the page is painted from, and the address its window comes to rest at, which names whole buckets
      * where the view need not. `null` while what shows is not all of one view.
@@ -332,6 +336,7 @@ export function startStatsPage(doc, window) {
 
     /** A step of a pan or a zoom. It takes the place of an answer still on its way. */
     function moved(chart, span) {
+        left ??= pending;
         [asked, pending] = [asked + 1, null];
         drill.shut();
         card.slide(chart);
@@ -342,11 +347,16 @@ export function startStatsPage(doc, window) {
     /**
      * The view a pan or a zoom ended at, and the held buckets it covers: read only where not all of it is held. One that ends
      * where it began leaves the page as it was painted: the main chart, which followed the hand, is drawn again, and the other
-     * charts over time, which may have been told of a bar on the way, tell theirs again.
+     * charts over time, which may have been told of a bar on the way, tell theirs again. Where another view was on its way as
+     * it began, that one is still the page's, and is asked for again.
      */
     function settled(rest, chart, answer) {
-        const still = answer !== null && painted?.rest === searchOf(rest);
-        const view = still ? painted.view : rest;
+        const at = searchOf(rest);
+        const still = answer !== null && painted?.rest === at;
+        const awaited = left !== null && stood === at && searchOf(left) !== at;
+        const view = awaited ? left : still ? painted.view : rest;
+
+        left = null;
 
         address.write(view);
         control.show(view);
@@ -360,14 +370,18 @@ export function startStatsPage(doc, window) {
             return;
         }
 
-        if (still) {
+        if (still || awaited) {
             card.slide(chart);
             others.readOut();
         } else {
             paint(view, chart, answer);
         }
 
-        loadAgents(requestsOf(view, zone).agents);
+        if (awaited) {
+            load(view);
+        } else {
+            loadAgents(requestsOf(view, zone).agents);
+        }
     }
 
     /**
@@ -402,6 +416,7 @@ export function startStatsPage(doc, window) {
         const lacked = !time.whole();
 
         pending = view;
+        stood = time.holding() === null ? null : searchOf(time.view());
         card.wait();
         loadAgents(agents);
 
@@ -414,6 +429,7 @@ export function startStatsPage(doc, window) {
     }
 
     function show(view) {
+        left = null;
         time.drop();
         drill.shut();
         control.offer(null);

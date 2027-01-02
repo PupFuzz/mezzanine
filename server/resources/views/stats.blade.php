@@ -61,7 +61,8 @@
             <p id="stats-offers" class="stats-offers" hidden></p>
 
             <div id="stats-drawn" hidden>
-                <p id="stats-readout" class="stats-readout" aria-live="polite"></p>
+                {{-- Read aloud whole, with the name of its chart, which the eye has from the heading. --}}
+                <p id="stats-readout" class="stats-readout" aria-live="polite" aria-atomic="true"><span class="visually-hidden">Agents and helpers: </span><span id="stats-reading"></span></p>
                 <ul class="stats-legend">
                     <li class="working">agents working, on average</li>
                     <li class="worked">agents that worked</li>

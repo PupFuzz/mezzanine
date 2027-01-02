@@ -26,7 +26,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // The stream handler's clock (docs/design/FLEET-STATE.md § 8.3, card#9300). An interface so
+        // The stream handler's clock (docs/design/FLEET-STATE.md § 8.3). An interface so
         // the suite can step the handler's loop; see `App\Feed\StreamClock`.
         $this->app->bind(StreamClock::class, MonotonicStreamClock::class);
 
@@ -50,8 +50,8 @@ class AppServiceProvider extends ServiceProvider
         DevCommands::except('vite');
 
         /*
-         * ⛔ THE `eloquent` PROVIDER DRIVER IS REPLACED, NOT ADDED BESIDE. Card#9070's D2 makes a
-         * retired account stop authenticating, and the only way that holds for EVERY credential
+         * ⛔ THE `eloquent` PROVIDER DRIVER IS REPLACED, NOT ADDED BESIDE. A retired account stops
+         * authenticating, and the only way that holds for EVERY credential
          * path (login, the second-factor challenge's pending user, `remember me`, and the session
          * user resolved on every subsequent request) is for the guard's provider itself to be
          * unable to find the row — see `App\Auth\ActiveUserProvider`.
@@ -67,12 +67,11 @@ class AppServiceProvider extends ServiceProvider
         });
 
         /*
-         * ⛔ `operate` — card#9415's ONE authorization gate: the account is an operator, not an
+         * ⛔ `operate` — the ONE authorization gate: the account is an operator, not an
          * observer. Routes take it as the stock `can:operate` middleware — the admin console's group in
-         * `routes/web.php` does, and so does every per-desk write route that follows (card#9417's
-         * compose box) — and views as `@can('operate')`. A read that answers both tiers asks it of the
-         * request's account instead: `FleetController` puts card#9416's console link on an operator's
-         * seat detail only.
+         * `routes/web.php` does, and so does the per-desk compose route — and views as
+         * `@can('operate')`. A read that answers both tiers asks it of the request's account instead:
+         * `FleetController` puts the console link on an operator's seat detail only.
          *
          * It answers ONE question, the role. Who may sign in is `App\Auth\ActiveUserProvider`'s, the
          * second factor is `mfa`'s, and which fleet a session may READ is
@@ -82,7 +81,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('operate', fn (User $user): bool => $user->isOperator());
 
         /*
-         * `compose` — card#9417's limiter for `desk.compose`, beside the gate it pairs with
+         * `compose` — the limiter for `desk.compose`, beside the gate it pairs with
          * (docs/design/BOARD-TASK.md § 15.4): per ACCOUNT, never per IP — an operator is a person, not
          * an address — at § 15.15's figure. A person composing by hand cannot reach it; a stuck client
          * or a pasted loop does, and it is what keeps one account from filling a card with duplicates.
@@ -91,7 +90,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('compose', fn (Request $request) => Limit::perMinute(10)->by('compose:'.$request->user()->id));
 
         /*
-         * `seat-token-issue` — card#12331's limiter for `admin.tokens.issue`, for `compose`'s reason:
+         * `seat-token-issue` — the limiter for `admin.tokens.issue`, for `compose`'s reason:
          * per ACCOUNT, never per IP. A person issuing by hand cannot reach it; a stuck client or a
          * pasted loop that would mint token rows without bound does. Revoke has none — it creates
          * nothing and is idempotent.
@@ -108,7 +107,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * ⛔ CARD#12881 · EVERY ABSOLUTE URL THIS APPLICATION BUILDS IS ON `APP_URL`, NEVER ON THE REQUEST'S
+     * ⛔ EVERY ABSOLUTE URL THIS APPLICATION BUILDS IS ON `APP_URL`, NEVER ON THE REQUEST'S
      * `Host`. Laravel's URL generator is the one primitive `route()`, `url()`, `asset()`,
      * `redirect()->route()`, `to_route()` and a mail's action button all go through, and unpinned it
      * takes its scheme and host from the request. Behind a web server that forwards a Host it does not

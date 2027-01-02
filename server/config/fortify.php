@@ -56,7 +56,7 @@ return [
     |
     | The name an authenticator app files this site's entry under. Leave it
     | unset and the issuer is the first label of APP_URL's host (for example
-    | https://sandboxmezzanine.neeba.com gives "sandboxmezzanine").
+    | https://mezzanine.example.com gives "mezzanine").
     | App\Auth\TwoFactorIssuer owns that derivation and its fallbacks.
     |
     */
@@ -168,13 +168,12 @@ return [
         //     (asserted in AuthSurfaceTest).
         //
         // Features::resetPasswords(), Features::emailVerification()
-        //     BOTH ARE A PRODUCT DECISION, NOT A MISSING MAILER — corrected in card#9077, which
-        //     added the one outbound message this application sends (a two-factor reset code), so
-        //     a configured host now HAS a transport and "we cannot" would be false. Each would be
-        //     a new self-service credential path: `resetPasswords()` makes mailbox possession
-        //     sufficient to take an account over completely, where the two-factor reset removes
-        //     one factor and still demands the password. `App\Auth\TwoFactorReset::isAvailable()`
-        //     is what refuses the path that DOES exist on a host with no transport.
+        //     BOTH ARE A PRODUCT DECISION, NOT A MISSING MAILER: a configured host has a transport,
+        //     which the two-factor reset code is mailed through. Each would be a new self-service
+        //     credential path: `resetPasswords()` makes mailbox possession sufficient to take an
+        //     account over completely, where the two-factor reset removes one factor and still
+        //     demands the password. `App\Auth\TwoFactorReset::isAvailable()` is what refuses the
+        //     path that DOES exist on a host with no transport.
         //
         // Features::updateProfileInformation(), Features::updatePasswords()
         //     Account-management surface this application has no screen for.

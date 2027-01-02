@@ -17,7 +17,7 @@ use Illuminate\Http\Client\ConnectionException;
  *
  * ⛔ NO RETRY, ANYWHERE. A retried comment is a duplicate comment, and the operator is present to decide.
  *
- * ⛔ WHAT LEFT AND WHAT DID NOT IS DECIDED BY THE TRANSPORT's OWN CLASS, NEVER GUESSED. Laravel wraps
+ * ⛔ WHAT LEFT AND WHAT DID NOT IS DECIDED BY THE TRANSPORT'S OWN CLASS, NEVER GUESSED. Laravel wraps
  * every transport failure as one `ConnectionException`; its previous is Guzzle's typed exception, and
  * only Guzzle's connect-class `ConnectException` (name resolution, connection refused, connect timeout,
  * a TLS handshake) proves the request never left. Everything else — a read timeout, a connection lost

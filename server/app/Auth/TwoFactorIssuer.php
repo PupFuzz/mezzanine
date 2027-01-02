@@ -6,16 +6,16 @@ namespace App\Auth;
  * ⛔ THE ONE DERIVATION OF THE OTPAUTH ISSUER — the name an authenticator app files this site's
  * entry under. `App\Models\User::twoFactorQrCodeUrlFor()` is its only caller.
  *
- * Fortify's stock issuer is `config('app.name')`, which is `Mezzanine` on every host, so the
- * sandbox's and production's entries were indistinguishable in the app. The issuer is instead the
- * site's own hostname label, resolved in this order — the first that yields a non-empty value wins:
+ * Fortify's stock issuer is `config('app.name')`, which is `Mezzanine` on every host, so two hosts'
+ * entries would be indistinguishable in the app. The issuer is instead the site's own hostname label,
+ * resolved in this order — the first that yields a non-empty value wins:
  *
  *   1. `fortify.two_factor_issuer` (env `TWO_FACTOR_ISSUER`), trimmed — an explicit name for a host
  *      that wants something other than its hostname.
  *   2. The host of `app.url`, lowercased:
  *        - an IPv4 address is used WHOLE (its first octet would name nothing);
  *        - an IPv6 address yields nothing (its colons are the otpauth label separator);
- *        - otherwise its first DNS label: `https://sandboxmezzanine.neeba.com` → `sandboxmezzanine`,
+ *        - otherwise its first DNS label: `https://mezzanine.example.com` → `mezzanine`,
  *          `http://localhost:8000` → `localhost`.
  *      An empty or unparseable `app.url`, or an empty first label, yields nothing.
  *   3. `config('app.name')` — Fortify's stock issuer, kept as the last resort.

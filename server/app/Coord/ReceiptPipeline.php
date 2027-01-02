@@ -3,17 +3,17 @@
 namespace App\Coord;
 
 use App\Fold\Clock;
+use App\Ingest\BodyReader;
 use App\Ingest\Counters;
 use App\Ingest\RateLimiter;
 use App\Ingest\Refusal;
 use App\Ingest\ServerFault;
-use App\Ingest\TokenResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
  * `POST /api/ingest/github/{hook}` — D1 § 18.8's validation order, in that order, in one readable
- * sequence (card#12239; COORD-STORE.md § 9 step 2). `App\Ingest\IngestPipeline` states why an explicit
+ * sequence. `App\Ingest\IngestPipeline` states why an explicit
  * pipeline and not a middleware stack; the same argument holds here, where authentication is step 3.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -24,7 +24,7 @@ use Illuminate\Http\Request;
  *      `coord_signature_invalid`, with § 12.3's failed-auth limit evaluated HERE, in a `(coord, IP)`
  *      bucket of this route's own. An unknown or revoked `{hook}` has no secret and fails the same way.
  *   4. `X-GitHub-Event` and `X-GitHub-Delivery` present → else `400`. The delivery header is REQUIRED
- *      AND UNUSED, and never stored (card#12239 r3): it is outside the signature.
+ *      AND UNUSED, and never stored: it is outside the signature.
  *   5. the body parses as a JSON OBJECT → else `400`.
  *   6. `repository.full_name` equals the binding's, case-insensitively → else `403`.
  *   7. the digest — SHA-256 of the signed body — is the idempotency key (`App\Coord\Receipt`).
@@ -40,6 +40,9 @@ final class ReceiptPipeline
     /** D1 § 18.8 step 2: the body cap, ~25× under the sender's own (COORD-STORE.md § 2.3). */
     public const MAX_BYTES = 1048576;
 
+    /** `global_counters.name`'s width (`string('name', 64)`, the fleet-store migration). */
+    private const COUNTER_NAME_MAX = 64;
+
     public function __construct(private readonly RateLimiter $limiter) {}
 
     public function handle(Request $request, string $hook): JsonResponse
@@ -48,7 +51,7 @@ final class ReceiptPipeline
             // ── step 1 ─────────────────────────────────────────────────────────────────────────────
             $contentType = (string) $request->header('Content-Type', '');
 
-            if (strtolower(trim(explode(';', $contentType, 2)[0])) !== 'application/json') {
+            if (! BodyReader::isJson($contentType)) {
                 return Refusal::unsupportedMediaType($contentType)->toResponse();
             }
 
@@ -118,10 +121,8 @@ final class ReceiptPipeline
 
             return Refusal::serverError($e->fault)->toResponse();
         } catch (\Throwable $e) {
-            // No `report($e)` of an arbitrary throwable here: a non-store fault on this path is a defect
-            // in this server, and its message is ours — but a `QueryException` that escaped
-            // `Receipt` would carry the serialized message in its bindings, so only its class and
-            // fault are logged, never the exception itself.
+            // Only the class and the fault are logged, never the exception itself: one raised outside
+            // `Receipt`'s own catch can be a `QueryException`, whose message carries its bindings.
             $fault = ServerFault::of($e);
             logger()->error('coordination receipt fault', ['fault' => $fault->value, 'class' => $e::class]);
 
@@ -143,28 +144,13 @@ final class ReceiptPipeline
         return $ok;
     }
 
-    /**
-     * Step 3's refusal, in § 12.1 step 4's stated order: count, increment the bucket, THEN decide
-     * between `429` and `401` — the request that crosses the limit is itself a failure.
-     */
+    /** Step 3's refusal: counted, then `401`, or `429` past this route's own failed-auth limit. */
     private function signatureInvalid(string $ip): JsonResponse
     {
         Counters::global(CoordCounters::SIGNATURE_INVALID);
 
-        if ($this->limiter->hitFailedAuth($ip, 'coord') > TokenResolver::FAILED_AUTH_LIMIT) {
-            return Refusal::rateLimited(
-                TokenResolver::FAILED_AUTH_RETRY_AFTER_S,
-                TokenResolver::FAILED_AUTH_LIMIT,
-                TokenResolver::FAILED_AUTH_WINDOW_S,
-                'failed signature checks from this source address',
-            )->toResponse();
-        }
-
-        return Refusal::unauthenticated()->toResponse();
+        return $this->limiter->refuseFailedAuth($ip, 'failed signature checks from this source address', 'coord')->toResponse();
     }
-
-    /** `global_counters.name`'s width (`string('name', 64)`, the fleet-store migration). */
-    private const COUNTER_NAME_MAX = 64;
 
     /**
      * An event name as a counter suffix: GitHub's own slug, or `other` for anything off that shape or too

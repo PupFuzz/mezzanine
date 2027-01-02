@@ -8,7 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
- * ⛔ CARD#12186 · FORGET ONE REMEMBERED BROWSER, OR ALL OF THEM, FROM THE RECOVERY CODES PAGE —
+ * ⛔ FORGET ONE REMEMBERED BROWSER, OR ALL OF THEM, FROM THE RECOVERY CODES PAGE —
  * so a lost laptop can be forgotten without a password change, which forgets every browser.
  *
  * Both routes are `DELETE` under the `web` group's CSRF check and the page's own gates, `auth` +
@@ -27,7 +27,7 @@ use Illuminate\Http\Request;
  *
  * ⚠ FORGET CANNOT END THE FORGOTTEN BROWSER'S SESSION, because nothing stored ties the two: a
  * `remembered_browsers` row carries no session id, and a `web_sessions` row carries no reference to
- * the remembered-browser cookie (card#12964 measured it). A lost browser that is still signed in is
+ * the remembered-browser cookie. A lost browser that is still signed in is
  * signed out by "Sign out everywhere else" on the same page (`OtherSessionsController`), which the
  * page points to beside Forget.
  */
