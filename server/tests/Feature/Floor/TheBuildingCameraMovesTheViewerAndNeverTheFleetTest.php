@@ -179,7 +179,7 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
     /** RED — the floor's desks drawn on its plaque. */
     public function test_red_the_desks_on_the_plaque(): void
     {
-        $dir = $this->mutatedModules(['../lobby/lobby-model.js', 'held: seats.length,', "held: seats.length,\n        desks: seats,"]);
+        $dir = $this->mutatedModules(['../lobby/lobby-model.js', 'summary: floorSummary(seats),', 'summary: floorSummary(seats), desks: seats,']);
 
         $this->assertNotSame([], $this->plaqueDefects($this->replay(self::RUN, $dir)), 'the RED (the desks on the plaque) did not bite');
     }
@@ -332,8 +332,8 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
                 $defects[] = "at {$f['at']} ms the intact run renders a discrepancy: {$f['discrepancy']}";
             }
 
-            if ($f['summary']['held'] !== array_sum(array_column($f['summary']['floors'], 'held'))) {
-                $defects[] = "at {$f['at']} ms the held count is not the plaques' own";
+            if (array_sum(array_column(array_column($f['summary']['floors'], 'staffing'), 'desks')) !== $fleet['seats_total']) {
+                $defects[] = "at {$f['at']} ms the plaques' desks do not add up to the building's";
             }
         }
 

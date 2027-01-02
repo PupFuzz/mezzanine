@@ -61,7 +61,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
 
     public function test_green_the_unclaimed_and_the_empty_directory_are_said_in_words(): void
     {
-        $this->assertSame([], $this->unclaimedDefects($this->paint([], [['install_id' => 'aimla', 'href' => '/floor/aimla', 'held' => 1]])['directory']));
+        $this->assertSame([], $this->unclaimedDefects($this->paint([], [['install_id' => 'aimla', 'href' => '/floor/aimla']])['directory']));
     }
 
     /**
@@ -159,7 +159,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
             'the chips re-counted' => ['const node = el(doc, \'span\', `lobby-chip${chip.recognised ? \'\' : \' unrecognised\'}`, chip.text);', 'const node = el(doc, \'span\', `lobby-chip${chip.recognised ? \'\' : \' unrecognised\'}`, `${chip.count} ${chip.state}`);'],
             'the rooms of a two-room floor dropped' => ['    if (plaque.rooms.length > 1 || plaque.rooms.some((room) => !room.reported)) {', '    if (false) {'],
             'a floor that needs a person never ringed' => ["`lobby-plaque\${plaque.needs_person ? ' needs-person' : ''}`", "'lobby-plaque'"],
-            'the staffing re-derived' => ["    head.append(el(doc, 'span', 'lobby-plaque-staffing', plaque.staffing.text));", "    head.append(el(doc, 'span', 'lobby-plaque-staffing', `\${plaque.held} agents · \${plaque.held} desks`));"],
+            'the staffing re-derived' => ["    head.append(el(doc, 'span', 'lobby-plaque-staffing', plaque.staffing.text));", "    head.append(el(doc, 'span', 'lobby-plaque-staffing', `\${plaque.staffing.desks} agents · \${plaque.staffing.desks} desks`));"],
         ] as $what => [$from, $to]) {
             $dir = $this->mutatedModules(['../lobby/directory.js', $from, $to]);
             $this->assertNotSame([], $this->plaqueDefects($plaques, $this->paint($plaques, [], dirname($dir))['directory']['plaques']), "RED ({$what}) did not bite");
@@ -639,7 +639,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
     /** § 9 F17's rows across a re-render: an unclaimed room's link is the same element. @return list<string> */
     private function unclaimedRerenderDefects(?string $jsRoot = null): array
     {
-        $rooms = [['install_id' => 'aimla', 'href' => '/floor/aimla', 'held' => 1], ['install_id' => 'sola', 'href' => '/floor/sola', 'held' => 1]];
+        $rooms = [['install_id' => 'aimla', 'href' => '/floor/aimla'], ['install_id' => 'sola', 'href' => '/floor/sola']];
         $payload = escapeshellarg((string) json_encode(['rerender' => [['floors' => [], 'unclaimed' => $rooms], ['floors' => [], 'unclaimed' => $rooms]]]));
         $out = [];
         exec('echo '.$payload.' | node '.escapeshellarg(self::PROBE).($jsRoot === null ? '' : ' --js '.escapeshellarg($jsRoot)).' 2>&1', $out, $rc);

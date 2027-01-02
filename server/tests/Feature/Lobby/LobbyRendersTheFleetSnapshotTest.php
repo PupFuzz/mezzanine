@@ -92,7 +92,7 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
 
         // …and they are NOT the held count, which on this fixture is a different number in one
         // of the two positions. A recount would read "3 agents · 3 reporting".
-        $this->assertSame(3, $model['held']);
+        $this->assertSame(3, $this->desksDrawn($model));
         $this->assertStringNotContainsString('3 live', $model['totals'],
             'the live count was recounted from the desks — `seats_live` is 1 on this fixture');
 
@@ -124,10 +124,8 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
         $this->assertSame('stalled', $byKey['sweep']['value']);
         $this->assertSame('last receipt 17:30:00', $byKey['ingest']['value']);
 
-        // ⛔ `fleet.max_fold_lag_ms` IS DELIBERATELY NOT RENDERED — its published form is the
-        // fleet banner's (§ 2.4, § 7.4), which belongs to the FLOOR's status strip. A second
-        // rendering of one fact on a second surface is what § 2.4's one-form-per-fact rule
-        // forbids, so the lobby must carry no trace of it.
+        // ⛔ `fleet.max_fold_lag_ms` IS DELIBERATELY NOT RENDERED: a stalled fold is the health
+        // line's sentence, which carries no figure (§ 7.4).
         $rendered = (string) json_encode($model);
         $this->assertStringNotContainsString('max_fold_lag', $rendered);
         $this->assertStringNotContainsString('behind', $rendered,
@@ -185,7 +183,7 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
         array_shift($short['installs'][0]['seats']);
         $model = $this->probe(['snapshot' => $short])['model'];
 
-        $this->assertSame(2, $model['held']);
+        $this->assertSame(2, $this->desksDrawn($model));
         $this->assertSame('3 agents · 1 reporting', $model['totals'],
             'the totals moved with the held count — they are the wire’s and must not');
 
@@ -221,6 +219,12 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
         $this->assertSame(2, $this->summaryTotal($summary),
             'the floor holds two seats and the summary counted fewer — iterating § 7.1’s order is a FILTER');
         $this->assertStringContainsString('pondering', $summary, '§ 5.4: the raw string is on the line');
+    }
+
+    /** @param array<string, mixed> $model */
+    private function desksDrawn(array $model): int
+    {
+        return array_sum(array_map(static fn (array $plaque): int => $plaque['staffing']['desks'], $model['floors']));
     }
 
     /** § 5.6 / decision 13 — a null renders as *not reported*, and never as a zero. */
@@ -305,7 +309,7 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
         $recounting = $this->mutatedModules([
             'lobby-model.js',
             'totals: fleetTotals(snapshot?.fleet),',
-            'totals: `${held} agents · ${held} reporting`,',
+            'totals: ((n) => `${n} agents · ${n} reporting`)(snapshot.installs.flatMap((install) => install.seats).length),',
         ]);
         $short = $body;
         array_shift($short['installs'][0]['seats']);

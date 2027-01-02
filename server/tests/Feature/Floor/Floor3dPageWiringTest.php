@@ -4,6 +4,8 @@ namespace Tests\Feature\Floor;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
@@ -97,6 +99,41 @@ class Floor3dPageWiringTest extends TestCase
     public function test_the_wiring_is_the_hoisted_pages_and_the_3d_floor_wires_no_2d_camera(): void
     {
         $this->assertSame([], $this->wiringDefects($this->sources()));
+    }
+
+    /** A renderer that cannot be made: its reason opens the page's sentence, which the markup goes on with a comma. */
+    public function test_a_renderers_failure_reads_as_one_sentence_with_the_markup(): void
+    {
+        $dir = sys_get_temp_dir().'/floor3d-entry-'.getmypid();
+        $entry = (string) file_get_contents(public_path('js/floor3d/main.js'));
+        $why = function (string $entry) use ($dir): string {
+            File::ensureDirectoryExists($dir.'/floor3d');
+            File::ensureDirectoryExists($dir.'/floor');
+            File::put($dir.'/package.json', '{"type":"module"}');
+            File::put($dir.'/floor3d/main.js', $entry);
+            File::put($dir.'/floor3d/floor-paint.js', "export const worldRenderer = () => { throw new Error('Error creating WebGL context.'); };");
+            File::put($dir.'/floor/floor-page.js', 'export const startFloorPage = () => {};');
+            File::put($dir.'/run.mjs', <<<'JS'
+                const ids = {};
+                globalThis.document = {
+                    getElementById: (id) => (ids[id] ??= { dataset: {} }),
+                    createElement: () => ({ getContext: () => ({}) }),
+                };
+                globalThis.window = { matchMedia: () => ({ matches: false }) };
+                console.error = () => {};
+                await import('./floor3d/main.js');
+                process.stdout.write(ids['floor3d-why'].textContent);
+                JS);
+
+            return Process::run(['node', $dir.'/run.mjs'])->throw()->output();
+        };
+
+        try {
+            $this->assertSame('Error creating WebGL context', $why($entry));
+            $this->assertStringContainsString('</span>, so this floor is not drawn in 3-D here.', $this->page('/floor/aimla/3d'));
+        } finally {
+            File::deleteDirectory($dir);
+        }
     }
 
     /**

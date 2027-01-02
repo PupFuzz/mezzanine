@@ -457,7 +457,8 @@ or a `find` that fails, prints nothing, and the start runs. The path is the plat
 **How long an unclean death costs, derived.** The flusher touches `flusher.lock` at the start of every pass and
 before every request (`renewLock`), passes run `K.FLUSH_MS` apart, and a start treats the lock as held until it
 is `K.LOCK_STALE_MS` old. A flusher killed uncleanly leaves the lock, so no start takes over until
-`K.LOCK_STALE_MS` after its last touch; then the next cron minute, or a sooner hook, wins. A clean stop removes
+`K.LOCK_STALE_MS` after its last touch; then the next cron minute, or a sooner hook, wins. `install.js restart`
+ends that wait early: its stop removes the lock of a flusher that is no longer running. A clean stop removes
 the lock. **Measured on the first install (card#9368)**: a `SIGKILL` at 19:37:56, with the lock last touched at
 19:37:52 and no hooks wired, was followed by cron's 19:38 and 19:39 starts each logging `another flusher owns
 the lock; exiting`, and the 19:40 start, the first after the lock went stale, took over; its parents were
@@ -489,6 +490,7 @@ step therefore spawns `node <artifact> flusher` **unconditionally**, through the
 (`detached`, `stdio: 'ignore'`, `windowsHide`, `unref`, and the user's home folder as its working directory, so the
 folder the installer ran from stays free to delete or rename; D1 P-7) and `COORD_CONFIG` from the resolver; the
 flusher's own `acquireLock` makes a loser exit 0, so the installer carries no copy of the respawn's lock logic.
+A lock that names no running flusher (the stale-lock test below) is removed first, as the stop does.
 It then waits, bounded by the artifact's `K.LOCK_STALE_MS`, for a lock naming a live flusher of this artifact (the stale-lock test below), and prints `flusher
 started pid N`, `flusher already running pid N`, or `NO FLUSHER` and exits 1.
 
@@ -527,9 +529,9 @@ flusher as stale (card#12571's review, round 2). Its three answers:
 
 - **live**: the stop signals it; the holder check compares its `began_at` with the artifact's install instant.
 - **stale** — the pid is dead, or began after `started_at`: its flusher died (a reboot, say) and the pid, if alive,
-  is another process's. It names no flusher: nothing is signalled, the step says `… the lock is stale: no flusher
-  to stop, nothing signalled`, and it goes on, as the reporter's own `acquireLock` takes such a lock over once it is
-  `K.LOCK_STALE_MS` old.
+  is another process's. It names no flusher: nothing is signalled, and the stop says `… the lock is stale: no flusher
+  to stop, nothing signalled`, removes that lock and goes on. A flusher that was
+  killed or crashed leaves its lock, and one younger than `K.LOCK_STALE_MS` turns every new start away.
 - **unknown** — the pid is alive and the lock has no usable `started_at` (or, on Linux, a `start_ticks` that is not
   a whole number), or the process's start cannot be read: **refused**, loudly and naming the pid and the lock,
   because a flusher cannot then be told from a reused pid. The uninstall makes this test before it removes
@@ -544,7 +546,7 @@ does.
 
 `restart` stops the flusher **by pid, with that test**: it sends `SIGTERM` (on Windows the termination is immediate, and D1 § 2.3 absorbs it: state is saved by temp file
 and rename) and waits a bound derived from the artifact's constants, `K.FLUSH_MS + K.REQUEST_MS × (1 + 2 ×
-laneDrain's round cap)`, or ends `NOT STOPPED`. It reads the round cap from the text of `laneDrain`'s loop line in
+laneDrain's round cap)`, or ends `NOT STOPPED`, naming `install.js restart` as the retry, and in a plain `install.js` run the `install.js` to run after it. It reads the round cap from the text of `laneDrain`'s loop line in
 the installed artifact, so that line keeps its exact wording; a drain a spool append wakes is one round of the same
 loop, inside the same bound. Then the OS's start: cron's next minute (or a sooner hook) on
 Linux, waited for up to 70 s; `launchctl kickstart -k gui/<uid>/com.pupfuzz.fleet-reporter` on macOS; the Windows
