@@ -3651,8 +3651,14 @@ html:has(> .page-wall) {
         flex-wrap: wrap;
     }
 
+    /* Each keeps room for the words of a long range or a busy bar, so that the chart under them stays where the finger is while they change. */
     .stats-range {
+        min-height: 2.9em;
         margin-left: 0;
+    }
+
+    #stats-readout {
+        min-height: 4.35em;
     }
 
     .stats button {
@@ -3837,6 +3843,11 @@ html:has(> .page-wall) {
     width: 100%;
     touch-action: pan-y;
     cursor: grab;
+}
+
+/* A finger put down on the ring round a bar is the chart's own from the start: taken over from the ring, a drag would end after its first step. */
+#stats-chart > * {
+    pointer-events: none;
 }
 
 #stats-overview:active,
