@@ -297,8 +297,8 @@ Notes that make the table one answer rather than several:
   than that, and in 21316 of 63614 moments with a helper's command open no dispatch call was open. An open call
   carrying a helper's label is itself the delivered fact that a helper is at work.
 - **The bubble speaks the main agent's `step`** — often *Last: …* — while the folder says it is waiting. Both are right.
-- **Why both members.** `step` is the main agent's **newest** command since the newest prompt, open or
-  finished (`server/app/Fold/StateRecompute.php:511-530`; `FLEET-STATE.md § 4.11`). An agent that starts a
+- **Why both members.** `step` is the main agent's **newest** command since the seat's newest turn opened, open
+  or finished (`server/app/Fold/StateRecompute.php:511-530`; `FLEET-STATE.md § 4.11`). An agent that starts a
   long `Bash` and a `Read` together, and whose `Read` finishes, has `step.open == false` while its `Bash`
   still runs. Reading `step` alone would draw that desk as `delegate` if a helper is out and as plain `work`
   if none is. `action` is the newest open call of any scope; the three tests in item 2 are what make it the

@@ -1190,8 +1190,9 @@ run again unchanged after a few days of use."* It supersedes rule 2 of § 5.2, t
 § 5.2's case table, *the cost of rule 2, stated*, and the second bullet of
 [§ 11](#11-operator-decisions)'s *For the operator to know*. Like the rest of this file it owns no
 rule: the rule lands in `FLEET-STATE.md` § 4.11 with the build PR
-([§ 16.8](#168-which-documents-the-change-makes-wrong)). **Nothing was built or run for this section**
-except the read-only commands beside each figure.
+([§ 16.8](#168-which-documents-the-change-makes-wrong)). **Nothing was built or run when this section was
+designed** except the read-only commands beside each figure; what the build then ran is at the end of
+[§ 16.11](#1611-what-was-validated-for-this-section-and-what-was-not).
 
 ### 16.1 The problem, and the evidence it is real
 
@@ -1224,14 +1225,14 @@ arrives in a session whose turn has ended, or that has never had one, opens a tu
 bound, exactly as every prompt does today.
 
 **How the server tells the two apart.** By what it already holds about that session when the
-`turn.start` is folded — no new wire field, no reporter change:
+`turn.start` is folded — no new wire field, no reporter change. The first row that matches answers:
 
 | The session's turn record when the `turn.start` is applied | The prompt | Why |
 |---|---|---|
+| whatever the turn record says: the session's `start_source` is `resume` and it has had no prompt since that start (`turn_started_at` is null or earlier than `started_at`) | **opens** a turn | a resumed session has no turn until its first prompt (D2 § 4.6.1). A harness killed mid-turn leaves `turn_open` true, and without this row the first prompt after the resume would continue a turn that died with the old process |
 | `turn_open` is true | **continues** the turn | no `turn.end` and no session end has been folded since the turn opened |
 | `turn_open` is false and `turn_close_source` is `server_offline` | **continues** the turn | the only close was the sweeper's own inference that the seat was unreachable (`Sweep::quiesce()`); the seat never said the turn ended. This row is what keeps a rebuild equal to the fold, and it is true only because `sessionEnd()` now takes that mark away when a `session.end` follows ([§ 16.4](#164-rebuild-equals-fold-and-out-of-order-arrival)) |
 | `turn_open` is false and `turn_close_source` is `wire` or `session_close`, or the session has no turn record | **opens** a turn | the seat's own `turn.end` (`Stop`, `StopFailure`, a session boundary), or a `session.end` the fold closed the turn under, is in the log |
-| whatever the turn record says: the session's `start_source` is `resume` and it has had no prompt since that start (`turn_started_at` is null or earlier than `started_at`) | **opens** a turn | a resumed session has no turn until its first prompt (D2 § 4.6.1). A harness killed mid-turn leaves `turn_open` true, and without this row the first prompt after the resume would continue a turn that died with the old process |
 
 **What is stored.** One new column, `sessions.turn_opened_at DATETIME(3) NULL`: the `event_time` of
 the prompt that opened the session's newest turn. `sessions.turn_started_at` keeps its meaning (the
@@ -1253,6 +1254,10 @@ if (! $superseded && (! $continues || $this->groupIsOlder($e, $row->turn_opened_
 }
 ```
 
+The second half of the condition is the out-of-order case, not a second rule: an older prompt of the
+same open turn that arrives after a newer one is the turn's real opener, and in order it would have
+been written first ([§ 16.4](#164-rebuild-equals-fold-and-out-of-order-arrival)).
+
 `$row` is the session as it was before this event, so `turn_started_at` is the prompt before this
 one. Both columns `$resumedUnprompted` reads are written from events alone (`sessionStart()`,
 `turnStart()`), so a replay reads the same values.
@@ -1272,10 +1277,6 @@ are the only other readers of the column
 (`grep -rn turn_close_source server/app`), and both treat the two values alike
 (`Projector.php` `serverClosedTurn()`), so no other behaviour moves. Why it is needed is
 [§ 16.4](#164-rebuild-equals-fold-and-out-of-order-arrival)'s second route.
-
-The second half of the condition is the out-of-order case, not a second rule: an older prompt of the
-same open turn that arrives after a newer one is the turn's real opener, and in order it would have
-been written first ([§ 16.4](#164-rebuild-equals-fold-and-out-of-order-arrival)).
 
 **The reader — `StateRecompute::stepCall()`**: `max('turn_started_at')` becomes
 `max('turn_opened_at')`. Nothing else in the statement changes; the value is still read first and
@@ -1330,7 +1331,7 @@ and `grep -rnE "\bstep\b" server/public/js/desk server/public/js/wire`.
 | `Projector::sessionEnd()` | writes `turn_close_source: session_close` only when it finds the turn open (`$turnOpen`), so a turn the sweeper closed first keeps `server_offline` through a later `session.end` | **the second edit in the fold:** it re-labels that close `session_close` ([§ 16.2](#162-the-rule)). It does not write `turn_opened_at` |
 | `Projector::turnEnd()`, `reopenServerClosedTurn()` | write `turn_open` and `turn_close_source` | unchanged; they are inputs `turnStart()` reads. Neither writes `turn_opened_at` |
 | `Projector::sessionStart()` | writes `started_at` and `start_source`; touches no turn column | unchanged; its two columns are the input of § 16.2's resume row |
-| `Sweep::quiesce()` | closes open turns as `server_offline` | unchanged. It is the one writer of the turn record that is not in the log; the second row of § 16.2's table and `sessionEnd()`'s re-label both exist because of it |
+| `Sweep::quiesce()` | closes open turns as `server_offline` | unchanged. It is the one writer of the turn record that is not in the log; the `server_offline` row of § 16.2's table and `sessionEnd()`'s re-label both exist because of it |
 | `SeatFacts::step()`, `SeatObject`, `SeatDelta::WIRE_MEMBER` | read the pointer's row, its own session's `turn_open`, and `asked` | unchanged: the member's shape, its fingerprint and its size do not move |
 | `RebuildCommand::reset()` | nulls `step_call_ref`; deletes the seat's `sessions` rows | unchanged: the new column goes with its row and the replay writes it again |
 | `Purge` | deletes `calls` rows 14 days after they close | unchanged. A longer-lived step does not outlive it: the bound still moves at every turn that opens, and § 5.2's *waiting on a person* case is the same case |
@@ -1428,10 +1429,16 @@ hold `session_close` at step 4, both open a turn at T1, and both hold no step.
 | 12 | an exit stamped before a resume, arriving after it, where the exited run's turn had been closed offline | `sessionEnd()`'s `$resumed` branch; the turn began before the exit, so it is re-labelled `session_close` | the turn is open and began before the exit: closed `session_close` | yes |
 | 13 | the same, but the offline-closed turn began **after** the resume | `$sinceResume` holds: not re-labelled; a later prompt continues | `$turnOpen` is false by the same test: left open; a later prompt continues | yes |
 | 14 | T0, C1, offline close, then a `session.end` stamped **before** the sweeper's close (a seat clock that stepped back across the outage), prompt T1 | `ensureSession()` does not re-open and `sessionEnd()` returns at its age guard: the mark stays `server_offline`; continues; bound T0; step C1 | the `session.end` is applied where it sits in `id` order and closes the turn; opens; bound T1 | **no — not defended** |
+| 15 | T0, C1, offline close, `session.end(inferred_silence)` E, then a prompt P stamped just before E and arriving after it | the record's close is still the sweeper's stamp, so P is not superseded; re-labelled `session_close`; opens; bound P | the `session.end` closed the turn at E; P is superseded and writes nothing; bound T0 | **no — not defended** |
 
 Row 14 needs three things at once — over 900 s unreachable, over 90 minutes silent, and the seat's
 clock set back past the last event it had sent — and costs one stale step until the next command. The
-early return it meets is the existing guard of card#11561 and is not loosened for it. Without the
+early return it meets is the existing guard of card#11561 and is not loosened for it. The silence close
+is stamped by the clock its 90 minutes are counted on, so the step back must come after the close was
+decided, which makes the row rarer still. Row 15 needs a seat that was unreachable, then silent for 90
+minutes, then prompted in the instant its silence close is being written, by a reporter older than
+card#11563 or a writer that went ahead without the seat's lock. It is not new to this column: on `dev`
+`turn_open` already ends true live and false replayed. Neither row is worth code. Without the
 resume row, rows 9 to 11 read *continues*: 9 and 10 would still show no step, by condition 3's
 `started_at` test alone, and 11 would show *Last: b* on a desk whose other terminal is working.
 
@@ -1440,7 +1447,7 @@ reporters older than card#11563 (*"Older reporters stay in the fleet, so the gua
 AT-D2-11 holds the pair *an older `turn.start` arriving after
 a newer one* to the same `sessions` row in either order
 (`At11OutOfOrderTest::test_an_older_turn_start_arriving_late_does_not_overwrite_the_turn_narrative`,
-which compares whole rows). For the new column:
+which compares whole rows). For the new column, in a session that was not resumed:
 
 | Pair, true order → arrival | In order | Out of order | Same |
 |---|---|---|---|
@@ -1448,15 +1455,19 @@ which compares whole rows). For the new column:
 | P1b (mid-turn), E (`turn.end`) → E, P1b | P1b continues: unchanged | P1b is `$superseded`: no write | yes |
 | E0, P1 (next turn's opener) → P1, E0 | E0 closes; P1 opens: P1 | P1 continues the old turn and writes nothing; E0 then closes the turn P1 belongs to | **no** — and the turn record already is not: D2 § 6.5 lists *a `turn.end` older than the open turn's start (it closes the newer turn)*. The bound stays at the earlier turn's opener |
 
-The resume row adds one more of the same kind: a resumed session's first prompt that is folded
-**before** its `session.start` does not see the resume, continues the dead turn, and is not corrected
-when the start arrives. D2 § 6.5 already lists what a late event of an exited run does to a resumed
-session; this is the same composition seen from the bound.
+**One divergence is new with this column, and accepted:** a resumed session's first prompt P that is
+folded **before** its `session.start` S. It does not see the resume, continues the dead turn, and is not
+corrected when S arrives. On `dev` both orders end in the same row, because the bound followed every
+prompt. What it costs needs a second terminal: terminal A prompts T0 and its harness is killed; terminal
+B prompts T1, runs b and ends its turn; A is resumed and prompted, and P arrives before S. The seat's
+bound is then T1 and the desk shows b until A's next command; with one terminal condition 3's `started_at`
+test holds the dead run's commands out. It needs a reporter older than card#11563, or a writer that went
+ahead without the seat's lock, on top of the killed harness.
 
-So the column converges where the turn record it is derived from converges, and no further. The third
-row is inherited, named here, and not defended: it needs a pre-card#11563 reporter to land a turn's
-end after the next turn's start, and it costs the previous turn's last command shown as the step on
-that desk until its next command starts.
+The third row is the other accepted one. The turn record it rests on already does not converge there, but
+the wrong step is new with this column: on `dev` the bound followed P1 in both orders. It needs a
+pre-card#11563 reporter to land a turn's end after the next turn's start, and it costs the previous turn's
+last command shown as the step on that desk until its next command starts.
 
 **The deploy window, not defended.** `bin/deploy.sh` migrates before it restarts the daemons, so for
 those seconds the old fold runs against the new column and does not write it. A prompt that opens a
@@ -1572,6 +1583,11 @@ are in `Tests\Feature\Fold\TheStepTest` unless another class is named, and exten
 | T54 | a resumed session's first prompt opens a turn — one terminal | `prompt`, `toolStart` a, no `turnEnd` (the harness is killed), `sessionStart('resume')`, `prompt`: `turn_opened_at` is the second prompt's time and the step is null; a second prompt in the same turn leaves `turn_opened_at` there. A rebuild agrees | `$resumedUnprompted` removed ⇒ `turn_opened_at` stays at the first prompt. The step alone does not red — condition 3 also holds it out — so the assertion is on the column |
 | T55 | … and clears the other terminal's finished step | A `prompt`; B `sessionStart`, `prompt`, `toolStart` b, `toolEnd` b, `turnEnd`; A `sessionStart('resume')`, `prompt`: the step is null | `$resumedUnprompted` removed ⇒ the step is b |
 
+| T56 | `TheTurnOpenerMigrationKeepsEveryStepTest` — the migration's third statement | of two sessions whose turn is closed `server_offline`, the one with `closed_by: wire` becomes `session_close` and the one with `closed_by: server_offline` does not | the statement left out ⇒ the first; written without its `closed_by` condition ⇒ the second |
+| T57 | row 13's log: an exit from before a resume leaves the resumed run's turn | `prompt`, an exit not yet delivered, `sessionStart('resume')`, `prompt` P, `toolStart` a, `toolEnd` a, an outage past offline and a sweep, a `compaction.start` (it re-opens the session and not its turn), then the exit: `turn_close_source` is still `server_offline`; a further `prompt` leaves `turn_opened_at` at P and the step a. A rebuild agrees | `! $sinceResume(…)` removed from the re-label ⇒ it is `session_close` |
+
+T52 is in the same class as T56, which runs the migration by hand on committed rows.
+
 **One measurement in the build, not a test:** the recompute's read on a seat whose newest turn holds
 about 5,000 helper calls and no main-agent command — the size of the largest session
 [§ 5.2](#52-the-member-step--the-latest-step-derived-on-every-recompute) measured (4,393 calls) —
@@ -1584,8 +1600,7 @@ that test's fixture runs no sweep.
 
 T52's second half is also a deploy observable:
 `SET STATEMENT max_statement_time=60 FOR SELECT COUNT(*) FROM sessions WHERE turn_started_at IS NOT NULL AND turn_opened_at IS NULL`
-prints 0 straight after the migration. Whether the suite can run a single migration against a
-prepared schema was not checked; if it cannot, that query is the check and the PR says so.
+prints 0 straight after the migration.
 
 ### 16.8 Which documents the change makes wrong
 
@@ -1594,14 +1609,14 @@ Each is corrected in the build PR, because `tools/design/verify-fleet-state.py` 
 
 | Document | Where | What is wrong after the change |
 |---|---|---|
-| `FLEET-STATE.md` | § 4.11, rule 2 | *at or after the seat's newest prompt … the greatest `sessions.turn_started_at`* becomes the prompt that opened the seat's newest turn, `turn_opened_at`, with [§ 16.2](#162-the-rule)'s three-row table |
+| `FLEET-STATE.md` | § 4.11, rule 2 | *at or after the seat's newest prompt … the greatest `sessions.turn_started_at`* becomes the prompt that opened the seat's newest turn, `turn_opened_at`, with [§ 16.2](#162-the-rule)'s four-row table |
 | | § 4.11, the case table | the row *the seat is prompted, in any of its sessions → none* splits in two (a prompt that opens a turn; a prompt inside a running turn); the offline-and-returns row's *until its next command* gains *or the next turn that opens*; a row for the interrupt of [§ 16.5](#165-the-silent-esc--decided-the-step-is-kept-and-nothing-new-is-sent) |
 | | § 4.11, *It is derived on every recompute…* and *The read is bounded by the newest prompt* | *nothing is written when a prompt arrives* stays true of the step and is now false of `sessions`; the bound's name, and its worst case ([§ 16.10](#1610-what-could-falsify-it-and-what-is-not-defended)) |
 | | § 4.6.1 | a prompt after an offline close continues the turn for the step's bound; a `session.end` after an offline close re-labels it `session_close`; a resumed session's first prompt opens a turn |
 | | § 6.4 | `sessions.turn_opened_at` after `turn_started_at`; the `ix_step` comment (*the calls since the newest prompt*) |
-| | § 6.5 | a guard bullet for the new group and one for `sessionEnd()`'s re-label; among the compositions that do not converge, the third row of [§ 16.4](#164-rebuild-equals-fold-and-out-of-order-arrival)'s out-of-order table, a resumed session's prompt folded before its `session.start`, and row 14 of the walked sequences |
+| | § 6.5 | a guard bullet for the new group and one for `sessionEnd()`'s re-label; among the compositions that do not converge, the third row of [§ 16.4](#164-rebuild-equals-fold-and-out-of-order-arrival)'s out-of-order table, a resumed session's prompt folded before its `session.start`, and rows 14 and 15 of the walked sequences |
 | | § 8.2.1 | the `step` row's *since the seat's newest prompt* |
-| | § 11 AT-D2-35 (title and GREEN/RED), AT-D2-11's pairs | T43–T55 |
+| | § 11 AT-D2-35 (title and GREEN/RED), AT-D2-11's pairs | T43–T57 |
 | | § 13 row 68, Appendix B | the decision row's *since the seat's newest prompt* and its stated cost (*a prompt in one terminal clears the other's running step*) narrow to a prompt that opens a turn; a build row for this change |
 | `FLOOR.md` | § 5.1 — *keeps after it finishes until the next one or the next prompt*; rule 2's *the seat's next prompt, or the end of the step's session* | both become *the next prompt that starts a turn* |
 | `EVENT-SCHEMA.md` | — | nothing: no wire field, no reporter behaviour and no version changes. § 6.3 already says every `UserPromptSubmit` emits `turn.start` |
@@ -1622,8 +1637,7 @@ always did; the rule is what changed.
 **There is no committed tool to name.** Comment 24909 records that the plan's scripts were never
 committed and that it rebuilt `m/share2.php` from § 15's prose; comment 25111 rebuilt it again. The
 two runs agree (88.1 % and 88.07 %) but count 27,017 and 27,033 turns. So the build PR commits the
-measurement once, under `tools/` beside `tools/token-measurement`, as a read-only script with two
-modes:
+measurement once, as the read-only `tools/step-coverage.php`, with two modes:
 
 - **`newest-prompt`** — § 15's `m/share2.php` exactly: each piece counts from the first main-agent,
   non-dispatch call **of the seat** that begins inside it. The bound is the piece's own start, which
@@ -1639,9 +1653,32 @@ modes:
   inside it. The log holds no sweeper close, so an offline close reads as still running until a
   `session.end` follows it — which is how the rule reads it.
 
-**The check that the tool can fail (canon #9):** in `newest-prompt` mode over 24 Dec 07:00Z to
-1 Jan 03:38Z it must print 88.07 % over 422.2 open-turn hours before its `turn-opener` figure is
-believed; comment 25111's simulation of the amended rule printed 91.65 % for the same window. Retention
+**The choices that move the figure, each decided:**
+
+- **The window clips time and nothing else.** The script reads 24 hours further back than the window. A turn
+  that began before the window and was open inside it counts, with its opener and its step as they were,
+  for the part of its time that is inside. A turn still open at the window's end is open until that end. A
+  turn that has run for more than 24 hours before the window is missed, or opens at its first prompt inside
+  the look-back.
+- **The end of the window is a receipt time.** Only events received before it are read, so the same window
+  gives the same answer on any later day while its events are kept.
+- **One sort order: `event_time`, then `id`,** as § 15 orders a session's events. Lengths are measured in
+  `event_time`, so no turn can have a negative one, and it is the order the fold's guards converge on.
+- **A `session.start` is never a boundary.** A `resume` makes the next prompt an opener, as above. A
+  `compact` start changes nothing, and a `startup` start of a session already running takes back a resume
+  that has not been prompted, as `Projector::sessionStart()` does.
+- **A silence close followed by a tool continues the turn,** as the fold re-opens it
+  (`reopenServerClosedTurn()`): a prompt after `session.end(inferred_silence)` continues if any tool of
+  that session started, or ended `completed` or `failed`, between the two. A turn closed by its own
+  `turn.end`, or by any other `session.end`, does not. Only the bound follows this: the time between the
+  close and that prompt is in neither mode's denominator, because § 15's turn ends at the `session.end`.
+- **Every seat with events in the window counts,** a retired one included.
+
+**The check that the tool can fail (canon #9):** `--selftest` judges the calculation on invented logs with
+answers worked out by hand, and in `newest-prompt` mode over 24 Dec 07:00Z to 1 Jan 03:38Z it must print a
+share within 0.1 points of 88.07 % over hours within 1.0 of 422.2 before its `turn-opener` figure is
+believed. The two earlier rebuilds are 0.03 points and 16 turns apart, and comment 25111 states neither its
+edges nor its order, so an exact match would test luck; comment 25111's simulation of the amended rule printed 91.65 % for the same window. Retention
 is 14 days, so that window starts to leave `events` on 7 January: run the reproduction in the build,
 not at acceptance.
 
@@ -1657,20 +1694,23 @@ check 24909 made: for every unretired seat, the stored `step_call_ref` equals a 
 
 ```
 SET STATEMENT max_statement_time=60 FOR
-  SELECT session_id, kind, event_time FROM events
-  WHERE seat_ref = ? AND received_at >= ? AND received_at < ?
-    AND kind IN ('turn.start', 'turn.end', 'session.end', 'session.start')
-  ORDER BY received_at, id;
+  SELECT id, session_id, kind, event_time,
+         COALESCE(JSON_VALUE(data, '$.source'), JSON_VALUE(data, '$.end_reason')) AS why FROM events
+  WHERE seat_ref = ? AND received_at >= ? AND received_at < ? AND session_id IS NOT NULL
+    AND kind IN ('turn.start', 'turn.end', 'session.end', 'session.start');
 
 SET STATEMENT max_statement_time=60 FOR
-  SELECT session_ref, opened_at, closed_at FROM calls
-  WHERE seat_ref = ? AND opened_at >= ? AND opened_at < ?
-    AND is_dispatch = 0 AND NOT (agent_scope <=> 'subagent');
+  SELECT s.session_id, c.opened_at, IF(c.outcome IN ('completed', 'failed'), c.closed_at, NULL) AS finished_at,
+         (c.is_dispatch = 0 AND NOT (c.agent_scope <=> 'subagent')) AS is_main
+  FROM calls c LEFT JOIN sessions s ON s.id = c.session_ref
+  WHERE c.seat_ref = ? AND c.opened_at >= ? AND c.opened_at < ?;
 ```
 
-Neither statement was run for this section. As before, the script does not model condition 3. The
-resume exception needs each `session.start`'s `source`, which is in the event's stored payload; how
-that column is read was not checked here.
+Each is sent once per seat and day of the window. The second reads every call and not the main agent's
+alone, because a tool of any agent re-opens a turn closed for silence. As before, the script does not
+model condition 3.
+
+**What it printed in the build (2027-01-01):** @@FIGURES@@
 
 ### 16.10 What could falsify it, and what is not defended
 
@@ -1685,16 +1725,17 @@ that column is read was not checked here.
   now *the calls since the newest turn opened*. It still stops at the first qualifying call, so it is
   long only when the main agent has run no command of its own in the whole turn while helpers ran
   many — the worst case § 5.2 already states (*the calls of one turn's helpers*), no longer reset by
-  each helper report — a main agent that only dispatches helpers is the route. Not measured here;
-  [§ 16.7](#167-tests-the-builder-writes-first) has the build time one such read. T51 holds the
+  each helper report — a main agent that only dispatches helpers is the route. Measured in
+  the build on a private MariaDB 11.8.6, over a turn of 5,000 helper calls and no main-agent command: 5,000 index
+  entries and 6.5 ms a read (median of 21, 6.4 to 6.9), against 0.6 ms on the same seat just after a turn opens. T51 holds the
   plan; a sweeper pass that overruns its 15 seconds is the observable.
 - **Stale after an interrupt**, by decision ([§ 16.5](#165-the-silent-esc--decided-the-step-is-kept-and-nothing-new-is-sent)).
 - **A prompt that opens a turn while a `turn.end` for the previous one is still in the seat's spool.**
   The spool is delivered in append order, so the `turn.end` arrives first; the exception is the
-  out-of-order composition of [§ 16.4](#164-rebuild-equals-fold-and-out-of-order-arrival), inherited.
+  out-of-order composition of [§ 16.4](#164-rebuild-equals-fold-and-out-of-order-arrival), accepted there.
 - **A `Stop` hook that continues the turn.** Still not established (§ 5.2). If the continuation fires
   `UserPromptSubmit` after the `turn.end`, that prompt opens a turn and clears the step, as today.
-- **Not defended:** the deploy window of § 16.4; row 14 of § 16.4's table; a session in the
+- **Not defended:** the deploy window of § 16.4; rows 14 and 15 of § 16.4's table; a session in the
   offline-then-ended state that an event other than a prompt or a tool re-opened before the deploy
   ([§ 16.3](#163-every-place-that-clears-or-derives-the-step)); two faults at once.
 
@@ -1738,3 +1779,9 @@ The count of sandbox rows in that state (none, of 11 closed `server_offline`) wa
 2027-01-01. That `sessionStart()` writes no turn column, and that `started_at` and `start_source`
 have no writer outside it, were read from `Projector.php` and from
 `grep -rn "'started_at'\|'start_source'" server/app`, whose only writes are that method's.
+
+**Run in the build, 2027-01-01,** on a private MariaDB 11.8.6: T43 to T57, each seen red on the unchanged code
+or on the plant its row names and then green; rows 1, 2, 3, 5, 6, 9, 11 and 13 of § 16.4's walked sequences
+are in those tests; rows 4, 7, 8, 10 and 12 were driven live and rebuilt by a scratch test and gave the table's
+answers; rows 14 and 15 were walked by reading only; the step
+read of § 16.7; `tools/step-coverage.php --selftest`, and both modes once over the sandbox's events.

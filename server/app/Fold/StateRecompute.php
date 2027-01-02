@@ -493,12 +493,12 @@ class StateRecompute
 
     /**
      * `docs/design/FLEET-STATE.md § 4.11`'s step: the seat's newest `calls` row, by `(opened_at, id)`,
-     * that is the main agent's and not a dispatch, began at or after the seat's newest prompt, and
-     * whose session has not ended since it began. Null when there is none.
+     * that is the main agent's and not a dispatch, began at or after the prompt that opened the seat's
+     * newest turn, and whose session has not ended since it began. Null when there is none.
      *
-     * ⛔ THE NEWEST PROMPT IS READ FIRST AND BOUND AS A VALUE. As a value it is the lower bound of the
-     * `ix_step (seat_ref, opened_at)` range, so the read touches only the calls since that prompt. As a
-     * subquery inside the statement the server does not use it to bound the range: a seat prompted and
+     * ⛔ THE TURN'S OPENING IS READ FIRST AND BOUND AS A VALUE. As a value it is the lower bound of the
+     * `ix_step (seat_ref, opened_at)` range, so the read touches only the calls since that turn opened. As
+     * a subquery inside the statement the server does not use it to bound the range: a seat prompted and
      * not yet running a command would have every call it has walked, on every fold and sweeper pass.
      *
      * A null `agent_scope` is not a helper's call, so the comparison is null-safe. A resume reopens its
@@ -510,16 +510,16 @@ class StateRecompute
      */
     private function stepCall(int $seatRef): ?int
     {
-        $newestPrompt = DB::table('sessions')->where('seat_ref', $seatRef)->max('turn_started_at');
+        $newestTurn = DB::table('sessions')->where('seat_ref', $seatRef)->max('turn_opened_at');
 
-        if ($newestPrompt === null) {
+        if ($newestTurn === null) {
             return null;
         }
 
         return DB::table('calls')
             ->leftJoin('sessions', 'sessions.id', '=', 'calls.session_ref')
             ->where('calls.seat_ref', $seatRef)
-            ->where('calls.opened_at', '>=', $newestPrompt)
+            ->where('calls.opened_at', '>=', $newestTurn)
             ->where('calls.is_dispatch', false)
             ->whereRaw("NOT (calls.agent_scope <=> 'subagent')")
             ->where(fn ($ended) => $ended->whereNull('sessions.ended_at')
