@@ -186,9 +186,9 @@ const MONITOR = (() => {
 /**
  * A lamp — the desk's or the standing one: a round shade on a stem and a round foot.
  *
- * `w`, `h` and `d` are its box. `shade` is the height of its shade's lower rim; the shade is as wide as the box just above
- * that rim and `crown` of it at the top, and open underneath with no inner wall, which a camera near floor level sees through. `foot` and `footH`
- * are the foot's radius and height, `stem` the stem's radius.
+ * `w`, `h` and `d` are its box. `shade` is the height of its shade's lower rim; the shade is as wide as the box at that
+ * rim and `crown` of it at the top. Its underside is closed by a shallow cone rising from the rim to the stem, which a
+ * camera near floor level sees. `foot` and `footH` are the foot's radius and height, `stem` the stem's radius.
  */
 const lamp = ({ w, h, d, shade, crown, foot, footH, stem }) => {
     const [rim, top] = [w / 2, (w / 2) * crown];
@@ -200,7 +200,7 @@ const lamp = ({ w, h, d, shade, crown, foot, footH, stem }) => {
             of('metal', post(foot, footH, 0, 0, 0)),
             of('metal', post(stem, shade + drop / 2 - footH, 0, footH, 0)),
             // a lathe a surface, so each rim between two is a crease and carries a line: one profile is shaded round as one
-            ...[[0, h], [top, h - drop * 0.06], [rim, shade + drop * 0.1], [rim * 0.9, shade]]
+            ...[[0, h], [top, h - drop * 0.06], [rim, shade], [0, shade + drop * 0.3]]
                 .flatMap((to, i, profile) => (i === 0 ? [] : [of('lamp', part('lathe', { points: [profile[i - 1], to] }, [0, 0, 0]))])),
         ]),
     });

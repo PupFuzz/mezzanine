@@ -18,6 +18,9 @@
 //   furniture's own code, has no vertex outside the box it declares, no more triangles than its kind's cap (`CAPS`), at
 //   most three materials, and no joint of an `extrude`'s outline that turns as much as the edge rule's crease angle
 //   (`LOOK.edge.crease`), which would be inked as an upright line;
+// - every `BUILT` model is a closed surface: each edge of its triangles is met from both sides, but where a part's open
+//   end stands within the box of a closed part (a chair arm's ends, in its pads) — a face is drawn from its front alone,
+//   so an open one is seen through from behind;
 // - a non-empty `PIECE3D` has the house theme exporting `piece3d`, which draws every kind it lists (a part list, each
 //   part coloured);
 // - every `DRESSED` kind is a `FILES` kind, and every theme of the registry exports its own `dressing3d`, which dresses
@@ -51,6 +54,8 @@ const load = (...parts) => import(pathToFileURL(join(REPO, ...parts)).href);
 // the furniture's own geometry code imports Three by its bare name, as the page's import map resolves it
 wireThree(join(REPO, 'server', 'public', 'js', 'wire'));
 const { builtModel } = await load('server', 'public', 'js', 'floor3d', 'furniture.js');
+const { partGeometry } = await load('server', 'public', 'js', 'floor3d', 'part-geometry.js');
+const { Box3, Vector3 } = await load('server', 'public', 'js', 'vendor', 'three', 'three.module.js');
 const { LOOK } = await load('server', 'public', 'js', 'floor3d', 'look.js');
 /**
  * The most triangles each built kind may cost (`docs/design/plan-15491-rounder-3d-furniture.md` § 6): its slice's share
@@ -245,6 +250,43 @@ function builtDefects(r) {
     }
 
     return defects;
+}
+
+/** How close two points are to be one, in a model's units. */
+const WELD = 1e-5;
+
+/** The edges of `soups` (each a triangle soup's positions) that as many triangles do not run along one way as the other: a surface's open border, each its two end points. */
+function openEdges(soups) {
+    const edges = new Map();
+
+    for (const soup of soups) {
+        for (let t = 0; t < soup.length; t += 9) {
+            const at = [0, 3, 6].map((v) => [...soup.slice(t + v, t + v + 3)]);
+            const keys = at.map((p) => p.map((v) => Math.round(v / WELD)).join(','));
+
+            // a triangle with two corners at one point (a lathe's, on its axis) draws nothing: its other two edges cancel
+            for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+                const forward = keys[a] < keys[b];
+                const key = (forward ? [keys[a], keys[b]] : [keys[b], keys[a]]).join('|');
+                const edge = edges.get(key) ?? { net: 0, ends: [at[a], at[b]] };
+
+                edge.net += keys[a] === keys[b] ? 0 : forward ? 1 : -1;
+                edges.set(key, edge);
+            }
+        }
+    }
+
+    return [...edges.values()].filter((e) => e.net !== 0).map((e) => e.ends);
+}
+
+function closedDefects(r) {
+    return Object.entries(r.models).flatMap(([kind, { parts }]) => {
+        const soups = parts.map((p) => partGeometry(p).getAttribute('position').array);
+        const closed = soups.filter((s) => openEdges([s]).length === 0).map((s) => new Box3().setFromArray(s));
+        const seen = openEdges(soups).filter((ends) => !closed.some((box) => ends.every((p) => box.containsPoint(new Vector3(...p)))));
+
+        return seen.length === 0 ? [] : [`\`${kind}\` is open along ${seen.length} edges, ${Math.min(...seen.flat().map((p) => p[1])).toFixed(3)} up — it is seen through from that side`];
+    });
 }
 
 function piece3dDefects(r) {
@@ -459,7 +501,7 @@ function monitorBackDefects(r) {
     }).filter((d) => d !== null);
 }
 
-const LEGS = { totality: totalityDefects, files: fileDefects, built: builtDefects, piece3d: piece3dDefects, flag: flagDefects, swim: swimDefects, pet: petDefects, dressing: dressingDefects, paint: paintDefects, monitorBack: monitorBackDefects };
+const LEGS = { totality: totalityDefects, files: fileDefects, built: builtDefects, closed: closedDefects, piece3d: piece3dDefects, flag: flagDefects, swim: swimDefects, pet: petDefects, dressing: dressingDefects, paint: paintDefects, monitorBack: monitorBackDefects };
 
 const shipped = await reading();
 const { standing, parts } = population(shipped);
