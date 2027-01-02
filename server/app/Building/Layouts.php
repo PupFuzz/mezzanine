@@ -365,11 +365,10 @@ final class Layouts
     }
 
     /**
-     * ⭐ A PLACED ROOM THE STORE HOLDS AS RETIRED IS REFUSED AT THE WRITE (
-     * `docs/design/FLEET-STATE.md § 6.11`). Retiring a room removes it from the layout in the same act
-     * (`App\Building\Rooms::retire()`), so no stored layout places one, and this is what keeps that
-     * true against the raw textarea and a restore of a revision written before the retirement. The
-     * READ refuses nothing for it: no load can meet one.
+     * ⭐ A PLACED ROOM THE STORE HOLDS AS RETIRED IS REFUSED AT THE WRITE (`docs/design/FLEET-STATE.md § 6.11`).
+     * Retiring a room removes it from the layout in the same act (`App\Building\Rooms::retire()`), so no stored layout
+     * places one, and this is what keeps that true against the raw textarea and a restore of a revision written before
+     * the retirement. The READ refuses nothing for it: no load can meet one.
      */
     private static function refuseRetiredRooms(BuildingLayout $layout): void
     {

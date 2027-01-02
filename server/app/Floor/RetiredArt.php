@@ -3,11 +3,10 @@
 namespace App\Floor;
 
 /**
- * WHAT A STORED MAP NAMES THAT THE REPOSITORY NO LONGER SHIPS — `docs/design/FLOOR.md § 14` item 36(5), the
- * extension of item 28(1)(iii)'s re-validation listing adopted with card#11046's Appendix B row 22 (§ 10.6
- * item 9). Row 22 retired the bridge kit's tileset and the floor tileset's plank and rug tiles; a room map
- * stored before it may name either, and draws with those tiles missing until its author saves one that does
- * not. The console LISTS such a room — it never refuses it, and the map stays current and on the floor.
+ * WHAT A STORED MAP NAMES THAT THE REPOSITORY DOES NOT SHIP — `docs/design/FLOOR.md § 14` item 36(5), § 10.6 item 9. A
+ * tileset, or a tile of one, can leave the tree while stored maps still name it; such a map draws with those tiles
+ * missing until its author saves one that does not. The console LISTS such a room — it never refuses it, and the map
+ * stays current and on the floor.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT READS THE STORED DOCUMENT ITSELF, NOT `FloorMap::parse()`'s ANSWER. The parser refuses a map naming a

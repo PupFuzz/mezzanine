@@ -9,35 +9,24 @@ use App\Read\Snapshot;
 use Illuminate\Support\Collection;
 
 /**
- * What the floors module SHOWS: every floor this deploy has, the map it was given, the two
- * disagreements between the two that an operator can only fix here — and, since Appendix B row 14's
- * slice C, every current map that fails a furniture box it was not validated against
- * (`docs/design/FLOOR.md § 14` item 28(1)(iii)), listed and never refused — and, since card#11046's Appendix
- * B row 22 (item 36(5)), every current map naming a tileset or a tile the repository no longer ships
- * (`App\Floor\RetiredArt`), listed and never refused alike.
+ * What the room maps module SHOWS: every room this deploy draws or holds a map for, and what an operator can only fix
+ * here — a map whose room is no longer drawn, a room with too few desks for its seats, a current map that fails a
+ * furniture box it was not validated against (`docs/design/FLOOR.md § 14` item 28(1)(iii)), and a current map naming a
+ * tileset or a tile the repository does not ship (item 36(5), `App\Floor\RetiredArt`). Each is listed, never refused.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THE SEAT SIDE IS `App\Read\Snapshot::seats()` — THE READ THE FLOOR ITSELF USES — AND NOT A
- * SECOND QUERY. `docs/design/FLOOR.md § 4.1` composes the lobby's floor list against
- * `installs[].install_id` in the snapshot, and `App\Read\RetirementFilter` is what decides which
- * seats that is. A hand-written `select … from installs` here would list floors the floor screen
- * does not draw and count seats it does not render, and the first thing the two would disagree
- * about is `docs/design/FLEET-STATE.md § 4.10`'s read filter. The agent module states the
- * same rule for the same reason.
+ * ⛔ THE SEAT SIDE IS `App\Read\Snapshot::seats()` — THE READ THE FLOOR ITSELF USES — AND NOT A SECOND QUERY.
+ * `App\Read\RetirementFilter` decides which seats that is (`docs/design/FLEET-STATE.md § 4.10`). A hand-written
+ * `select … from installs` here would list rooms the floor does not draw and count seats it does not render.
  *
- * ⚠ THE POPULATION IS THE UNION of the installs the snapshot renders, the installs a map has been
- * authored for, and — since card#9267 — the rooms the BUILDING LAYOUT places, so a map whose room
- * is no longer drawn and a room the operator composed onto a floor but which reports nothing are
- * both SURFACED rather than dropped off the page. `card#9071` records the posture for the
- * analogous case — "a pin naming a retired or unknown seat is surfaced as a defect, never silently
- * ignored" — and a list that silently hid such a row would answer "why is my map not showing" with
- * nothing at all. `docs/design/FLOOR.md § 4.6` states the same rule for the floor itself: a room
- * the fleet reports no seat for is drawn and labelled there too, never omitted.
+ * ⚠ THE POPULATION IS THE UNION of the installs the snapshot renders, the installs a map has been authored for and the
+ * rooms the BUILDING LAYOUT places, so a map whose room is no longer drawn, and a room placed on a floor which reports
+ * nothing, are both SURFACED: a list that hid such a row would answer "why is my map not showing" with nothing at all.
+ * `docs/design/FLOOR.md § 4.6` states the same rule for the floor itself.
  *
- * ⚠ A ROW IS A ROOM, NOT A FLOOR — card#9267's ruling: a room is an install, and a floor is an
- * operator-composed set of rooms (`docs/design/FLOOR.md § 3.1`, `§ 4.6`). The module is still
- * called `floors` because its routes, its table and the operator's bookmark are; what it authors
- * is one map per ROOM, and the `floor` column below is where that room sits.
+ * ⚠ A ROW IS A ROOM, NOT A FLOOR: a room is an install, and a floor is an operator-composed set of rooms (§ 3.1, § 4.6).
+ * The module is called `floors` in its routes and its table; what it authors is one map per ROOM, and the `floor`
+ * column below is where that room sits.
  */
 final class FloorInventory
 {
@@ -57,10 +46,8 @@ final class FloorInventory
         $floors = Floors::all();
         $validatedAgainst = Floors::validatedAgainst();
 
-        // ⭐ § 14 item 28(1)(iii) — THE RE-VALIDATION LISTING. Read once per page, from the one
-        // file that declares the box; a room whose current revision was validated against a box
-        // with a different signature (or against none: every revision stored before the console
-        // recorded one) is re-validated here against THIS box.
+        // ⭐ § 14 item 28(1)(iii) — THE RE-VALIDATION LISTING. A room whose current revision was validated against a
+        // box with a different signature, or records none, is re-validated below against THIS box.
         $box = app(FurnitureBox::class);
 
         // ⛔ ONE DERIVATION OF WHERE A ROOM SITS, AND IT IS THE COMPOSER'S. Reading the layout
@@ -124,7 +111,7 @@ final class FloorInventory
             $rows[] = [
                 'install_id' => (string) $installId,
                 // The composer puts every rendered, placed or live authored room on a floor — the Unassigned floor
-                // when the layout places it nowhere (card#13117). null is a RETIRED room's map: kept as a record,
+                // when the layout places it nowhere. null is a RETIRED room's map: kept as a record,
                 // and drawn nowhere — or every room's, when the layout cannot be read.
                 'floor' => $placement[(string) $installId]['floor'] ?? null,
                 'form' => $placement[(string) $installId]['form'] ?? null,
@@ -139,12 +126,11 @@ final class FloorInventory
                 // Each item-28(1) refusal the current map earns against today's box, when it was
                 // not validated against this box at its write; empty for a map that passes.
                 'fails_the_box' => $failsTheBox,
-                // § 14 item 36(5): what the current map names that the repository no longer ships — read out
+                // § 14 item 36(5): what the current map names that the repository does not ship — read out
                 // of the stored document, because the parser refuses such a map at a write.
                 'retired_art' => $floor === null ? [] : RetiredArt::of($floor->map),
-                // § 3.2's overflow: "If the floor's seat count exceeds `S`… the floor shows a
-                // persistent notice reading *floor map is short N desks*". Shown here too,
-                // because here is where the map can actually be made longer.
+                // § 3.2's overflow, which the floor shows as *floor map is short N desks*: shown here too, because
+                // here is where the map can be made longer.
                 'short_by' => $slots === null ? 0 : max(0, $count - $slots),
                 'updated_at' => $floor?->updated_at,
                 'updated_by' => $floor?->updated_by,
@@ -155,11 +141,10 @@ final class FloorInventory
     }
 
     /**
-     * The install ids a map may be authored for: the floors this deploy actually renders.
+     * The install ids a map may be authored for: the rooms this deploy renders.
      *
-     * ⛔ THIS IS ALSO THE WRITE-SIDE GUARD, and it is deliberately the same list the form offers
-     * rather than a second rule beside it. A `<select>` is a read-time constraint and the console
-     * takes POSTs; the refusal has to be at the write or it is not a refusal.
+     * ⛔ THIS IS ALSO THE WRITE-SIDE GUARD, and it is deliberately the same list the form offers rather than a second
+     * rule beside it: a `<select>` constrains a browser, and the console takes POSTs.
      *
      * @return list<string>
      */
@@ -176,9 +161,8 @@ final class FloorInventory
 
     /**
      * The rendered seats that are in a ROOM. ⛔ The snapshot groups the seats in no room under the virtual
-     * install `unassigned` (card#13117, plan-13117-seat-identity.md § 4.4), which is not a room: no map
-     * may be authored for it and no console row offers it as one, so its seats are left out here — the
-     * one population both the rows and the write-side guard above read.
+     * install `unassigned`, which is not a room: no map may be authored for it and no console row offers it as one,
+     * so its seats are left out here — the one population both the rows and the write-side guard above read.
      */
     private static function roomSeats(): Collection
     {

@@ -5,19 +5,15 @@ namespace App\Floor;
 use App\Building\Footprint;
 
 /**
- * ⭐ `docs/design/FLOOR.md § 14` item 28(1), operator-ruled 2026-09-25 (card#7341 comment 6488),
- * built by Appendix B row 14's slice C: what § 10.3's `desks` row refuses about a map's slots
- * against **the furniture box** — (i) two objects whose half-open rects intersect, naming both, and
- * (ii) an object smaller than § 12's box at the cap.
+ * ⭐ `docs/design/FLOOR.md § 14` item 28(1): what § 10.3's `desks` row refuses about a map's slots against **the
+ * furniture box** — (i) two objects whose half-open rects intersect, naming both, and (ii) an object smaller than
+ * § 12's box at the cap.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ A WRITE-TIME RULE, AND DELIBERATELY NOT `FloorMap::parse()`'s. The parser is also every
- * READER's — the room map endpoint, the console's inventory, `S` for the revisions list, and the
- * deploy's refusal of a current document the readers refuse (card#9322's migration,
- * `server/database/migrations/2026_09_14_000000_refuse_a_current_authored_document_the_readers_refuse.php`,
- * run by `bin/deploy.sh`'s `migrate --force` until it is recorded). Put there, a box that grew
- * would make every room saved against the old one unreadable at once, blanking it: the refusal
- * *after the fact* item 28(1)(iii) rules out, because it would blank a room for a document the console
+ * ⛔ A WRITE-TIME RULE, AND DELIBERATELY NOT `FloorMap::parse()`'s. The parser is also every READER's — the room map
+ * endpoint, the console's inventory, `S` for the revisions list, and the deploy's refusal of a current document the
+ * readers refuse (`2026_09_14_000000_refuse_a_current_authored_document_the_readers_refuse.php`). Put there, a box
+ * that grew would make every room saved against the old one unreadable at once, blanking it for a document the console
  * accepted (§ 9 F16's *Never*). So the SAME judgement is applied two ways:
  *
  *   - at a save AND at a restore (`App\Floor\Floors`), `refuse()` — the document does not become
@@ -79,9 +75,8 @@ final class DeskSlots
     }
 
     /**
-     * § 14 item 28(1)(i): every desk is drawn inside its own slot (`docs/design/FLOOR.md § 10.3`,
-     * Appendix B row 14), so two slots may share an edge and never a pixel. The on-screen wording
-     * carries no design-doc citation — operator ruling 2026-09-25, card#7341 comment 6585.
+     * § 14 item 28(1)(i): every desk is drawn inside its own slot, so two slots may share an edge and never a pixel.
+     * This refusal and `undersized()`'s are on-screen wording, so neither cites a design document.
      *
      * @param  array{name: string, x: float, y: float, w: float, h: float}  $a
      * @param  array{name: string, x: float, y: float, w: float, h: float}  $b
@@ -101,9 +96,7 @@ final class DeskSlots
     }
 
     /**
-     * § 14 item 28(1)(ii): the furniture box is `docs/design/FLOOR.md § 12`'s (Appendix B row 14).
-     * The on-screen wording carries no design-doc citation — operator ruling 2026-09-25, card#7341
-     * comment 6585.
+     * § 14 item 28(1)(ii): the furniture box is `docs/design/FLOOR.md § 12`'s.
      *
      * @param  array{name: string, x: float, y: float, w: float, h: float}  $desk
      */
