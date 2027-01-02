@@ -2,9 +2,9 @@
     The console SHELL. Every console page extends this, and this extends `layouts.app`, so the
     status/error rendering and the page chrome are stated once for the whole application.
 
-    The nav is the landing page, *Overview*, then the modules, generated from `App\Admin\ConsoleModules` rather than written out below: the next
-    module (`card#9085`'s floors) is then an entry in that list rather than an edit here, in the
-    landing page, and in whatever else happened to carry a link.
+    The nav is the landing page, *Overview*, then the modules, generated from `App\Admin\ConsoleModules` rather than written out below, so a
+    new module is an entry in that list rather than an edit here, in the landing page, and in whatever else
+    carries a link.
 --}}
 @extends('layouts.app')
 

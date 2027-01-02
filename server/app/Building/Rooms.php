@@ -7,21 +7,20 @@ use App\Read\RetirementFilter;
 use App\Read\SeatIdentity;
 use App\Support\Anchored;
 use App\Support\Slug;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The console's **rooms** — `docs/design/FLEET-STATE.md § 6.4`'s `installs` rows, which ARE the rooms (card#9267),
- * created, named and retired here since card#13117 (plan-13117-seat-identity.md § 4.1–§ 4.2). The only writer of
- * `installs` rows besides the migrations, and of their `display_name` and `retired_at`.
+ * The console's **rooms** — `docs/design/FLEET-STATE.md § 6.4`'s `installs` rows, which ARE the rooms: created,
+ * named and retired here. The only writer of `installs` rows besides the migrations, and of their `display_name`
+ * and `retired_at`.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ A ROOM'S KEY IS TYPED ONCE AND NEVER CHANGES; ITS NAME IS WHAT A RENAME MOVES. The key is the `subject` of the
  * room's map revisions and the `floors.install_id` of its current map, so a key that followed the name would
  * orphan the map's history. `unassigned` is reserved: it is the snapshot's group of the seats in no room
- * (`SeatIdentity::UNASSIGNED`), never a room — and an inert legacy row of that key may exist on a store migrated
- * back and forth across card#13117's first slice, which is why every act here refuses the key by name rather
- * than finding that row.
+ * (`SeatIdentity::UNASSIGNED`), never a room — and a store that has been migrated back and forth can hold an inert
+ * row of that key, which is why every act here refuses the key by name rather than finding that row.
  *
  * ⛔ EVERY ACT THAT TOUCHES THE LAYOUT DOES SO THROUGH `Layouts::amend()`, inside `Layouts::serialise()`'s lock,
  * so a placement or a removal is decided against the document the write replaces, never the one the form was
@@ -107,12 +106,8 @@ final class Rooms
                     'display_name' => $name,
                     'created_at' => Clock::sql(now()),
                 ]);
-            } catch (QueryException $e) {
+            } catch (UniqueConstraintViolationException) {
                 // `uq_install` is the authority, with no read ahead of it.
-                if (($e->errorInfo[1] ?? null) !== 1062) {
-                    throw $e;
-                }
-
                 throw new RoomRefused(sprintf(
                     'A room keyed %s already exists, live or retired. A room key is never reused: its map history '
                     .'is kept under it. Choose another key; nothing was created.',

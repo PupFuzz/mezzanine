@@ -64,14 +64,14 @@ class TwoFactorIssuerTest extends TestCase
     /** ⛔ THE OPERATOR'S REQUEST: the sandbox's entry is named after the sandbox's host. */
     public function test_the_issuer_is_the_first_label_of_the_site_hostname(): void
     {
-        config(['app.url' => 'https://sandboxmezzanine.neeba.com']);
+        config(['app.url' => 'https://sandbox-mezzanine.example.com']);
 
-        $this->assertIssuer('sandboxmezzanine');
+        $this->assertIssuer('sandbox-mezzanine');
     }
 
     public function test_an_explicit_issuer_setting_wins_over_the_hostname(): void
     {
-        config(['app.url' => 'https://sandboxmezzanine.neeba.com', 'fortify.two_factor_issuer' => 'Mezzanine Sandbox']);
+        config(['app.url' => 'https://sandbox-mezzanine.example.com', 'fortify.two_factor_issuer' => 'Mezzanine Sandbox']);
 
         $this->assertIssuer('Mezzanine Sandbox');
     }
@@ -83,7 +83,7 @@ class TwoFactorIssuerTest extends TestCase
 
         try {
             $this->refreshApplication();
-            config(['app.url' => 'https://sandboxmezzanine.neeba.com', 'app.name' => self::APP_NAME_SENTINEL]);
+            config(['app.url' => 'https://sandbox-mezzanine.example.com', 'app.name' => self::APP_NAME_SENTINEL]);
 
             $this->assertIssuer('From Env');
         } finally {
@@ -97,16 +97,16 @@ class TwoFactorIssuerTest extends TestCase
     public static function fallbacks(): array
     {
         return [
-            'a host is case-insensitive, so it is lowercased' => [null, 'https://SandboxMezzanine.Neeba.COM', 'sandboxmezzanine'],
-            'a port does not reach the issuer' => [null, 'https://sandboxmezzanine.neeba.com:8443/sub', 'sandboxmezzanine'],
+            'a host is case-insensitive, so it is lowercased' => [null, 'https://Sandbox-Mezzanine.Example.COM', 'sandbox-mezzanine'],
+            'a port does not reach the issuer' => [null, 'https://sandbox-mezzanine.example.com:8443/sub', 'sandbox-mezzanine'],
             'a single-label host is its own first label' => [null, 'http://localhost:8000', 'localhost'],
             'an IPv4 address is kept whole — its first octet names nothing' => [null, 'http://192.168.1.20:8000', '192.168.1.20'],
             'an IPv6 address falls back to app.name — its colons are the label separator' => [null, 'http://[::1]:8000', self::APP_NAME_SENTINEL],
             'an empty APP_URL falls back to app.name' => [null, '', self::APP_NAME_SENTINEL],
             'an unparseable APP_URL falls back to app.name' => [null, 'not a url', self::APP_NAME_SENTINEL],
-            'a host with an empty first label falls back to app.name' => [null, 'https://.neeba.com', self::APP_NAME_SENTINEL],
-            'a colon in the override is removed' => ['Acme: Prod', 'https://sandboxmezzanine.neeba.com', 'Acme Prod'],
-            'a blank override is no override' => ['  ', 'https://sandboxmezzanine.neeba.com', 'sandboxmezzanine'],
+            'a host with an empty first label falls back to app.name' => [null, 'https://.example.com', self::APP_NAME_SENTINEL],
+            'a colon in the override is removed' => ['Acme: Prod', 'https://sandbox-mezzanine.example.com', 'Acme Prod'],
+            'a blank override is no override' => ['  ', 'https://sandbox-mezzanine.example.com', 'sandbox-mezzanine'],
         ];
     }
 

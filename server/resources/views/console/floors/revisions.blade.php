@@ -67,7 +67,7 @@
                                 @endif
                             </td>
                             <td>
-                                {{-- card#11144: the one desk the map reserves for a role, named by its
+                                {{-- The one desk the map reserves for a role, named by its
                                      Tiled id, or `none` — read by the same parse as `S`. --}}
                                 @if ($revision['removal'])
                                     —
@@ -98,20 +98,7 @@
             </table>
         </x-table-box>
 
-        @if (count($revisions) > 1)
-            <h2>Compare two revisions</h2>
-            <form method="GET" action="{{ route('admin.floors.diff', $installId) }}">
-                <label for="from">From revision</label>
-                <input id="from" name="from" type="number" min="1" required
-                       value="{{ $revisions[count($revisions) - 1]['revision'] }}">
-
-                <label for="to">To revision</label>
-                <input id="to" name="to" type="number" min="1" required
-                       value="{{ $revisions[0]['revision'] }}">
-
-                <button type="submit">Show the diff</button>
-            </form>
-        @endif
+        @include('console.partials.compare-revisions', ['action' => route('admin.floors.diff', $installId), 'revisions' => $revisions])
     @endif
 
     <p>
@@ -121,7 +108,7 @@
     </p>
 
     {{-- The floor's renderer is docs/design/FLOOR.md Appendix B rows 7 and 14; the on-screen text
-         carries no design-doc citation (operator ruling 2026-09-25, card#7341 comment 6585). --}}
+         carries no design-doc citation. --}}
     <p>
         ⚠ There is <strong>no preview</strong> yet: the floor's own renderer is built and this
         console does not draw with it yet. Until it does, a restore from this page is the only

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * ⭐ THE APPEND-ONLY REVISION LOG for everything the console authors —
- * `docs/design/FLEET-STATE.md § 6.11`'s `authored_revisions`, card#9208's reversal.
+ * `docs/design/FLEET-STATE.md § 6.11`'s `authored_revisions`.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ APPEND-ONLY IS THE WHOLE MECHANISM, AND NOTHING HERE UPDATES OR DELETES A ROW. § 6.11 gives

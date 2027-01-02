@@ -5,8 +5,8 @@ namespace App\Building;
 use App\Read\SeatIdentity;
 
 /**
- * A floor's web address — the slug of its name (`docs/design/FLOOR.md § 4.6`, card#13117 — the operator's ruling of
- * 2026-11-10: *a floor's web address is its name*). One function, and its fixed points are the addresses:
+ * A floor's web address — the slug of its name (`docs/design/FLOOR.md § 4.6`). One function, and its fixed points
+ * are the addresses:
  *
  *     NFKD, every combining mark (\p{Mn}) dropped  →  A–Z lowered to a–z  →  every maximal run outside [a-z0-9]
  *     becomes one "-"  →  a leading and a trailing "-" stripped
@@ -26,6 +26,9 @@ use App\Read\SeatIdentity;
  */
 final class FloorSlug
 {
+    /** The one address no floor may be named into or keep as an alias: the Unassigned floor's. */
+    public const RESERVED = SeatIdentity::UNASSIGNED;
+
     /** The slug of `$name`; `''` when the name has no letter or digit a–z 0–9 once accents are folded. */
     public static function of(string $name): string
     {
@@ -46,7 +49,4 @@ final class FloorSlug
     {
         return $text !== '' && self::of($text) === $text;
     }
-
-    /** The one address no floor may be named into or keep as an alias: the Unassigned floor's (§ 4.4 of the plan). */
-    public const RESERVED = SeatIdentity::UNASSIGNED;
 }

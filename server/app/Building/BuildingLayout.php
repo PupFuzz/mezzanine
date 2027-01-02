@@ -7,33 +7,26 @@ use App\Floor\InvalidFloorMap;
 use App\Read\SeatIdentity;
 
 /**
- * The building layout as authored — `docs/design/FLOOR.md § 4.6`, card#9267's operator ruling:
- * **a room is an install; a floor is an operator-composed set of rooms** — and, since card#9292,
- * the floor **plan**: each room's `origin` and the floor's `hallway`.
+ * The building layout as authored — `docs/design/FLOOR.md § 4.6`: **a room is an install; a floor is an
+ * operator-composed set of rooms** — and the floor **plan**: each room's `origin` and the floor's `hallway`.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THIS CLASS TAKES A DECODED DOCUMENT, NEVER A PATH, AND THAT IS THE WHOLE OF WHAT MADE THE
- * STORE SWAPPABLE. § 4.6: "The SHAPE is the contract; the store is the caller's." That promise
- * was made for card#9071's console and card#9208's reversal is what called it in: the document
- * moved from `config/building.php` into the `building_layout` table (`App\Building\Layouts`,
- * `docs/design/FLEET-STATE.md § 6.11`) and **not one rule below changed to follow it**. The store
- * is a new CALLER, never a new reader.
+ * ⛔ THIS CLASS TAKES A DECODED DOCUMENT, NEVER A PATH OR A ROW. § 4.6: "The SHAPE is the contract; the
+ * store is the caller's." The store is `App\Building\Layouts`.
  *
- * ⭐ A FLOOR IS NAMED, AND ITS KEY IS THE SLUG OF ITS NAME — card#13117 (the operator's ruling of 2026-11-10, *a
- * floor's web address is its name*), REVERSING card#9273's *a label is never a key* and card#9267's key derived from
- * the least room. A floor's entry carries a required `name`, stored byte for byte, and its key — the `{floor}` of
- * § 4.4's route and the sort of § 4.1 — is `FloorSlug::of(name)`. Its optional `aliases` are the slugs it answered
- * to before a rename, so an old link redirects in one hop (§ 4.4's precedence: current slug, alias, room key). The
- * member `label` is refused by name: one shape, and the restore cost of a pre-13117 revision is the operator's
- * accepted price (plan-13117-seat-identity.md § 13 Q5).
+ * ⭐ A FLOOR IS NAMED, AND ITS KEY IS THE SLUG OF ITS NAME. A floor's entry carries a required `name`, stored byte
+ * for byte, and its key — the `{floor}` of § 4.4's route and the sort of § 4.1 — is `FloorSlug::of(name)`. Its
+ * optional `aliases` are the slugs it answered to before a rename, so an old link redirects in one hop (§ 4.4's
+ * precedence: current slug, alias, room key). The member `label` is refused by its own name: it is how a revision
+ * written before a floor's address came from its name spells `name`, and a restore can still bring one here.
  *
  * ⛔ AND IT NEVER REPAIRS A BAD LAYOUT. Every rule below throws; none of them drops the offending
  * floor and composes the rest. A building silently missing a floor is § 4.6's *hole renders as
  * nothing is happening* defect arriving through the one door that looks like robustness — and the
- * author is the only person who can fix it, so the refusal has to reach them. Since card#9208 it
- * reaches them TWICE: at the console's save, where the document is refused before it is stored
- * and nothing has changed for anybody; and still per REQUEST on the surfaces that read the store,
- * because a rule tightened after a document was written must not be answered with a repair.
+ * author is the only person who can fix it, so the refusal has to reach them. It reaches them TWICE: at
+ * the console's save, where the document is refused before it is stored and nothing has changed for
+ * anybody; and per REQUEST on the surfaces that read the store, because a rule tightened after a
+ * document was written must not be answered with a repair.
  *
  * ⭐ A NAME IS STORED EXACTLY AS AUTHORED, AND JUDGED BLANK ON WHAT IT RENDERS AS (§ 4.6): `readsAs()` below is
  * what a browser's `white-space: normal` makes of it, so a name of one NO-BREAK SPACE is the blank it draws as.
@@ -41,7 +34,7 @@ use App\Read\SeatIdentity;
  * asked of the slug. Nothing is normalised on the way IN: what `GET /api/building` delivers is the operator's own
  * string.
  *
- * ⭐ THE PLAN IS POSITION AND NOTHING ELSE (card#9292, § 4.6 rule 1). A room's `origin` says where
+ * ⭐ THE PLAN IS POSITION AND NOTHING ELSE (§ 4.6 rule 1). A room's `origin` says where
  * its top-left corner goes; the room's SIZE is its map's grid (`App\Floor\FloorMap`) and is never
  * authored here, "so an extent in two homes is unrepresentable rather than checked". The one plan
  * refusal this class does NOT make is the overlap, and the reason is that same rule: two
@@ -64,16 +57,15 @@ final class BuildingLayout
     public const FORMS = ['open', 'office'];
 
     /**
-     * The form a room is drawn in when nobody chose one: a room on the Unassigned floor (§ 4.4 of
-     * plan-13117-seat-identity.md), and a room the console places — "because subdividing a room is an operator act
-     * and no operator acted on this one".
+     * The form a room is drawn in when nobody chose one: a room on the Unassigned floor, and a room the console
+     * places — "because subdividing a room is an operator act and no operator acted on this one".
      */
     public const DEFAULT_FORM = 'open';
 
     /** § 4.6's floor record. A member outside this set is refused BY NAME, never read past. */
     private const FLOOR_MEMBERS = ['name', 'aliases', 'rooms', 'theme', 'hallway'];
 
-    /** § 4.6's room record (card#9292). `form` is required; `origin` is the plan's whole say. */
+    /** § 4.6's room record. `form` is required; `origin` is the plan's whole say. */
     private const ROOM_MEMBERS = ['form', 'origin'];
 
     /**
@@ -139,15 +131,12 @@ final class BuildingLayout
             ));
         }
 
-        // ⛔ DECODED IN OBJECT MODE, AND THAT IS THE WHOLE OF card#9322. `json_decode(…, true)`
-        // decodes `{}` and `[]` to the same PHP value, and this document has a member where the two
-        // spellings must END DIFFERENTLY: `"floors": []` is § 4.6's empty building and
-        // `"floors": {}` is a typo, which that decode accepted as the building it could not be told
-        // apart from. Read this way a JSON object is a `stdClass` and a JSON array is a PHP list
-        // everywhere in the tree, so every member below is asked its question of what the author
-        // wrote — and a `hallway` is served with every `{}` it was authored with (card#9322 comment
-        // 5265). It is the decode card#9295 gave the ingest, for the same reason; no predicate
-        // written after an associative decode could recover the distinction it had destroyed.
+        // ⛔ DECODED IN OBJECT MODE. `json_decode(…, true)` decodes `{}` and `[]` to the same PHP value, and
+        // this document has a member where the two spellings must END DIFFERENTLY: `"floors": []` is § 4.6's
+        // empty building and `"floors": {}` is a typo. Read this way a JSON object is a `stdClass` and a JSON
+        // array is a PHP list everywhere in the tree, so every member below is asked its question of what the
+        // author wrote — and a `hallway` is served with every `{}` it was authored with. No predicate written
+        // after an associative decode could recover the distinction.
         try {
             $decoded = json_decode($document, false, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException $e) {
@@ -159,9 +148,8 @@ final class BuildingLayout
             );
         }
 
-        // card#9295's defect shape is unrepresentable here: `{}` is a `stdClass`, so it reaches the
-        // `floors` refusal in `parse()`, which names the member the author has to add, and never a
-        // false *not a JSON object (No error)*.
+        // `{}` is a `stdClass`, so it reaches the `floors` refusal in `parse()`, which names the member the
+        // author has to add.
         if (! $decoded instanceof \stdClass) {
             throw new InvalidBuildingLayout(sprintf(
                 'This is %s, and a layout is a JSON object with a `floors` list in it: '
@@ -175,24 +163,91 @@ final class BuildingLayout
     }
 
     /**
-     * @param  \stdClass  $document  the layout, decoded in OBJECT mode as `fromJson()` decodes it —
-     *                               see the class header
+     * @param  \stdClass  $document  the layout, decoded in OBJECT mode as `fromJson()` decodes it
      *
      * @throws InvalidBuildingLayout naming the floor, the room and the rule
      */
     public static function parse(\stdClass $document): self
     {
-        // ⛔ AN ABSENT `floors` IS REFUSED HERE, WHERE EVERY CALLER REACHES IT — the console's
-        // text intake, the store's per-request read, and the migration's seed. It was `fromJson()`'s
-        // own check until the store's read showed the hole: a row holding `{}` decodes to a
-        // document with no `floors` key, and a reader that defaulted it to `[]` would draw
-        // *today's building* on a store nobody authored that.
-        //
-        // ⚠ And the value is read with `property_exists` rather than `??`, because the difference
-        // is a document that says `"floors": null`: coalesced away, that reads as the EMPTY
-        // building — a deliberate authoring choice this reader would be inventing on the author's
-        // behalf. It is NOT the `theme => null` case: there, absent is legal and null is how a
-        // JSON column spells it; here, absent is itself a refusal.
+        $parsed = [];
+        $floorByRoom = [];
+
+        foreach (self::entries($document) as $position => $entry) {
+            self::refuseUnknownFloorMembers($entry, $position);
+
+            $records = self::roomRecords($entry, $position);
+            $name = self::name($entry, $position);
+            $floorKey = FloorSlug::of($name);
+            $aliases = self::aliases($entry, $position, $floorKey);
+            $theme = self::theme($entry, $position);
+            $rooms = self::rooms($records, $position, $floorKey, $floorByRoom);
+            $planned = self::planned($rooms, $position);
+
+            // ⛔ TWO FLOORS MAY NOT SHARE AN ADDRESS (§ 4.6): one slug cannot name two floors, and the reader does
+            // not pick. Two names that read alike always slug alike, so this is also the refusal of two plates
+            // reading the same. Named by both floors' names and the slug, since neither entry is wrong alone.
+            if (isset($parsed[$floorKey])) {
+                throw new InvalidBuildingLayout(sprintf(
+                    'Floors `%s` and `%s` (#%d) would both be at the address `/floor/%s`. A floor\'s web address is the '
+                    .'slug of its name and names one floor, so the layout is refused rather than one of them picked: '
+                    .'rename one (docs/design/FLOOR.md § 4.6).',
+                    $parsed[$floorKey]['name'],
+                    $name,
+                    $position,
+                    $floorKey,
+                ));
+            }
+
+            $floor = ['floor' => $floorKey, 'name' => $name, 'aliases' => $aliases, 'rooms' => array_values($rooms)];
+
+            // § 4.6's `theme` is carried only where the entry names one, as `origin` and `hallway` are. Whether the
+            // build SHIPS the name is the write's to refuse (`App\Building\Layouts`), never this reader's: a layout
+            // stored before a theme left the tree must still read, and the floor draws it in the house theme under
+            // § 9 F23.
+            if ($theme !== null) {
+                $floor['theme'] = $theme;
+            }
+
+            $hallway = self::hallway($entry, $position, $floorKey, $planned);
+
+            if ($hallway !== null) {
+                $floor['hallway'] = $hallway;
+            }
+
+            $parsed[$floorKey] = $floor;
+            $floorByRoom += array_fill_keys(array_keys($rooms), $floorKey);
+        }
+
+        ksort($parsed, SORT_STRING);
+
+        self::refuseAliasesThatNameAFloor($parsed);
+
+        return new self(array_values($parsed), $floorByRoom);
+    }
+
+    /** The floor this room was placed on, or `null` when the layout does not place it. */
+    public function floorOf(string $installId): ?string
+    {
+        return $this->floorByRoom[$installId] ?? null;
+    }
+
+    /**
+     * The document's `floors` list, each entry an object.
+     *
+     * ⛔ AN ABSENT `floors` IS REFUSED HERE, WHERE EVERY CALLER REACHES IT — the console's text intake and the
+     * store's per-request read. A reader that defaulted it to `[]` would draw the empty building on a row holding
+     * `{}`, which nobody authored.
+     *
+     * ⚠ And the value is read with `property_exists` rather than `??`, because the difference is a document that
+     * says `"floors": null`: coalesced away, that reads as the EMPTY building — a deliberate authoring choice this
+     * reader would be inventing on the author's behalf. It is NOT the `theme => null` case: there, absent is legal
+     * and null is how a JSON column spells it; here, absent is itself a refusal.
+     *
+     * @return \Generator<int, \stdClass> by position in the list; an entry is judged as it is reached, so the first
+     *                                    fault in document order is the one the author is told of
+     */
+    private static function entries(\stdClass $document): \Generator
+    {
         if (! property_exists($document, 'floors')) {
             throw new InvalidBuildingLayout(
                 'This document declares no `floors` key. An EMPTY `floors` list is a legal layout '
@@ -204,9 +259,9 @@ final class BuildingLayout
 
         $floors = $document->floors;
 
-        // ⛔ `floors` IS A LIST, and a JSON object in its place is refused by name — empty or keyed
-        // (card#9322). `"floors": []` is § 4.6's legal empty building, so `"floors": {}` must not
-        // be read as it: the sentence says which spelling is the empty building.
+        // ⛔ `floors` IS A LIST, and a JSON object in its place is refused by name — empty or keyed.
+        // `"floors": []` is § 4.6's legal empty building, so `"floors": {}` must not be read as it: the
+        // sentence says which spelling is the empty building.
         if ($floors instanceof \stdClass) {
             throw new InvalidBuildingLayout(
                 '`floors` is a JSON object and is not a LIST of floors. docs/design/FLOOR.md § 4.6: '
@@ -224,9 +279,6 @@ final class BuildingLayout
             );
         }
 
-        $parsed = [];
-        $floorByRoom = [];
-
         foreach ($floors as $position => $entry) {
             if (! $entry instanceof \stdClass) {
                 throw new InvalidBuildingLayout(sprintf(
@@ -237,187 +289,151 @@ final class BuildingLayout
                 ));
             }
 
-            // ⭐ `label` IS REFUSED BY ITS OWN NAME (card#13117): it is the member `name` replaced, and a document
-            // carrying it is a pre-13117 revision or a hand copy of one — the author is told the one edit that
-            // makes it current rather than a list of members.
-            if (property_exists($entry, 'label')) {
+            yield $position => $entry;
+        }
+    }
+
+    /**
+     * § 4.6: "A member of the record the reader does not know is refused BY NAME … the member an author reaches for
+     * is an id." Read past, a room written directly into the entry would be quietly dropped and the floor would draw
+     * nothing. `label` is refused first and in its own words, so the author is told the one edit that makes the
+     * document current rather than a list of members.
+     */
+    private static function refuseUnknownFloorMembers(\stdClass $entry, int $position): void
+    {
+        if (property_exists($entry, 'label')) {
+            throw new InvalidBuildingLayout(sprintf(
+                'Floor #%d declares `label`: since card#13117 the member is `name`, which every floor carries and '
+                .'whose slug is the floor\'s web address (docs/design/FLOOR.md § 4.6). Rename the member, and give an '
+                .'entry that had no label the name it read as: its old key.',
+                $position,
+            ));
+        }
+
+        $unknown = self::unknownMembers($entry, self::FLOOR_MEMBERS);
+
+        if ($unknown !== []) {
+            throw new InvalidBuildingLayout(sprintf(
+                'Floor #%d declares the member%s %s, which a floor record does not carry: an '
+                ."entry is ['name' => …, 'rooms' => [install => ['form' => …], …]], optionally with "
+                ."'aliases', 'theme' and, on a planned floor, 'hallway'. "
+                .'A floor\'s key is the slug of its `name` (docs/design/FLOOR.md § 4.6), so a second '
+                .'key is refused rather than read past.',
+                $position,
+                count($unknown) === 1 ? '' : 's',
+                self::nameList($unknown),
+            ));
+        }
+    }
+
+    /** § 4.6's required `rooms`: a non-empty MAPPING of each room's `install_id` to its record. */
+    private static function roomRecords(\stdClass $entry, int $position): \stdClass
+    {
+        if (! property_exists($entry, 'rooms')) {
+            throw new InvalidBuildingLayout(sprintf(
+                'Floor #%d declares no `rooms`. A floor IS its rooms (docs/design/FLOOR.md '
+                .'§ 4.6), so the member is the floor itself and not an optional part of one.',
+                $position,
+            ));
+        }
+
+        $rooms = $entry->rooms;
+
+        // ⚠ A non-empty LIST has no installs in it, only positions. An EMPTY one, spelled either way, is the floor
+        // that draws nothing, and the refusal after this one says so.
+        if (is_array($rooms) && $rooms !== []) {
+            throw new InvalidBuildingLayout(sprintf(
+                'Floor #%d declares `rooms` as a JSON list. A floor\'s rooms are a mapping of '
+                .'each room\'s `install_id` to its record — `{"sola": {"form": "office"}}` '
+                .'(docs/design/FLOOR.md § 4.6) — so an entry in a list has no install to be.',
+                $position,
+            ));
+        }
+
+        if (! $rooms instanceof \stdClass || get_object_vars($rooms) === []) {
+            throw new InvalidBuildingLayout(sprintf(
+                'Floor #%d declares no rooms. A floor is a composed set of rooms '
+                .'(docs/design/FLOOR.md § 4.6) and an empty one is a floor that draws nothing.',
+                $position,
+            ));
+        }
+
+        return $rooms;
+    }
+
+    /**
+     * One floor's rooms, each record read, by `install_id` ascending.
+     *
+     * @param  array<array-key, string>  $floorByRoom  the rooms the floors before this one placed
+     * @return array<array-key, array{install: string, form: string, origin?: array{x: int, y: int}}>
+     */
+    private static function rooms(\stdClass $records, int $position, string $floorKey, array $floorByRoom): array
+    {
+        $rooms = [];
+
+        // Iterating an object yields its member names as STRINGS, an all-digit `install_id`
+        // (`^[a-z0-9][a-z0-9-]{1,31}$`) included. As an array key such an id becomes an int, and each read
+        // of one casts it back.
+        foreach ($records as $installId => $record) {
+            // ⛔ `unassigned` IS RESERVED: it is the virtual install the snapshot groups the seats in no room under,
+            // which the console can never create as a room. A layout placing it would draw the roomless seats on an
+            // authored floor as though they had been placed.
+            if ($installId === SeatIdentity::UNASSIGNED) {
                 throw new InvalidBuildingLayout(sprintf(
-                    'Floor #%d declares `label`: since card#13117 the member is `name`, which every floor carries and '
-                    .'whose slug is the floor\'s web address (docs/design/FLOOR.md § 4.6). Rename the member, and give an '
-                    .'entry that had no label the name it read as: its old key.',
+                    'Floor #%d places a room keyed `%s`, which is reserved: it is the group of the seats '
+                    .'the console has placed in no room (card#13117), never a room a layout may place.',
                     $position,
+                    SeatIdentity::UNASSIGNED,
                 ));
             }
 
-            // § 4.6: "A member of the record the reader does not know is refused BY NAME … the
-            // member an author reaches for is an id." It is also where the PRE-LABEL shape
-            // (`['sola' => 'office']`) now lands, and it has to land loudly: read past, those
-            // rooms would be unknown members quietly dropped and the floor would draw nothing.
-            $unknown = array_map(strval(...), array_diff(array_keys(get_object_vars($entry)), self::FLOOR_MEMBERS));
-
-            if ($unknown !== []) {
+            // Only ever ACROSS floors: a room repeated inside one mapping is collapsed by the decode.
+            if (isset($floorByRoom[$installId])) {
                 throw new InvalidBuildingLayout(sprintf(
-                    'Floor #%d declares the member%s %s, which a floor record does not carry: an '
-                    ."entry is ['name' => …, 'rooms' => [install => ['form' => …], …]], optionally with "
-                    ."'aliases', 'theme' and, on a planned floor, 'hallway'. "
-                    .'A floor\'s key is the slug of its `name` (docs/design/FLOOR.md § 4.6), so a second '
-                    .'key is refused rather than read past.',
-                    $position,
-                    count($unknown) === 1 ? '' : 's',
-                    '`'.implode('`, `', $unknown).'`',
-                ));
-            }
-
-            if (! property_exists($entry, 'rooms')) {
-                throw new InvalidBuildingLayout(sprintf(
-                    'Floor #%d declares no `rooms`. A floor IS its rooms (docs/design/FLOOR.md '
-                    .'§ 4.6), so the member is the floor itself and not an optional part of one.',
-                    $position,
-                ));
-            }
-
-            $rooms = $entry->rooms;
-
-            // ⚠ `rooms` is a MAPPING of each room's `install_id` to its record, and a non-empty LIST
-            // is refused by name (card#9322): decoded associatively it arrived keyed `0`, `1`, … and
-            // was placed as rooms named by their positions. An EMPTY one, spelled either way, is the
-            // floor that draws nothing, and the refusal after this one says so.
-            if (is_array($rooms) && $rooms !== []) {
-                throw new InvalidBuildingLayout(sprintf(
-                    'Floor #%d declares `rooms` as a JSON list. A floor\'s rooms are a mapping of '
-                    .'each room\'s `install_id` to its record — `{"sola": {"form": "office"}}` '
-                    .'(docs/design/FLOOR.md § 4.6) — so an entry in a list has no install to be.',
-                    $position,
-                ));
-            }
-
-            if (! $rooms instanceof \stdClass || get_object_vars($rooms) === []) {
-                throw new InvalidBuildingLayout(sprintf(
-                    'Floor #%d declares no rooms. A floor is a composed set of rooms '
-                    .'(docs/design/FLOOR.md § 4.6) and an empty one is a floor that draws nothing.',
-                    $position,
-                ));
-            }
-
-            $name = self::name($entry, $position);
-            $floorKey = FloorSlug::of($name);
-            $aliases = self::aliases($entry, $position, $floorKey);
-            $theme = self::theme($entry, $position);
-
-            $onThisFloor = [];
-
-            foreach ($rooms as $installId => $record) {
-                // Iterating an object yields its member names as STRINGS, an all-digit
-                // `install_id` (`^[a-z0-9][a-z0-9-]{1,31}$`) included. The PHP arrays below are
-                // where such a key becomes an int, and each read of one casts it back.
-                // ⛔ `unassigned` IS RESERVED (card#13117, plan-13117-seat-identity.md § 4.4): it is the
-                // virtual install the snapshot groups the seats in no room under, which the console can
-                // never create as a room, so a layout placing it places a room that cannot exist — and
-                // would draw the roomless seats on an authored floor as though they had been placed.
-                // Refused here, so the write and every load refuse it alike.
-                if ((string) $installId === SeatIdentity::UNASSIGNED) {
-                    throw new InvalidBuildingLayout(sprintf(
-                        'Floor #%d places a room keyed `%s`, which is reserved: it is the group of the seats '
-                        .'the console has placed in no room (card#13117), never a room a layout may place.',
-                        $position,
-                        SeatIdentity::UNASSIGNED,
-                    ));
-                }
-
-                if (isset($floorByRoom[$installId])) {
-                    throw new InvalidBuildingLayout(sprintf(
-                        'Room `%s` is on floor `%s` and again on floor `%s`. A room is in one place '
-                        .'(docs/design/FLOOR.md § 4.6), and two placements are a refusal rather '
-                        .'than a precedence question this reader would have to invent an answer to.',
-                        $installId,
-                        $floorByRoom[$installId],
-                        $floorKey,
-                    ));
-                }
-
-                // A room repeated INSIDE one set is unrepresentable — the mapping shape collapses
-                // it before any reader sees it — so the check above is only ever ACROSS sets.
-                $onThisFloor[$installId] = self::room($record, $installId, $position);
-                $floorByRoom[(string) $installId] = $floorKey;
-            }
-
-            // PHP turns a canonical-integer array key into an int; the sort is on the string it was authored as.
-            ksort($onThisFloor, SORT_STRING);
-
-            $placed = array_filter($onThisFloor, fn (array $room) => isset($room['origin']));
-
-            // ⛔ card#9292, § 4.6: `origin` on EVERY room of the floor or on NONE. "The unplaced
-            // rooms would have nowhere to go that the plan did not claim, and a default
-            // arrangement laid beside an authored one is two rules on one screen."
-            if ($placed !== [] && count($placed) !== count($onThisFloor)) {
-                throw new InvalidBuildingLayout(sprintf(
-                    'Floor #%d places some of its rooms and not others: %s %s an `origin` and %s '
-                    .'%s none. A floor is planned or it is not (docs/design/FLOOR.md § 4.6, '
-                    .'card#9292) — the unplaced rooms would have nowhere to go that the plan did '
-                    .'not claim, and a default arrangement laid beside an authored one is two '
-                    .'rules on one screen.',
-                    $position,
-                    self::nameList(array_keys($placed)),
-                    count($placed) === 1 ? 'carries' : 'carry',
-                    self::nameList(array_keys(array_diff_key($onThisFloor, $placed))),
-                    count($onThisFloor) - count($placed) === 1 ? 'carries' : 'carry',
-                ));
-            }
-
-            // ⛔ TWO FLOORS MAY NOT SHARE AN ADDRESS (§ 4.6): one slug cannot name two floors, and the reader does
-            // not pick. Two names that read alike always slug alike, so this is also the refusal of two plates
-            // reading the same. Named by both floors' names and the slug, since neither entry is wrong alone.
-            if (isset($parsed[$floorKey])) {
-                throw new InvalidBuildingLayout(sprintf(
-                    'Floors `%s` and `%s` (#%d) would both be at the address `/floor/%s`. A floor\'s web address is the '
-                    .'slug of its name and names one floor, so the layout is refused rather than one of them picked: '
-                    .'rename one (docs/design/FLOOR.md § 4.6).',
-                    $parsed[$floorKey]['name'],
-                    $name,
-                    $position,
+                    'Room `%s` is on floor `%s` and again on floor `%s`. A room is in one place '
+                    .'(docs/design/FLOOR.md § 4.6), and two placements are a refusal rather '
+                    .'than a precedence question this reader would have to invent an answer to.',
+                    $installId,
+                    $floorByRoom[$installId],
                     $floorKey,
                 ));
             }
 
-            $floor = [
-                'floor' => $floorKey,
-                // Stored exactly as authored — NOT trimmed and not normalised: the reader refuses a name it
-                // cannot accept and repairs none that it can, so what `GET /api/building` delivers is the
-                // operator's own string.
-                'name' => $name,
-                'aliases' => $aliases,
-                'rooms' => array_values($onThisFloor),
-            ];
-
-            // § 4.6's `theme` (card#11046, row 21): carried only where the entry names one, as `origin`
-            // and `hallway` are — so a layout that names none is served byte for byte as it was, and
-            // D2 § 8.7's worked response stands. Whether the build SHIPS the name is the write's to
-            // refuse (`App\Building\Layouts`), never this reader's: a layout stored before a theme left
-            // the tree must still read, and the floor draws it in the house theme under § 9 F23.
-            if ($theme !== null) {
-                $floor['theme'] = $theme;
-            }
-
-            $hallway = self::hallway($entry, $position, $floorKey, $placed !== []);
-
-            if ($hallway !== null) {
-                $floor['hallway'] = $hallway;
-            }
-
-            $parsed[$floorKey] = $floor;
+            $rooms[$installId] = self::room($record, $installId, $position);
         }
 
-        ksort($parsed, SORT_STRING);
+        ksort($rooms, SORT_STRING);
 
-        self::refuseAliasesThatNameAFloor($parsed);
-
-        return new self(array_values($parsed), $floorByRoom);
+        return $rooms;
     }
 
-    /** The floor this room was placed on, or `null` when the layout does not place it. */
-    public function floorOf(string $installId): ?string
+    /**
+     * Whether the floor is PLANNED: `origin` on EVERY room of it or on NONE (§ 4.6). "The unplaced rooms would have
+     * nowhere to go that the plan did not claim, and a default arrangement laid beside an authored one is two rules
+     * on one screen", so a floor that places some of its rooms is refused.
+     *
+     * @param  array<array-key, array{origin?: array{x: int, y: int}}>  $rooms  by `install_id`
+     */
+    private static function planned(array $rooms, int $position): bool
     {
-        return $this->floorByRoom[$installId] ?? null;
+        $placed = array_filter($rooms, fn (array $room) => isset($room['origin']));
+
+        if ($placed !== [] && count($placed) !== count($rooms)) {
+            throw new InvalidBuildingLayout(sprintf(
+                'Floor #%d places some of its rooms and not others: %s %s an `origin` and %s '
+                .'%s none. A floor is planned or it is not (docs/design/FLOOR.md § 4.6, '
+                .'card#9292) — the unplaced rooms would have nowhere to go that the plan did '
+                .'not claim, and a default arrangement laid beside an authored one is two '
+                .'rules on one screen.',
+                $position,
+                self::nameList(array_keys($placed)),
+                count($placed) === 1 ? 'carries' : 'carry',
+                self::nameList(array_keys(array_diff_key($rooms, $placed))),
+                count($rooms) - count($placed) === 1 ? 'carries' : 'carry',
+            ));
+        }
+
+        return $placed !== [];
     }
 
     /**
@@ -540,7 +556,7 @@ final class BuildingLayout
     }
 
     /**
-     * ⭐ § 4.6's optional `theme` (card#11046, docs/design/FLOOR.md § 10.6 item 5): the name of the
+     * § 4.6's optional `theme` (§ 10.6 item 5): the name of the
      * theme the floor is drawn in. Absent or `null` is the house theme, as `aliases => null` is
      * no aliases; any other non-string is refused at load, by name. A string is kept exactly as
      * authored, and a name the build does not ship is NOT refused here — that is the write's
@@ -565,10 +581,8 @@ final class BuildingLayout
     }
 
     /**
-     * ⭐ § 4.6's ROOM RECORD (card#9292): `form`, and on a planned floor `origin`. ⚠ Until that
-     * card the value was the bare form string, and the record is refused rather than read as one
-     * — "the record is the one shape, paid for now", and a document written to the old shape has
-     * to reach its author rather than be half-read.
+     * § 4.6's ROOM RECORD: `form`, and on a planned floor `origin`. A bare form string in its place — how the
+     * earliest revisions spell a room — is refused rather than read as a form.
      *
      * @return array{install: string, form: string, origin?: array{x: int, y: int}}
      */
@@ -587,7 +601,7 @@ final class BuildingLayout
             ));
         }
 
-        $unknown = array_map(strval(...), array_diff(array_keys(get_object_vars($record)), self::ROOM_MEMBERS));
+        $unknown = self::unknownMembers($record, self::ROOM_MEMBERS);
 
         if ($unknown !== []) {
             throw new InvalidBuildingLayout(sprintf(
@@ -599,7 +613,7 @@ final class BuildingLayout
                 $installId,
                 $position,
                 count($unknown) === 1 ? '' : 's',
-                '`'.implode('`, `', $unknown).'`',
+                self::nameList($unknown),
             ));
         }
 
@@ -613,7 +627,7 @@ final class BuildingLayout
                 $installId,
                 $position,
                 isset($record->form) && is_scalar($form) ? '`'.$form.'`' : 'none',
-                '`'.implode('`, `', self::FORMS).'`',
+                self::nameList(self::FORMS),
             ));
         }
 
@@ -627,7 +641,7 @@ final class BuildingLayout
     }
 
     /**
-     * ⭐ § 4.6's `origin` (card#9292): "where the room's grid is drawn on the floor: its top-left
+     * § 4.6's `origin`: "where the room's grid is drawn on the floor: its top-left
      * corner, `{x, y}`, in the floor's pixel space — Tiled's own object unit — integers ≥ 0."
      *
      * ⚠ NO UPPER BOUND, and § 4.6 names that as an unchecked case rather than an oversight: "an
@@ -647,7 +661,7 @@ final class BuildingLayout
             ));
         }
 
-        $unknown = array_map(strval(...), array_diff(array_keys(get_object_vars($origin)), ['x', 'y']));
+        $unknown = self::unknownMembers($origin, ['x', 'y']);
 
         if ($unknown !== []) {
             throw new InvalidBuildingLayout(sprintf(
@@ -658,7 +672,7 @@ final class BuildingLayout
                 $installId,
                 $position,
                 count($unknown) === 1 ? '' : 's',
-                '`'.implode('`, `', $unknown).'`',
+                self::nameList($unknown),
             ));
         }
 
@@ -699,17 +713,16 @@ final class BuildingLayout
     }
 
     /**
-     * ⭐ § 4.6's `hallway` (card#9292): "a Tiled document — the floor's own tiles, drawn at the
+     * § 4.6's `hallway`: "a Tiled document — the floor's own tiles, drawn at the
      * floor's origin **under** its rooms — for the space no room occupies".
      *
      * ⛔ IT IS READ BY § 10.3's OWN TABLE, with the `desks` row inverted, and `App\Floor\FloorMap`
      * is where that reading lives — this method routes to it and adds only the two rules that are
      * § 4.6's rather than § 10.3's: a hallway belongs to a PLANNED floor, and a hallway must be a
-     * document at all. A second structural validator here would be the defect the one-predicate
-     * rule at the top of this class exists to prevent.
+     * document at all.
      *
-     * ⭐ IT IS RETURNED AS THE OBJECT THE DECODE PRODUCED (card#9322), and that is what
-     * `GET /api/building` encodes: a hallway is served as authored, with every `{}` in it still `{}`.
+     * It is returned as the OBJECT the decode produced, because `GET /api/building` encodes it: a hallway is
+     * served as authored, with every `{}` in it still `{}`.
      */
     private static function hallway(\stdClass $entry, int $position, string $floorKey, bool $planned): ?\stdClass
     {
@@ -793,6 +806,17 @@ final class BuildingLayout
                 $heldBy[$alias] = (string) $slug;
             }
         }
+    }
+
+    /**
+     * The members `$record` carries that are not among `$known`, in the order it carries them.
+     *
+     * @param  list<string>  $known
+     * @return list<string>
+     */
+    private static function unknownMembers(\stdClass $record, array $known): array
+    {
+        return array_values(array_map(strval(...), array_diff(array_keys(get_object_vars($record)), $known)));
     }
 
     /** @param  list<array-key>  $names */

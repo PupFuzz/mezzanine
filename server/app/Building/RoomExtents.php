@@ -8,7 +8,7 @@ use App\Floor\ShippedDefaultMap;
 use Illuminate\Support\Facades\DB;
 
 /**
- * ⭐ WHERE A ROOM'S FOOTPRINT COMES FROM — `docs/design/FLOOR.md § 4.6`, card#9292: "the room's
+ * ⭐ WHERE A ROOM'S FOOTPRINT COMES FROM — `docs/design/FLOOR.md § 4.6`: "the room's
  * extent is its map's grid …, read from the document D2 § 8.7 answers for the room — authored,
  * else the shipped default — and the plan carries no size, so an extent in two homes is
  * unrepresentable rather than checked."
@@ -28,12 +28,9 @@ use Illuminate\Support\Facades\DB;
  * refuses for bounds in general ("a bound would be a number with no derivation behind it") and
  * which would make the overlap check report clean over a room it never measured.
  *
- * ⭐ THE SHIPPED DEFAULT IS IN THE TREE SINCE card#9269 (`resources/floor/default.tmj`, FLOOR.md
- * § 10.3 — see `App\Floor\ShippedDefaultMap`). Until it landed, the no-default refusal below was
- * the one an operator met for planning a floor before authoring its rooms' maps; it is no longer
- * reachable that way. ⚠ IT IS KEPT, AND NOT AS A DEFENCE AGAINST AN IMPOSSIBLE STATE: the default
- * is a FILE, so a deployment that ships without it — a partial upload, a pruned asset tree — puts
- * this class back in front of a plan it cannot measure, and the honest answer there is the same
+ * ⚠ THE SHIPPED DEFAULT IS A FILE (`resources/floor/default.tmj`, `App\Floor\ShippedDefaultMap`), so a
+ * deployment that ships without it — a partial upload, a pruned asset tree — puts
+ * this class in front of a plan it cannot measure, and the honest answer there is a
  * named refusal rather than a size invented here. It names both the room and the file, so the two
  * ways out — author the map, or repair the deployment — are in the message rather than in a
  * document nobody has open.

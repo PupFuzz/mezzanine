@@ -10,7 +10,7 @@
         <label for="email">Email</label>
         <input id="email" name="email" type="email" value="{{ \App\Support\SubmittedText::old('email') }}" required>
 
-        {{-- card#9415: the role is chosen here, and the safer tier is the one already selected. --}}
+        {{-- The role is chosen here, and the safer tier is the one already selected. --}}
         <label for="role">Role</label>
         <select id="role" name="role" required>
             @foreach ($roles as $role)

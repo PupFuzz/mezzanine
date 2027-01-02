@@ -124,6 +124,7 @@ class FloorsConsoleTest extends FeedTestCase
             ->assertSessionHas('status', fn (string $s) => str_contains($s, 'a former address of floor The Burrow'));
 
         $this->assertSame($revisions + 1, DB::table('authored_revisions')->where('kind', Revisions::LAYOUT)->count(), 'one revision');
+        $this->assertSame('ops@example.com', DB::table('authored_revisions')->where('kind', Revisions::LAYOUT)->where('revision', Layouts::version())->value('authored_by'));
         $this->assertCount(1, $wire->ofType('building.layout'), 'one message');
         $floors = $this->floors();
         $this->assertSame([], $floors['the-burrow']['aliases']);
@@ -229,6 +230,35 @@ class FloorsConsoleTest extends FeedTestCase
 
         $this->refused($this->place('ground', 'aimla'), 'Room aimla is on floor Ground already');
         $this->assertSame($before, Layouts::documentText());
+    }
+
+    public function test_the_page_says_where_each_room_is_now_and_which_floor_is_planned(): void
+    {
+        $this->rooms(['attic', 'den', 'nook']);
+        $this->save([
+            ['name' => 'Plain', 'rooms' => ['den' => ['form' => 'open']]],
+            ['name' => 'Laid out', 'rooms' => ['nook' => ['form' => 'open', 'origin' => ['x' => 0, 'y' => 0]]]],
+        ]);
+
+        $page = $this->actingAs($this->operator())->get(route('admin.building.index'))->assertOk()
+            ->assertSee('Attic (attic, on no floor)')
+            ->assertSee('Den (den, now on /floor/plain)')
+            ->assertSee('Nook (nook, now on /floor/laid-out)');
+
+        $planned = array_map(fn (string $section): bool => str_contains($section, '<em>planned</em>'),
+            array_slice(explode('<section aria-labelledby=', (string) $page->getContent()), 1));
+        $this->assertSame([true, false], $planned, 'laid-out is planned and plain is not, by address');
+    }
+
+    public function test_a_refused_floor_keeps_what_was_typed(): void
+    {
+        $this->rooms(['attic', 'den']);
+        $this->save([['name' => 'Ground', 'rooms' => ['attic' => ['form' => 'open'], 'den' => ['form' => 'open']]]]);
+
+        $response = $this->create(['name' => 'Ground', 'room' => 'den']);
+
+        $this->refused($response, 'The address /floor/ground is floor Ground');
+        $response->assertSessionHasInput(['name' => 'Ground', 'room' => 'den']);
     }
 
     public function test_a_room_that_is_not_a_live_room_is_refused_at_the_form(): void

@@ -19,8 +19,8 @@ use Throwable;
  * ⚠ THE CONFIG CHECK AND THE SEND ARE DIFFERENT MEASUREMENTS AND BOTH ARE HERE. Config says
  * whether the reset path is switched on; only a send says whether mail LEAVES — a `smtp` mailer
  * pointed at a host that refuses the connection passes the first and fails the second, and it is
- * the second failure that is otherwise discovered by a locked-out person. `--to=` is what makes this a real exercise of the
- * boundary rather than a reading of a config file.
+ * the second failure that is otherwise discovered by a locked-out person. `--to=` is what makes
+ * this a real exercise of the boundary rather than a reading of a config file.
  */
 class MailPreflightCommand extends Command
 {

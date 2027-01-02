@@ -8,6 +8,7 @@ use App\Building\Layouts;
 use App\Building\RevisionDiff;
 use App\Building\Revisions;
 use App\Floor\FloorThemes;
+use App\Http\Controllers\Concerns\ReviewsRevisions;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -15,41 +16,33 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * The console's BUILDING LAYOUT module — card#9208's reversal (2026-09-12),
- * `docs/design/FLEET-STATE.md § 6.11`, `docs/design/FLOOR.md § 4.6`.
+ * The console's BUILDING LAYOUT module — the layout document edited as text, and its revisions, diff, restore and
+ * export (`docs/design/FLEET-STATE.md § 6.11`, `docs/design/FLOOR.md § 4.6`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⭐ WHY THE LAYOUT IS HERE AT ALL, and it is a ratified call rather than an inference now. The
- * layout used to be `config/building.php`, a deploy-time file, *because* the room map was a build
- * artifact — a layout in a runtime store beside a deploy-time map would have given one building
- * two change paths. card#9208 made the map a runtime document, and the same argument then ran the
- * other way, so the layout moved with it (§ 4.6). D3 recorded that as this design's INFERENCE;
- * the operator ratified it on 2026-09-12 (card#9208 comment 5), and § 4.6 now says so.
- *
  * ⛔ WHAT AN OPERATOR AUTHORS HERE IS *WHERE A ROOM IS DRAWN*, AND NOTHING ELSE. § 4.6: "the
  * layout decides where a room is drawn and contributes no count, no state, no membership and no
- * message". No form here names a seat, no field carries a floor id (a floor has none — its key is
- * DERIVED from its rooms), and nothing here is fleet state.
+ * message". No form here names a seat, no route takes a floor's address, and nothing here is fleet state.
  *
- * ⛔ THE DOCUMENT IS EDITED AS JSON, and that is the same decision § 10.3 made for the map: the
- * console "does not grow an editor of its own" for a room, and a form-per-floor here would be a
- * second authoring surface for a document whose shape is already published (§ 4.6's member
- * table). What the console owes instead is a REFUSAL AN AUTHOR CAN ACT ON, which is what
+ * ⛔ THE DOCUMENT IS EDITED AS JSON. The everyday acts — name a floor, place a room — are the Floors and Rooms
+ * modules', each writing a revision of this same document; what they do not do, a planned floor's positions and
+ * hallway, is written here. What the console owes an author of text is a REFUSAL THEY CAN ACT ON, which is what
  * `App\Building\BuildingLayout` is written to produce.
  *
- * ⚠ THE PREVIEW IS NOT IN THIS SLICE, and § 6.11's review row is what that costs: until the
- * floor's renderer exists (Appendix B step 7), restore is the only thing between a bad save and
+ * ⚠ THE CONSOLE DOES NOT PREVIEW A DOCUMENT, so restore is the only thing between a bad save and
  * every viewer. Every page in this module therefore puts the revisions list one click away.
  */
 class LayoutController extends Controller
 {
-    /** What the editor offers when nothing was ever saved — § 8.7's *today's building*. */
+    use ReviewsRevisions;
+
+    /** What the editor offers when nothing was ever saved: § 4.6's empty building. */
     private const EMPTY_DOCUMENT = "{\n    \"floors\": []\n}";
 
     public function edit(): View
     {
         $current = Layouts::current();
-        // § 10.6 item 5: the designs a floor may name, read off the registry the save checks against (card#12845)
+        // § 10.6 item 5: the designs a floor may name, read off the registry the save checks against.
         $themes = FloorThemes::current();
 
         return view('console.layout.edit', [
@@ -67,7 +60,7 @@ class LayoutController extends Controller
     {
         $validated = $request->validate([
             'layout' => ['required', 'string'],
-            // The revision the form was rendered from — `Layouts::save()`'s compare-and-swap (card#13117).
+            // The revision the form was rendered from — `Layouts::save()`'s compare-and-swap.
             'base_layout_version' => ['required', 'integer', 'min:0'],
         ]);
 
@@ -106,15 +99,7 @@ class LayoutController extends Controller
 
     public function diff(Request $request): View
     {
-        $validated = $request->validate([
-            'from' => ['required', 'integer', 'min:1'],
-            'to' => ['required', 'integer', 'min:1'],
-        ]);
-
-        $from = Revisions::get(Revisions::LAYOUT, Revisions::LAYOUT_SUBJECT, (int) $validated['from']);
-        $to = Revisions::get(Revisions::LAYOUT, Revisions::LAYOUT_SUBJECT, (int) $validated['to']);
-
-        abort_if($from === null || $to === null, 404);
+        [$from, $to] = self::compared($request, Revisions::LAYOUT, Revisions::LAYOUT_SUBJECT);
 
         return view('console.layout.diff', [
             'active' => 'layout',
@@ -128,7 +113,7 @@ class LayoutController extends Controller
      * § 6.11's export, for the layout: the operator's own copy against a lost store. It is
      * `.json` rather than `.tmj` because a layout is not a Tiled map — the hallway inside it is,
      * and it is exported as part of the document it belongs to, which is the same reason it has
-     * no `map_version` of its own (§ 4.6, card#9292).
+     * no `map_version` of its own (§ 4.6).
      */
     public function export(int $revision): Response
     {
@@ -136,10 +121,7 @@ class LayoutController extends Controller
 
         abort_if($row === null, 404);
 
-        return response((string) $row->document, 200, [
-            'Content-Type' => 'application/json; charset=utf-8',
-            'Content-Disposition' => 'attachment; filename="building-layout-r'.$revision.'.json"',
-        ]);
+        return self::download((string) $row->document, 'building-layout-r'.$revision.'.json');
     }
 
     /**
