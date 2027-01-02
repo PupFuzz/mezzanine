@@ -42,8 +42,8 @@
  * inside it), and every intern's foot is on a seat at its height, its frame (`internOverdraw()`, which holds every chibi's
  * ink) `COUCH_MARGIN` inside the arms, and no couch in its desk.
  *
- * ⛔ A DESK's SCREEN LIES ON ITS MONITOR's SCREEN FACE (the `screens` leg): the kit's monitor is measured here off the file
- * the kind map names — its box and its screen face, the `metal` primitive's four front-facing corners — and
+ * ⛔ A DESK's SCREEN LIES ON ITS MONITOR's SCREEN FACE (the `screens` leg): the monitor's model is measured here as
+ * the furniture builds it — its box and its screen face, the `metal` plate's four front-facing corners — and
  * `monitor-screen.js`'s record of them (`MONITOR`) must be that measure. At every desk with a screen and a monitor, the
  * face is stood as the furniture stands the monitor (`fitted()` over the measured box, at the desk's `monitorFrame`
  * placement) and the picture's corners as the room lays it (`screenMatrix()`): each corner on the face's plane, inside
@@ -1124,32 +1124,26 @@ const modelBoxes = new Map([...await Promise.all(Object.entries(FILES).map(async
 })), ...BUILT.map((kind) => [kind, builtModel(MODELS[kind]).box])]);
 // ── the screens: each desk's screen picture lies on its monitor's screen face, as the furniture stands the monitor ──
 {
-    const file = FILES.monitorFrame;
-    const b = readFileSync(join(KIT, file));
-    const gltf = await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), '');
-    const box = modelBoxes.get('monitorFrame');
-    // The screen face: the `metal` primitive's front-facing vertices, in the file's frame, and their normal.
+    const { primitives, box } = builtModel(MODELS.monitorFrame);
+    // The screen face: the corners of the `metal` plate's front, in the model's frame, and their normal.
     const face = [];
     const front = new Vector3();
 
-    gltf.scene.updateMatrixWorld(true);
-    gltf.scene.traverse((node) => {
-        if (node.isMesh && node.material.name === 'metal') {
-            const pos = node.geometry.getAttribute('position');
-            const nor = node.geometry.getAttribute('normal');
-            // the file's primitives share one vertex buffer: this primitive's vertices are the ones its index names
-            const own = [...new Set(node.geometry.index.array)];
+    for (const { geometry } of primitives.filter((q) => q.material === 'metal')) {
+        const pos = geometry.getAttribute('position');
+        const nor = geometry.getAttribute('normal');
 
-            for (const k of own) {
-                const n = new Vector3().fromBufferAttribute(nor, k);
+        for (let k = 0; k < pos.count; k++) {
+            const n = new Vector3().fromBufferAttribute(nor, k);
+            const v = new Vector3().fromBufferAttribute(pos, k);
 
-                if (n.z > 0.5) {
-                    face.push(new Vector3().fromBufferAttribute(pos, k).applyMatrix4(node.matrixWorld));
-                    front.copy(n);
-                }
+            // a corner is a vertex of each of its face's triangles
+            if (n.z > 0.5 && !face.some((w) => near(w.distanceTo(v), 0))) {
+                face.push(v);
+                front.copy(n);
             }
         }
-    });
+    }
 
     const xs = face.map((v) => v.x);
     const ys = face.map((v) => v.y);
@@ -1157,15 +1151,15 @@ const modelBoxes = new Map([...await Promise.all(Object.entries(FILES).map(async
     const [bl, br, tl, tr] = [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.min(...ys)], [Math.min(...xs), Math.max(...ys)], [Math.max(...xs), Math.max(...ys)]].map(([x, y]) => corner(x, y));
 
     if (face.length !== 4 || [bl, br, tl, tr].some((v) => v === undefined)) {
-        legs.screens.push(`${file}'s metal primitive has ${face.length} front-facing vertices, not the four corners of one screen face`);
+        legs.screens.push(`the monitor's metal plate has ${face.length} front-facing corners, not the four of one screen face`);
     } else {
-        // The record is the file's measure (float32 in the file: within EPS).
+        // The record is the model's measure (float32 in the model, decimals in the record: within EPS).
         const recorded = { box: [...SCREEN.MONITOR.box.min, ...SCREEN.MONITOR.box.max], bottomLeft: SCREEN.MONITOR.face.bottomLeft, bottomRight: SCREEN.MONITOR.face.bottomRight, topLeft: SCREEN.MONITOR.face.topLeft };
         const measured = { box: [...box.min.toArray(), ...box.max.toArray()], bottomLeft: bl.toArray(), bottomRight: br.toArray(), topLeft: tl.toArray() };
 
         for (const k of Object.keys(measured)) {
             if (!measured[k].every((v, j) => near(v, recorded[k][j]))) {
-                legs.screens.push(`monitor-screen.js's MONITOR records ${k} ${JSON.stringify(recorded[k])}, ${file} measures ${JSON.stringify(measured[k])}`);
+                legs.screens.push(`monitor-screen.js's MONITOR records ${k} ${JSON.stringify(recorded[k])}, the monitor's model measures ${JSON.stringify(measured[k])}`);
             }
         }
 

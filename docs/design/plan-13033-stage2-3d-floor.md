@@ -397,7 +397,7 @@ curve); one mesh per part (§ 6's budget).
   stretches and free ends, and is reused).
 - **Standing scenery** (the 17 standing kinds) and **the desk set** (`desk`, `chair`, `monitorFrame`, `sideTable`,
   `deskProps`) come from the Kenney kit by the slice-1 mapping where it has a piece (⭐ as built since card#15491: the
-  desk, its chair and its couches, the armchair and the cushion are first-party models built in code,
+  whole desk set, the armchair, the cushion and the standing lamp are first-party models built in code,
   `plan-15491-rounder-3d-furniture.md` § 3, stood and recoloured as a file is) — each standing piece turned and
   stood against the wall its tile touches, its back to it, or behind its foot line in open floor (§ 15.3's rule W) —
   each `.glb` loaded once and
@@ -437,9 +437,9 @@ curve); one mesh per part (§ 6's budget).
   sitter. Corrected.
 - **The monitor's screen** carries a fact (§ 10.6 item 3) and is a **`CanvasTexture` per desk** drawn by the renderer
   from the desk model's own strings — the glyph and the action line `desk-render.js` already decides — re-drawn
-  only when they change; `monitor: 'off'` is a dark material. It lies on the kit monitor's own screen face, in its
+  only when they change; `monitor: 'off'` is a dark material. It lies on the monitor's own screen face, in its
   plane and inside its edges as the furniture stands the monitor (`floor3d/monitor-screen.js`, the face measured off the
-  file and held there by `floor-world-probe.mjs`'s `screens` leg; card#15103).
+  monitor's model and held there by `floor-world-probe.mjs`'s `screens` leg; card#15103).
 - **Lighting**: one `HemisphereLight` (sky/ground in the theme's wall and floor tones) and one `DirectionalLight`
   from the top-left (§ 10.4 item 5's one corner), no shadow maps at first (a cost with no reading yet; the contact
   shadow is a dark disc under each character, as the 2-D rim/shadow bullets have it); `MeshToonMaterial` for the
@@ -830,7 +830,7 @@ prints the per-desk cost, and an authored floor past the cap is read against it,
 | Figure | Budget | Derivation at the cap | Plant (seen red) |
 |---|---|---|---|
 | Draw calls (`renderer.info.render.calls`) — **asserted per term, then as a total** | **≤ 260** | **characters** — a seat ≤ 1 call (body and face one material, § 3.3), an intern ≤ 2 (its laptop): asserted as `≤ S + 2 I` over the S seats and I interns drawn, a walker holding its snack at the table adding one call for its item while it holds it (`creature-paint.js`'s `hold()`; a hidden item draws nothing) — 6 + 96 = 102 at the cap; **furniture** — one instanced mesh per (primitive, material): the 17 standing kinds + the 5 desk parts (the side table with its stools one of them), times the primitives per file the slice-1 record counts (`k`, ≤ 3 expected): asserted as `≤ 22 k` with `k` the most primitives a kit file carries or materials a built model carries, read off the files and the models (the side table's couch is one mesh per primitive per couch length the floor stands — § 9 slice 5's *Amended*), **plus one call for each `DRESSED` kind's dressing** (card#13033's snack tables: `≤ 22 k + |DRESSED|`, the leg reading `DRESSED` off the kind map); **walls** — instanced per run, one mesh per height, **the cap sharing the run's material** (⭐ as built, § 14.8: the cap, the skirting and the rail instances of the same mesh in instance colours, not a second material): `≤ 2`; **the fixed at-rest terms** — plane 1 per grid (1), the band's wall 1 (the windows with their sky, the clock with its hands and the elevator's frame with its call plates are drawn into its picture), the elevator's two leaves 2, the cab's room 1 (one vertex-coloured mesh), the restroom's leaf and its field 2, the ground shade instanced 1 (§ 14, in place of the contact discs), the slab under the floor 1 (§ 14.7), the desks' rugs instanced 1 (`ground-shade.js`'s `floorRugs()`, card#15491: a draw a rug size, and one size a floor), the screens 6, the straps 1 a desk stuck on its account (`desk-straps.js`) ≤ 6 — `≤ 22`, which a floor with every desk strapped reaches, each counted from the world's own members; **the transient term**, bounded — A20's ring ≤ 1, each bird in flight 2 (its merged body and its envelope) for at most one bird per desk of the floor (A19 sends one per destination desk; A22 one per crossing) ≤ 2 × 6, A5's cross-fade a second screen texture per swapping desk ≤ 6 — `≤ 19` (**re-derived to `≤ 20` at slice 5**, A20's singing bird counted: § 9 slice 5's *As built* (k)); **labels, markers, z's, the status**: 0 (DOM) — **the honest sum is 102 + 22 k + 2 + 22 + 19 = 145 + 22 k, 211 at k = 3; the budget is that sum plus a margin of about a quarter, 260**, so a regression in any one term reds against its own bound whatever `k` is, and the total catches a term the derivation forgot; the leg prints every term beside its bound | per term: the character merge dropped → characters > S + 2I; furniture instancing dropped → > 22 k; wall instancing dropped, or the cap a second material → > 2; a second cab room → more at-rest calls than the floor's members count (the cap fixture straps no desk, so its at-rest terms stay under 22); a bird drawn as four meshes → the transient term > 19 on a fixture with a post to every desk; and the total |
-| Triangles (`renderer.info.render.triangles`) | **≤ 150,000** | a seat's creature ≤ 2,500 (a lathe of 24 × 16 plus features), a chibi ≤ 1,200, a kit piece ≤ 800 (read per file at slice 1), a desk set ≤ 2,000: 6 × 2,500 + 48 × 1,200 + 17 × 800 + 6 × 2,000 ≈ 98,200, plus walls and the plane under 1,000. **The furniture term has a stop figure of its own, 37,000** (`plan-15491-rounder-3d-furniture.md` § 6): beside the 97,910 everything else drew on 2026-12-30 it keeps 15,000 of the total for what rounder furniture does not control, and each built kind has a cap inside it. **Read at slice 3 and held at slice 4:** the interns read a median of 2,296 at slice 3 — 48 of them alone over 110,000 — so slice 4 coarsens an intern's facets (`floor3d/part-geometry.js`'s `DETAIL.chibi`; a seat's are unchanged), and `node tools/characters/sheet3d.browser.mjs --calls` reads them at a median of 1,236, inside the 1,200-a-chibi derivation's margin; the leg asserts the total at the cap | the facets ×4 in a served copy of `part-geometry.js` → the characters alone past the budget; the built desk's and chair's corners at 20 chords → the furniture past its stop figure, under the total |
+| Triangles (`renderer.info.render.triangles`) | **≤ 150,000** | a seat's creature ≤ 2,500 (a lathe of 24 × 16 plus features), a chibi ≤ 1,200, a kit piece ≤ 800 (read per file at slice 1), a desk set ≤ 2,000: 6 × 2,500 + 48 × 1,200 + 17 × 800 + 6 × 2,000 ≈ 98,200, plus walls and the plane under 1,000. **The furniture term has a stop figure of its own, 37,000** (`plan-15491-rounder-3d-furniture.md` § 6): beside the 97,910 everything else drew on 2026-12-30 it keeps 15,000 of the total for what rounder furniture does not control, and each built kind has a cap inside it. **Read at slice 3 and held at slice 4:** the interns read a median of 2,296 at slice 3 — 48 of them alone over 110,000 — so slice 4 coarsens an intern's facets (`floor3d/part-geometry.js`'s `DETAIL.chibi`; a seat's are unchanged), and `node tools/characters/sheet3d.browser.mjs --calls` reads them at a median of 1,236, inside the 1,200-a-chibi derivation's margin; the leg asserts the total at the cap | the facets ×4 in a served copy of `part-geometry.js` → the characters alone past the budget; the built pieces' round corners at 12 chords → the furniture past its stop figure, under the total |
 | Texture memory (the leg **walks the scene's textures** — every room and screen map, each creature's own (`textures()`: its two face atlases and its paint) and each skeleton's bone texture — and sums width × height × 4 bytes (16 for a float bone texture) × 4/3 for the mipmaps — not the renderer's texture count, which is a count) | **≤ 128 MB** | **Re-derived at slice 4 (2026-11-12), the slice-3 handoff's missing term added:** one plane texture per room grid and one for a hallway — the cap floor has one grid — **rasterised at one texel per scene px up to the texture cap** (stage 1's rule, `textureSize()`): at the cap 4,096 × 1,984 → ≈ 43 MB (the default's 1,784 × 696 is ≈ 6.6 MB; a planned floor of N rooms counts N), the band 4,096 × 160 → ≈ 3.5 MB; **the faces with their blink frame — two atlases per character** (m4): 54 × 2 at the 256 px bucket ≈ 37.7 MB; **the body's paint, one per character** (slice 3's (i)), as tall as the face atlas and as wide as its rectangle's aspect — `node tools/characters/sheet3d.browser.mjs --calls` prints each creature's (read: 134 × 256 a seat) — 54 × ≈ 0.18 MB ≈ 9.9 MB; the bone textures, one 8 × 8 float texture a skeleton, ≈ 0.06 MB over all 54; 6 screens at 256 × 160 ≈ 1.3 MB (the status label is DOM and holds no texture) — **≈ 95.5 MB built**, and the nearest desk's faces at the 512 px bucket, 9 × 2 ≈ 25.2 MB, kept as headroom for § 3.3's bucket, which slice 4 does not build — ≈ 121 MB, under the budget | every face at the 512 px bucket → over 128 MB (the faces alone ≈ 151 MB) |
 | `.glb` transfer | **≤ 2 MB** for the cap floor's files | the sum of the mapped files' bytes, read at slice 1 | a 3 MB dummy `.glb` added to the kind map → over |
 | Vendored JS beyond stage 1's | **≤ 0.5 MB** | the six addons' sizes (`du -b` over them: GLTFLoader and OrbitControls the largest, ~120 KB and 41 KB) | — a sum the coder prints; no plant: it cannot fail without a file being added, which the pin check already judges |
@@ -1552,8 +1552,8 @@ away 0 — in linear light 1.00 / 0.82 / 0.66 / 0.50 of the colour once the hemi
   — with its half width and depth at that matrix's scale, so it lies under the body wherever its anchor, turn and plan
   put it; `createFurniture()` returns them as `footprints()`, with each one's kind, and a dressing none. A lamp's pool
   is centred on its lamp's footprint.
-  `body-paint.js` returns its still bodies as `still()`. The lamp is the kind the kit map stands `lampRoundFloor` for:
-  `floor-lamp` (`look-probe.mjs`'s `pool` leg holds it to the map). `world.walls` holds no cell along the band's foot
+  `body-paint.js` returns its still bodies as `still()`. The lamp is the one standing kind built with a lamp's shade:
+  `floor-lamp` (`look-probe.mjs`'s `pool` leg holds it to the kind map's models). `world.walls` holds no cell along the band's foot
   (`floor/floor-walls.js` leaves the footprint's top row out, the band standing in for it — the probe's `band` leg
   holds that on the shipped default), so the band's own line is kept.
 - `groundShade({ group })` draws them as ONE `InstancedMesh` of a unit quad lying on the floor, on the `fixed` term,
@@ -1779,7 +1779,7 @@ leaf (one quad each way round) is lined round its border only. The kit's files w
 chosen: every file is indexed and flat-shaded where it is creased (no edge sharper than 30° keeps a shared normal);
 several carry T-junctions along flat faces — every unshared edge of the tables, the desk and the coat rack lies along
 another, as do many of the open bookcase's — and zero-area triangles, which draw nothing and are no one's neighbour, so neither draws a stray line;
-the round lamps are hexagonal (60° facets), lined.
+the kit's round lamps were hexagonal (60° facets), lined.
 
 **Why this, and what was rejected.**
 - **In the faces' own draw, not an outline pass or inverted hulls.** Either draws the furniture a second time: § 6's
@@ -1875,8 +1875,8 @@ city's windows lit) over the darkest phase's, so nothing glows by day, the glows
 and full at night (`glow-probe.mjs` prints each phase's level). The floor lamp's pool (§ 14.3 (d)) now follows the same level. The figures are
 `FLOOR.md` § 12's *Floor 3-D night glow* row (`LOOK.glow`).
 
-**How.** The lit materials are named in `LOOK.glow.lit` as `kind/material`: the kit's `floor-lamp/lamp` and
-`deskProps/lamp` by their names in the kind map, and `aquarium/glass` for the aquarium's see-through parts, which
+**How.** The lit materials are named in `LOOK.glow.lit` as `kind/material`: the built lamps' shades, `floor-lamp/lamp` and
+`deskProps/lamp`, by their materials' names in the kind map, and `aquarium/glass` for the aquarium's see-through parts, which
 `furniture.js` draws in a material of the aquarium's own (the other pieces' glass keeps the shared one). Each is given an
 emissive of its colour times its strength times the level; `floor-paint.js` sets the level on every paint, after the
 light is tinted. The desks' glows are rects of the ground shade's one decal (`shade-rects.js`'s `deskGlows()`), blended
@@ -2210,7 +2210,7 @@ obscures their face"*. Measured that day off the creatures as built (the per-spe
 
 Two leans, each the pose table's own (`asleep`, `asleep-back`) with the body's pitch its own: the largest whole-degree
 pitch, reached from upright, at which no point of the body is inside the desk, its chair or what stands on the desk
-(the monitor and the lamp, at their files' depth, `ON_DESK_DEPTH`). **The rule (`chooseLean()`): forward where the
+(the monitor and the lamp, at their models' depth, `ON_DESK_DEPTH`). **The rule (`chooseLean()`): forward where the
 forward lean brings the head down onto the desk — its lowest point over the desk within `REST` of the desk's top — and
 back in the chair otherwise**, since a head that cannot reach the desk would hang over it.
 
@@ -2226,14 +2226,14 @@ chooses for any key is printed by the probe (`printed.lean`, a species at `seate
 `tests/Feature/Floor/seated-body-probe.mjs`, read by `ASeatedCharacterIsClearOfItsFurnitureTest` over the shipped
 default and `leave-stale` (a stale desk's empty chair): every species seated at a desk through the shipped modules, its
 points read through Three's own skinning, held to the chair's boxes at its placement (`chairSolids()`) and to the rest
-measured off the kit's files and the built desk and chair — the `seated` leg (no point
+measured off the built models — the `seated` leg (no point
 in the desk, the chair's seat, arms or back, the monitor or the lamp, awake or asleep), `rest` (a forward sleeper's head
 on the desk), `face` (awake, the face's eyes-and-mouth ellipse over the desk's top and seen past the desk, the monitor
 and the lamp from the entry and from the desk focused seven and nine notches in), `empty` (an empty chair behind its
 own desk, facing it, its front between the desk and the sitter's line), `moved` (a floor painted again with its desk
 elsewhere stands the sitter and its chair as a floor first painted so, measuring the body again only where the desk or
 its chair changed), `chair` (the built chair stood at a placement lies inside the boxes `chairSolids()` gives, its
-cushion's top at the sitter's seat, and `ON_DESK_DEPTH` is the files') and `desk` (the built desk's highest point is its
+cushion's top at the sitter's seat, and `ON_DESK_DEPTH` is the monitor's and the lamp's models') and `desk` (the built desk's highest point is its
 slab's top, its rim rounded off by no more than `REST`).
 The test's plants red each leg; the first is the body standing on the floor as it did.
 

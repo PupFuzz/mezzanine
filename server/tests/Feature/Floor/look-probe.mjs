@@ -14,7 +14,7 @@
  *   and over every drawn scene each wall cell at the floor lies in exactly one run (the runs' area is the cells');
  * - `band` — no wall cell of a drawn scene stands along the band's foot, so the band's own shade line is not doubled (and
  *   a cell planted there, in a copy of the scene, is seen);
- * - `pool` — the kind the pool lies round is the kind the kit map stands `lampRoundFloor.glb` for;
+ * - `pool` — the kind the pool lies round is the one standing kind whose built model has a lamp's shade;
  * - `furniture` — over every drawn scene, the shipped `floor3d/furniture.js` stands the world's furniture (its kit files
  *   parsed here by Three's own loader, the house theme's part lists) and `shadeRects()` lays the shade from what it
  *   stood: each furniture rect of a piece rule W stood (`plan-13033-stage2-3d-floor.md` § 15.3) lies, turned, inside that
@@ -53,7 +53,8 @@ const { shadeRects, wallRuns } = await import(pathToFileURL(join(wire, '..', 'fl
 const { floorWorld } = await import(pathToFileURL(join(wire, '..', 'floor', 'floor-world.js')).href);
 const KIT = join(REPO, 'resources', 'floor', 'models', 'kenney-furniture-kit');
 const KITMAP = await import(pathToFileURL(join(KIT, 'map.js')).href);
-const { FILES } = KITMAP;
+const { KINDS } = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', 'index.js')).href);
+const { BUILT, MODELS } = KITMAP;
 // The vendored Three's examples import it as the bare `three` (the page's import map); here, the same file.
 const THREE = pathToFileURL(join(wire, '..', 'vendor', 'three', 'three.module.js')).href;
 
@@ -404,8 +405,10 @@ if (scenes.length === 0) {
 }
 
 // ── pool: the lamp's kind ──
-if (FILES[L.LOOK.shade.pool.kind] !== 'lampRoundFloor.glb') {
-    legs.pool.push(`the pool lies round '${L.LOOK.shade.pool.kind}', which the kit map stands ${FILES[L.LOOK.shade.pool.kind] ?? 'nothing'} for — not lampRoundFloor.glb`);
+const standingLamps = BUILT.filter((kind) => KINDS.includes(kind) && MODELS[kind].parts.some((p) => p.material === 'lamp'));
+
+if (standingLamps.length !== 1 || standingLamps[0] !== L.LOOK.shade.pool.kind) {
+    legs.pool.push(`the pool lies round '${L.LOOK.shade.pool.kind}' — the standing kinds built with a lamp's shade are [${standingLamps.join(', ')}]`);
 }
 
 process.stdout.write(JSON.stringify({ legs, printed }));

@@ -178,15 +178,16 @@ for (const { run, scene } of scenes) {
 
         return reported;
     };
-    const lamp = 'floor-lamp';
+    // two kinds that stand as a kit file: one fails to parse, one fails to answer
+    const [unparseable, refused] = ['bookcase', 'plant'];
 
-    if (desksOf.length === 0 || pieceAsset(lamp).length === 0) legs.failed.push(`CONTROL: [${run}] the world places no desk's set or no ${lamp}`);
+    if (desksOf.length === 0 || [unparseable, refused].some((kind) => pieceAsset(kind).length === 0)) legs.failed.push(`CONTROL: [${run}] the world places no desk's set, no ${unparseable} or no ${refused}`);
 
     legs.failed.push(...idDefects(`[${run}] every file answering`, await reportsOf(KITMAP, async (url) => bytesOf(url)), []));
-    legs.failed.push(...idDefects(`[${run}] the ${lamp}'s file unparseable`, await reportsOf(KITMAP, async (url) => (url.endsWith(KITMAP.FILES[lamp]) ? new ArrayBuffer(8) : bytesOf(url))), pieceAsset(lamp)));
+    legs.failed.push(...idDefects(`[${run}] the ${unparseable}'s file unparseable`, await reportsOf(KITMAP, async (url) => (url.endsWith(KITMAP.FILES[unparseable]) ? new ArrayBuffer(8) : bytesOf(url))), pieceAsset(unparseable)));
 
-    globalThis.window = { fetch: async (url) => ({ ok: !url.endsWith(KITMAP.FILES.monitorFrame), arrayBuffer: async () => bytesOf(url) }) };
-    legs.failed.push(...idDefects(`[${run}] the monitor's file answered with an HTTP error`, await reportsOf(KITMAP), desksOf));
+    globalThis.window = { fetch: async (url) => ({ ok: !url.endsWith(KITMAP.FILES[refused]), arrayBuffer: async () => bytesOf(url) }) };
+    legs.failed.push(...idDefects(`[${run}] the ${refused}'s file answered with an HTTP error`, await reportsOf(KITMAP), pieceAsset(refused)));
 
     // under node the asset route's path names no file, so the page's own load of the kind map is refused
     const noMap = await loadKitMap().catch(() => null);

@@ -10,14 +10,14 @@
  * fit's seated form of each pose), and its chair is stood by the shipped `floor3d/furniture-placements.js`. Its points are
  * read through Three's own skinning (`getVertexPosition()`), never through the fit's arithmetic, and held clear of its
  * furniture: the desk's box from the world's slab; its chair's from `floor/floor-world.js`'s `chairSolids()` at the
- * chair's placement, which the `chair` leg holds to the built chair as stood there; and its monitor and lamp from their own
- * files' boxes, each fitted as `floor3d/furniture.js` fits it (`fitted()`).
+ * chair's placement, which the `chair` leg holds to the built chair as stood there; and its monitor and lamp from their
+ * models' boxes, each fitted as `floor3d/furniture.js` fits it (`fitted()`).
  *
  * The legs:
  *   chair   — the world's `CHAIR` record is the built chair's proportions: every vertex of the model, stood by `fitted()`
  *             at a desk's own chair and at one wider and raised, is inside one of the four boxes `chairSolids()` gives for
  *             that placement (the seat, each arm, the back pad), and its cushion's top is at that placement's seat; and
- *             `ON_DESK_DEPTH` is the files'.
+ *             `ON_DESK_DEPTH` is the monitor's and the lamp's models'.
  *   desk    — the built desk, stood at a desk's slab, tops out at the slab's top, and its top's rim is rounded off by no
  *             more than `REST` across or down.
  *   seated  — no point of a seated body is inside its desk, its chair or its desk's monitor or lamp, in any pose it shows
@@ -61,8 +61,7 @@ const canvasContext = { clearRect() {}, drawImage() {}, fillRect() {} };
 const document = { createElement: () => ({ width: 1, height: 1, getContext: () => canvasContext }) };
 
 const mod = (path) => import(pathToFileURL(join(root, path)).href);
-const { Box3, DoubleSide, Group, Matrix4, Mesh, PerspectiveCamera, Raycaster, Vector3 } = await import(THREE);
-const { GLTFLoader } = await mod('vendor/three/examples/jsm/loaders/GLTFLoader.js');
+const { Box3, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Vector3 } = await import(THREE);
 const W = await mod('floor/floor-world.js');
 const { ON_DESK_DEPTH, placementsOf } = await mod('floor3d/furniture-placements.js');
 const { builtModel, fitted } = await mod('floor3d/furniture.js');
@@ -72,7 +71,7 @@ const { floorBodies } = await mod('floor3d/body-paint.js');
 const { limits } = await mod('floor3d/view-limits.js');
 const { HOME_POLAR, orbitCamera } = await mod('floor3d/camera-frame.js');
 const { ZOOM_STEP } = await mod('wire/camera.js');
-const { FILES, MODELS } = await import(pathToFileURL(join(KIT, 'map.js')).href);
+const { MODELS } = await import(pathToFileURL(join(KIT, 'map.js')).href);
 const C = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
 
 const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
@@ -85,17 +84,7 @@ const NOTCHES = Object.freeze([7, 9]);
 /** The face's sample grid, points along each side of its rectangle. */
 const GRID = 7;
 
-/** A kit file, loaded as `floor3d/furniture.js` loads it, and its box. */
-async function kit(file) {
-    const b = readFileSync(join(KIT, file));
-    const gltf = await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), '');
-
-    gltf.scene.updateMatrixWorld(true);
-
-    return { scene: gltf.scene, box: new Box3().setFromObject(gltf.scene) };
-}
-
-/** A placement's world box: its file's box corners through `fitted()`. */
+/** A placement's world box: its model's box corners through `fitted()`. */
 const placedBox = (box, p) => {
     const m = fitted(box, p);
     const out = new Box3();
@@ -190,38 +179,29 @@ function stoodVertices({ primitives, box }, p) {
     }
 }
 
-const MONITOR = await kit(FILES.monitorFrame);
-const LAMP = await kit(FILES.deskProps);
-const DESK_ITEMS = [['monitor', 'monitorFrame', MONITOR], ['lamp', 'deskProps', LAMP]];
+const DESK_ITEMS = [['monitor', 'monitorFrame', builtModel(MODELS.monitorFrame)], ['lamp', 'deskProps', builtModel(MODELS.deskProps)]];
 
-// ── chair (its second half): the depth the fit stands each desk-top piece at is its file's ──
-for (const [, kind, file] of DESK_ITEMS) {
-    const size = file.box.getSize(new Vector3());
+// ── chair (its second half): the depth the fit stands each desk-top piece at is its model's ──
+for (const [, kind, model] of DESK_ITEMS) {
+    const size = model.box.getSize(new Vector3());
 
     if (Math.abs(ON_DESK_DEPTH[kind] - size.z / size.x) > 1e-4) {
-        legs.chair.push(`ON_DESK_DEPTH records ${kind} ${ON_DESK_DEPTH[kind]} deep a unit wide, ${FILES[kind]} measures ${size.z / size.x}`);
+        legs.chair.push(`ON_DESK_DEPTH records ${kind} ${ON_DESK_DEPTH[kind]} deep a unit wide, its model measures ${size.z / size.x}`);
     }
 }
 
 /**
- * Whether a kit file's triangles, stood at placement `p` as `floor3d/furniture.js` stands them (`fitted()`), cross the
+ * Whether a built model's triangles, stood at placement `p` as `floor3d/furniture.js` stands them (`fitted()`), cross the
  * segment between two points: a ray cast from the first toward the second, its hits nearer than the second.
  */
-function blocks(file, p) {
-    const m = fitted(file.box, p);
-    const meshes = [];
+function blocks({ primitives, box }, p) {
+    const m = fitted(box, p);
+    const meshes = primitives.map(({ geometry }) => {
+        const placed = new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide }));
 
-    file.scene.traverse((o) => {
-        if (o.isMesh) {
-            const placed = new Mesh(o.geometry, o.material);
+        placed.matrixWorld.copy(m);
 
-            placed.matrixAutoUpdate = false;
-            placed.matrix.multiplyMatrices(m, o.matrixWorld);
-            placed.matrixWorld.copy(placed.matrix);
-            placed.material = placed.material.clone();
-            placed.material.side = DoubleSide;
-            meshes.push(placed);
-        }
+        return placed;
     });
 
     const ray = new Raycaster();
@@ -323,10 +303,10 @@ for (const { run, i, scene } of scenes) {
                 ['its chair\'s left arm', chair.armL],
                 ['its chair\'s right arm', chair.armR],
                 ['its chair\'s back', chair.back],
-                ...DESK_ITEMS.flatMap(([name, kind, file]) => (at(kind) === null ? [] : [[`its ${name}`, placedBox(file.box, at(kind))]])),
+                ...DESK_ITEMS.flatMap(([name, kind, model]) => (at(kind) === null ? [] : [[`its ${name}`, placedBox(model.box, at(kind))]])),
             ];
             // what may hide a face: the desk's box, and the monitor's and the lamp's own triangles where they stand
-            const occluders = [['the desk', (a, b) => crosses(deskBox, a, b)], ...DESK_ITEMS.flatMap(([name, kind, file]) => (at(kind) === null ? [] : [[`the ${name}`, blocks(file, at(kind))]]))];
+            const occluders = [['the desk', (a, b) => crosses(deskBox, a, b)], ...DESK_ITEMS.flatMap(([name, kind, model]) => (at(kind) === null ? [] : [[`the ${name}`, blocks(model, at(kind))]]))];
             const { mesh } = c;
             const g = mesh.geometry;
             const [first] = g.groups;
