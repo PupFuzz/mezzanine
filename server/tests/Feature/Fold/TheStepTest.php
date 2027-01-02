@@ -11,8 +11,8 @@ use Tests\Feature\Feed\FeedTestCase;
  * `docs/design/FLEET-STATE.md § 4.11` — the seat's `step`, driven through the real ingest, fold,
  * sweeper, rebuild and read plane, with the values asserted.
  *
- * The step is the main agent's newest non-dispatch call since the seat's newest prompt, open or
- * finished, whose session has not ended since it began. `StateRecompute` picks it on every pass, so
+ * The step is the main agent's newest non-dispatch call since the prompt that opened the seat's newest
+ * turn, open or finished, whose session has not ended since it began. `StateRecompute` picks it on every pass, so
  * the cases below are orderings of ordinary events and never a write to the pointer.
  */
 class TheStepTest extends FeedTestCase
@@ -31,6 +31,29 @@ class TheStepTest extends FeedTestCase
     private function prompt(?string $session = null): array
     {
         return $this->event('turn.start', ['prompt_chars' => 40], $session);
+    }
+
+    /** The seat is unreachable past the offline threshold, and the sweeper closes its turn. */
+    private function goOffline(): void
+    {
+        $this->advanceServerClock(901);
+        $this->sweep();
+
+        $this->assertSame('server_offline', $this->sessionRow()->turn_close_source, 'the control: the turn was closed offline');
+    }
+
+    /** The replay runs no sweep, so it is the one path that never sees an offline close. */
+    private function assertARebuildAgrees(): void
+    {
+        $read = fn (): array => [
+            'step' => $this->step(),
+            'call' => DB::table('calls')->where('id', $this->state()->step_call_ref)->value('call_id'),
+            'opened' => DB::table('sessions')->where('seat_ref', $this->seatRef)->orderBy('session_id')->pluck('turn_opened_at', 'session_id')->all(),
+        ];
+
+        $live = $read();
+        $this->artisan('mezzanine:rebuild', ['--seat' => self::SEAT])->assertSuccessful();
+        $this->assertSame($live, $read(), 'the rebuild disagrees with the live fold');
     }
 
     // ── the field `purpose`, seat to wire ────────────────────────────────────────────────────
@@ -119,6 +142,152 @@ class TheStepTest extends FeedTestCase
         // Either terminal's next command is the step.
         $this->deliverAndFold([$this->toolStart($this->ulid(), 'Read')]);
         $this->assertSame('Read', $this->step()['tool_name']);
+    }
+
+    // ── a prompt inside a running turn ───────────────────────────────────────────────────────
+
+    /** Also what an Esc while the agent is thinking leaves: no event reports it, so the retyped prompt lands in the same turn. */
+    public function test_a_prompt_inside_a_running_turn_keeps_a_finished_step(): void
+    {
+        $this->deliverAndFold([
+            $this->prompt(), $this->toolStart($a = $this->ulid(), 'Read'), $this->toolEnd($a, 'Read'), $this->prompt(),
+        ]);
+
+        $this->assertNotNull($this->step(), 'a prompt inside a running turn blanked the step');
+        $this->assertSame(['Read', false, true],
+            [$this->step()['tool_name'], $this->step()['open'], $this->step()['turn_open']]);
+
+        // The control: the same log with the turn ended before the second prompt.
+        $this->deliverAndFold([$this->turnEnd(), $this->prompt()]);
+        $this->assertNull($this->step());
+    }
+
+    public function test_a_prompt_inside_a_running_turn_keeps_a_running_step(): void
+    {
+        $this->deliverAndFold([$this->prompt(), $this->toolStart($this->ulid(), 'Read'), $this->prompt()]);
+
+        $this->assertNotNull($this->step(), 'a prompt inside a running turn blanked the step');
+        $this->assertSame(['Read', true], [$this->step()['tool_name'], $this->step()['open']]);
+    }
+
+    public function test_an_idle_desk_keeps_its_last_command_across_a_prompt_inside_the_turn(): void
+    {
+        $this->deliverAndFold([
+            $this->prompt(), $this->toolStart($a = $this->ulid(), 'Read'), $this->toolEnd($a, 'Read'),
+            $this->prompt(), $this->turnEnd(),
+        ]);
+
+        $this->assertNotNull($this->step(), 'the idle desk lost the last command its agent ran');
+        $this->assertSame(['Read', false, false],
+            [$this->step()['tool_name'], $this->step()['open'], $this->step()['turn_open']]);
+    }
+
+    public function test_a_prompt_inside_one_terminals_turn_leaves_the_others_step(): void
+    {
+        $this->deliverAndFold([
+            $this->prompt(),
+            $this->sessionStart('startup', self::OTHER_SESSION), $this->prompt(self::OTHER_SESSION),
+            $this->toolStart($b = $this->ulid(), sessionId: self::OTHER_SESSION), $this->toolEnd($b, sessionId: self::OTHER_SESSION),
+            $this->toolStart($this->ulid(), 'Read'),
+        ]);
+        $this->assertSame('Read', $this->step()['tool_name'], 'the control: the first terminal runs the step');
+
+        $this->deliverAndFold([$this->prompt(self::OTHER_SESSION)]);
+        $this->assertSame('Read', $this->step()['tool_name'] ?? null);
+    }
+
+    public function test_a_turn_closed_under_its_sessions_end_is_not_continued(): void
+    {
+        $this->deliverAndFold([$this->prompt(), $this->toolStart($this->ulid(), 'Read'), $this->sessionEnd('inferred_silence')]);
+        $this->assertSame('session_close', $this->sessionRow()->turn_close_source, 'the control');
+
+        $this->deliverAndFold([$this->prompt()]);
+        $this->assertNull($this->sessionRow()->ended_at, 'the control: the prompt re-opened the session');
+        $this->assertNull($this->step(), 'a dead turn came back with its last command');
+    }
+
+    public function test_a_turn_closed_offline_is_continued_live_and_rebuilt(): void
+    {
+        $this->deliverAndFold([$this->prompt(), $this->toolStart($a = $this->ulid(), 'Read'), $this->toolEnd($a, 'Read')]);
+        $this->goOffline();
+
+        $this->deliverAndFold([$this->prompt()]);
+        $this->assertSame('Read', $this->step()['tool_name'] ?? null, 'the seat never said its turn ended');
+        $this->assertARebuildAgrees();
+    }
+
+    /** The mark the sweeper left is not the last word once a `session.end` follows it. */
+    public function test_a_session_end_after_an_offline_close_ends_the_turn_live_and_rebuilt(): void
+    {
+        $this->deliverAndFold([$this->prompt(), $this->toolStart($a = $this->ulid(), 'Read'), $this->toolEnd($a, 'Read')]);
+        $this->goOffline();
+
+        $this->deliverAndFold([$this->sessionEnd('inferred_silence')]);
+        $this->assertSame('session_close', $this->sessionRow()->turn_close_source);
+
+        $this->deliverAndFold([$this->prompt()]);
+        $this->assertNull($this->step(), 'the command of a turn that ended is the step again');
+        $this->assertARebuildAgrees();
+    }
+
+    /**
+     * An exit of the run before the resume, arriving after the sweeper closed a turn of the resumed run:
+     * it says nothing of that turn. The compaction re-opens the session without re-opening its turn,
+     * which is what lets the late exit reach the turn record at all.
+     */
+    public function test_an_exit_from_before_a_resume_does_not_end_the_resumed_runs_turn(): void
+    {
+        $this->deliverAndFold([$this->prompt()]);
+        $exit = $this->sessionEnd('prompt_input_exit');
+        $this->deliverAndFold([
+            $this->sessionStart('resume'), $opener = $this->prompt(),
+            $this->toolStart($a = $this->ulid(), 'Read'), $this->toolEnd($a, 'Read'),
+        ]);
+        $openedAt = $this->sessionRow()->turn_opened_at;
+        $this->assertSame(Clock::fromMs($this->wireToMs($opener['event_time'])), $openedAt, 'the control: the resumed run has its own turn');
+
+        $this->goOffline();
+        $this->deliverAndFold([$this->event('compaction.start', ['trigger' => 'auto'])]);
+        $this->assertNull($this->sessionRow()->ended_at, 'the control: the session is open again');
+        $this->assertSame('server_offline', $this->sessionRow()->turn_close_source, 'the control: its turn is not');
+
+        $this->deliverAndFold([$exit]);
+        $this->assertSame('server_offline', $this->sessionRow()->turn_close_source, "an older run's exit ended this turn");
+
+        $this->deliverAndFold([$this->prompt()]);
+        $this->assertSame($openedAt, $this->sessionRow()->turn_opened_at);
+        $this->assertSame('Read', $this->step()['tool_name'] ?? null);
+        $this->assertARebuildAgrees();
+    }
+
+    /** The harness was killed mid-turn, so nothing closed the turn the prompt would otherwise continue. */
+    public function test_a_resumed_sessions_first_prompt_opens_a_turn(): void
+    {
+        $this->deliverAndFold([$this->prompt(), $this->toolStart($this->ulid(), 'Read')]);
+        $this->deliverAndFold([$this->sessionStart('resume'), $first = $this->prompt()]);
+
+        $openedAt = Clock::fromMs($this->wireToMs($first['event_time']));
+        $this->assertSame($openedAt, $this->sessionRow()->turn_opened_at, 'the prompt continued the turn of the killed run');
+        $this->assertNull($this->step());
+
+        $this->deliverAndFold([$this->prompt()]);
+        $this->assertSame($openedAt, $this->sessionRow()->turn_opened_at, 'the second prompt of the turn moved its opener');
+        $this->assertARebuildAgrees();
+    }
+
+    public function test_a_resumed_sessions_first_prompt_clears_the_other_terminals_step(): void
+    {
+        $this->deliverAndFold([
+            $this->prompt(),
+            $this->sessionStart('startup', self::OTHER_SESSION), $this->prompt(self::OTHER_SESSION),
+            $this->toolStart($b = $this->ulid(), sessionId: self::OTHER_SESSION), $this->toolEnd($b, sessionId: self::OTHER_SESSION),
+            $this->turnEnd(sessionId: self::OTHER_SESSION),
+        ]);
+        $this->assertNotNull($this->step(), 'the control: there is a step to end');
+
+        $this->deliverAndFold([$this->sessionStart('resume'), $this->prompt()]);
+        $this->assertNull($this->step(), 'the other terminal\'s finished command stands over a turn that just began');
+        $this->assertARebuildAgrees();
     }
 
     public function test_the_end_of_the_steps_session_ends_the_step(): void
@@ -328,14 +497,14 @@ class TheStepTest extends FeedTestCase
 
     /**
      * The recompute runs on every fold of a seat and for every seat on every sweeper pass, so what it
-     * reads must be bounded by the calls since the newest prompt and never by the seat's history. The
+     * reads must be bounded by the calls since the newest turn opened and never by the seat's history. The
      * statement judged is the one the recompute ran, taken off the connection, on the case that reads
-     * furthest: a long history, many sessions, and no eligible call since the prompt.
+     * furthest: a long history, many sessions, and no eligible call since the turn opened.
      *
-     * Naming the index is not enough: the same statement with the prompt time as an inline subquery
+     * Naming the index is not enough: the same statement with the opening time as an inline subquery
      * also reads `ix_step` in order, and walks every call the seat has.
      */
-    public function test_the_step_read_is_bounded_by_the_newest_prompt(): void
+    public function test_the_step_read_is_bounded_by_the_newest_turns_opening(): void
     {
         $this->deliverAndFold([$this->prompt()]);
 
@@ -343,7 +512,8 @@ class TheStepTest extends FeedTestCase
         $applied = ['applied_event_time' => $old(9000), 'applied_seq_epoch' => '01K3T0000A5N7M2X9V4B6D0FGH', 'applied_seq' => 1];
 
         DB::table('sessions')->insert(array_map(fn (int $i) => [
-            'seat_ref' => $this->seatRef, 'session_id' => "past-{$i}", 'turn_started_at' => $old(8000 - $i), 'updated_at' => $old(0),
+            'seat_ref' => $this->seatRef, 'session_id' => "past-{$i}", 'updated_at' => $old(0),
+            'turn_started_at' => $old(8000 - $i), 'turn_opened_at' => $old(8000 - $i),
         ] + $applied, range(1, 150)));
         $sessions = DB::table('sessions')->where('seat_ref', $this->seatRef)->where('session_id', 'like', 'past-%')->pluck('id')->all();
 
@@ -365,17 +535,17 @@ class TheStepTest extends FeedTestCase
         $this->sweep();
         $this->assertCount(1, $reads, "the sweeper pass did not run exactly one step read for the fleet's one seat");
         [$sql, $bindings] = $reads[0];
-        $this->assertNull($this->step(), 'the control: no call is eligible since the prompt');
+        $this->assertNull($this->step(), 'the control: no call is eligible since the turn opened');
 
         $plan = collect(DB::select("EXPLAIN {$sql}", $bindings))->firstWhere('table', 'calls');
         $this->assertSame('ix_step', $plan->key);
         $this->assertStringNotContainsString('filesort', (string) $plan->Extra);
         // `seat_ref` INT is 4 bytes and a nullable DATETIME(3) is 8: both columns bound the range.
-        $this->assertSame('12', (string) $plan->key_len, 'the prompt time does not bound the index range');
+        $this->assertSame('12', (string) $plan->key_len, 'the opening time does not bound the index range');
 
         $rowsRead = fn (): int => (int) collect(DB::select("SHOW SESSION STATUS WHERE Variable_name IN ('Handler_read_next', 'Handler_read_prev')"))->sum('Value');
         $before = $rowsRead();
         $this->assertSame([], DB::select($sql, $bindings));
-        $this->assertLessThan(10, $rowsRead() - $before, 'the read walked calls older than the newest prompt');
+        $this->assertLessThan(10, $rowsRead() - $before, 'the read walked calls older than the newest turn');
     }
 }

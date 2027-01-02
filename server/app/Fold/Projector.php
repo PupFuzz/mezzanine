@@ -294,6 +294,10 @@ class Projector
                 'last_turn_tool_calls' => null,
                 'last_turn_failed_calls' => null,
             ];
+        } elseif ($row->turn_close_source === 'server_offline' && ! $sinceResume($row->turn_started_at)) {
+            // The sweeper closed this turn first, and the seat has now said its session ended. In a replay,
+            // which runs no sweep, the branch above closes it, and the next prompt must read the same here.
+            $update['turn_close_source'] = 'session_close';
         }
 
         // Seat-wide, not by `session_ref`: after a second `/clear` a carried row's `session_ref` still
@@ -516,6 +520,24 @@ class Projector
             // ⛔ THE PATTERN IS CHECKED HERE, BEFORE THE STORE: the value becomes an `href` on the
             // drill-down, and the ingest refuses a byte bound and never a pattern (D1 § 12.1 step 10).
             $update['console_url'] = $e->conforming('console_url', Wire::CONSOLE_URL);
+        }
+
+        // The prompt that OPENED the newest turn (FLEET-STATE.md § 4.11). One that lands in a running turn
+        // continues it. `server_offline` is the sweeper's inference and never the seat's word, so that turn
+        // is still running, as it is in a replay, which runs no sweep. A resume keeps no turn: a harness
+        // killed mid-turn leaves the old one open, and the first prompt after the resume starts another.
+        //
+        // An older prompt of the same turn arriving late is its real opener, so the time is lowered to it.
+        // One older than the turn's end opened a turn too where no opener is recorded.
+        $resumedUnprompted = $row->start_source === 'resume'
+            && ($row->turn_started_at === null || $row->turn_started_at < $row->started_at);
+
+        $continues = ! $resumedUnprompted
+            && ($row->turn_open || $row->turn_close_source === 'server_offline');
+
+        if ($row->turn_opened_at === null
+            || (! $superseded && (! $continues || $this->groupIsOlder($e, $row->turn_opened_at, $row)))) {
+            $update['turn_opened_at'] = $e->eventTime;
         }
 
         if (! $superseded) {

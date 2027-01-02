@@ -1069,6 +1069,13 @@ gap it exposes:
   `turn.end` in the same spool, behind its last tool, so it ends as it is delivered; and a turn the seat's own
   `turn.end` closed is never re-opened by a tool. A rebuild ([§ 6.6](#66-rebuild-from-the-log)) replays no
   quiescence, so there the turn was never closed and is open on the same events.
+- **Which prompt opens a turn.** `sessions.turn_opened_at` is the time of the prompt that opened the session's
+  newest turn, and [the step](#411-the-step--what-the-main-agents-latest-command-is) is counted from it. A prompt
+  that arrives while the turn is running continues it and moves nothing. Three cases follow from the closes above.
+  A turn closed by offline quiescence is still running for this purpose: the seat never said it ended, and a
+  rebuild never closes it. **A `session.end` that follows that close re-labels it `session_close`**, because the seat
+  has then said its session ended, so the next prompt opens a turn. And the first prompt of a resumed session
+  opens a turn whatever the record says: a harness killed mid-turn leaves the old one open.
 - A dead flusher emits nothing at all, and that seat is `stale` at 300 s — long before the turn's
   openness could mislead anyone.
 
@@ -1356,8 +1363,8 @@ every gap between two commands and a helper's call replaces it; the step is neit
 1. it is the main agent's and not a dispatch: `is_dispatch` is 0 and `agent_scope` is not `subagent`. A
    **null** `agent_scope` — a payload the reporter could not read ([D1 § 6.5](EVENT-SCHEMA.md#65-toolstart)) — is
    not a helper's call, so it counts as the main agent's;
-2. it began at or after the seat's newest prompt: `opened_at` ≥ the greatest `sessions.turn_started_at`
-   over **all** the seat's sessions. A seat with no recorded prompt has no step;
+2. it began at or after the prompt that opened the seat's newest turn: `opened_at` ≥ the greatest
+   `sessions.turn_opened_at` over **all** the seat's sessions. A seat with no recorded prompt has no step;
 3. its session has neither ended nor been started again since it began. `sessions.ended_at` is null, **or earlier
    than the call's `opened_at`**; and `sessions.started_at` is null or not later than it. A resume clears `ended_at`
    ([§ 4.6](#46-every-open-fact-has-a-ceiling)) and moves `started_at` to the new run, so the second test is what ends
@@ -1366,10 +1373,21 @@ every gap between two commands and a helper's call replaces it; the step is neit
 
 Every time compared is the seat's own event time, so no other clock enters the rule.
 
+**Which prompt opens a turn** is decided when its `turn.start` is folded, by what the server then holds about its
+session. The first row that matches answers:
+
+| The session when the `turn.start` is applied | The prompt | Why |
+|---|---|---|
+| its `start_source` is `resume` and it has had no prompt since that start (`turn_started_at` is null or earlier than `started_at`) | **opens** a turn | a resumed session has no turn until its first prompt, and a harness killed mid-turn left the old one open |
+| `turn_open` is true | **continues** the turn | neither a `turn.end` nor a session end has been folded since it opened |
+| `turn_open` is false and `turn_close_source` is `server_offline` | **continues** the turn | the only close is the sweeper's inference; the seat never said the turn ended ([§ 4.6.1](#461-the-turn-has-no-timer-of-its-own)) |
+| `turn_open` is false and `turn_close_source` is `wire` or `session_close`, or there is no turn record | **opens** a turn | the turn's end, or its session's, is in the log |
+
 **It is derived on every recompute and projected by no event.** `StateRecompute` writes the row's id to
 `seat_state.step_call_ref` on every pass, beside `current_call_ref`, and `SeatFacts::step()` reads that row,
 its **own** session's `turn_open`, and whether an unresolved `attention_requests` row names its `call_id`.
-Nothing is written when a prompt arrives or a session ends: the next recompute finds a different answer.
+Nothing of the step is written when a prompt arrives or a session ends: a prompt that opens a turn moves
+`sessions.turn_opened_at`, and the next recompute finds a different answer.
 A pointer whose row [the purge](#67-retention-and-purge) has deleted reads as no step, and the next recompute writes `null`.
 So the step has no ceiling of its own in [§ 4.6](#46-every-open-fact-has-a-ceiling), and it converges out of
 order exactly where `calls` and `sessions` do and no further — a `tool.start` older than a session close is a
@@ -1379,12 +1397,14 @@ case [§ 6.5](#65-the-fold) lists as not converging, and the step inherits it.
 |---|---|
 | a main-agent command starts | becomes that call |
 | the command finishes; the turn ends | unchanged — `step.open` and `step.turn_open` say which it is |
-| the seat is prompted, in **any** of its sessions | none, until a command starts. A prompt in one terminal therefore clears the other terminal's step, running or finished |
+| a prompt opens a turn, in **any** of the seat's sessions | none, until a command starts. A prompt that opens a turn in one terminal therefore clears the other terminal's step, running or finished |
+| a prompt arrives inside a running turn: a helper's report, a channel event, a follow-up a person types | unchanged, in that terminal and in any other |
+| a person presses Esc while the agent is thinking, and types again | unchanged, until the agent's next command: no event reports the Esc, so the server holds the turn open and the prompt arrives inside it. Once the agent answers, `turn_open` is false |
 | the step's session ends: `/clear`, exit, or the reporter's silence close after 90 minutes | none |
 | the harness is killed with no `session.end`, and a new one is started and prompted | none. Until that prompt the dead session's step stands, with `turn_open` still true while the reporter's flusher keeps the seat's receipts coming — until its 90-minute silence close — and the seat reads `working` on the same evidence |
 | a session is resumed under its old id | none, until it runs a command: then that call, with `turn_open` true once its prompt folds |
 | the seat goes offline | kept, with `open` and `turn_open` false: quiescence stamps the session's end one millisecond after the newest event applied to a session, a `tool.start` is not applied to its session, and so a command started after the prompt is newer than that end. A desk that is offline draws no character, so it shows once the seat is live again |
-| the seat returns, in the same session | the same step, until its next command, which is the new one. `turn_open` is false until a tool runs or a prompt arrives, whichever is first ([§ 4.6.1](#461-the-turn-has-no-timer-of-its-own)) |
+| the seat returns, in the same session | the same step, until its next command, which is the new one, or the next turn that opens. `turn_open` is false until a tool runs or a prompt arrives, whichever is first ([§ 4.6.1](#461-the-turn-has-no-timer-of-its-own)) |
 
 A command that was running when the seat went offline was closed there, so on the seat's return it reads as
 finished until the next command starts.
@@ -1396,12 +1416,14 @@ request fires no hook, so the request stays open until one of
 asking has moved on, and `asked` stays true over a command that was approved and is running. The seat reads `blocked` for that whole
 time. A request that names no call, or another call, leaves it false.
 
-**The read is bounded by the newest prompt, and only in this form.** The recompute runs on every fold of a seat
-and for every seat on every sweeper pass, and a seat's history is the whole retention window. The newest
-prompt is read first and **bound as a value**, which makes it the lower bound of an
+**The read is bounded by the newest turn's opening, and only in this form.** The recompute runs on every fold of a
+seat and for every seat on every sweeper pass, and a seat's history is the whole retention window. The greatest
+`turn_opened_at` is read first and **bound as a value**, which makes it the lower bound of an
 `ix_step (seat_ref, opened_at)` range that also supplies the order, so the read touches only the calls since
-that prompt. With the prompt as a subquery inside the statement, the same index is named and the same order is
-read, and every call the seat has is walked whenever none qualifies.
+that turn opened. With it as a subquery inside the statement, the same index is named and the same order is
+read, and every call the seat has is walked whenever none qualifies. The read stops at the first call that
+qualifies, so its longest walk is a turn in which helpers ran many commands and the main agent ran none:
+5,000 of them took 6.5 ms a read on a private MariaDB 11.8.6 (2027-01-01), against 0.6 ms just after the turn opens.
 
 ---
 
@@ -1960,7 +1982,8 @@ CREATE TABLE sessions (
   closed_by     ENUM('wire','server_offline') NULL,
   reopened      INT UNSIGNED NOT NULL DEFAULT 0,       -- D1 § 12.7 session_reopened
   turn_open     TINYINT(1) NOT NULL DEFAULT 0,
-  turn_started_at DATETIME(3) NULL,
+  turn_started_at DATETIME(3) NULL,          -- event_time of the session's newest prompt
+  turn_opened_at DATETIME(3) NULL,           -- event_time of the prompt that opened its newest turn (§ 4.11)
   turn_prompt_chars INT UNSIGNED NULL,
   console_url   VARCHAR(95) CHARACTER SET ascii COLLATE ascii_bin NULL,
                                     -- card#9416, an amendment to this sketch: D1 § 6.3's link to the
@@ -2052,7 +2075,7 @@ CREATE TABLE calls (
   KEY ix_open   (seat_ref, closed_at),                  -- "WHERE seat_ref=? AND closed_at IS NULL"
   KEY ix_orphan (closed_at, orphan_due_at),             -- the sweeper's range scan
   KEY ix_recent (seat_ref, opened_received_at),         -- drill-down timeline
-  KEY ix_step   (seat_ref, opened_at),                  -- § 4.11: the calls since the newest prompt, newest first
+  KEY ix_step   (seat_ref, opened_at),                  -- § 4.11: the calls since the newest turn opened, newest first
   KEY ix_dispatch_closed (is_dispatch, closed_received_at)  -- the stats job: helpers still open, or closed since
 ) ENGINE=InnoDB;
 -- SIX members of these two columns are SERVER-side vocabulary and never appear on the wire, and
@@ -3069,6 +3092,13 @@ fleet, so the guards stay. These guards follow from that:
 - **The turn narrative** (`turn_started_at`, `turn_prompt_chars`, `console_url`) is guarded on
   `turn_started_at`, so an older `turn.start` arriving late leaves the newer turn's narrative alone.
   The open flag stays guarded on the turn record, as before.
+- **The turn's opener** (`turn_opened_at`) is written by any `turn.start` while none is recorded, and otherwise by a
+  `turn.start` not older than the turn record's close: by one
+  that opens a turn ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is)), and by one older than the
+  stored opener, which is the same turn's real first prompt arriving late.
+- **A `session.end` that finds its session's turn closed by offline quiescence** re-labels that close
+  `session_close` ([§ 4.6.1](#461-the-turn-has-no-timer-of-its-own)), unless the turn began after the resume this
+  `session.end` is older than. Nothing else of the turn record is rewritten.
 - **A `turn.end` against a server-inferred turn close** (`turn_close_source` `session_close` or
   `server_offline`) is ordered against the start of the turn the server closed, not against the
   inference's own stamp. A `turn.end` newer than that start ended this turn and supersedes the
@@ -3106,8 +3136,16 @@ it, where the exited run's turn was still open (that turn leaves no record of it
 turn record are gone with `ended_at`); a `turn.start` or `tool.start` older than a session close, arriving after it
 (the turn or call opens in an ended session — or, where a resume has re-opened it, in the resumed run, so a late
 `turn.start` from the exited run shows the seat `working` until the next turn end or exit); a `turn.end` older than the open turn's start (it closes
-the newer turn); `compaction.start` / `compaction.end`, neither guarded (the group keeps no close
-time); and an `attention.request` older than activity already applied (it stays open). Card#11561 names
+the newer turn, and `turn_opened_at` stays at the earlier turn's opener); a later
+turn's opening `turn.start` older than that turn's own `turn.end`, arriving after it (from a reporter older than
+card#11563 or a writer without the seat's lock: `turn_opened_at` stays at the earlier turn's opener, so a desk whose
+later turn ran no command shows the previous turn's command; live and rebuilt agree, measured 2027-01-01); a resumed session's first prompt applied
+before its `session.start` (it continues the exited run's turn, and `turn_opened_at` does not move); a `turn.start`
+older than a silence close that reached a session already closed offline, arriving after it (live, the turn record's
+close is still the sweeper's stamp, so the prompt opens a turn; a rebuild refuses it as older than the silence
+close); a `session.end` stamped before the sweeper's offline close (live it is refused and the next prompt continues
+the turn; a rebuild applies it and that prompt opens one); `compaction.start` / `compaction.end`, neither guarded
+(the group keeps no close time); and an `attention.request` older than activity already applied (it stays open). Card#11561 names
 them and the upstream fix they share: re-folding a session in key order when an event lands behind its
 `applied_*` high-water mark.
 
@@ -4604,7 +4642,7 @@ snapshot repeats per seat and the delta patches.
 | `longest_open_call.call_id` | ULID | no | 26 chars; joins the timeline as `action.call_id` does | `"01K3TA4E5F6G7H8J9K0M1N2P3Q"` |
 | `longest_open_call.tool_name` | string | no | ≤ 64 B, the same bound and the same ingest enforcement as `action.tool_name` | `"Bash"` |
 | `longest_open_call.started_received_at` | rfc3339_ms | no | server clock — the call's `opened_received_at`, what an age is computed from, as `action.started_received_at` is | `"2026-08-23T14:23:14.201Z"` |
-| `step` | object | **yes** | the main agent's latest command since the seat's newest prompt, open **or finished** ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is) owns the rule); `null` when there is none | see below |
+| `step` | object | **yes** | the main agent's latest command since the seat's newest turn opened, open **or finished** ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is) owns the rule); `null` when there is none | see below |
 | `step.tool_name` | string | no | ≤ 64 B, as `action.tool_name` | `"Bash"` |
 | `step.purpose` | string | **yes** | ≤ 120 B, sanitized at the reporter and enforced at the ingest: what the command is for, in the agent's words ([D1 § 6.5](EVENT-SCHEMA.md#65-toolstart)). `null` for a tool that has none and for every reporter that does not send it; it may hold a redaction mark | `"Run the export tests"` |
 | `step.file` | string | **yes** | ≤ 64 B; for `Read`, `Write` and `Edit`, the last path segment of the call's descriptor. `null` for every other tool, and when the descriptor holds no whole name: none was sent, it was cut at its byte cap, or the name is redacted or longer than the bound | `null` |
@@ -7182,7 +7220,9 @@ session of the seat ending or starting (card#16008).*
   and a superseded `turn.end` that must not overwrite a newer one. **Pairs** (card#11561): a `turn.end`
   stamped before its session's `session.end`, an older `turn.start` arriving after a newer one, a
   `session.start` older than its session's end and a `session.end` older than its session's resume each
-  end in the same session row and seat state whichever arrives first.
+  end in the same session row and seat state whichever arrives first. So do a prompt inside a turn and that turn's
+  `turn.end` (card#15488), and a first turn's only prompt and its
+  `turn.end`; in each of these pairs `turn_opened_at` is the turn's first prompt.
 - **RED:** apply state by arrival order (drop the `applied_*` comparator) → the older `turn.end` wins,
   the seat's last-turn record regresses, and a completed call reopens and renders `working` forever.
 - **Second RED — the epoch:** deliver an event from a **new** `seq_epoch` with a lower `seq` than the
@@ -8105,19 +8145,24 @@ delivery order and the server clock decide nothing about which title stands.
 - **Control:** the in-order pair A then B produces the same row as the out-of-order pair, so the
   assertion is known to be comparing against the order it claims to converge on.
 
-### AT-D2-35 the step is the main agent's latest command since the newest prompt, and its read is bounded
+### AT-D2-35 the step is the main agent's latest command since the newest turn opened, and its read is bounded
 
-*Built for card#15488 (Appendix B row 19): `Tests\Feature\Fold\TheStepTest`, each RED a plant in the code under test, seen to fail.*
+*Built for card#15488 (Appendix B rows 19 and 20): `Tests\Feature\Fold\TheStepTest` and, for the migration,
+`TheTurnOpenerMigrationKeepsEveryStepTest`; each RED a plant in the code under test, seen to fail.*
 
 **Property:** [§ 4.11](#411-the-step--what-the-main-agents-latest-command-is)'s three conditions, who writes the
 pointer, and what the read costs.
 
 - **Build:** prompts, commands, dispatches, helpers' calls and session ends delivered in their ordinary orders:
   one terminal; two terminals; a session resumed after an exit; a seat that crosses `offline` and returns; a
-  silence close followed by a command. Then a seat with 5,000 calls and 150 sessions older than its newest
-  prompt, and no eligible call since it.
-- **GREEN:** the step outlives its call and its turn, with `open` and `turn_open` each false in turn; a prompt in
-  any session and the end of the step's own session leave `null`; a dispatch and a helper's call leave the step
+  silence close followed by a command. Prompts inside a running turn: after a finished command, during one, before
+  the turn ends, and in one terminal while the other runs a command. A turn closed offline, then prompted; the same
+  with a silence close between; the same with an exit of the run before a resume arriving late. A session resumed
+  after its harness was killed mid-turn, prompted twice, alone and beside a second terminal. Then a seat with 5,000
+  calls and 150 sessions older than its newest turn, and no eligible call since it opened.
+- **GREEN:** the step outlives its call and its turn, with `open` and `turn_open` each false in turn; a prompt inside
+  a running turn leaves the step as it was, and so does one after an offline close, live and rebuilt; a prompt that
+  opens a turn in any session, the first prompt of a resumed session and a prompt after a silence close included, and the end of the step's own session leave `null`; a dispatch and a helper's call leave the step
   as it was, and a call whose `agent_scope` is null becomes it; a resume leaves `null`, and the resumed session's command is the step with
   `turn_open` true, as the seat's `open_turn` is; the offline seat keeps its step, closed, and its next command
   is the step with `turn_open` true; one sweeper
@@ -8126,9 +8171,13 @@ pointer, and what the read costs.
   `ix_step` with both columns bounding the range and no filesort, and reads fewer than ten index entries.
 - **RED, each seen to fail:** the scope test written `<> 'subagent'` (the null-scope call is dropped); the scope or
   the dispatch condition removed; condition 3 written `ended_at IS NULL` alone (the offline seat's step is lost), without its `started_at` test (the exited run's step returns with the resume) or
-  removed; condition 2 bound on the step's own session (the other terminal's prompt clears nothing); only open
+  removed; condition 2 bound on the step's own session (the other terminal's prompt clears nothing), or on the newest
+  prompt (every prompt inside a turn leaves `null`); *continues* written as *any turn of the seat is open*, as
+  `turn_open` alone (the live fold and the rebuild differ), with `session_close` in it, or without its resume row; the
+  re-label in `sessionEnd()` removed, or without its resume test; the migration without its copy, or with its repair
+  missing or unconditional; only open
   calls selected; the pointer left to the fold alone (the sweeper pass fills nothing); the request matched on the
-  seat instead of the call, or without its resolution. For the read: the prompt written as an inline subquery —
+  seat instead of the call, or without its resolution. For the read: the turn's opening written as an inline subquery —
   the plan still names `ix_step` and shows no filesort, and only the key length and the entries read give it away.
 - **Control:** each null above is asserted after a non-null step on the same seat.
 
@@ -8441,7 +8490,7 @@ review can reverse it deliberately rather than discover it later.
 | 65 | **card#12447: a seat's board-user declaration is folded into two `seat_state` columns off the seat object, checked and written into `seats.board_user_id` by the board poll's link pass under a `board_user_source` column, with the operator's command as a pin (`operator`) and a refusal (`refused`) that the pass never overrides and `--clear` as the way back to automatic; two unmapped seats contending for one user in one pass map neither; a refused CHANGED declaration clears the mapping it no longer declares; the link's failure modes are per-seat counters, not members** ([§ 2.1](#21-processes), [§ 6.4](#64-ddl), [§ 6.5](#65-the-fold), [§ 7.2](#72-this-planes-own-counters-and-badges); `BOARD-TASK.md § 4.4`) | map directly from the heartbeat at the fold; publish the declaration and its check state on the seat object; keep the command as the only writer and have the installer run it over SSH | the fold is replayable and must not write a durable input; two new seat-object members would re-measure every worked block for a fact that moves single digits of times per seat-lifetime; an installer that writes the server's store needs a server credential on every seat, which is the shape D1 § 3.3 forbids | why a declaring seat is unlinked is read in the drill-down's detail counters, not on the desk; a conflict is counted on every refused seat and resolved by a human; the one state the pass cannot see — a seat declaring a person's or a shared account, which no field of the members response marks (`account_type` does not: agent logins measure `human`, so the pass reads no account type) — is the operator's precondition at `BOARD-TASK.md § 14` item 12 |
 | 66 | **card#13117 (slice S3, plan `plan-13117-seat-identity.md` § 4.1–§ 4.2): a ROOM is a record the console creates, names and retires, and a seat's room is a console act — the room move — rather than its token's issue; the authored store's "a room (an install)" ([§ 6.11](#611-the-authored-building-store--room-maps-the-layout-and-their-revisions), row 38's store) now names an `installs` row the Rooms module wrote** ([§ 4.10](#410-retirement-is-a-rendered-state), [§ 6.5](#65-the-fold), [§ 6.11](#611-the-authored-building-store--room-maps-the-layout-and-their-revisions)) | rooms minted at token issue (card#9267's derivation, which card#13117's S1 already retired); a seat's room carried in its key, so that a move re-identifies the desk | the operator's direction on card#13117: *the mapping of seat-id to a floor should take place in the admin console*; a move keyed into the identity would be a retirement plus a stranger's arrival on every connected floor, where it is one delta | a room move changes which `pm` a team repository's post resolves to (§ 8.3.3 rule 1's room arm), and the console's two warnings are the whole defence; a room is never deleted, and its key never reused |
 | 67 | ⭐ **Built — card#13258 (designed 2026-11-14, `plan-13258-intern-species.md`, S1 built 2026-11-14, S2 — the floor's half — 2026-11-15; the operator ruled its Q1 (a), one pool, and Q2 (a), no cool-down), the operator's words *"I want subagents unique too (repeat is Ok once all species have been used up)"*: an INTERN's species is allocated by this plane in the fold, at the moment its dispatch row becomes an open dispatch, by [§ 6.13](#613-the-character-allocation--one-species-per-seat-allocated-at-creation-and-kept-for-life)'s rules over live seats AND open interns together, with its own seat's body excluded; stored in `intern_species`, a durable input a rebuild does not destroy, delivered as `subagents[].species`, kept for the call's life, freed by the close through the read filter; the fold takes no mutex** ([§ 6.4](#64-ddl), [§ 6.13](#613-the-character-allocation--one-species-per-seat-allocated-at-creation-and-kept-for-life), [§ 8.2.1](#821-the-seat-state-object), [§ 14](#14-open-questions-for-the-review-loop) item 18) | **(A)** a browser-side rule over the open set — moves a sibling's body when another leaves (FLOOR.md decision 47's property); **(B)** a read-time derivation on the server — the same defect, and snapshot and delta disagree; **(C)** a reservation table ahead of the fold — a fresh snapshot bought with a second writer, a second table and a sweeper for reservations whose call never came | the stored answer is the only state that makes every viewer and every reload agree and holds 47; (C) defends a hazard whose outcome the rules already admit | with one fold worker, a seat creation racing a dispatch open can allocate one species twice while species remain (the plan's § 3.4, with the query that shows it); the decision is re-opened when a second fold worker is introduced (card#7523; [§ 6.5](#65-the-fold)); a new seat's body for life is chosen around an intern's for minutes (the plan's Q1, recommended so) |
-| 68 | **card#15488: the seat object gains `step`, the main agent's newest non-dispatch call since the seat's newest prompt, open or finished, derived on every recompute into one pointer** ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is), [§ 8.2.1](#821-the-seat-state-object)) | read `action` for it; store a step row written on edges (a command starts, a prompt arrives, a session ends); bound it on the step's own session's prompt; publish the call's descriptor in it | `action` is null between commands and is a helper's call while one runs; a stored row needs a writer and a guard per edge, and each is one more thing that can miss; the per-session bound leaves a dead or idle terminal's step standing while another one works; the descriptor at 200 B does not fit the message bound beside the rest | a prompt in one terminal clears the other's running step until either starts a command; a command that outlasts an offline spell reads as finished until the next one; `calls` carries one more index, written on every open |
+| 68 | **card#15488: the seat object gains `step`, the main agent's newest non-dispatch call since the seat's newest turn opened, open or finished, derived on every recompute into one pointer** ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is), [§ 8.2.1](#821-the-seat-state-object)) | read `action` for it; store a step row written on edges (a command starts, a prompt arrives, a session ends); bound it on the step's own session's prompt; bound it on the seat's newest prompt of any kind; publish the call's descriptor in it | `action` is null between commands and is a helper's call while one runs; a stored row needs a writer and a guard per edge, and each is one more thing that can miss; the per-session bound leaves a dead or idle terminal's step standing while another one works; a bound on every prompt blanks a working desk each time a helper reports or a person types a follow-up; the descriptor at 200 B does not fit the message bound beside the rest | a prompt that opens a turn in one terminal clears the other's running step until either starts a command; after an Esc no event reports, the abandoned work's command stays the step until the next one starts; a command that outlasts an offline spell reads as finished until the next one; `calls` carries one more index, written on every open |
 | 69 | **card#16106: a helper's ceiling measures silence — it is renewed by the `tool.start`s that name its dispatch call as `parent_call_id`. This narrows [§ 4.8](#48-what-may-never-mint-a-state)'s rule that the member gates nothing: it still closes nothing and selects no state** ([§ 4.6](#46-every-open-fact-has-a-ceiling), [§ 4.7](#47-which-clock-each-ceiling-is-measured-from), [§ 6.5](#65-the-fold); `plan-16106-helper-ceiling.md`) | renew on `subagent.activity`; on a command's end as well; pass an inner helper's commands up to the outer one; compute the silence in the sweeper; remove the ceiling and trust the reporter's closes; have the reporter list its open helpers on each heartbeat | the start of a command is the one signal every bound, working helper sends. Activity reports are edges, so the steadiest helpers send none and most long helpers would still be dropped; a command's end and an inner helper's commands changed no measured figure; the sweeper's join reverses row 21 and leaves the Stats no column to read; without a ceiling a helper whose stop was lost never leaves; the heartbeat list is a reporter change | one more single-row write for each command a helper starts. A helper silent for an hour, one waiting for a person's permission included, still leaves, as does one whose agent was out of contact for 15 minutes; row 70 brings either back |
 | 70 | **card#16148, on the operator's ruling of 2026-12-29 (`come-back`): a helper the server closed on a guess is reopened by its next command, and each absence is recorded for the stats; a session end the reporter only inferred closes no helper** ([§ 4.6](#46-every-open-fact-has-a-ceiling), [§ 4.6.1](#461-the-turn-has-no-timer-of-its-own), [§ 6.4](#64-ddl), [§ 6.5](#65-the-fold), [§ 6.6](#66-rebuild-from-the-log); `plan-16148-helper-comes-back.md`) | leave the row closed and open a second one; keep the absence on the `calls` row, or as a `seat_state_transitions` row; work it out from receipt times with nothing stored; count the absence as time on the floor; reopen on a command's end or on a `working` report as well; ask for an event newer than the close | the `call_id` is the helper's identity everywhere, so the row is the same row; a mark on it would differ from the row a rebuild makes; a receipt cannot see a quiescence; a stats figure is what the floor showed; the next command is the trigger the ruling names, and a `working` report is sent just before it by the same hook; a call's server close carries no agent's stamp to compare with | one read by unique key for each command a helper starts. A helper that died without a stop is put back by commands its reporter held through a gap, until its ceiling. One whose reporter restarted is not brought back: its commands no longer name its call |
 | 71 | **card#16149, on the operator's rulings of 2026-12-29 (`keep-showing-wait`) and 2026-12-30 (`opq-1798612498-3e19`, *one sign of life per wait*): a seat that waits for a person keeps its helpers, each for one wait on one sign of life** — a launch or a command since the seat's last wait ended. **Part 3 of the sign, a command started during that wait and still running at its end, is the seat's addition after review and not the operator's words**; the operator was told its cost on 2026-12-30 and no objection is recorded ([§ 4.6](#46-every-open-fact-has-a-ceiling), [§ 4.7](#47-which-clock-each-ceiling-is-measured-from), [§ 6.5](#65-the-fold), [§ 6.6](#66-rebuild-from-the-log); `plan-16149-keep-showing-wait.md`) | the reporter names the helper that waits; the server works it out from the open commands; skip a held row and have the stats read the requests; remove the ceiling at the request and restore it at the end; exempt a waiting seat from quiescence; a time limit on the hold; an `idle` report for a waiting helper. For the sign: limit the hold to the request's session; a column for the last command's receipt; read it from the ceiling; the newest resolution as the last wait's end; one wait in a helper's life; any command the seat has not closed; no part 3 | no hook says which helper asked, and the desk's sign is the seat's; the stats read the ceiling as when the floor let a helper go, so the hold moves it; a second clock would take a helper away while its desk still says a person is needed. The request's session was measured and is not the dispatch's for a quarter of all helpers. The other readings each lose a helper that waits or keep a dead one for good | three indexed reads and one write when a helper's hour comes up beside a waiting desk and when a wait ends. A dead helper is drawn through one wait, or two, and an hour. A live one that has shown no sign of life is let go beside a waiting desk until its next command |
@@ -8956,7 +9005,8 @@ everything from step 3 onward.
 | 16 | ✅ **BUILT — card#12451 (2026-10-28).** **the subagent activity member, server half**: the `calls.activity_state` column with its own `activity_event_time` / `activity_seq_epoch` / `activity_seq` triple, and their one migration ([§ 6.4](#64-ddl)'s fence, `2026_10_28_000000_add_activity_state_to_calls.php`), `subagent.activity` in `App\Ingest\KindRegistry` with its two-member enum and no unknown member, the fold's projection (`Projector::subagentActivity()`) and the `working` at open — the column's default ([§ 6.5](#65-the-fold)), `subagents[].activity_state` on `App\Read\SeatObject` and `SeatFacts::openSubagents()` (`SeatDelta`'s map carries `subagents` whole, so it needed no row), and on the seat-detail response's dispatch calls (`FleetController::dispatchActivity()`), the § 8.2.1 row and the § 3.2 and § 4.8 rows moved from prose into their tables, the [§ 8.2.2](#822-worked-snapshot) and [§ 8.3.2](#832-worked-worst-case-delta) blocks re-cut with the member and the size figures re-printed from the tool, and every fixture seat carrying it. Depends on nothing above for the column and the object; the member is populated only by a reporter at D1 § 16 row 11's build. `FLOOR.md` Appendix B row 27 is the consumer's half | [AT-D2-32](#at-d2-32-an-interns-activity-is-the-reporters-word-and-an-open-dispatch-is-working-until-it-says-otherwise) RED on each of its plants, then GREEN; `SeatObjectMatchesTheDocumentTest` and `EveryFixtureSeatMatchesThePublishedSeatObjectTest` green over the moved row; `verify-fleet-state.py` G2 and G3 green over the re-cut blocks |
 | 17 | ✅ **BUILT — card#12447 (2026-10-28).** The server half of the to-do tier and the automatic board link: the one migration [§ 6.4](#64-ddl)'s fence and its paragraph state (`seats.board_user_source` with its `operator` backfill, `seat_state.board_user_declared` and `board_fingerprint_declared`, `seat_state.todo_title`, `todo_as_of` and `todo_event_time`, `task_source`'s `todo` member restating the whole list), `SchemaVersions::reporterAtLeast()` and its read-time gate on tier 4 in `task()`, the integer arm and the `conforming()` check on the two declared members, the `todo.progress` registry entry (`fields: title, title_truncated, tool_name`; `bounds: title 120, tool_name 64`; no enums) and its `seat_state` projection on `contextSample()`'s model — no session row resolved — with `reset()` nulling the triple, the heartbeat fold of the two declared members, `StateRecompute::task()`'s tier-4 branch over the seat's slot with the one `task_degraded` rule, the board poll's link pass with the counters [§ 7.2](#72-this-planes-own-counters-and-badges) names for it, `SeatBoardUserCommand`'s `--refuse` and `board_user_source` writes, the retirement act clearing `board_user_source` with the mapping, and `SeatDelta`'s unchanged `task` group | [AT-D2-33](#at-d2-33-the-to-do-tier-is-set-and-ended-by-its-events-and-rebuilt-equal) and [AT-D2-34](#at-d2-34-the-to-do-group-converges-out-of-order-and-under-a-skewed-seat-clock) RED on each plant then GREEN; `BOARD-TASK.md § 11`'s AT-D4-9 to AT-D4-13; AT-D2-10 unchanged, with rebuild equality over a to-do-titled seat held by AT-D2-33's rebuild leg; `Tests\Feature\Read\TaskSourceValueSetMatchesTheDocumentTest` — `SeatObjectMatchesTheDocumentTest` holds [§ 8.2.1](#821-the-seat-state-object)'s field NAMES and states that it checks no value set — holding the `task_source` ENUM and `SeatObject`'s `task.source` to [§ 8.2.1](#821-the-seat-state-object)'s members, seen to red on a member missing from either side |
 | 18 | ✅ **BUILT — card#13258 (`plan-13258-intern-species.md` § 8, slice S1, 2026-11-14).** **The intern's character, server half** ([§ 6.13](#613-the-character-allocation--one-species-per-seat-allocated-at-creation-and-kept-for-life)'s card#13258 paragraph): the migration creating `intern_species` and backfilling every dispatch call then in `calls` — open ones by the rules, closed ones their key's first species that is not their seat's — under the mutex, with its printed table ([§ 6.4](#64-ddl)'s fence); `InternSpecies::seed()`, that backfill's one body, also run by `FoldCommand` once before its first `pass()` — a throw logged, counted in `intern_species_seed_failed` ([§ 7.2](#72-this-planes-own-counters-and-badges), on fleet health) and never stopping the fold — and **not** by `RebuildCommand` or `deploy.sh`; `intern_species` in `Purge::PLAN` after `events` and in `Purge::orderColumns()` ([§ 6.7](#67-retention-and-purge)); `CharacterAllocation::choose()`'s `$excluded`, `openInterns()` under `RetirementFilter::renderable()`, the union read `characters()`, and an empty floor for a room-less seat; `App\Fleet\InternSpecies::ensure()` (find, allocate, `INSERT … ON DUPLICATE KEY UPDATE call_id = call_id`, nothing returned; the species list kept per worker process) at the fold's three dispatch-open sites; the second-worker sentence in `Fold::claim()`'s docblock ([§ 6.5](#65-the-fold)); with the rebuild leg — a seat rebuilt with an open intern delivers the same `subagents[].species` ([§ 6.6](#66-rebuild-from-the-log), AT-D2-10) (the dispatch `tool.start` insert, the spawn-first insert, the spawn that flips an open row to a dispatch); `SeatTokens::issue()` reading the union; `SeatFacts::openSubagents()` selecting the column and `SeatObject` delivering `subagents[].species` ([§ 8.2.1](#821-the-seat-state-object)); the plan's T1–T5b and T8's server half (`SeatObjectMatchesTheDocumentTest`'s fixture given an open intern, and its parser reading `subagents[].x` rows, which it had silently skipped), each seen red on its plant. **No `feed_version` bump in this row:** the bump lands with FLOOR.md Appendix B row 59, and one release carries both (the ⭐ paragraph of § 6.13) |
-| 19 | ✅ **BUILT — card#15488 (2026-12-23).** **The step, server half** ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is)): `tool.start`'s `purpose` and `purpose_truncated` in `App\Ingest\KindRegistry`; two migrations, the columns `calls.purpose` and `seat_state.step_call_ref` by `ALGORITHM=INSTANT` and the index `ix_step` by `ALGORITHM=INPLACE, LOCK=NONE` ([§ 6.4](#64-ddl)); `Projector::toolStart()` writing the purpose; `StateRecompute::stepCall()` picking the row and `SeatFacts::step()` reading it for the fingerprint and for `App\Read\SeatObject` alike; `SeatDelta::WIRE_MEMBER`'s entry; the pointer in `mezzanine:rebuild`'s reset. The reporter's half and the floor's drawing of it are separate steps, in [D1](EVENT-SCHEMA.md) and [D3](FLOOR.md) | [AT-D2-35](#at-d2-35-the-step-is-the-main-agents-latest-command-since-the-newest-prompt-and-its-read-is-bounded) RED on each of its plants, then GREEN; `SeatObjectMatchesTheDocumentTest`; [AT-D2-10](#at-d2-10-rebuild-equals-fold) |
+| 19 | ✅ **BUILT — card#15488 (2026-12-23).** **The step, server half** ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is)): `tool.start`'s `purpose` and `purpose_truncated` in `App\Ingest\KindRegistry`; two migrations, the columns `calls.purpose` and `seat_state.step_call_ref` by `ALGORITHM=INSTANT` and the index `ix_step` by `ALGORITHM=INPLACE, LOCK=NONE` ([§ 6.4](#64-ddl)); `Projector::toolStart()` writing the purpose; `StateRecompute::stepCall()` picking the row and `SeatFacts::step()` reading it for the fingerprint and for `App\Read\SeatObject` alike; `SeatDelta::WIRE_MEMBER`'s entry; the pointer in `mezzanine:rebuild`'s reset. The reporter's half and the floor's drawing of it are separate steps, in [D1](EVENT-SCHEMA.md) and [D3](FLOOR.md) | [AT-D2-35](#at-d2-35-the-step-is-the-main-agents-latest-command-since-the-newest-turn-opened-and-its-read-is-bounded) RED on each of its plants, then GREEN; `SeatObjectMatchesTheDocumentTest`; [AT-D2-10](#at-d2-10-rebuild-equals-fold) |
+| 20 | ✅ **BUILT — card#15488 (2027-01-01).** **A prompt inside a running turn keeps the step** ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is)): one migration, `sessions.turn_opened_at` by `ALGORITHM=INSTANT`, the copy of `turn_started_at` into it and the repair of turns closed offline in a session the seat then ended; `Projector::turnStart()` writing it, `Projector::sessionEnd()` re-labelling an offline close ([§ 4.6.1](#461-the-turn-has-no-timer-of-its-own)); `StateRecompute::stepCall()` bound on it. `tools/step-coverage.php` measures the share of open-turn time with a step, under either rule | [AT-D2-35](#at-d2-35-the-step-is-the-main-agents-latest-command-since-the-newest-turn-opened-and-its-read-is-bounded) RED on each of its plants, then GREEN; [AT-D2-11](#at-d2-11-out-of-order-batches-converge); [AT-D2-10](#at-d2-10-rebuild-equals-fold) |
 
 **Three of these are hard requirements before anything downstream may treat this state as true:**
 **AT-D2-2** (the `/clear` trace mints no idle — the D2 half of D1's headline test, and the reason both

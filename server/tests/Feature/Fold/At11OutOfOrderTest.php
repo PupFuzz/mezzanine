@@ -248,6 +248,7 @@ class At11OutOfOrderTest extends FoldTestCase
         ])];
 
         $older = $this->event('turn.start', ['prompt_chars' => 100]);
+        $olderAt = $this->clockMs;
         $newer = $this->event('turn.start', ['prompt_chars' => 200]);
         $newerAt = $this->clockMs;
 
@@ -255,6 +256,34 @@ class At11OutOfOrderTest extends FoldTestCase
 
         $this->assertSame(200, (int) $out['sessions'][0]['turn_prompt_chars']);
         $this->assertSame(Clock::fromMs($newerAt), $out['sessions'][0]['turn_started_at']);
+        $this->assertSame(Clock::fromMs($olderAt), $out['sessions'][0]['turn_opened_at'], 'the turn began at its first prompt');
+    }
+
+    /** The first turn a session is known by, its end delivered before the prompt that opened it. */
+    public function test_a_first_turns_opener_arriving_after_its_end_is_still_its_opener(): void
+    {
+        $opener = $this->event('turn.start', ['prompt_chars' => 100]);
+        $openedAt = $this->clockMs;
+
+        $out = $this->assertArrivalOrderIsIrrelevant([], $opener, $this->turnEnd());
+
+        $this->assertSame(Clock::fromMs($openedAt), $out['sessions'][0]['turn_opened_at']);
+        $this->assertFalse((bool) $out['sessions'][0]['turn_open']);
+    }
+
+    /** A prompt inside a turn, delivered after that turn's end, began no turn. */
+    public function test_a_prompt_inside_a_turn_arriving_after_its_end_opens_no_turn(): void
+    {
+        $opener = $this->event('turn.start', ['prompt_chars' => 100]);
+        $openedAt = $this->clockMs;
+
+        $inside = $this->event('turn.start', ['prompt_chars' => 200]);
+        $end = $this->turnEnd();
+
+        $out = $this->assertArrivalOrderIsIrrelevant([$opener], $inside, $end);
+
+        $this->assertSame(Clock::fromMs($openedAt), $out['sessions'][0]['turn_opened_at']);
+        $this->assertFalse((bool) $out['sessions'][0]['turn_open']);
     }
 
     /** A start the seat stamped before its session ended is history: it lands its labels and re-opens nothing. */
