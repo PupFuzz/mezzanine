@@ -118,8 +118,8 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
     }
 
     /**
-     * While the layout's first answer is on its way the page waits, on the 1 s tick too: *no floor claimed* is § 9 F17's
-     * statement about a layout that could not be read, and nothing has failed here.
+     * While the layout's first answer is on its way the page shows what the snapshot holds and names the layout as what it
+     * waits for: *no floor claimed* is § 9 F17's statement about a layout that could not be read, and nothing has failed here.
      */
     public function test_green_a_layout_still_on_its_way_claims_no_floor_missing(): void
     {
@@ -127,12 +127,31 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
             $this->start(self::SURFACES['laptop'], ['/api/fleet/snapshot' => $this->snapshot()] + $http, ['late' => ['/api/fleet/snapshot'], 'later_ms' => 1000], $dir),
             ['floors' => 0, 'layout_statements' => 0]);
 
-        $this->assertSame(['layout_statements' => [null, null], 'floors' => []], $waiting([]));
+        $this->assertSame(['layout_statements' => [null, null], 'floors' => ['waiting for the building layout']], $waiting([]));
 
-        // CONTROLS — a tick that draws the building before the render that follows the layout, and a layout that failed.
+        $run = $this->start(self::SURFACES['laptop'], ['/api/fleet/snapshot' => $this->snapshot()], ['late' => ['/api/fleet/snapshot'], 'later_ms' => 1000]);
+
+        $this->assertSame('4 agents', $run['says'][1]['counts']);
+        $this->assertNotSame([], $run['says'][1]['notices']);
+        $this->assertSame('4 agents · 4 reporting', $run['totals']['text']);
+
+        // CONTROLS — a lobby that reads a layout on its way as one that failed, and a layout that failed.
         $claimed = ['aimla — no floor claimed'];
-        $this->assertSame($claimed, $waiting([], $this->mutatedModules(['lobby-screen.js', 'this.#drawn.summary === null ? null : this.#summary()', 'this.#summary()']))['floors']);
+        $this->assertSame($claimed, $waiting([], $this->mutatedModules(['lobby-screen.js', "this.#building.layoutState === 'pending'", 'false']))['floors']);
         $this->assertSame($claimed, $waiting(['/api/building' => null])['floors']);
+    }
+
+    /** *Refresh* recovers at once (§ 9 F17): its own read fills the lobby while the first is still unanswered. */
+    public function test_green_refresh_fills_the_lobby_while_the_first_layout_read_hangs(): void
+    {
+        $run = $this->start(self::SURFACES['laptop'], $this->tourHttp(), ['late' => ['/api/fleet/snapshot'], 'layout_hangs_once' => true, 'refreshed' => true, 'later_ms' => 1000]);
+
+        $this->assertCount(1, $run['floors']);
+        $this->assertSame('1 floor · 4 agents', $run['says'][1]['counts']);
+
+        // CONTROL — a tick that keeps what the last frame drew.
+        $kept = $this->mutatedModules(['lobby-screen.js', '{ ...this.#drawn, summary: this.#summary() }', '{ ...this.#drawn, summary: this.#drawn.summary === null ? null : this.#summary() }']);
+        $this->assertSame([], $this->start(self::SURFACES['laptop'], $this->tourHttp(), ['late' => ['/api/fleet/snapshot'], 'layout_hangs_once' => true, 'refreshed' => true, 'later_ms' => 1000], $kept)['floors']);
     }
 
     /** A session that ends on the layout's retry is over in the page's readings at once: no later message repaints them. */

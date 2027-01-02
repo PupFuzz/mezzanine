@@ -312,6 +312,23 @@ function paintNow(frame) {
     }
 }
 
+/** The layout's statement and the building's readings, from a summary — on every paint and every 1 s tick, each written on change. */
+function paintReadings(summary) {
+    // § 9 F17's statement, in its own region beside F4/F5's store statement.
+    say('lobby-layout-statement', summary.layout_statement);
+    say('lobby-layout-kept', summary.layout_kept);
+
+    say('lobby-totals', summary.totals);
+
+    // The indicators and § 5.3's ingest recency, each into its OWN element — D2 § 8.2.4's "no aggregate rolls
+    // three health facts into one" held by the shape of the page.
+    for (const indicator of summary.indicators) {
+        say(`lobby-${indicator.key}`, indicator.detail === null
+            ? `${indicator.label}: ${indicator.value}`
+            : `${indicator.label}: ${indicator.value} · ${indicator.detail}`);
+    }
+}
+
 /** One lobby frame onto the page. */
 function paint(frame) {
     lastFrame = frame;
@@ -358,20 +375,7 @@ function paint(frame) {
         // A render never moves the viewer: a glide in flight keeps its step, and otherwise the room shows the screen's
         // camera, which the render left where the viewer put it.
         view(current(camera));
-
-        // § 9 F17's statement, in its own region beside F4/F5's store statement.
-        say('lobby-layout-statement', summary.layout_statement);
-        say('lobby-layout-kept', summary.layout_kept);
-
-        el('lobby-totals').textContent = summary.totals;
-
-        // The indicators and § 5.3's ingest recency, each into its OWN element — D2 § 8.2.4's "no aggregate rolls
-        // three health facts into one" held by the shape of the page.
-        for (const indicator of summary.indicators) {
-            el(`lobby-${indicator.key}`).textContent = indicator.detail === null
-                ? `${indicator.label}: ${indicator.value}`
-                : `${indicator.label}: ${indicator.value} · ${indicator.detail}`;
-        }
+        paintReadings(summary);
     } else {
         view(current(frame.camera));
     }
@@ -477,6 +481,10 @@ startAgeTicker(client, clock, window, () => {
         lastFrame = frame;
         paintNow(frame);
         paintDirectory(frame);
+
+        if (frame.summary !== null) {
+            paintReadings(frame.summary);
+        }
     }
 });
 

@@ -4,7 +4,7 @@
  * `Tests\Feature\Lobby\StartsTheLobbyPage`.
  *
  * argv: the lobby's module directory (the shipped `public/js/lobby`, or a mutated copy's). stdin: JSON
- * `{ "ids": [<every id the page declares>], "hidden": [<each id it ships hidden>], "surface": { "width": n, "height": n }, "http": {<path>: <body>}, "refused": [<path>], "signed_out": [<path>], "late": [<path>], "deltas": [<a `seat.delta`'s members>], "later_ms": n, "wall": <whether the page is a wall screen>, "layout_fails_once": <whether the first read of the layout answers 503> }` —
+ * `{ "ids": [<every id the page declares>], "hidden": [<each id it ships hidden>], "surface": { "width": n, "height": n }, "http": {<path>: <body>}, "refused": [<path>], "signed_out": [<path>], "late": [<path>], "deltas": [<a `seat.delta`'s members>], "later_ms": n, "wall": <whether the page is a wall screen>, "layout_fails_once": <whether the first read of the layout answers 503>, "layout_hangs_once": <whether it never answers>, "refreshed": <whether *Refresh* is then pressed> }` —
  * `http`, which may be left out, is what each API path answers; `refused` the paths that answer 503 and `signed_out` those that answer 401, and `late` those of `http` that answer only once the page has drawn its first frame; `deltas` what the stream then says, one
  * after another; `later_ms`, which may be left out, puts the browser's clock, which stands still, on by that much and has the page's 1 s tick
  * run once more, with nothing arriving; under `layout_fails_once` the wait for
@@ -181,6 +181,7 @@ if (payload.wall === true) {
 /** The layout's first retry (§ 9 F17), a cadence after a read of it failed: held here, and run by hand below. */
 const retries = [];
 let layoutFails = payload.layout_fails_once === true;
+let layoutHangs = payload.layout_hangs_once === true;
 
 if (layoutFails) {
     const arm = globalThis.setTimeout;
@@ -242,6 +243,12 @@ globalThis.fetch = (path) => {
         return Promise.resolve(new Response('{}', { status: 503 }));
     }
 
+    if (path === '/api/building' && layoutHangs) {
+        layoutHangs = false;
+
+        return new Promise(() => {});
+    }
+
     if (path === '/api/building' && layoutFails) {
         layoutFails = false;
 
@@ -296,6 +303,17 @@ if ((payload.deltas ?? []).length > 0) {
 
 // The layout's retry is asked for inside a render, which a busy host may run late.
 for (let waited = 0; payload.layout_fails_once === true && retries.length === 0 && waited < 5000; waited += 50) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+if (payload.refreshed === true) {
+    byId.get('lobby-refresh').listeners.click.forEach((press) => press());
+
+    for (let waited = 0; reads.filter((path) => path === '/api/building').length < 2 && waited < 5000; waited += 50) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    // The answer's own turn.
     await new Promise((resolve) => setTimeout(resolve, 50));
 }
 

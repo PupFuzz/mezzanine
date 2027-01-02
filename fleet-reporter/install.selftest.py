@@ -1480,6 +1480,26 @@ console.log(JSON.stringify(out));
               r.returncode == 1 and f"NOT STOPPED: run install.js restart to try again. {SAVED}\n" in r.stderr, tail(r))
         r = A.node("restart")
         check("R-all-18", "  … and that command restarts it", r.returncode == 0 and "PASS: the lock holder runs the artifact" in r.stdout, tail(r))
+        # The same stop inside a plain run, which owes its later steps too: at the restart onto a new artifact, and on
+        # Linux at a rewritten crontab.
+        A.wait_flusher()
+        (stuck / "fleet-reporter.js").write_text((CO / "fleet-reporter.js").read_text(encoding="utf-8") + "// another build\n", encoding="utf-8")
+        r = A.node(install=stuck / "install.js")
+        check("R-all-18", "a plain run whose restart's stop fails: the refusal names `restart`, then the run that finishes the install",
+              r.returncode == 1 and f"NOT STOPPED: run install.js restart to try again. {SAVED}. Once the restart succeeds, run install.js again to finish the install\n" in r.stderr, tail(r))
+        A.node("restart")
+        r = A.node()
+        check("R-all-18", "  … and those two finish it", r.returncode == 0 and "INSTALLED:" in r.stdout, tail(r))
+        if IS_LIN:
+            A.wait_flusher()
+            (stuck / "fleet-reporter.js").write_bytes((CO / "fleet-reporter.js").read_bytes())
+            (A.stub / "installed").write_text(A.crontab().replace("* * * * * ", "*/2 * * * * "))
+            r = A.node(install=stuck / "install.js")
+            check("R-all-18", "a plain run whose stop fails at the supervisor step: the refusal names `restart`, then the run that finishes the install",
+                  r.returncode == 1 and "crontab: installed" in r.stdout
+                  and "NOT STOPPED: run install.js restart to try again. Once the restart succeeds, run install.js again to finish the install\n" in r.stderr, tail(r))
+            r, done = A.node("restart"), A.node()
+            check("R-all-18", "  … and those two finish it", r.returncode == 0 and done.returncode == 0 and "crontab already current" in done.stdout, tail(done))
         A.wait_flusher()
         # set-descriptors
         before = Path(A.T["config"]).read_bytes()

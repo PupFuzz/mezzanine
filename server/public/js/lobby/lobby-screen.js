@@ -274,7 +274,7 @@ export class LobbyScreen {
      * `summary` is `null` until a full snapshot has applied: before it the client holds no population, and drawing the
      * directory — *no installs are provisioned* over a fleet not yet read — would be a calm empty office on a page that
      * is still connecting. The page keeps its *waiting* placeholders, and § 9's failure render says why when a read
-     * failed. The room is drawn exactly when there is a summary.
+     * failed. A frame drawn here has its room exactly when it has a summary.
      */
     draw() {
         const client = this.#client;
@@ -326,7 +326,8 @@ export class LobbyScreen {
         const client = this.#client;
 
         return client.feed.applied
-            ? lobbyModel(this.#body(), this.#building.floors, this.#building.layoutFailure, correctedNowMs(client.clockOffsetMs, this.#clock.now()), this.#building.authored)
+            ? lobbyModel(this.#body(), this.#building.floors, this.#building.layoutFailure, correctedNowMs(client.clockOffsetMs, this.#clock.now()), this.#building.authored,
+                this.#building.layoutState === 'pending')
             : null;
     }
 
@@ -342,8 +343,8 @@ export class LobbyScreen {
     /**
      * § 2.5's 1 s tick: the last drawn frame with the directory's ages and its long-call threshold re-read at the
      * corrected clock now — draining nothing, drawing no § 6.2 row and moving no camera, since a tick is not an apply.
-     * A frame drawn with no summary keeps none: the render that first draws the building waits for the layout's answer, and
-     * a tick that drew it sooner would say § 9 F17's *no floor claimed* of a layout that has not failed.
+     * A render waits for the layout's answer, so until then the figures and the awaited layout's line are this tick's to
+     * show, with the room still undrawn.
      * `null` with nothing drawn yet.
      */
     tickView() {
@@ -351,7 +352,7 @@ export class LobbyScreen {
             return null;
         }
 
-        this.#drawn = this.#withRide({ ...this.#drawn, summary: this.#drawn.summary === null ? null : this.#summary() }, this.#clock.now());
+        this.#drawn = this.#withRide({ ...this.#drawn, summary: this.#summary() }, this.#clock.now());
 
         return this.#drawn;
     }

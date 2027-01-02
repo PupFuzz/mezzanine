@@ -253,6 +253,8 @@ function startFlusherWin32(ctx) {
     sleepSync(250);
   }
 }
+/* What a plain `install.js` run that ends at a restart or a stop still owes: every step after it. */
+const FINISH_INSTALL = 'run install.js again to finish the install';
 /* Stop the running flusher and have the OS's start run the installed build, then check it does (U6). A caller
  * that changes the config writes it before it restarts, so a refusal here, a timeout included, leaves the new value
  * in place: the message says so, in words that stay true for a caller that changed nothing. `owed` is what the user
@@ -323,7 +325,8 @@ function supervisor(ctx) {
     if (next === before.text) { say('crontab already current: nothing written, nothing restarted'); return; }
     installCrontab(ctx, next);
     say('crontab: installed');
-    stopFlusher(T);
+    // A later run finds the crontab current and stops nothing here, so the flusher needs its own restart first.
+    stopFlusher(T, `: run install.js restart to try again. Once the restart succeeds, ${FINISH_INSTALL}`);
     ctx.changed = true;
     return;
   }
@@ -354,4 +357,4 @@ function supervisor(ctx) {
 }
 
 module.exports = { readCrontab, cronReplace, installCrontab, launchctl, guiDomain, launchdPid, lockHolder, stopFlusher,
-  holderRuns, holder, restart, cronInputs, supervisor };
+  holderRuns, holder, restart, FINISH_INSTALL, cronInputs, supervisor };

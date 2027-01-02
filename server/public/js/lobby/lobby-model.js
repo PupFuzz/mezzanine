@@ -803,14 +803,16 @@ function unclaimedRooms(snapshot) {
  * `layoutFailure` is the last layout request's failure, or `null`.
  *
  * ⛔ NO LAYOUT HELD COMPOSES NO BUILDING (§ 9 F17). `floors()` decides it and answers `null`, and
- * that `null` is what takes the uncomposed render here: F17's cold-start list, and no floors.
+ * that `null` is what takes the uncomposed render here: F17's cold-start list, and no floors. `pending` is a first
+ * layout request still on its way, which is not F17's failure: no room is listed, and the directory says what is awaited.
  */
-export function lobbyModel(snapshot, layout, layoutFailure = null, nowMs = null, authored = []) {
+export function lobbyModel(snapshot, layout, layoutFailure = null, nowMs = null, authored = [], pending = false) {
     const composed = floors(snapshot, layout, nowMs, authored);
 
     return {
         floors: composed ?? [],
-        unclaimed: composed === null ? unclaimedRooms(snapshot) : [],
+        unclaimed: composed === null && !pending ? unclaimedRooms(snapshot) : [],
+        layout_pending: pending,
         layout_statement: layoutStatement(layoutFailure),
         // F17: "over the floors it already holds, labelled *last known layout*" — and on a cold start
         // there are none, so nothing is labelled as kept.
