@@ -14,31 +14,28 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Issue and revoke a seat's ingest token — the ONE implementation of both acts (card#12331).
+ * Issue and revoke a seat's ingest token — the ONE implementation of both acts.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⚠ EXTRACTED FROM `mezzanine:ingest-token:issue` AND `mezzanine:ingest-token:revoke` AT THE
- * SECOND CALLER, which is the admin console's *Agent tokens* page — the same extraction
- * `App\Fleet\SeatRetirement` is for `mezzanine:retire`. The commands are now argument parsing,
- * messages and an exit code; the page is a form, a render and a flash; the acts are here, so the
- * console and the shell cannot write different bindings or different rows.
+ * `mezzanine:ingest-token:issue` and `mezzanine:ingest-token:revoke` are argument parsing, messages and
+ * an exit code; the admin console's *Agent tokens* page is a form, a render and a flash; the acts are
+ * here, so the console and the shell cannot write different bindings or different rows.
  *
  * ⛔ ISSUING CREATES THE SEAT. `docs/design/FLEET-STATE.md § 6.4`: "A seat row is created at
  * seat-token issue time (CLI or console; D1 § 3.3), which is why the row can exist before any event arrives: a
  * provisioned-but-silent seat renders `offline`/`no_data_yet` rather than being invisible." So one
- * transaction writes the seat (if new — in no room since card#13117; it wrote the install too
- * before then), the seat's `seat_state` row in exactly that state, and the token — a seat with a token and no state row, or a state row with no
- * token, is a half-provisioned desk.
+ * transaction writes the seat (if new — in no room), the seat's `seat_state` row in exactly that
+ * state, and the token — a seat with a token and no state row, or a state row with no token, is a
+ * half-provisioned desk.
  *
- * ⛔ CREATING A SEAT ALLOCATES ITS CHARACTER, ONCE (card#12443, `docs/design/FLEET-STATE.md § 6.13`). This is the
+ * ⛔ CREATING A SEAT ALLOCATES ITS CHARACTER, ONCE (`docs/design/FLEET-STATE.md § 6.13`). This is the
  * one application writer of `seats`, so the allocation lives here: the transaction's FIRST statement locks the
  * one-row `species_allocation_lock` mutex, on every path, and a new seat's `species` is chosen by
- * `App\Fleet\CharacterAllocation` over the characters read under it — the live seats and the open interns. A re-issue for an existing seat writes
- * no species. One attempt, no retry loop: the mutex row is locked only by seat creations and by
- * `InternSpecies::seed()` (card#13258), which waits on no lock a creation holds, so the allocation's own locks
- * have no deadlock partner — and a re-issue locks the existing seat's rows in `App\Fleet\SeatLock`'s order, the
- * order every other writer of that pair takes them in, so it waits behind them rather than closing a cycle
- * (card#12461).
+ * `App\Fleet\CharacterAllocation` over the characters read under it — the live seats and the open interns. A
+ * re-issue for an existing seat writes no species. One attempt, no retry loop: the mutex row is locked only by
+ * seat creations and by `InternSpecies::seed()`, which waits on no lock a creation holds, so the allocation's own
+ * locks have no deadlock partner — and a re-issue locks the existing seat's rows in `App\Fleet\SeatLock`'s order,
+ * the order every other writer of that pair takes them in, so it waits behind them rather than closing a cycle.
  *
  * ⛔ ISSUING NEVER REVOKES. D1 § 3.3: "Issue and activate the new token **server-side first** (old
  * and new both valid for a 7-day overlap), *then* write the new token into the seat config, *then*
@@ -50,8 +47,8 @@ use Illuminate\Support\Facades\DB;
  * message and no column, and it is never passed on as a bare string argument (see
  * `SeatTokenIssued`).
  *
- * ⛔ A RETIRED SEAT IS REFUSED A TOKEN — the one behaviour this extraction ADDED, applied to both
- * callers because a precondition lives in the act (`SeatRetirement` holds its own the same way).
+ * ⛔ A RETIRED SEAT IS REFUSED A TOKEN, here rather than in each caller, because a precondition lives in
+ * the act (`SeatRetirement` holds its own the same way).
  * There is no un-retire, and nothing in `App\Ingest` reads `retired_at`: what refuses a retired seat's
  * posts is that it holds no active token. Its retirement revokes every one it has (`revokeSeat()`), and
  * this refusal is why it never gets another.
@@ -72,7 +69,7 @@ final class SeatTokens
     /**
      * Mint a token for the seat `$seatId`, creating the seat if it is new.
      *
-     * ⛔ A SEAT IS KNOWN BY ITS `seat_id` ALONE (card#13117, `docs/design/plan-13117-seat-identity.md § 3.1`).
+     * ⛔ A SEAT IS KNOWN BY ITS `seat_id` ALONE (`docs/design/plan-13117-seat-identity.md § 3.1`).
      * Issue is the one creator of a seat, so this is where the site-wide invariant is held: at most one LIVE
      * seat carries an id, and an id any seat has ever carried is never issued again. Decided after the
      * mutex, so every creation is serialised:
@@ -92,7 +89,7 @@ final class SeatTokens
             return SeatTokenRefusal::notASlug('seat_id', $seatId, Anchored::pattern(Slug::SEAT_ID));
         }
 
-        // The floor's own route segments are no seat's (card#13033 stage 2): `/floor/{floor}/3d` is the 3-D floor.
+        // The floor's own route segments are no seat's: `/floor/{floor}/3d` is the 3-D floor.
         if (in_array($seatId, self::RESERVED_IDS, true)) {
             return SeatTokenRefusal::reservedId($seatId);
         }
@@ -108,12 +105,12 @@ final class SeatTokens
         $now = Clock::sql(now());
 
         $written = DB::transaction(function () use ($seatId, $by, $prefix, $hash, $now) {
-            // ⛔ THE SPECIES MUTEX IS THE TRANSACTION'S FIRST STATEMENT, ON EVERY PATH (card#12443,
-            // docs/design/FLEET-STATE.md § 6.13). Two creations serialise on this one row, which nothing else
-            // locks but `InternSpecies::seed()` (card#13258). FIRST is literal: under REPEATABLE READ the read view every plain read answers from is opened
-            // by the transaction's first plain read and never refreshed, so a plain read taken above this lock
-            // would fix a snapshot from before an allocation that committed while this one waited — and the
-            // population read below would allocate that seat's species again.
+            // ⛔ THE SPECIES MUTEX IS THE TRANSACTION'S FIRST STATEMENT, ON EVERY PATH
+            // (docs/design/FLEET-STATE.md § 6.13). Two creations serialise on this one row, which nothing else
+            // locks but `InternSpecies::seed()`. FIRST is literal: under REPEATABLE READ the read view every
+            // plain read answers from is opened by the transaction's first plain read and never refreshed, so a
+            // plain read taken above this lock would fix a snapshot from before an allocation that committed
+            // while this one waited — and the population read below would allocate that seat's species again.
             DB::table('species_allocation_lock')->where('id', 1)->lockForUpdate()->value('id');
 
             if (self::$afterMutex !== null) {
@@ -125,9 +122,9 @@ final class SeatTokens
             // The live row first; else the most recently retired one, which only refuses.
             $found = SeatIdentity::latest($seatId);
 
-            // ⛔ A RE-ISSUE LOCKS THE SEAT IN `SeatLock`'s ORDER — `seat_state`, then `seats` (card#12461).
-            // Taking `seats` first and `seat_state` at the insert below held the pair the other way round
-            // from retirement, and the two deadlocked.
+            // ⛔ A RE-ISSUE LOCKS THE SEAT IN `SeatLock`'s ORDER — `seat_state`, then `seats`.
+            // Taking `seats` first and `seat_state` at the insert below would hold the pair the other way
+            // round from retirement, and the two would deadlock.
             $seat = $found === null ? null : SeatLock::forUpdate((int) $found->seat_ref, ['id', 'retired_at', 'retired_by', 'retired_reason']);
 
             // Decided on a LOCKING read inside the transaction, before the first insert, so a
@@ -205,9 +202,9 @@ final class SeatTokens
 
     /**
      * The new seat's species, by § 6.13's rules over every character in the building — the live seats and the open
-     * interns (card#13258, the operator's Q1 (a): a new seat avoids an intern's body as it avoids a seat's) — read
-     * here, under the mutex the transaction opened with. A new seat is in no room, so it is on no floor: rule 2 has nothing to read
-     * (operator ruling 2026-11-10, card#13117 § 13 Q6 (a) — *the seat's floor, or nothing while it has none*).
+     * interns: a new seat avoids an intern's body as it avoids a seat's — read here, under the mutex the
+     * transaction opened with. A new seat is in no room, so it is on no floor: rule 2 has nothing to read (*the
+     * seat's floor, or nothing while it has none*).
      *
      * The preference key is the `seat_id` alone, the key the client's draw seeds the character from
      * (`resources/characters/seed.js`'s `seatKey()`, FLOOR.md § 10.2): a seat's first preference is the body
@@ -322,7 +319,8 @@ final class SeatTokens
     /**
      * The console page's list: every token row joined to its seat and the seat's room (`unassigned` for
      * none), by seat, newest first within a seat. Two retired seats of one id (a store migrated from
-     * per-install ids, § 3.1) list as two seat rows, told apart by their rooms. Revoked rows stay, for the reason retired users stay on theirs:
+     * per-install ids, § 3.1) list as two seat rows, told apart by their rooms. Revoked rows stay, for the
+     * reason retired users stay on theirs:
      * the row IS the record of who issued and revoked a token, and when — there is no audit
      * table (the `revoked_by` migration's docblock). `token_hash` and `last_used_ip` are not
      * selected.

@@ -60,7 +60,7 @@ final class Derivation
         // 4. `D2-MUST` #1, transcribed as a predicate and nothing more. THE ONLY RULE IN THIS
         // DOCUMENT THAT CAN PRODUCE `idle`. § 4.8 is the list of things that must never reach it.
         //
-        // The third condition is card #7337's: a dispatched subagent runs as a background task, so
+        // The third condition is there because a dispatched subagent runs as a background task, so
         // the parent's turn ends clean — `stop_hook`, `aborted_call_ids: []`, `C == 0` — while the
         // subagent is alive and before its first call opens. A seat with a live subagent IS
         // working, so the count enters the idle test.
@@ -71,7 +71,7 @@ final class Derivation
         // § 4.8's first row in another costume: an absence may never mint a state.
         if ($f->lastTurnEndReason === 'stop_hook'
             && (int) $f->lastTurnAbortedCount === 0
-            && $f->lastTurnBackgroundTasksOpen === 0) {   // STRICT: null is not zero, see below
+            && $f->lastTurnBackgroundTasksOpen === 0) {   // STRICT: null is not zero, see above
             return ['idle', null];
         }
 
@@ -92,23 +92,17 @@ final class Derivation
     private static function unknownReasonFor(SeatFacts $f): string
     {
         return match ($f->lastTurnEndReason) {
-            // ⚠ `stop_hook` REACHES THIS TABLE TWO WAYS AND § 4.3 HAS A ROW FOR ONLY ONE OF THEM.
+            // ⚠ `stop_hook` REACHES THIS TABLE TWO WAYS. One is an aborted turn: `aborted_call_ids`
+            // non-empty. The other is a turn that ended CLEAN with a background task still open: rule
+            // 4 requires `background_tasks_open == 0`, so a turn that ended while a dispatched
+            // subagent was still running falls through to this table with an empty aborted list — the
+            // state § 4.8 row 4 describes as "`unknown` until the subagent's next `tool.start`".
             //
-            // The declared row is "`stop_hook` with `aborted_call_ids` non-empty ⇒
-            // `turn_aborted_calls`", and § 4.3's own totality argument says the other half "never
-            // arrives here at all (rule 4 fires first)". That argument was true before card #7337
-            // and is false after it: rule 4 now also requires `background_tasks_open == 0`, so a
-            // turn that ended CLEAN while a dispatched subagent was still running falls through to
-            // this table with an empty aborted list — the state § 4.8 row 4 describes as "`unknown`
-            // until the subagent's next `tool.start`".
-            //
-            // There is no truthful member for it. § 6.4's `unknown_reason` ENUM has seven, and none
-            // of them says "a background task is still open"; `turn_aborted_calls` is the closest
-            // and it is WRONG ON THE FACTS — nothing was aborted. Minting an eighth member is the
-            // same class of act as inventing a column, so it is not done here: the STATE is correct
+            // There is no truthful member for the second. § 6.4's `unknown_reason` ENUM has seven,
+            // and none of them says "a background task is still open"; `turn_aborted_calls` is the
+            // closest and it is WRONG ON THE FACTS — nothing was aborted. The STATE is correct
             // (`unknown`, which is what § 4.8 and AT-D2-2 Case β assert), and the drill-down LABEL
-            // is the defect. Reported in the PR body as the third card #7337 gap, alongside the
-            // missing `sessions.last_turn_background_tasks_open` column.
+            // is the defect.
             'stop_hook' => 'turn_aborted_calls',
             'session_cleared' => 'turn_killed_by_clear',
             'session_ended' => 'turn_ended_with_session',

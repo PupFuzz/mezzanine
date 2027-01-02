@@ -94,6 +94,7 @@ class LayoutConsoleTest extends TestCase
 
         $this->assertSame(1, Layouts::version());
         $this->assertSame('the-solos', Layouts::layout()->floors[0]['floor']);
+        $this->assertSame(self::OPERATOR, Layouts::current()->updated_by);
 
         $page = $this->actingAs($this->operator())
             ->get(route('admin.layout.edit'))
@@ -181,6 +182,7 @@ class LayoutConsoleTest extends TestCase
         $this->assertSame(3, Layouts::version());
         $this->assertSame('office', Layouts::layout()->floors[0]['rooms'][0]['form']);
         $this->assertSame(1, (int) Revisions::get(Revisions::LAYOUT, Revisions::LAYOUT_SUBJECT, 3)->restored_from);
+        $this->assertSame(self::OPERATOR, Revisions::get(Revisions::LAYOUT, Revisions::LAYOUT_SUBJECT, 3)->authored_by);
     }
 
     public function test_a_revision_is_exported_as_the_document_that_was_authored(): void

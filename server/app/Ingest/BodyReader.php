@@ -28,69 +28,94 @@ final class BodyReader
      */
     public function read(Request $request): array|Refusal
     {
-        // ── step 1 ───────────────────────────────────────────────────────────────────────────
-        //
-        // § 12.1 step 1 names the MEDIA TYPE — "Content-Type is application/json" — while § 4.1
-        // says the reporter sends `application/json; charset=utf-8` and "any other value is
-        // 415". Those are not the same test, and this ingest applies the FORMER: parameters are
-        // ignored and the media type must be `application/json`.
-        //
-        // A refusal here is `415`, which § 11.5 lists as NOT retryable, so it quarantines the batch
-        // permanently. Matching the full string would refuse a conforming client that omitted the
-        // charset — the parameter is optional in every JSON media-type registration — for a difference
-        // that changes nothing about how the bytes parse.
-        $contentType = (string) $request->header('Content-Type', '');
+        $refused = self::refuseContentType($request);
 
-        if (! self::isJson($contentType)) {
-            return Refusal::unsupportedMediaType($contentType);
+        if ($refused !== null) {
+            return $refused;
         }
 
+        $bytes = $this->bytes($request);
+
+        return $bytes instanceof Refusal ? $bytes : self::parse($bytes);
+    }
+
+    /**
+     * Step 1: the content type.
+     *
+     * § 12.1 step 1 names the MEDIA TYPE — "Content-Type is application/json" — while § 4.1
+     * says the reporter sends `application/json; charset=utf-8` and "any other value is
+     * 415". Those are not the same test, and this ingest applies the FORMER: parameters are
+     * ignored and the media type must be `application/json`.
+     *
+     * A refusal here is `415`, which § 11.5 lists as NOT retryable, so it quarantines the batch
+     * permanently. Matching the full string would refuse a conforming client that omitted the
+     * charset — the parameter is optional in every JSON media-type registration — for a difference
+     * that changes nothing about how the bytes parse.
+     */
+    private static function refuseContentType(Request $request): ?Refusal
+    {
+        $contentType = (string) $request->header('Content-Type', '');
+
+        return self::isJson($contentType) ? null : Refusal::unsupportedMediaType($contentType);
+    }
+
+    /** Step 2: the size, before and after inflating. */
+    private function bytes(Request $request): string|Refusal
+    {
         $raw = $request->getContent();
 
-        // ── step 2 ───────────────────────────────────────────────────────────────────────────
         if (strlen($raw) > self::MAX_BYTES) {
             return Refusal::batchTooLarge(self::MAX_BYTES, strlen($raw));
         }
 
-        if (str_contains(strtolower((string) $request->header('Content-Encoding', '')), 'gzip')) {
-            $inflated = $this->decompress($raw);
-
-            if ($inflated === null) {
-                return Refusal::malformedBody('Content-Encoding is gzip but the body did not inflate.');
-            }
-
-            if ($inflated === false) {
-                // "decompression is capped at 256 KiB and aborted past it — an uncapped inflate
-                // is an unbounded allocation from an authenticated-but-compromised seat."
-                // `received_bytes` reports the compressed size, because the decompressed size is
-                // precisely the number we refused to compute.
-                return Refusal::batchTooLarge(self::MAX_BYTES, strlen($raw));
-            }
-
-            $raw = $inflated;
+        if (! str_contains(strtolower((string) $request->header('Content-Encoding', '')), 'gzip')) {
+            return $raw;
         }
 
-        // ── step 3 ───────────────────────────────────────────────────────────────────────────
-        //
-        // ⛔ ASSOCIATIVE DECODE IS OFF. `json_decode($raw, true)` maps BOTH `{}` and `[]` onto the same
-        // PHP value, `[]`, after which no check downstream can tell a JSON object from a JSON array —
-        // and D1 § 12.1 step 9 refuses an event whose `data` is not an object. An ingest that cannot
-        // see the difference must either refuse `{}` (which § 6.0 permits, and which § 12.4 makes cost
-        // the batch's ≤ 199 valid neighbours, permanently, § 11.5) or accept `[]` (which § 12.1
-        // refuses). Decoding objects as `stdClass` keeps the distinction the producer sent, and each
-        // check that turns on it refuses for the reason it actually has:
-        //
-        //   1. this one (`! $decoded instanceof \stdClass`, below);
-        //   2. `BatchValidator`'s `events`, which wants an ARRAY;
-        //   3. `EventValidator`'s event, and 4. its `data` — both `Wire::isJsonObject`.
-        //
-        // The console's authored-document readers (`App\Building\BuildingLayout`, `App\Floor\FloorMap`)
-        // decode the same way and ask `instanceof \stdClass` inline, as the check below does:
-        // `App\Building` does not reach into `App\Ingest`, a layering convention this tree keeps by hand.
-        //
-        // It also preserves the SPELLING through to the store: `Wire::serialize` writes `{}` for an
-        // empty object where an associative decode would have written `[]`, and D2 § 6.4 calls
-        // `events.data`'s heartbeat objects "verbatim". A JSON array is a PHP list either way.
+        $inflated = $this->decompress($raw);
+
+        if ($inflated === null) {
+            return Refusal::malformedBody('Content-Encoding is gzip but the body did not inflate.');
+        }
+
+        if ($inflated === false) {
+            // "decompression is capped at 256 KiB and aborted past it — an uncapped inflate
+            // is an unbounded allocation from an authenticated-but-compromised seat."
+            // `received_bytes` reports the compressed size, because the decompressed size is
+            // precisely the number we refused to compute.
+            return Refusal::batchTooLarge(self::MAX_BYTES, strlen($raw));
+        }
+
+        return $inflated;
+    }
+
+    /**
+     * Step 3: the parse.
+     *
+     * ⛔ ASSOCIATIVE DECODE IS OFF. `json_decode($raw, true)` maps BOTH `{}` and `[]` onto the same
+     * PHP value, `[]`, after which no check downstream can tell a JSON object from a JSON array —
+     * and D1 § 12.1 step 9 refuses an event whose `data` is not an object. An ingest that cannot
+     * see the difference must either refuse `{}` (which § 6.0 permits, and which § 12.4 makes cost
+     * the batch's ≤ 199 valid neighbours, permanently, § 11.5) or accept `[]` (which § 12.1
+     * refuses). Decoding objects as `stdClass` keeps the distinction the producer sent, and each
+     * check that turns on it refuses for the reason it actually has:
+     *
+     *   1. this one (`! $decoded instanceof \stdClass`, below);
+     *   2. `BatchValidator`'s `events`, which wants an ARRAY;
+     *   3. `EventValidator`'s event, and 4. its `data` — both `Wire::isJsonObject`.
+     *
+     * The console's authored-document readers (`App\Building\BuildingLayout`, `App\Floor\FloorMap`)
+     * decode the same way and ask `instanceof \stdClass` inline, as the check below does:
+     * `App\Building` does not reach into `App\Ingest`, a layering convention this tree keeps by hand.
+     *
+     * It also preserves the SPELLING through to the store: `Wire::serialize` writes `{}` for an
+     * empty object where an associative decode would have written `[]`, and D2 § 6.4 calls
+     * `events.data`'s heartbeat objects "verbatim". A JSON array is a PHP list either way.
+     *
+     * @return array<mixed>|Refusal
+     */
+    private static function parse(string $raw): array|Refusal
+    {
         try {
             $decoded = json_decode($raw, false, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException $e) {

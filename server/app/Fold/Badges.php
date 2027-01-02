@@ -9,16 +9,14 @@ use Illuminate\Support\Facades\DB;
  * `docs/design/FLEET-STATE.md § 7.2`'s server-derived badge set, and § 8.2.1's rendered union.
  *
  * THIS CLASS RAISES EVERY MEMBER § 7.2's LIST DECLARES — `SERVER` below is that list, held to it in both
- * directions by `Tests\Unit\Fold\BadgesServerMatchesTheDocumentTest`. `fold_lag` was left out by card #7339
- * Part A on the reading that it "belongs to the read side, which is Part B's", and the SWEEPER
- * (card #7712, § 2.1) is what makes that reading unnecessary — it does not make it wrong, and the
- * distinction is the whole of § 2.3:
+ * directions by `Tests\Unit\Fold\BadgesServerMatchesTheDocumentTest`.
  *
- *   What § 2.3 forbids is a badge STORED BY THE FOLD, because "a stored `fold_lag_ms` whose only
- *   writer is the fold pass dies with the thing it detects". AT-D2-21's second RED is watching
- *   exactly that. The BASIS is still never stored — `SeatFacts::foldLagMs()` computes it from three
- *   columns two other processes write — so pausing the fold makes the number rise, and the SWEEPER,
- *   which is a different process on a 15 s cadence, is what re-reads it and raises the badge.
+ * `fold_lag` IS RAISED BY THE SWEEPER AS WELL AS BY THE FOLD, and that is what makes it a badge that can
+ * fire. § 2.3 forbids one STORED BY THE FOLD alone, because "a stored `fold_lag_ms` whose only writer is
+ * the fold pass dies with the thing it detects", and AT-D2-21's second RED watches exactly that. The BASIS
+ * is never stored — `SeatFacts::foldLagMs()` computes it from three columns, one of them written by the
+ * ingest alone — so pausing the fold makes the number rise, and the SWEEPER, which is a different process
+ * on a 15 s cadence, is what re-reads it and raises the badge.
  *
  * That is what AT-D2-21's GREEN requires and no read of the wire can supply: "WITHIN 60 s every
  * affected seat badges `fold_lag`", and § 7.2 counts `fold_lag_alarm_entered` "once per lag
@@ -58,12 +56,12 @@ final class Badges
     /**
      * § 7.2's badge window: a COUNTER-DERIVED badge (`seq_gap`, `seq_collision`, `epoch_reset`,
      * `reporter_ahead`) is raised while a counter that raises it rose within the last **24 h**, and
-     * clears on its own after that. Source: the operator's ruling of 2026-09-14 on card#9491, the
-     * same window D1 § 9.3 applies to the reporter's own members (`K.BADGE_WINDOW_MS`).
+     * clears on its own after that: the same window D1 § 9.3 applies to the reporter's own members
+     * (`K.BADGE_WINDOW_MS`).
      *
-     * The counters are monotonic and never reset (§ 7.2), so a badge read off "non-zero" was
-     * all-time: one reinstall badged a seat `epoch_reset` for the rest of its life, and the floor
-     * could no longer tell a seat degraded now from one with a one-time event weeks ago. The count
+     * The counters are monotonic and never reset (§ 7.2), so a badge read off "non-zero" would be
+     * all-time: one reinstall would badge a seat `epoch_reset` for the rest of its life, and the floor
+     * could not tell a seat degraded now from one with a one-time event weeks ago. The count
      * itself stays in `seat_counters` and on the seat detail, so the badge clearing hides nothing.
      */
     public const COUNTER_WINDOW_MS = 24 * 60 * 60 * 1000;

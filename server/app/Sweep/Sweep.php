@@ -37,25 +37,21 @@ use Illuminate\Support\Facades\Log;
  * clears, offline quiescence and the predicate-constant alarms", and § 4.6 says outright that the
  * list IS an execution order: quiescence "neither re-clears `stalled_since` nor resolves an
  * attention request", and the reason for the first is that "§ 2.1's job list is an execution
- * order and states the leaving-live clears BEFORE offline quiescence". That precedence is
- * what deletes four ENUM members from § 6.4 (`stalled_cleared_by: server_offline`,
- * `resolution: seat_offline`, `resolution_source: server_offline`) as values no path can select.
+ * order and states the leaving-live clears BEFORE offline quiescence". That is why § 6.4 has no
+ * `server_offline` clearer and no `seat_offline` resolution: no path could select either.
  *
- * ⚠ AND A CORRECTION TO WHAT AN EARLIER REVISION OF THIS COMMENT CLAIMED, WHICH A MUTATION RUN
- * DISPROVED: the stated order is followed, but it is NOT what makes those four members unreachable
- * here. What makes them unreachable is that **quiescence writes a set of facts DISJOINT from the
- * leaving-live clear's** — it touches `calls`, the open turn, the open compaction and `ended_at`,
- * and never `stalled_cleared_by` or an attention resolution. Swapping the two jobs was driven and
- * every assertion still held, which is the honest reading: § 4.6's argument is about there being
- * ONE WRITE-SITE PER FACT, and the order is how the document reaches that conclusion rather than
- * the mechanism that enforces it. The order is kept because it is the document's and costs nothing;
- * the property is bought by the disjointness, and `quiesce()`'s docblock is where that is stated.
+ * ⚠ THE ORDER IS FOLLOWED, AND IT IS NOT WHAT MAKES THOSE VALUES UNREACHABLE HERE. What does is that
+ * **quiescence writes a set of facts DISJOINT from the leaving-live clear's** — it touches `calls`,
+ * the open turn, the open compaction and `ended_at`, and never `stalled_cleared_by` or an attention
+ * resolution — so swapping the two jobs changes no outcome. § 4.6's argument is about there being ONE
+ * WRITE-SITE PER FACT, and the order is how the document reaches that conclusion rather than the
+ * mechanism that enforces it. `quiesce()`'s docblock states the property.
  *
- * ⚠ ONE DEVIATION FROM THE LITERAL LIST, AND IT IS FLAGGED: STALENESS RUNS LAST, NOT FIRST.
+ * ⚠ ONE DEVIATION FROM THE LITERAL LIST: STALENESS RUNS LAST, NOT FIRST.
  * "Staleness" is not a job with a write of its own — it is § 4.5's cascade producing `stale` or
  * `offline`, which reaches the store only through the per-seat recompute § 2.1 states SEPARATELY
  * from the list ("each pass ALSO recomputes `link_state` and `render_state` for every seat"). Run
- * first, that recompute would derive the seat's state from facts the four closing jobs are about to
+ * first, that recompute would derive the seat's state from facts the closing jobs are about to
  * change, and a seat quiesced in this pass would keep rendering the activity state of an hour-old
  * open call until the NEXT pass — 15 s of exactly the lateness the cadence exists to bound. Run
  * last, one pass produces one honest answer. The ORDER THE DOCUMENT ARGUES FOR — leaving-live
@@ -119,7 +115,7 @@ final class Sweep
                     $this->contended((int) $seatRef, 'seat_state held');
                 }
             } catch (\Throwable $e) {
-                // ⛔ A CONCURRENCY ERROR IS CONTENTION, NOT A FAILURE — card#9466. The seat lock
+                // ⛔ A CONCURRENCY ERROR IS CONTENTION, NOT A FAILURE. The seat lock
                 // `seat()` takes first covers `seat_state`, and every transaction that samples the
                 // seat's fingerprint takes it first (§ 6.5). It does not cover a downstream row
                 // (`sessions`, `calls`, `attention_requests`, `seat_counters`) written outside those
@@ -132,15 +128,13 @@ final class Sweep
                     continue;
                 }
 
-                // ⛔ THE ERROR BOUNDARY IS THE POINT, AND THE TRANSACTION IS NOT IT. An earlier
-                // revision of this comment claimed the per-seat TRANSACTION was what made "one
-                // seat's failure cost one desk". It is not: a transaction bounds what is WRITTEN,
-                // not where the throw goes. Without this catch a single seat's raise leaves the
-                // foreach, leaves `pass()`, leaves `SweepCommand::handle()` and exits the process —
-                // under a supervisor, a crash loop that freezes EVERY seat's time-derived
-                // transitions. That is the one degradation § 2.2 singles out as able to leave a
-                // dead seat rendering `working`, and it contradicts § 2.1's "individually
-                // restartable". The raise is REACHABLE and not hypothetical:
+                // ⛔ THE ERROR BOUNDARY IS WHAT MAKES ONE SEAT'S FAILURE COST ONE DESK, AND THE
+                // TRANSACTION IS NOT IT: a transaction bounds what is WRITTEN, not where the throw
+                // goes. Without this catch a single seat's raise leaves the foreach, leaves `pass()`,
+                // leaves `SweepCommand::handle()` and exits the process — under a supervisor, a crash
+                // loop that freezes EVERY seat's time-derived transitions. That is the one degradation
+                // § 2.2 singles out as able to leave a dead seat rendering `working`, and it
+                // contradicts § 2.1's "individually restartable". The raise is REACHABLE:
                 // `SeatFacts::foldLagMs()` throws by design on a seat whose cursor clock was never
                 // seeded (§ 2.3), and it sits on this seat's recompute AND on its `fold_current`
                 // evaluation.
@@ -165,8 +159,8 @@ final class Sweep
         // independently-stale desks" (§ 5). It has no seat, so it takes § 6.4's reserved sentinel.
         Predicates::record(Predicates::FLEET, 'ingest_receiving', $this->ingestReceiving($nowMs), $nowSql);
 
-        // JOB 7 proper: the alarms, over every recorded predicate — including the three this
-        // process does not evaluate, whose branches the fold records at their own evaluation sites.
+        // JOB 7 proper: the alarms, over every recorded predicate — including `turn_clean`, which
+        // this process does not evaluate: the fold records its branches at their own site.
         Predicates::alarm($nowMs, $nowSql);
 
         // LAST, AND AFTER THE WORK RATHER THAN BEFORE IT. § 8.2.4 reads this as "the sweeper ran",
@@ -194,22 +188,22 @@ final class Sweep
     }
 
     /**
-     * One seat, one transaction: jobs 2 and 4–6 (3 is retired), then the recompute that is job 1's
-     * whole effect.
+     * One seat, one transaction: jobs 2 and 4–6 (there is no JOB 3, below), then the recompute that
+     * is job 1's whole effect.
      *
      * Returns `false`, having written nothing, when another writer holds the seat's `seat_state` row.
      */
     private function seat(int $seatRef, int $nowMs, string $nowSql): bool
     {
-        // ⛔ THE SEAT'S `seat_state` ROW LOCK FIRST — card#9466, § 6.5's lock-first rule — and
+        // ⛔ THE SEAT'S `seat_state` ROW LOCK FIRST — § 6.5's lock-first rule — and
         // `SKIP LOCKED`, so a seat another writer holds is passed over at once rather than waited
         // on: the next pass is 15 s away, and a sweep that queued behind a rebuild's replay would
         // stall every seat after this one. A skipped seat reads as no row.
         //
         // No `lockForUpdate()` fallback for an engine without `SKIP LOCKED`: MariaDB is the only
-        // engine this runs on. `bin/deploy.sh`
-        // refuses any `DB_CONNECTION` but `mysql`, `Tests\TestCase` aborts a suite whose resolved
-        // default connection is anything else, and `config/database.php` states both.
+        // engine this runs on. `bin/deploy.sh` refuses any `DB_CONNECTION` but `mysql`,
+        // `Tests\TestCase` aborts a suite whose resolved default connection is anything else, and
+        // `config/database.php` states both.
         $state = DB::table('seat_state')->where('seat_ref', $seatRef)
             ->lock('for update skip locked')
             ->first();
@@ -229,7 +223,7 @@ final class Sweep
         );
 
         $this->orphanCloses($seatRef, $nowSql);                  // JOB 2
-        $this->compactionCeilings($seatRef, $nowMs);             // JOB 4 (JOB 3 is retired)
+        $this->compactionCeilings($seatRef, $nowMs);             // JOB 4 (there is no JOB 3, below)
 
         // The stall a connected client holds, read before JOB 5 clears it. `$state` still names the client's
         // activity: a stall outranks an open call (§ 4.3), so JOB 2 cannot have moved the seat into or out
@@ -312,19 +306,18 @@ final class Sweep
             return;
         }
 
-        // ⛔ SAMPLED BEFORE THE CLOSES BELOW — card #7837's defect, in the sweeper. `subagents` and
-        // `subagents_open` read `calls` DIRECTLY (`SeatFacts::openSubagents()`, `closed_at IS
-        // NULL`), so a fingerprint sampled after this job's UPDATEs has the orphaned intern gone
-        // from BOTH sides and § 8.3's patch never carries it — a desk keeps rendering a subagent
-        // the server timed out fifteen minutes ago. Nothing else here moves: the UPDATE touches no
-        // `seat_state` column, so `render_state` and therefore this job's transition row are
-        // unchanged by moving the sample.
+        // ⛔ SAMPLED BEFORE THE CLOSES BELOW. `subagents` and `subagents_open` read `calls` DIRECTLY
+        // (`SeatFacts::openSubagents()`, `closed_at IS NULL`), so a fingerprint sampled after this
+        // job's UPDATEs would have the orphaned intern gone from BOTH sides and § 8.3's patch would
+        // never carry it — a desk would keep rendering a helper the server has timed out. Nothing
+        // else here moves: the UPDATE touches no `seat_state` column, so `render_state` and therefore
+        // this job's transition row do not depend on where the sample is taken.
         //
-        // ⚠ BELOW THE EARLY RETURN AND NOT AT THE TOP OF THE METHOD, so this job costs a seat with
-        // nothing due exactly what it cost before — this method runs on every seat on every one of
-        // § 4.6's 5,760 passes a day, and a fingerprint read is ~5 indexed SELECTs. The hold above
-        // writes `orphan_due_at` alone, which is in no fingerprint, so sampling after it still
-        // satisfies the rule (`$before` is taken before the first write that moves a member of it).
+        // ⚠ BELOW THE EARLY RETURN AND NOT AT THE TOP OF THE METHOD, so a seat with nothing due pays
+        // no fingerprint read — this method runs on every seat on every one of § 4.6's 5,760 passes a
+        // day, and a fingerprint is a handful of indexed SELECTs. The hold above writes
+        // `orphan_due_at` alone, which is in no fingerprint, so sampling after it still satisfies the
+        // rule (`$before` is taken before the first write that moves a member of it).
         $before = SeatFacts::versionBearing($seatRef);
 
         // The server's own close time on both clocks: it observed nothing on the seat's.
@@ -361,13 +354,11 @@ final class Sweep
         return SignOfLife::since(SignOfLife::lastWait($seatRef), $seatRef, $helpers);
     }
 
-    // ── JOB 3: retired (card#9527) ───────────────────────────────────────────────────────────
+    // ── JOB 3: there is none ─────────────────────────────────────────────────────────────────
     //
-    // This was the 60-minute attention ceiling. The operator's ruling of 2026-09-14 removed it: a
-    // seat waiting on a human stays `blocked` until an event ends the wait, so an attention
+    // A seat waiting on a human stays `blocked` until an event ends the wait, so an attention
     // request has no time-derived exit and this process has nothing to do for one (§ 4.4). The
-    // numbering of the jobs below is kept, so every "JOB n" reference in this file, its tests and
-    // their history still names the same job.
+    // numbers of the other jobs are fixed: this file, its tests and § 4 cite them.
 
     // ── JOB 4: compaction ceilings (§ 4.6) ───────────────────────────────────────────────────
 
@@ -408,16 +399,14 @@ final class Sweep
      * `sessions.stalled_since` for every session of that seat whose `stalled_since IS NOT NULL` and
      * whose `stalled_cleared_by IS NULL`.
      *
-     * ⛔ AN OPEN ATTENTION REQUEST IS NOT CLEARED HERE ANY MORE (card#9527). Until then this job
-     * also resolved it `seat_left_live`, and a laptop lid closed on a waiting prompt cleared a wait
-     * that was still waiting when the lid opened. The operator's ruling of 2026-09-14 is that a
-     * wait does not end because the seat went quiet: the request
+     * ⛔ AN OPEN ATTENTION REQUEST IS NOT CLEARED HERE. A wait does not end because the seat went
+     * quiet — a laptop lid closed on a waiting prompt opens on the same prompt: the request
      * stays open underneath, § 4.2 renders the transport state over it, and the seat renders
      * `blocked` again if it comes back still waiting (§ 4.4).
      *
-     * `idle` IS DELIBERATELY NOT IN THIS RULE (§ 4.4, § 4.5), and neither is `blocked` now: both are
+     * `idle` IS DELIBERATELY NOT IN THIS RULE EITHER (§ 4.4, § 4.5): both are
      * MASKED by leaving `live` through § 4.2's precedence rather than cleared. `stalled` is the one
-     * claim this still clears: a rate limit is the API's, not a human's — it lapses on its own and
+     * claim this clears: a rate limit is the API's, not a human's — it lapses on its own and
      * nobody is answering it — so a seat returning at 400 s must not re-render one whose evidence is
      * five minutes stale (§ 4.4's `stalled` rows).
      *
@@ -460,12 +449,10 @@ final class Sweep
      *
      * ⛔ AND WHAT IT DELIBERATELY DOES NOT TOUCH — WHICH IS THE PROPERTY, NOT THE ORDER. The
      * `stalled` flag and any open attention request are absent from every statement below. The
-     * request is left open for the operator's ruling (card#9527): a seat that comes back from
-     * `offline` still waiting renders `blocked` again, and one that comes back with activity has
-     * that activity resolve it (§ 4.4). The flag's absence is load-bearing for § 4.6's rule: "a
-     * `server_offline` clearer and a `seat_offline` resolution are
-     * values no path can select; they were declared once and are DELETED rather than kept as
-     * unreachable § 6.4 members" (§ 4.6). § 4.6 reaches that conclusion by ORDERING — the
+     * request is left open because a wait has no clock: a seat that comes back from `offline` still
+     * waiting renders `blocked` again, and the request ends when the reporter resolves it or on a
+     * session's start or end (§ 4.4). The flag's absence is load-bearing for § 4.6's rule that a
+     * `server_offline` clearer is a value no path can select. § 4.6 reaches it by ORDERING — the
      * leaving-live clear "ran ~40 sweep passes earlier, at 300 s; on the one-pass jump it runs in
      * THIS pass, ahead of quiescence" — but ordering alone would only make the second write
      * REDUNDANT, not impossible. What makes it impossible is that this method has no such write at
@@ -482,8 +469,8 @@ final class Sweep
      * must not inherit an hour-old open call as CURRENT WORK, and because the facts feed counters
      * and the drill-down." The projections are idempotent upserts precisely so the return path is
      * ordinary: a `tool.end` for a call the server already closed is D1 § 12.5's late close, and an
-     * event stamped after the close re-opens a session this job closed (`Projector::ensureSession`,
-     * card#11547, card#11561). A helper's dispatch call re-opens at the helper's next command
+     * event stamped after the close re-opens a session this job closed (`Projector::ensureSession`).
+     * A helper's dispatch call re-opens at the helper's next command
      * (`Projector::helperStartedACommand`), or at the seat's first heartbeat if it is back still waiting for a person
      * (`Projector::putBackTheHelpersOfAWait`). The session's reopen does NOT count `session_reopened`,
      * whose consequence is the 90-minute `inferred_silence` rule; this job's close was counted here,
@@ -509,18 +496,18 @@ final class Sweep
             return;
         }
 
-        // ⛔ SAMPLED BEFORE THE CLOSES BELOW — card #7837, the same defect `orphanCloses()` above
-        // carries and with a wider population, because this job closes EVERY open call and EVERY
+        // ⛔ SAMPLED BEFORE THE CLOSES BELOW, as in `orphanCloses()` above and over a wider
+        // population, because this job closes EVERY open call and EVERY
         // open session. Sampled afterwards, `subagents` / `subagents_open` (read from `calls`) and
         // `api_error_type` and `stalled_since` (read from a `stalled_since IS NOT NULL AND ended_at IS NULL`
         // session) are already at their post-write values on both sides and never reach the patch.
         $before = SeatFacts::versionBearing($seatRef);
 
-        // ⛔ THE TURN AND SESSION CLOSES ARE STAMPED ON THE SEAT'S CLOCK, NEVER ON `$nowSql`
-        // (card#11559). `last_turn_ended_at` and `ended_at` are seat-clock columns: every wire close
+        // ⛔ THE TURN AND SESSION CLOSES ARE STAMPED ON THE SEAT'S CLOCK, NEVER ON `$nowSql`.
+        // `last_turn_ended_at` and `ended_at` are seat-clock columns: every wire close
         // writes its event's `event_time`, the fold orders the seat's next event against them
         // (`Projector::groupIsOlder`), and § 4.3's `L` is the session whose `last_turn_ended_at` is
-        // greatest. A server instant in them refused every event the seat stamped before it — a
+        // greatest. A server instant in them would refuse every event the seat stamped before it — a
         // `turn.end` spooled through a network outage, or any event from a seat whose clock runs
         // behind — as older than a close the seat never made. The stamp is the earliest seat-clock
         // instant the close can have happened at: one millisecond after the newest event the fold

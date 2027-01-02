@@ -590,7 +590,7 @@ must never reach it.
 
 | Last turn's `end_reason` | `unknown_reason` |
 |---|---|
-| `stop_hook` with `aborted_call_ids` non-empty | `turn_aborted_calls` |
+| `stop_hook` — with `aborted_call_ids` non-empty, or a clean turn that ended with a background task still open, the only other way it gets past rule 4 | `turn_aborted_calls` |
 | `session_cleared` | `turn_killed_by_clear` |
 | `session_ended` | `turn_ended_with_session` |
 | `api_error`, with `stalled_cleared_by = "left_live"` ([§ 4.5](#45-link-states)) | `stalled_left_live` |
@@ -615,8 +615,9 @@ which is why `sessions.last_turn_end_reason` carries the server-side member `ser
 table must be total over `L`'s *declared* domain — the five `last_turn_end_reason` members crossed with
 `stalled_cleared_by`'s three members and null — not merely over the combinations today's paths happen to
 reach, because an input no row selects is exactly as broken as a row no input reaches and is harder to
-see. Three of the five end reasons select a row regardless of `stalled_cleared_by`; `stop_hook` splits
-on the aborted count and its clean half never arrives here at all (rule 4 fires first); and
+see. Four of the five end reasons select a row regardless of `stalled_cleared_by` — a clean `stop_hook`
+turn arrives here only with a background task still open, since rule 4 fires first on any other, and
+takes the same row as an aborted one, no member saying *a background task is still open*; and
 `api_error`'s two rows are written as *`left_live`* and *anything else*, a catch-all rather than an
 enumeration, so a fourth `stalled_cleared_by` member added later cannot silently fall through. The
 combination that found this — `api_error` with `stalled_cleared_by` null, reached when a session is

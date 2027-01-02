@@ -20,19 +20,19 @@ use App\Support\Anchored;
  * The per-field byte bounds are step 10's and are further down, under their own heading.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * STEP 10 REFUSES ON EXACTLY TWO THINGS: a REPORTER-MINTED ENUM outside its set, and a `data`
- * field over the BYTE BOUND § 6 publishes for it (card#9283's operator ruling — reject, never
- * truncate and never accept-and-count). See `KindRegistry` for the full derivation; the short
+ * STEP 10 REFUSES ON THREE THINGS: a REPORTER-MINTED ENUM outside its set, an enum field the schema
+ * makes an array that is not one, and a `data` field over the BYTE BOUND § 6 publishes for it — never
+ * truncated, and never accepted and counted. See `KindRegistry` for the full derivation; the short
  * form is that an unknown kind, an unknown `data` key and an unrecognised HARNESS-sourced enum
  * value are each absorbed and counted instead, because under § 12.4's atomic rejection "treating
  * an additive change as invalid would convert one new harness value into the permanent loss of
  * 200 good events, which is the exact trade this rule exists to avoid making by accident".
  *
  * A bound overrun is not an additive change and takes the other answer: the value is one the
- * producer's own contract says it may not send, every consumer that sized to the published bound
- * is exposed while it is accepted, and the cost — an outdated or non-conforming reporter's events
- * disappearing at upgrade — is accepted ON THE RECORD on card#9283 because a refusal is visible,
- * counted and attributable where both alternatives fail quietly.
+ * producer's own contract says it may not send, and every consumer that sized to the published bound
+ * is exposed while it is accepted. The cost is that an outdated or non-conforming reporter's events
+ * disappear at upgrade; a refusal is visible, counted and attributable where truncating and
+ * accepting both fail quietly.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * TWO THINGS THIS VALIDATOR DELIBERATELY DOES NOT DO, both of which look like omissions:
@@ -71,7 +71,7 @@ final class EventValidator
 
         // Equality with the batch — which step 7 has already equated with the token's binding, so
         // this transitively pins every event to the seat the credential names. The event's
-        // `install_id` is accepted and not read (card#13117, D1 § 4.3).
+        // `install_id` is accepted and not read (D1 § 4.3).
         if (Wire::field($event, 'seat_id') !== $binding->seatId) {
             return Refusal::invalidEvent($index, 'seat_id', "must equal the batch's seat_id");
         }
@@ -108,24 +108,19 @@ final class EventValidator
 
         $data = Wire::field($event, 'data');
 
-        // ⭐ `{}` IS AN OBJECT AND `[]` IS NOT, AND card#9295 IS THE DIFFERENCE BETWEEN THEM.
-        // D1 § 6.0 — "a missing key and an explicit `null` are the same thing" — makes `{}` the
-        // legal spelling of an event every one of whose `data` fields is null, so refusing it is
-        // the server declining a document its own published contract permits, and § 12.4 charges
-        // that refusal the batch's ≤ 199 valid neighbours, permanently (§ 11.5). What made the
-        // old check refuse it was not a rule anybody wrote: `array_is_list([])` is `true`, and
-        // `[]` was the associative decode of BOTH documents. `BodyReader` no longer erases the
-        // difference, so this is now a question with an answer — see `Wire::isJsonObject`.
+        // ⭐ `{}` IS AN OBJECT AND `[]` IS NOT. D1 § 6.0 — "a missing key and an explicit `null` are
+        // the same thing" — makes `{}` the legal spelling of an event every one of whose `data`
+        // fields is null, so refusing it would be the server declining a document its own published
+        // contract permits, and § 12.4 would charge that refusal the batch's ≤ 199 valid neighbours,
+        // permanently (§ 11.5). The two are one value in an associative decode, which is why
+        // `BodyReader` does not decode that way — see `Wire::isJsonObject`.
         if (! Wire::isJsonObject($data)) {
             return Refusal::invalidEvent($index, 'data', 'must be a JSON object');
         }
 
         // From here `$data` IS a `stdClass` — `Wire::isJsonObject` accepts nothing else — which
         // is what lets the step-10 block below read it with `Wire::field`, mutate enum members on
-        // it, and hand it to `BatchWriter` in one spelling. There was a `(object) $data` cast
-        // here; with the predicate narrowed to `instanceof` it was a provable no-op on a value
-        // that is already an object, and a cast that can never convert anything is a defence
-        // against a state the line above has already refused.
+        // it, and hand it to `BatchWriter` in one spelling.
         $serialized = Wire::serialize($data);
 
         if (strlen($serialized) > Wire::DATA_MAX_BYTES) {
@@ -151,7 +146,7 @@ final class EventValidator
         $coerced = 0;
         $unknownFields = 0;
 
-        // ── the per-field BYTE bounds § 6 publishes (card#9283) ──────────────────────────────
+        // ── the per-field BYTE bounds § 6 publishes ──────────────────────────────────────────
         //
         // BEFORE the enum loop, because that loop MUTATES `$data` to coerce harness-sourced
         // values: a refusal must be a function of what arrived on the wire, not of what this
@@ -160,8 +155,7 @@ final class EventValidator
         //
         // ⛔ `strlen` AND NEVER `mb_strlen`. § 6.0: "all string bounds are **bytes** of UTF-8."
         // `mb_strlen` counts CHARACTERS, so it passes a 200-byte value against a 120-byte bound
-        // whenever the value is multibyte — which is card#9282, one layer over, shipped and
-        // reviewed twice before anyone noticed. The unit is the defect, not the comparison.
+        // whenever the value is multibyte. The unit is the defect, not the comparison.
         //
         // ⚠ A NON-STRING, NON-OBJECT VALUE IS NOT MEASURED AND IS NOT REFUSED. There is no byte
         // length to compare for an int, a bool or a null, and inventing a type check here is the
@@ -175,23 +169,19 @@ final class EventValidator
                 // serialized form, in the SAME serialization every other cap in D1 is measured
                 // on — `Wire::serialize`, whose docblock owns why PHP's defaults are not it.
                 //
-                // ⛔ `is_object` IS LOAD-BEARING AND IS NOT A BELT-AND-BRACES ARM (card#9295).
-                // Those three fields ARE objects on the wire, so since `BodyReader` stopped
-                // decoding associatively they arrive here as `stdClass` and `is_array` alone
-                // would stop measuring them — card#9283's bound silently unenforced on exactly
-                // the three fields it was hardest to get right. TWO tests hold it, and the class
-                // and method names are written whole on their own lines so they are greppable
-                // from this comment:
+                // ⛔ `is_object` IS LOAD-BEARING AND IS NOT A BELT-AND-BRACES ARM. Those three fields
+                // ARE objects on the wire and arrive here as `stdClass`, so `is_array` alone would
+                // leave their bounds silently unenforced. TWO tests hold it, and the class and method
+                // names are written whole on their own lines so they are greppable from this comment:
                 //
                 //   Tests\Feature\Ingest\IngestFieldByteBoundsTest
                 //     test_a_serialized_object_bound_is_enforced_at_the_http_surface
                 //   Tests\Unit\Ingest\EventFieldByteBoundsTest
                 //     test_one_byte_over_its_bound_is_refused_by_name
                 //
-                // The Feature one measures through the real decode. The Unit one reds too only
-                // because its object-shaped fixtures are now `(object)` casts; while they were
-                // hand-built PHP associative arrays it stayed green through a missing `is_object`
-                // arm, which is why the Feature guard was written and why it stays.
+                // The Feature one measures through the real decode. The Unit one depends on its
+                // object-shaped fixtures being `(object)` casts: built as PHP associative arrays they
+                // would take the `is_array` arm and stay green through a missing `is_object`.
                 is_array($value), is_object($value) => strlen(Wire::serialize($value)),
                 is_string($value) => strlen($value),
                 default => null,
