@@ -11,10 +11,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * D1 § 12.1 STEP 4, entire — including the one rate limit that lives inside it.
+ * D1 § 12.1 STEP 4, entire — including the one rate limit that is evaluated inside it.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * WHY THE FAILED-AUTH LIMIT IS IN THIS CLASS AND NOT IN `RateLimiter`.
+ * WHY THE FAILED-AUTH LIMIT IS EVALUATED IN THIS CLASS AND NOT WITH THE OTHERS AT STEP 5.
  *
  * § 12.1: "That limit is evaluated here, at step 4, and not with the others at step 5 — it is the
  * one exception to the ordering and it needs to be, because a request that fails this step never
@@ -24,8 +24,8 @@ use Illuminate\Support\Facades\Log;
  *
  * § 12.3 is blunter still: "Both halves of a limit — what it is keyed on and where it runs — have
  * to be right for it to be a check rather than a decoration, and this one got each wrong once."
- * Putting it back beside the others would re-mint the defect the document records fixing twice,
- * so it lives here, inside the step whose failures it counts.
+ * Evaluating it beside the others would re-mint the defect the document records fixing twice,
+ * so this step calls `RateLimiter::refuseFailedAuth()` itself, for the failures it counts.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * WHAT IT IS FOR, honestly. § 12.3: it bounds log volume, CPU spent on hash comparisons, and an

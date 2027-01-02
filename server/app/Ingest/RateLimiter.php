@@ -6,9 +6,10 @@ use App\Support\FixedWindow;
 use Illuminate\Contracts\Cache\Repository;
 
 /**
- * D1 § 12.3's limits. Three of the four live here; the failed-authentication one lives in
- * `TokenResolver` because § 12.1 evaluates it inside step 4 — see that class for why moving it
- * back beside these would make it unfireable.
+ * D1 § 12.3's limits. Three of the four are evaluated at step 5. The failed-authentication one is
+ * decided here too, by `refuseFailedAuth()`, but it is CALLED from inside step 4 (`TokenResolver`,
+ * and the coordination hook's signature check) — see `TokenResolver` for why evaluating it at
+ * step 5 with the others would make it unfireable.
  *
  * | Limit                  | Keyed on       | Value           | Over-limit                 |
  * |------------------------|----------------|-----------------|----------------------------|
