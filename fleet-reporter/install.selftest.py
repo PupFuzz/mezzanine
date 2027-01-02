@@ -1480,6 +1480,16 @@ console.log(JSON.stringify(out));
               r.returncode == 1 and f"NOT STOPPED: run install.js restart to try again. {SAVED}\n" in r.stderr, tail(r))
         r = A.node("restart")
         check("R-all-18", "  … and that command restarts it", r.returncode == 0 and "PASS: the lock holder runs the artifact" in r.stdout, tail(r))
+        # Windows' start, run here on every OS: the one start it makes takes over from a flusher that ended uncleanly a moment ago.
+        direct = planted_copy("direct-start", ("install/supervisor.js", "  } else if (T.platform === 'win32') {\n    startFlusherWin32(ctx);\n  }\n  const waitS", "  } else {\n    startFlusherWin32(ctx);\n  }\n  const waitS"))
+        killed = A.wait_flusher()
+        os.kill(killed, getattr(signal, "SIGKILL", signal.SIGTERM))
+        t0 = time.time()
+        while pid_alive(killed) and time.time() - t0 < 10:
+            time.sleep(0.1)
+        r = A.node("restart", install=direct / "install.js")
+        check("R-all-18", "a restart right after a flusher ended and left its lock: the lock is removed and the one start takes over",
+              r.returncode == 0 and f"removed flusher.lock naming pid {killed}" in r.stdout and re.search(r"flusher (started|already running) pid", r.stdout) is not None, tail(r))
         # The same stop inside a plain run, which owes its later steps too: at the restart onto a new artifact, and on
         # Linux at a rewritten crontab.
         A.wait_flusher()

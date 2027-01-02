@@ -183,10 +183,6 @@ function stopFlusher(T, retry = ': run install.js restart to try again') {
     sleepSync(250);
   }
   say(`flusher pid ${pid} exited ${Math.round((Date.now() - t0) / 1000)} s after ${T.platform === 'win32' ? 'it was terminated' : 'SIGTERM'}`);
-  if (T.platform === 'win32') {
-    const now = readLock(T);
-    if (now && now.pid === pid && now.started_at === held.started_at) { fs.unlinkSync(lockPath(T)); say(`removed flusher.lock naming pid ${pid}`); }
-  }
   return pid;
 }
 /* Whether the flusher that wrote the lock `held` runs the INSTALLED artifact (card#12476). The artifact's install
@@ -233,14 +229,21 @@ function holder(T) {
 /* The Windows start (D6 § 3.4): one `node <artifact> flusher`, UNCONDITIONALLY, through the reporter's own spawn
  * (`spawnFlusher`, D1 P-7), so the installer's flusher runs in the user's home and not in the folder the installer
  * was run from, which it would otherwise hold for its whole life (card#12471). The flusher's `acquireLock` makes a
- * loser exit 0 at once, so this file holds no copy of the respawn's lock logic. Then a wait, bounded by the
- * artifact's K.LOCK_STALE_MS, for a lock naming a live pid. */
+ * loser exit 0 at once, so this file holds no copy of the respawn's lock logic. A lock that names no running flusher
+ * is removed first: a flusher the stop terminates, or one that crashed, leaves its own, and a lock younger than
+ * K.LOCK_STALE_MS would hold this one start off with nothing to make another. Then a wait, bounded by the artifact's
+ * K.LOCK_STALE_MS, for a lock naming a live pid. */
 function startFlusherWin32(ctx) {
   const T = ctx.T;
   const env = Object.assign({}, process.env);
   const cc = resolver(ctx, true);
   if (cc) env.COORD_CONFIG = cc; else delete env.COORD_CONFIG;
   if (T.configArg) env.FLEET_REPORTER_CONFIG = T.configArg;
+  const left = lockHolder(T), now = readLock(T);
+  if (left.held && !left.live && now && now.pid === left.held.pid && now.started_at === left.held.started_at) {
+    fs.unlinkSync(lockPath(T));
+    say(`removed flusher.lock naming pid ${now.pid}`);
+  }
   const child = reporter().spawnFlusher(T.js, env);
   const bound = require(T.js).K.LOCK_STALE_MS, t0 = Date.now();
   for (;;) {
