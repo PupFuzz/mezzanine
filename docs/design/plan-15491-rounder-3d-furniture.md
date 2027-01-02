@@ -689,11 +689,11 @@ or a monitor drawn within its cap — the monitor at two-chord corners — still
    materials**. A `BUILT` kind with no cap in the selftest's table is a defect.
 2. `floor3d.browser.mjs --row budget` gains one comparison beside its others: **the `furniture` term's triangles
    against 37,000**, reported as a failure of the row. It also prints how many placements of each kind it drew,
-   the population the caps rest on. The planted defect that turns the new comparison red: the corners of the
-   built desk's and chair's slabs raised from 4 to 20 chords in `models.js`. Each of the 24 slabs goes from 236 to
-   1,004 triangles (measured), the furniture term to an estimated 43,994 — over 37,000, and over the 40,200 of
-   answer A — while the floor's total, an estimated 141,904, stays under 150,000: so the plant reds this
-   comparison and no older one, whichever figure the row holds.
+   the population the caps rest on. The planted defect that turns the new comparison red: the round corners
+   of the built slabs (`CHORDS` in `models.js`: the desk's, the chair's and the loose cushion's) raised from 4 to 12.
+   Each such slab goes from 236 to 620 triangles, and the furniture term to 42,348 (read in the row's `--selftest` after
+   slice 2) — over 37,000, and over the 40,200 of answer A — while the floor's total, 140,258, stays under 150,000: so
+   the plant reds this comparison and no older one, whichever figure the row holds.
 3. The row asserts its other terms and totals as today, with `k` read as the most primitives a kit file carries or
    materials a built model carries, whichever is more.
 
@@ -1095,8 +1095,6 @@ request's head must not move between the pictures and the merge; if it does, the
   seen only in a software drawing of that slab. No couch or monitor has been modelled, and row 3's check of an
   outline's turn is not built.
 - **A theme change in a tab left open across the release.** Read in the code; not run.
-- **The stop figure's planted defect.** Its 43,994 is arithmetic from a slab measured at 1,004 triangles; the
-  builder sees it red.
 - **Answer A's figures.** Slice 4's caps and the stop figure of 40,200 are arithmetic on estimates.
 - **A real GPU, a phone, a frame rate, and the operator's reading.**
 

@@ -107,7 +107,7 @@ very fact it exists to check.
 | `resources/floor/tiles/floor-plane/pet-bed.svg` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-29 | `7093143128df7230f6dd683473915114ba6df1f7169eea1c0e0c027e2e13f9f9` |
 | `resources/floor/tiles/floor-plane/water-cooler.svg` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-11-04 | `f4677b63a1c80497156d9e48cc5643e7b0a37f4c4994bc48b2e7446e12650ab6` |
 | `resources/floor/tiles/floor-plane/whiteboard.svg` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-11-04 | `3e695bde0dcaec0e978b622b00927e618f43b089796b399523bd28b53d4e5753` |
-| `resources/floor/models/house/models.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2027-01-01 | `12ac44e7bb654b5d4a000382f115adc9650082cc2dc664b69896688d82036384` |
+| `resources/floor/models/house/models.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2027-01-01 | `59beb1a5c89bb56d18fcbde376668a7cfd2e944deb2af74e10b8d1a27b00491d` |
 | `resources/floor/models/kenney-furniture-kit/map.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2027-01-01 | `fbc727e9174cd0d32a3ff77bd91691565e851d8dceff448263b5ca256827d79f` |
 | `resources/floor/models/kenney-furniture-kit/bookcaseOpen.glb` | licensed | https://kenney.nl/assets/furniture-kit | Kenney | CC0-1.0 | 2026-11-11 | `750702218d68c062b15dfef6ab06a4014d1cfa8bd05f02e57c53b7e13bec157c` |
 | `resources/floor/models/kenney-furniture-kit/books.glb` | licensed | https://kenney.nl/assets/furniture-kit | Kenney | CC0-1.0 | 2026-11-11 | `b8dc56e5d29f6fc1f4727fccb1b9642627fee9942c48060a00034e98df02701c` |

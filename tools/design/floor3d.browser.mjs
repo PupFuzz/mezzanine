@@ -1860,7 +1860,7 @@ const ROWS = {
       ['a second cab room in the doorway', { plant: [P(DOORS, '        cab.geometry = cabGeometry(world.band.cab, world.band, cabRead);', "        cab.geometry = cabGeometry(world.band.cab, world.band, cabRead);\n        doorway.add(onTerm(new Mesh(cab.geometry, cab.material), 'fixed'));")] }],
       ['every face at the 512 px bucket', { plant: [P('js/floor3d/creature-paint.js', 'export const FACE_TEXTURE = 256;', 'export const FACE_TEXTURE = 512;')] }],
       ['a 3 MB file added to the kind map', { plant: [P('art:floor/models/kenney-furniture-kit/map.js', "    monitorFrame: 'computerScreen.glb',", "    monitorFrame: 'bulky.glb',")], files: { '/art/floor/models/kenney-furniture-kit/bulky.glb': Buffer.alloc(3 * 1048576) } }],
-      ['the built desk\'s and chair\'s corners at 20 chords (over the furniture\'s own stop, under the total)', { plant: [P('art:floor/models/house/models.js', 'const CHORDS = 4;', 'const CHORDS = 20;')] }],
+      ['the built pieces\' round corners at 12 chords (over the furniture\'s own stop, under the total)', { plant: [P('art:floor/models/house/models.js', 'const CHORDS = 4;', 'const CHORDS = 12;')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c, { kit: false });

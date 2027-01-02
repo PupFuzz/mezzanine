@@ -23,8 +23,11 @@ import { block, part, post } from '../../themes/parts-3d.js';
 
 const DEG = Math.PI / 180;
 
-/** A slab's corner as the joints of its chords, from one straight run to the next, about the corner's centre and over its radius. */
-const ROUND = Object.freeze([0, 22.5, 45, 67.5, 90].map((a) => [Math.cos(a * DEG), Math.sin(a * DEG)]));
+/** The chords a slab's round corner is cut into. */
+const CHORDS = 4;
+
+/** A round corner: its chords' joints on the quarter circle, one straight run to the next, about its centre and over its radius. */
+const ROUND = Object.freeze(Array.from({ length: CHORDS + 1 }, (_, i) => [Math.cos(((90 * i) / CHORDS) * DEG), Math.sin(((90 * i) / CHORDS) * DEG)]));
 
 /**
  * A corner of two chords that turns evenly, 30° at each of its three joints: with its middle joint on the circle it would
