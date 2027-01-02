@@ -24,7 +24,8 @@
  *    deltas alone, as the floor's and the lobby's pans read them; and a camera
  *    that frames a scene — or, with
  *    `"framed": false`, frames nothing (`bounds: null`, the uncomposed lobby's). Each event is
- *    `{ "type", …the event's own members }`, dispatched cancelable — except `{ "type": "reframe",
+ *    `{ "type", …the event's own members }`, dispatched cancelable, and with `"from_child": true` targeted at a shape
+ *    in the drawing, as one that bubbles up to it is — except `{ "type": "reframe",
  *    "framed": bool }`, which dispatches nothing: the camera frames a scene, or nothing, from then on
  *    (a building arriving or going away between two events), logged as `{ "reframed": bool }`.
  *  · `{ "keys": [event, …], "framed"? }` — `cameraKeys()` on a stand-in drawing and two stand-in
@@ -200,7 +201,7 @@ if (payload.view !== undefined) {
     }
 
     for (const spec of payload.gestures ?? payload.keys) {
-        const { type, on = 'drawing', ...members } = spec;
+        const { type, on = 'drawing', from_child: fromChild = false, ...members } = spec;
 
         if (type === 'reframe') {
             bounds = members.framed ? scene : null;
@@ -209,6 +210,11 @@ if (payload.view !== undefined) {
             continue;
         }
         const event = Object.assign(new Event(type, { cancelable: true }), members);
+
+        // As a listener on the drawing hears an event that bubbles up from a shape in it.
+        if (fromChild) {
+            Object.defineProperty(event, 'target', { value: new EventTarget() });
+        }
 
         targets[on].dispatchEvent(event);
         log.push({
