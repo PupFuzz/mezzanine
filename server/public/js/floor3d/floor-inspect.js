@@ -91,9 +91,13 @@ const deskFigures = (desks, stageAt) => desks.map(({ key, slab, seat_id: seat, l
     top: stageAt(slab.left + 0.8 * (slab.right - slab.left), slab.top, slab.front - 0.2 * (slab.front - slab.back)),
 }));
 
+/** How many of `footprints` each kind has: the placements of it drawn. */
+const byKind = (footprints) => footprints.reduce((n, { kind }) => ({ ...n, [kind]: (n[kind] ?? 0) + 1 }), {});
+
 /** The furniture's figures, or those of a floor with none stood. */
 const furnitureFigures = (furniture) => ({
     requested: furniture?.requested() ?? [],
+    placements: byKind(furniture?.footprints() ?? []),
     swimmers: furniture?.swimmers() ?? [],
     // each desk's furniture as its instances are lit (the bodies' and the screens' are `clock` and `room`)
     lit: furniture?.lit() ?? [],

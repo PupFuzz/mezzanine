@@ -12,8 +12,12 @@
 // disposition the day it lands, and an API member nobody classified reds rather than slipping out of the population.
 //
 // The legs — each answers its defects, `[]` for a clean tree:
-// - every member is in EXACTLY ONE of the map's `FILES`, `PIECE3D` and `MISSING`, and the map names nothing else;
+// - every member is in EXACTLY ONE of the map's `FILES`, `BUILT`, `PIECE3D` and `MISSING`, and the map names nothing else;
 // - every `FILES` value is a `.glb` beside the map, and every `.glb` beside it is a `FILES` value;
+// - every `BUILT` kind has a model in `MODELS`, and every model is a `BUILT` kind's; and each model, built with the
+//   furniture's own code, has no vertex outside the box it declares, no more triangles than its kind's cap (`CAPS`), at
+//   most three materials, and no joint of an `extrude`'s outline that turns as much as the edge rule's crease angle
+//   (`LOOK.edge.crease`), which would be inked as an upright line;
 // - a non-empty `PIECE3D` has the house theme exporting `piece3d`, which draws every kind it lists (a part list, each
 //   part coloured);
 // - every `DRESSED` kind is a `FILES` kind, and every theme of the registry exports its own `dressing3d`, which dresses
@@ -28,19 +32,33 @@
 //   keeps every part inside the water (§ 6.3: motion inside the piece's own body);
 // - the house theme's pet, at its shipped tile's size: its mark on the pose that sits up and not on the one at rest, and
 //   the sitting one taller (FLOOR.md § 6.8);
-// - `PAINT` names, for every `FILES` kind, exactly the materials its file carries (read off the `.glb`'s own JSON
-//   chunk), each mapped for every theme of the registry to a `PALETTE` path holding a colour in that theme;
+// - `PAINT` names, for every `FILES` and `BUILT` kind, exactly the materials its file carries (read off the `.glb`'s own
+//   JSON chunk) or its model's parts name, each mapped for every theme of the registry to a `PALETTE` path holding a colour in that theme;
 // - the monitor's shell — its `metalDark`, the back a visitor sees over a sitter's desk — wears, in every theme, that
 //   theme's colour for a monitor's back (`PALETTE.view.monitor`).
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { wireThree } from '../../server/tests/Feature/Floor/stood-furniture.mjs';
+import { readGlb } from './glb.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
 const KIT_DIR = join(REPO, 'resources', 'floor', 'models', 'kenney-furniture-kit');
 const load = (...parts) => import(pathToFileURL(join(REPO, ...parts)).href);
+
+// the furniture's own geometry code imports Three by its bare name, as the page's import map resolves it
+wireThree(join(REPO, 'server', 'public', 'js', 'wire'));
+const { builtModel } = await load('server', 'public', 'js', 'floor3d', 'furniture.js');
+const { LOOK } = await load('server', 'public', 'js', 'floor3d', 'look.js');
+/**
+ * The most triangles each built kind may cost (`docs/design/plan-15491-rounder-3d-furniture.md` § 6): its slice's share
+ * of the furniture's stop figure, over how many of the kind the fullest floor stands.
+ */
+const CAPS = Object.freeze({ desk: 900, chair: 900 });
+/** The most materials a built model may carry: each is a draw call for its kind. */
+const MATERIALS_MAX = 3;
 
 // The theme API members that are NOT furniture a 3-D desk stands: the room's architecture (first-party by the
 // operator's answer Q1 A), the scenery dispatcher (its kinds are `KINDS`, counted there), and the two data exports.
@@ -91,11 +109,6 @@ async function reading() {
     const house = await load('resources', 'floor', 'themes', registry.HOUSE_THEME, 'theme.js');
     const modules = Object.fromEntries(await Promise.all(registry.THEMES.map(async (t) => [t, await load('resources', 'floor', 'themes', t, 'theme.js')])));
     const themes = Object.fromEntries(Object.entries(modules).map(([t, m]) => [t, m.PALETTE]));
-    const glb = (file) => {
-        const b = readFileSync(join(KIT_DIR, file));
-
-        return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString('utf8'));
-    };
 
     return {
         kinds: [...registry.KINDS],
@@ -117,7 +130,12 @@ async function reading() {
             ? Object.fromEntries(map.DRESSED.map((k) => [k, m.dressing3d(k, TILE)]))
             : null])),
         dressedKinds: [...map.DRESSED],
-        materials: Object.fromEntries(Object.entries(map.FILES).map(([k, f]) => [k, (glb(f).materials ?? []).map((m) => m.name)])),
+        materials: {
+            ...Object.fromEntries(Object.entries(map.FILES).map(([k, f]) => [k, (readGlb(join(KIT_DIR, f)).json.materials ?? []).map((m) => m.name)])),
+            ...Object.fromEntries(Object.entries(map.MODELS).map(([k, m]) => [k, [...new Set(m.parts.map((p) => p.material))]])),
+        },
+        built: [...map.BUILT],
+        models: map.MODELS,
         paint: structuredClone(map.PAINT),
         palettes: themes,
         house: registry.HOUSE_THEME,
@@ -139,14 +157,14 @@ function population(r) {
 function totalityDefects(r) {
     const { standing, parts } = population(r);
     const owed = [...standing, ...parts];
-    const lists = { FILES: Object.keys(r.files), PIECE3D: r.piece3d, MISSING: r.missing };
+    const lists = { FILES: Object.keys(r.files), BUILT: r.built, PIECE3D: r.piece3d, MISSING: r.missing };
     const defects = [];
 
     for (const member of owed) {
         const homes = Object.entries(lists).filter(([, names]) => names.includes(member)).map(([list]) => list);
 
         if (homes.length === 0) {
-            defects.push(`\`${member}\` is in none of FILES, PIECE3D and MISSING — the map owes it a disposition`);
+            defects.push(`\`${member}\` is in none of FILES, BUILT, PIECE3D and MISSING — the map owes it a disposition`);
         } else if (homes.length > 1) {
             defects.push(`\`${member}\` is in ${homes.join(' and ')} — one disposition each, or the renderer has to guess`);
         }
@@ -176,6 +194,53 @@ function fileDefects(r) {
     for (const file of r.beside) {
         if (!named.includes(file)) {
             defects.push(`\`${file}\` ships beside the map and no kind is mapped to it — only the files the map needs are committed`);
+        }
+    }
+
+    return defects;
+}
+
+/** The sharpest turn between two chords of a closed outline, degrees. */
+function sharpestTurn(points) {
+    const heading = points.map(([x, y], i) => { const [nx, ny] = points[(i + 1) % points.length]; return Math.atan2(ny - y, nx - x); });
+
+    return Math.max(...heading.map((a, i) => { const d = heading[(i + 1) % heading.length] - a; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * 180 / Math.PI; }));
+}
+
+function builtDefects(r) {
+    const E = 1e-6;
+    const defects = Object.keys(r.models).filter((k) => !r.built.includes(k)).map((k) => `MODELS holds a model for \`${k}\`, which BUILT does not list`);
+
+    for (const kind of r.built) {
+        const model = r.models[kind];
+
+        if (model === undefined) {
+            defects.push(`BUILT lists \`${kind}\` and MODELS holds no model for it`);
+            continue;
+        }
+
+        const { primitives, box } = builtModel(model);
+        const triangles = primitives.reduce((n, p) => n + p.geometry.getAttribute('position').count / 3, 0);
+        const room = box.clone().expandByScalar(E);
+        const outside = primitives.filter((p) => { p.geometry.computeBoundingBox(); return !room.containsBox(p.geometry.boundingBox); });
+        const turn = Math.max(0, ...model.parts.filter((p) => p.shape === 'extrude').map((p) => sharpestTurn(p.params.points)));
+
+        if (outside.length > 0) {
+            defects.push(`\`${kind}\`'s ${outside.map((p) => `\`${p.material}\``).join(' and ')} reaches outside the box the model declares`);
+        }
+
+        if (CAPS[kind] === undefined) {
+            defects.push(`\`${kind}\` is built and has no triangle cap`);
+        } else if (triangles > CAPS[kind]) {
+            defects.push(`\`${kind}\` is ${triangles} triangles, over its cap of ${CAPS[kind]}`);
+        }
+
+        if (primitives.length > MATERIALS_MAX) {
+            defects.push(`\`${kind}\` carries ${primitives.length} materials, over ${MATERIALS_MAX}`);
+        }
+
+        if (turn >= LOOK.edge.crease) {
+            defects.push(`\`${kind}\` has a slab whose outline turns ${turn.toFixed(1)}° at a joint — ${LOOK.edge.crease}° or more is inked as an upright line`);
         }
     }
 
@@ -226,11 +291,11 @@ function paintDefects(r) {
         const mapped = Object.keys(r.paint[kind] ?? {});
 
         for (const m of materials.filter((x) => !mapped.includes(x))) {
-            defects.push(`\`${kind}\`'s file carries the material \`${m}\` and PAINT does not recolour it`);
+            defects.push(`\`${kind}\`'s file or model carries the material \`${m}\` and PAINT does not recolour it`);
         }
 
         for (const m of mapped.filter((x) => !materials.includes(x))) {
-            defects.push(`PAINT recolours \`${kind}\`'s \`${m}\`, a material its file does not carry`);
+            defects.push(`PAINT recolours \`${kind}\`'s \`${m}\`, a material its file or model does not carry`);
         }
 
         for (const m of mapped) {
@@ -245,8 +310,8 @@ function paintDefects(r) {
         }
     }
 
-    for (const kind of Object.keys(r.paint).filter((k) => !Object.hasOwn(r.files, k))) {
-        defects.push(`PAINT recolours \`${kind}\`, which FILES does not map to a file`);
+    for (const kind of Object.keys(r.paint).filter((k) => !Object.hasOwn(r.materials, k))) {
+        defects.push(`PAINT recolours \`${kind}\`, which neither FILES nor MODELS draws`);
     }
 
     return defects;
@@ -394,7 +459,7 @@ function monitorBackDefects(r) {
     }).filter((d) => d !== null);
 }
 
-const LEGS = { totality: totalityDefects, files: fileDefects, piece3d: piece3dDefects, flag: flagDefects, swim: swimDefects, pet: petDefects, dressing: dressingDefects, paint: paintDefects, monitorBack: monitorBackDefects };
+const LEGS = { totality: totalityDefects, files: fileDefects, built: builtDefects, piece3d: piece3dDefects, flag: flagDefects, swim: swimDefects, pet: petDefects, dressing: dressingDefects, paint: paintDefects, monitorBack: monitorBackDefects };
 
 const shipped = await reading();
 const { standing, parts } = population(shipped);
@@ -406,7 +471,7 @@ for (const [leg, defects] of Object.entries(LEGS)) {
 
     check(found.length === 0, `${leg}: clean${found.length ? ` — ${found.join('; ')}` : ''}`);
 }
-console.log(`  MEASURED FILES ${Object.keys(shipped.files).length} · PIECE3D ${shipped.piece3d.length} · MISSING ${shipped.missing.length} (${shipped.missing.join(', ')}) · DRESSED ${shipped.dressedKinds.length} — a MISSING kind is one nothing draws in 3-D`);
+console.log(`  MEASURED FILES ${Object.keys(shipped.files).length} · BUILT ${shipped.built.length} · PIECE3D ${shipped.piece3d.length} · MISSING ${shipped.missing.length} (${shipped.missing.join(', ')}) · DRESSED ${shipped.dressedKinds.length} — a MISSING kind is one nothing draws in 3-D`);
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : `${failures} FAILED`}`);
 process.exit(failures === 0 ? 0 : 1);

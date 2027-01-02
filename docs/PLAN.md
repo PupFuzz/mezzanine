@@ -124,6 +124,14 @@ its date, its decider and the scope of what it moved. The original row above sta
   is still the first-party themes of the 2026-10-07 append; the last clause is untouched; the licence allowlist
   is untouched.
 
+- **D-07 · the 3-D floor's desk and chair are first-party — operator, 2026-12-23 (card#15491, comment 22957,
+  *"Rounder 3D furniture: YES (large; design first)."*).** A kind the kind map lists as `BUILT` is a model this
+  repository builds in code (`resources/floor/models/house/models.js`): the desk and its chair, whose two kit files left
+  the tree with their rows. **What moves:** the 2026-11-11 append's *"a first-party piece for each kind the kit lacks"*
+  now covers kinds the kit has as well, in the steps of
+  [`docs/design/plan-15491-rounder-3d-furniture.md`](design/plan-15491-rounder-3d-furniture.md). **What does NOT move:**
+  every other kind is still the kit's or the theme's, and the gate still admits `.glb`.
+
 - **D-08 · the target is named — operator, 2026-09-14.**
   D-08 reads *"App deploys to a **separate host** (operator provisions; target TBD)"*. The
   operator named the target on the 2026-09-14 Decision Docket: the production host is

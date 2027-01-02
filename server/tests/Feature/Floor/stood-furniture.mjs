@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { primitivesIn } from '../../../../tools/floor-models/glb.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const KIT = join(REPO, 'resources', 'floor', 'models', 'kenney-furniture-kit');
@@ -54,12 +55,16 @@ export async function furnitureKit() {
     };
 }
 
-/** How many primitives the kit file `name` stands, read off its own JSON chunk: a mesh's, once for each node that draws it. */
-export function kitPrimitives(name) {
-    const bytes = readFileSync(join(KIT, name));
-    const { nodes, meshes } = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'));
+/**
+ * How many instances a placement of `kind` at a desk is drawn in: a primitive each of its kit file, a material each of its
+ * built model, or the one box a placeholder desk's slab and seat each are (`furniture-placements.js`'s `placeholder`).
+ */
+export function drawnIn({ FILES, BUILT, MODELS }, kind) {
+    if (kind === 'placeholder') {
+        return 1;
+    }
 
-    return nodes.filter((n) => n.mesh !== undefined).reduce((sum, n) => sum + meshes[n.mesh].primitives.length, 0);
+    return BUILT.includes(kind) ? new Set(MODELS[kind].parts.map((p) => p.material)).size : primitivesIn(join(KIT, FILES[kind]));
 }
 
 /** `createFurniture()`'s options for the house theme over `kit` (`furnitureKit()`), with `ready` and `fetch` the caller's. */
