@@ -18,13 +18,17 @@
 //                                  interns on the longest, the armchair, the loose cushion and the standing lamp
 //   lamp-low-<theme>-<phase>.png   each theme by day and at night: the standing lamp and the desk lamp from as low as the
 //                                  floor's camera goes, where the underside of a shade shows
+//   snack-<theme>-<phase>.png      each theme by day and at night: the tall snack table as the theme dresses it, from the
+//                                  front, then its carafe or teapot and a cup close, where an open vessel shows
+//   pet-<phase>.png                the pet's bed by day and at night, the dog lying and sitting up, from its front and
+//                                  from behind
 //   furniture-edge-close.png       the edge line close: a corner of an empty chair's cushion, the desk's long edge, and a
 //                                  couch's corner from above and from the side
 //   monitor-lamp-close.png         the edge line close: the monitor's corner from the room's side, its screen from the
 //                                  sitter's, the desk lamp and the standing lamp's shade
 //
 // THE ROWS ARE TREES. *Today* is every module, model and theme read out of the base commit by git; *new* is the same read
-// from this checkout. The *new* row is drawn when `resources/floor/models` differs from the base. The close sheet has one
+// from this checkout. The *new* row is drawn when `resources/floor/models` or `resources/floor/themes` differs from the base. The close sheet has one
 // more, *today, lines as marked here* — the base commit with this checkout's `floor3d/ink.js` — drawn when that file
 // differs. A row not drawn is left off the sheets and the tool prints a line saying so.
 //
@@ -38,11 +42,12 @@ import { createServer } from 'node:http';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browser, findChrome } from '../design/headless-chromium.mjs';
-import { THEMES } from '../../resources/floor/themes/index.js';
+import { HOUSE_THEME, THEMES } from '../../resources/floor/themes/index.js';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const INK = 'server/public/js/floor3d/ink.js';
-const MODELS = 'resources/floor/models';
+/** The art a sheet draws: the models and the themes' pieces. */
+const ART = ['resources/floor/models', 'resources/floor/themes'];
 const argv = process.argv.slice(2);
 const argOf = (flag) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : null; };
 const out = argOf('--out');
@@ -50,8 +55,8 @@ if (!out) { console.error('usage: sheet3d.browser.mjs --out <dir> [--base <commi
 
 const git = (...args) => execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const base = argOf('--base') === null ? git('merge-base', 'HEAD', 'origin/dev') : git('rev-parse', '--verify', `${argOf('--base')}^{commit}`);
-/** Whether `path` in this checkout differs from the base commit's. */
-const differs = (path) => git('diff', '--name-only', base, '--', path) !== '';
+/** Whether any of `paths` in this checkout differs from the base commit's. */
+const differs = (...paths) => git('diff', '--name-only', base, '--', ...paths) !== '';
 
 // ── the trees: each a reader of a repository path, its bytes or `null` ──
 const here = (path) => (existsSync(join(REPO, path)) ? readFileSync(join(REPO, path)) : null);
@@ -66,7 +71,7 @@ const atBase = (path) => {
 const TODAY = { id: 'today', label: 'today', note: base.slice(0, 8), read: atBase };
 const NEW = { id: 'new', label: 'new', note: 'this tree', read: here };
 const MARKED = { id: 'marked', label: 'today, lines', note: 'as marked here', read: (path) => (path === INK ? here(path) : atBase(path)) };
-const rows = [TODAY, ...(differs(MODELS) ? [NEW] : [])];
+const rows = [TODAY, ...(differs(...ART) ? [NEW] : [])];
 const closeRows = [TODAY, ...(differs(INK) ? [MARKED] : []), ...rows.slice(1)];
 
 // ── the page a tree is drawn on ──
@@ -93,6 +98,8 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
   const { toon } = await js('floor3d/toon.js');
   const { FOV, HOME_POLAR, framingDistance, orbitCamera } = await js('floor3d/camera-frame.js');
   const { MAX_POLAR } = await js('floor3d/view-limits.js');
+  const { HOUSE_THEME } = await import('/art/floor/themes/index.js');
+  const { piece3d } = await import('/art/floor/themes/' + HOUSE_THEME + '/theme.js');
   const map = await loadKitMap();
   const css = getComputedStyle(document.documentElement);
   const colours = { monitor: css.getPropertyValue('--scene-monitor').trim(), monitorOn: css.getPropertyValue('--scene-monitor-on').trim() };
@@ -117,14 +124,18 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
     };
   })();
 
-  /** A world of one desk in the middle of a plain floor, its sitter's species, or nobody's (null), and the lounge before it where asked. */
-  const worldOf = (species, lounge = false) => {
+  /** The tall snack table and the pet's bed in each of its poses, well in front of the desk, each at its shipped tile's size, scene px. */
+  const PIECES = [['snack-table', 0, 72, 96], ['pet-bed', 200, 56, 64, 'rest'], ['pet-bed', 400, 56, 64, 'watch']]
+    .map(([kind, x, w, h, pose]) => ({ kind, room: 'sheet', x, y: FURNITURE_BOX.height + 1000 - h, w, h, decoration: null, doc: { asset: kind }, ...(pose === undefined ? {} : { pose }) }));
+
+  /** A world of one desk in the middle of a plain floor, its sitter's species, or nobody's (null), with the lounge's elements before it where asked, and \`scenery\`. */
+  const worldOf = (species, lounge, scenery) => {
     const R = deskRects(FURNITURE_BOX, { w: C.SCENE_W, h: C.SCENE_H });
     const plan = deskSlab({ x: 0, y: FURNITURE_BOX.height });
     const at = (kind, rect, fields = {}) => ({ kind, ...R[rect], ...fields });
     const extent = { x: plan.x + plan.w / 2 - REACH, y: plan.y + plan.h / 2 - REACH, w: 2 * REACH, h: 2 * REACH };
     return floorWorld({
-      band: null, extent, walls: [], rugs: [], daylight: [], scenery: lounge ? LOUNGE.scenery : [], effects: [], slot_feet: {},
+      band: null, extent, walls: [], rugs: [], daylight: [], scenery, effects: [], slot_feet: {},
       planes: [{ install_id: 'sheet', ...extent, doc: null }],
       desks: [{
         key: 'sheet/desk', seat_id: 'desk', install_id: 'sheet', overflow: false, placeholder: false, lighting: 'full',
@@ -139,9 +150,9 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
   };
 
   /** The world stood on the stage \`st\` in its theme and phase: \`{ world, chair, shoot(camera), clear() }\`, each picture a PNG's data URL. */
-  const stood = async (st, { theme, phase, species, lounge = false, edit = (w) => w }) => {
-    const world = edit(worldOf(species, lounge));
-    const { PALETTE, RULES } = await import('/art/floor/themes/' + theme + '/theme.js');
+  const stood = async (st, { theme, phase, species, lounge = false, scenery = lounge ? LOUNGE.scenery : [], edit = (w) => w }) => {
+    const world = edit(worldOf(species, lounge, scenery));
+    const { PALETTE, RULES, dressing3d } = await import('/art/floor/themes/' + theme + '/theme.js');
     const failures = [];
     const failed = (ids) => failures.push(...ids);
     const [room, creatures, pieces] = [new Group(), new Group(), new Group()];
@@ -161,7 +172,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
     // the furniture once every file it asked for has answered
     const furniture = await new Promise((resolve) => {
       let answered = 0;
-      const f = createFurniture(pieces, { map, theme, palette: PALETTE, rules: RULES, pixelRatio: 1, piece3d: null, dressing3d: null, reduce: true, failed, ready: () => { if (++answered === f.requested().length) resolve(f); } });
+      const f = createFurniture(pieces, { map, theme, palette: PALETTE, rules: RULES, pixelRatio: 1, piece3d, dressing3d, reduce: true, failed, ready: () => { if (++answered === f.requested().length) resolve(f); } });
       f.rebuild(world, chairs);
       if (f.requested().length === 0) resolve(f);
     });
@@ -229,6 +240,22 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
       orbitCamera({ x: (chair.at.x + lamp.at.x) / 2, y: 0.5, z: (chair.at.z + cushion.at.z) / 2 }, 60 * DEG, 28 * DEG, 3),
       orbitCamera({ ...lamp.at, y: 0.3 }, MAX_POLAR, 0, 3),
       orbitCamera({ ...deskProps.at, y: 0.3 }, MAX_POLAR, 180 * DEG, 2.2),
+    ].map((camera) => s.shoot(camera));
+  };
+  /** One theme and phase's snack table: from the front at the floor's home tilt, 3 units away; its carafe or teapot close from there, from above and from a low tilt; and its back cup from there and from a low tilt. Then the pet's bed, lying and sitting, each from the front and from behind. */
+  window.pieces = async (size, theme, phase) => {
+    const s = await stood(stage(size.width, size.height, { phase }), { theme, phase, species: null, scenery: PIECES });
+    const [table, lying, sitting] = s.world.pieces;
+    // where both themes stand their vessel and their first cup on the table, off its foot
+    const on = (x, y, z) => ({ x: table.at.x + x * table.w, y: y * table.h, z: table.at.z + z * table.w });
+    const [vessel, cup] = [on(-0.33, 0.73, -0.13), on(0.36, 0.67, -0.17)];
+    const dog = ({ at, h }) => ({ x: at.x, y: h * 0.4, z: at.z });
+    return [
+      orbitCamera({ x: table.at.x, y: table.h * 0.6, z: table.at.z }, HOME_POLAR, 0, 3),
+      orbitCamera(vessel, HOME_POLAR, 0, 0.6), orbitCamera(vessel, 15 * DEG, 0, 0.6), orbitCamera(vessel, 72 * DEG, 0, 0.6),
+      orbitCamera(cup, HOME_POLAR, 0, 0.35), orbitCamera(cup, 72 * DEG, 0, 0.35),
+      orbitCamera(dog(lying), HOME_POLAR, 0, 1.4), orbitCamera(dog(lying), HOME_POLAR, 180 * DEG, 1.4),
+      orbitCamera(dog(sitting), HOME_POLAR, 0, 1.4), orbitCamera(dog(sitting), HOME_POLAR, 200 * DEG, 1.4),
     ].map((camera) => s.shoot(camera));
   };
   /** The edge line close: a front corner of an empty chair's cushion, its chair drawn back from its desk, the desk's long edge on the room's side, and a couch's end from above and from the side; then the monitor from the room's side and the sitter's, the desk lamp and the standing lamp's shade. */
@@ -319,6 +346,7 @@ try {
       for (const theme of THEMES) for (const phase of PHASES) {
         cells[`${theme}-${phase}`] = await call('desk', CELL, theme, phase);
         cells[`lounge-${theme}-${phase}`] = await call('lounge', CELL, theme, phase);
+        cells[`pieces-${theme}-${phase}`] = await call('pieces', CELL, theme, phase);
       }
       cells.fitted = await call('fitted', CELL, BUILDS);
       return cells;
@@ -331,6 +359,10 @@ try {
     'Couches of one to four places; two interns on the longest.', ['from the front, at the floor\'s home tilt', 'close, from one side', 'the armchair, the cushion and the standing lamp'], rows.map(row(`lounge-${theme}-${phase}`, 0, 3))])));
   sheets.push(...THEMES.flatMap((theme) => PHASES.map((phase) => [`lamp-low-${theme}-${phase}.png`, CELL, `The lamps from the floor camera's lowest tilt — the ${theme} theme, ${phase}`,
     'The eye stands below each shade.', ['the standing lamp', 'the desk lamp, from the sitter\'s side'], rows.map(row(`lounge-${theme}-${phase}`, 3))])));
+  sheets.push(...THEMES.flatMap((theme) => PHASES.map((phase) => [`snack-${theme}-${phase}.png`, CELL, `The tall snack table — the ${theme} theme, ${phase}`,
+    'The close views stand nearer than the floor\'s camera goes.', ['from the front, at the floor\'s home tilt', 'its carafe or teapot, close', 'from above', 'from a low tilt', 'its back cup, close', 'from a low tilt'], rows.map(row(`pieces-${theme}-${phase}`, 0, 6))])));
+  sheets.push(...PHASES.map((phase) => [`pet-${phase}.png`, CELL, `The pet's bed — ${phase}`, 'The house theme draws it on every floor.',
+    ['lying, from the front', 'from behind', 'sitting up, from the front', 'from behind'], rows.map(row(`pieces-${HOUSE_THEME}-${phase}`, 6))]));
   const fits = rows.map((tree) => drawn.get(tree.id).fitted);
   sheets.push(['furniture-chair-fit.png', CELL, 'The chair fitted round bodies of different build — the studio theme, day', 'Each column names the width of its chair, in world units.',
     fits[0].map(({ label, w }) => `${label} — chair ${w.toFixed(2)} wide`), rows.map((tree, k) => ({ label: tree.label, note: tree.note, cells: fits[k].map((f) => f.picture) }))]);
@@ -346,7 +378,7 @@ try {
       console.log(join(out, file));
     }
   });
-  if (!rows.includes(NEW)) console.log(`no "new" row: ${MODELS} is as ${base.slice(0, 8)} has it`);
+  if (!rows.includes(NEW)) console.log(`no "new" row: ${ART.join(' and ')} are as ${base.slice(0, 8)} has it`);
   if (!closeRows.includes(MARKED)) console.log(`no "today, lines as marked here" row: ${INK} is as ${base.slice(0, 8)} has it`);
 } catch (e) {
   console.error(`FAIL — ${e.message.split('\n')[0]}`);

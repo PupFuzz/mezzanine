@@ -18,7 +18,7 @@
 // slider's field are not the theme's (FLOOR.md § 6.7 item 2): the renderer draws them at the scene's rects, the leaf's
 // motion and the field's state the scene's (`floor3d/room-doors.js`).
 
-import { block, glass, part, post, swimmer, tableCloth, tilted } from '../parts-3d.js';
+import { block, brim, glass, part, post, swimmer, tableCloth, tilted } from '../parts-3d.js';
 
 /**
  * THE AQUARIUM's FISH, each in its own `PALETTE.aquarium.fish` colour: where each rests — `x` a fraction of the tank's
@@ -58,7 +58,7 @@ const PET = Object.freeze({
         round([1.5, 1.2, 1.2], [10, 15.4, 18.4], P.nose),
         round([2.4, 6, 4.4], [2.6, 16, 9], P.ear, [0, 0, -18]),
         round([2.4, 6, 4.4], [16, 16, 7], P.ear, [0, 0, 18]),
-        part('tube', { points: [[-15, 15, 2], [-13, 14, 10], [-6, 14, 14], [2, 14, 15.5]], radius: 2.6 }, [0, 0, 0], P.coat),
+        part('tube', { points: [[-10, 15, -2], [-13, 14, 10], [-6, 14, 14], [2, 14, 15.5]], radius: 2.6 }, [0, 0, 0], P.coat),
         round([2.8, 2.8, 2.8], [2, 14, 15.5], P.muzzle),
     ],
     watch: (P) => [
@@ -75,7 +75,8 @@ const PET = Object.freeze({
         round([1.5, 1.9, 1.2], [4.4, 44.4, 10.2], P.nose),
         part('cone', { radius: 4, height: 12, dir: [-0.25, 1, 0] }, [-5.6, 47, 0], P.ear, [0, 0, 0], [1, 1, 0.7]),
         part('cone', { radius: 4, height: 12, dir: [0.25, 1, 0] }, [5.6, 47, 0], P.ear, [0, 0, 0], [1, 1, 0.7]),
-        part('tube', { points: [[-6, 14, -11], [-12, 17, -13], [-14, 24, -12]], radius: 2 }, [0, 0, 0], P.coat),
+        part('tube', { points: [[-3, 14, -8], [-12, 17, -13], [-14, 24, -12]], radius: 2 }, [0, 0, 0], P.coat),
+        part('cone', { radius: 2.3, height: 5, dir: [-2, 7, 1] }, [-14, 24, -12], P.coat),
         part('cone', { radius: 2.4, height: 9, dir: [0, -1, 0] }, [18, 61, 4], P.mark),
         round([1.9, 1.9, 1.9], [18, 49, 4], P.mark),
     ],
@@ -85,9 +86,9 @@ const PET = Object.freeze({
 const inUnits = (parts, k) => parts.map((p) => part(p.shape, p.params, p.at.map((v) => v * k), p.colour, p.rotate, p.scale.map((v) => v * k)));
 
 const PIECES = Object.freeze({
-    // The pet's bed: a round basket, a plaited rim, a cushion, and the small dog in the pose it is asked for.
+    // The pet's bed: a round basket — its wall's inner face down into the cushion — a plaited rim, a cushion, and the small dog in the pose it is asked for.
     'pet-bed': (P, { w, h, pose = 'rest' }) => inUnits([
-        part('lathe', { points: [[26, 12], [25, 7], [21, 0], [0, 0]] }, [0, 0, 0], P.basket),
+        part('lathe', { points: [[22.5, 7], [26, 12], [25, 7], [21, 0], [0, 0]] }, [0, 0, 0], P.basket),
         part('torus', { radius: 25, tube: 2 }, [0, 12, 0], P.basket, [90, 0, 0]),
         round([24, 4, 24], [0, 8, 0], P.cushion),
         ...PET[pose](P),
@@ -280,7 +281,7 @@ function cup(P, x, y, z, k) {
     return [
         part('lathe', { points: [[2.8 * k, 6.2 * k], [2.5 * k, 3 * k], [2.2 * k, 0.6 * k], [1.6 * k, 0]] }, [x, y, z], P.cup),
         post(2.62 * k, 1.1 * k, x, y + 2.8 * k, z, P.band),
-        post(2.6 * k, 0.3 * k, x, y + 5.4 * k, z, P.coffee),
+        ...brim([2.8 * k, 6.2 * k], [2.6 * k, 5.7 * k], [x, y, z], P.cup, P.coffee),
         part('torus', { radius: 1.2 * k, tube: 0.4 * k }, [x + 2.9 * k, y + 3.4 * k, z], P.cup),
     ];
 }
@@ -314,8 +315,9 @@ function snackDressing(P, { top, n }, { w, px }) {
     parts.push(block(mw + k, 3.4 * k, 11 * k, mx + mw / 2, base, zm, P.maker));
     parts.push(block(7 * k, mh - 11.4 * k, 9 * k, mx + mw - 3.5 * k, plate, zm - k, P.maker));
     parts.push(block(mw, 8 * k, 11 * k, mx + mw / 2, base + mh - 8 * k, zm, P.maker));
-    parts.push(part('lathe', { points: [[0, 6 * k], [4.3 * k, 6 * k], [4.5 * k, 3 * k], [3.6 * k, 0]] }, [cx, plate, cz], P.coffee));
-    parts.push(part('lathe', { points: [[3.2 * k, 13 * k], [4.2 * k, 9 * k], [4.4 * k, 6 * k]] }, [cx, plate, cz], P.carafe));
+    parts.push(part('lathe', { points: [[4.3 * k, 6 * k], [4.5 * k, 3 * k], [3.6 * k, 0]] }, [cx, plate, cz], P.coffee));
+    parts.push(part('lathe', { points: [[3.2 * k, 13 * k], [4.2 * k, 9 * k], [4.3 * k, 6 * k]] }, [cx, plate, cz], P.carafe));
+    parts.push(...brim([3.2 * k, 13 * k], [4.3 * k, 6 * k], [cx, plate, cz], P.carafe, P.coffee));
     parts.push(block(1.2 * k, 5 * k, 1.2 * k, cx - 5 * k, plate + 4 * k, cz, P.maker));
     parts.push(part('sphere', { r: 1.3 * k }, [mx + mw - 3.5 * k, base + 6 * k, zm + 3.7 * k], P.lamp));
 
