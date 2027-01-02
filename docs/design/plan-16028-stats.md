@@ -1302,6 +1302,12 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   included, goes to what the main card then says: the line over the chart (*No agent is chosen.*), or the keeper's sign. So does
   one on a button there (*retry*, *show every agent*) that goes once pressed. When a view is drawn the main chart takes it, whichever chart
   it was on before. A keyboard that is elsewhere on the page stays there.
+- **Where *later* comes to the present** and is disabled with the keyboard on it, the keyboard goes to the button of the
+  step in use. That button pressed again, as by a key held down, leaves the page at the present, where *earlier* would lead
+  away from it.
+- **Where an agent leaves the filter** with the keyboard on its box, as Back to a range without it does, the keyboard goes to the
+  filter's own line, *Agents: all 7*.
+- **The outline of the keyboard on a card** is the charts' own colour: the page's yellow is too pale for the cream.
 - **A table scrolls in a box that is a tab stop** and a region named after its chart (*Models, as a table*), since not every
   browser lets the keyboard into a box that scrolls.
 - **A panel's readout is a live region** only while the panel has the keyboard: a load would else announce

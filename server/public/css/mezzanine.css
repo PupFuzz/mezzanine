@@ -3866,6 +3866,11 @@ html:has(> .page-wall) {
     box-shadow: 0 0 0 3px var(--lamp-dim);
 }
 
+/* The lamp's yellow, the outline elsewhere, is too pale for the cream. */
+.stats-card :focus-visible {
+    outline-color: var(--stats-helpers);
+}
+
 .stats-chart:focus-visible {
     border-radius: 8px;
     outline: 3px solid var(--stats-helpers);
