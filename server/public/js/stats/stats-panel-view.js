@@ -184,10 +184,14 @@ function cardParts(box, title) {
         make('p', 'stats-said'), make('p', 'stats-trouble'), make('div'), make('p', 'stats-readout'), make('ul', 'stats-legend'), make('div', 'stats-plot'),
         make('details', 'stats-table'), make('table'),
     ];
+    const words = make('span');
     const retry = Object.assign(make('button'), { type: 'button', textContent: 'retry' });
     const svg = svgShape(doc, { el: 'svg', attrs: { class: 'stats-chart' } });
     const scroll = make('div', 'stats-table-box');
 
+    // Read aloud whole, with the name of its chart, which the eye has from the heading.
+    reading.setAttribute('aria-atomic', 'true');
+    reading.append(Object.assign(make('span', 'visually-hidden'), { textContent: `${title}: ` }), words);
     trouble.setAttribute('role', 'status');
     // Takes the keyboard from what has gone with the chart, and is no stop of its own.
     said.setAttribute('tabindex', '-1');
@@ -205,7 +209,7 @@ function cardParts(box, title) {
     [trouble, retry, drawn].forEach((node) => { node.hidden = true; });
     box.append(section);
 
-    return { said, trouble, retry, drawn, reading, legend, plot, sheet, svg };
+    return { said, trouble, retry, drawn, reading, words, legend, plot, sheet, svg };
 }
 
 /**
@@ -224,7 +228,7 @@ function cardParts(box, title) {
  */
 export function chartPanel(box, window, title, { draw, table, places, told: toldOf, kept = () => undefined }) {
     const doc = box.ownerDocument;
-    const { said, trouble, retry, drawn, reading, legend, plot, sheet, svg } = cardParts(box, title);
+    const { said, trouble, retry, drawn, reading, words: readingWords, legend, plot, sheet, svg } = cardParts(box, title);
     const canvas = chartCanvas(svg);
     let chart = null;
     let drawing = null;
@@ -246,7 +250,7 @@ export function chartPanel(box, window, title, { draw, table, places, told: told
 
         told = name;
         canvas.mark(at === -1 || name !== pointed ? null : drawing.box(at));
-        sayIn(reading, at === -1 ? [words, lost ? NOT_LOADED : TO_COME].filter((part) => part !== undefined).join(' · ') : words);
+        sayIn(readingWords, at === -1 ? [words, lost ? NOT_LOADED : TO_COME].filter((part) => part !== undefined).join(' · ') : words);
     }
 
     /** Reads out at the same place again too: what was told may be another, which stood in for it. */
