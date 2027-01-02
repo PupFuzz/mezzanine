@@ -30,7 +30,7 @@ class User extends Authenticatable
     use HasFactory, Notifiable, TwoFactorAuthenticatable;
 
     /**
-     * Card#9415's two tiers. An OBSERVER reads everything the floor, the lobby, the drill-down and the
+     * The two account tiers. An OBSERVER reads everything the floor, the lobby, the drill-down and the
      * fleet REST endpoints show; an OPERATOR also reaches the admin console and the per-desk write
      * controls. `role` is absent from `#[Fillable]` for the reason `retired_at` is: it is written by
      * `App\Admin\UserProvisioning::create()` and `App\Admin\UserRoles::assign()` and by nothing else,
@@ -44,8 +44,8 @@ class User extends Authenticatable
     public const ROLES = [self::OBSERVER, self::OPERATOR];
 
     /**
-     * ⛔ CARD#12179 · A CHANGED CREDENTIAL FORGETS EVERY REMEMBERED BROWSER, AND (CARD#12964) ENDS EVERY
-     * OTHER SESSION OF THE ACCOUNT. The trigger is the column write itself, so it holds for every writer
+     * ⛔ A CHANGED CREDENTIAL FORGETS EVERY REMEMBERED BROWSER AND ENDS EVERY OTHER
+     * SESSION OF THE ACCOUNT. The trigger is the column write itself, so it holds for every writer
      * rather than for a list of call sites:
      *   · `password` — `App\Admin\UserProvisioning::update()`, the console's password change and the
      *     only one (Fortify's `resetPasswords()` and `updatePasswords()` are off in `config/fortify.php`);
@@ -95,7 +95,7 @@ class User extends Authenticatable
     }
 
     /**
-     * Card#9070 D2's retirement, mirroring `seats` — the account stops working, the record stays.
+     * Retirement, as for a seat — the account stops working, the record stays.
      *
      * ⛔ `retired_at`, `retired_by` and `retired_reason` are ABSENT from `#[Fillable]` above, and
      * that is the guard rather than an omission: retirement is an act with an author and a reason
@@ -110,7 +110,7 @@ class User extends Authenticatable
 
     /**
      * ⛔ THE ONE SPELLING OF "STILL A USER". Every count, list and credential lookup that means
-     * *active* reads it from here, so the console's list, D4's last-active-operator refusal and
+     * *active* reads it from here, so the console's list, the last-active-operator refusal and
      * `App\Auth\ActiveUserProvider`'s credential filter cannot drift into three predicates that
      * disagree about whether a retired account exists.
      *
@@ -148,7 +148,7 @@ class User extends Authenticatable
      * The enrolment page's QR code: the account's STORED secret, through `twoFactorQrCodeSvgFor()`.
      *
      * Overrides Fortify's `TwoFactorAuthenticatable::twoFactorQrCodeSvg()`, which can only draw the
-     * stored secret, so that the enrolment page and card#9471's move page (which draws a secret that
+     * stored secret, so that the enrolment page and the move page (which draws a secret that
      * is not stored yet) share one renderer and one issuer.
      */
     public function twoFactorQrCodeSvg(): string

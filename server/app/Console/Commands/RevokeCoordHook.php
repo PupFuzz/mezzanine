@@ -7,8 +7,8 @@ use App\Coord\HookBinding;
 use Illuminate\Console\Command;
 
 /**
- * Revoke one secret of a coordination hook binding, or the whole binding (COORD-STORE.md § 3.2,
- * card#12239). A revoked binding keeps its row — its digests reference it — and does not block issuing
+ * Revoke one secret of a coordination hook binding, or the whole binding (COORD-STORE.md § 3.2).
+ * A revoked binding keeps its row — its digests reference it — and does not block issuing
  * the same repository again. Rotation order is D1 § 3.3's: issue the new secret, re-key the hook on
  * GitHub's side, THEN revoke the old one.
  */
@@ -23,7 +23,7 @@ class RevokeCoordHook extends Command
     public function handle(): int
     {
         try {
-            $n = HookBinding::revoke((string) $this->argument('hook'), $this->option('secret') === null ? null : (string) $this->option('secret'));
+            $n = HookBinding::revoke((string) $this->argument('hook'), $this->option('secret'));
         } catch (BindingRefused $e) {
             $this->error($e->getMessage().'. Nothing was revoked.');
 

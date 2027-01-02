@@ -43,9 +43,8 @@ final class BodyReader
         // a benign difference into a permanent seat outage is the exact failure § 6.1's
         // `harness_label` incident records, and it is not worth re-minting on a semicolon.
         $contentType = (string) $request->header('Content-Type', '');
-        $mediaType = strtolower(trim(explode(';', $contentType, 2)[0]));
 
-        if ($mediaType !== 'application/json') {
+        if (! self::isJson($contentType)) {
             return Refusal::unsupportedMediaType($contentType);
         }
 
@@ -183,5 +182,11 @@ final class BodyReader
         }
 
         return $out;
+    }
+
+    /** Whether a `Content-Type` header names JSON, its parameters ignored — the coordination receipt's step 1 too. */
+    public static function isJson(string $contentType): bool
+    {
+        return strtolower(trim(explode(';', $contentType, 2)[0])) === 'application/json';
     }
 }

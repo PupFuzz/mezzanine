@@ -9,7 +9,7 @@ return [
 
     /*
      * The board's four keys — `docs/design/BOARD-TASK.md § 5`, which owns them: the poller's three
-     * and the compose path's write token (§ 5.3, card#9417).
+     * and the compose path's write token (§ 5.3).
      *
      * `board_ids` EMPTY OR UNSET IS THE UNCONFIGURED STATE: `mezzanine:board-poll` is then a clean
      * no-op at exit 0 and no counter moves (§ 9). Set, every other key must be valid, or the poll

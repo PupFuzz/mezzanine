@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * ⛔ CARD#12964 · THE ONE WAY AN ACCOUNT'S SESSIONS ARE ENDED — by "Sign out everywhere else" on the
+ * ⛔ THE ONE WAY AN ACCOUNT'S SESSIONS ARE ENDED — by "Sign out everywhere else" on the
  * recovery codes page (`App\Http\Controllers\Auth\OtherSessionsController`), by every write of a
  * credential column (`App\Models\User::booted()`: the password, the two-factor secret and the
  * two-factor confirmation, so a move to a new authenticator, a re-enrolment, turning two-factor off
@@ -22,18 +22,16 @@ use Illuminate\Support\Str;
  *     stack, so nothing else ends a session when a credential changes.
  *   · ITS REMEMBER-ME COOKIE, the login page's "Remember me", which signs a browser in again once its
  *     session has gone, with no code. The cookie carries the account's `remember_token`, so replacing
- *     the token voids every one the account has issued. (Since laravel/framework 13.31 a password
- *     change also voids them, through the password hash the cookie carries. A two-factor change and
- *     "Sign out everywhere else" leave the password as it is, so for them the token is what voids
- *     the cookies.)
+ *     the token voids every one the account has issued. (A password change also voids
+ *     them, through the password hash the cookie carries. A two-factor change and "Sign out everywhere
+ *     else" leave the password as it is, so for them the token is what voids the cookies.)
  *
  * The token is written through the query builder, so no model event fires: `end()` runs inside
  * `User`'s own update hook, and a second `save()` there would write the hook's columns again.
  *
  * The table name is read from the config, which is where the migration reads it —
- * `config('session.table', 'web_sessions')`, both halves. The rename off Laravel's stock `sessions` is
- * forced (`docs/design/FLEET-STATE.md` § 6.4 owns that name for the fold's own projection), so a
- * literal here would be a third copy free to disagree with the store.
+ * `config('session.table', 'web_sessions')`, both halves. It is not Laravel's stock `sessions`:
+ * `docs/design/FLEET-STATE.md` § 6.4 owns that name for the fold's own projection.
  *
  * ⚠ IT ENDS SESSIONS ONLY IN A DATABASE SESSION STORE. Under `SESSION_DRIVER=file` or `redis` the
  * sessions are not rows here and the delete removes nothing, silently; the remember-me cookies are

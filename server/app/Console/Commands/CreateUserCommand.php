@@ -124,7 +124,7 @@ class CreateUserCommand extends Command
             // ⛔ NOT `$this->line()` — that writes through the console formatter, which
             // rewrites `\<` and `\>` and eats anything shaped like a style tag, and
             // `Str::password()`'s alphabet contains all three characters.
-            // `App\Console\SecretLine` owns the whole argument and the measurement.
+            // `App\Console\SecretLine` owns the whole argument.
             SecretLine::write($this->output, 'password', $password);
             $this->newLine();
             $this->warn('  This is the only time this value is shown. It is stored only as a hash.');

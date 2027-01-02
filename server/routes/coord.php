@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| The coordination receipt — its own route file, with NO middleware (card#12239)
+| The coordination receipt — its own route file, with NO middleware
 |--------------------------------------------------------------------------
 |
 | `POST /api/ingest/github/{hook}`, D1 § 18.8. The empty middleware list is the

@@ -188,13 +188,11 @@ class FleetReadGate
      * per-plane, so one bucket per address is the faithful reading and a second bucket would be a
      * second implementation of one concept.
      *
-     * ⚠ A DRAFT OF THIS DELIBERATELY SPLIT THE BUCKET, on the theory that read-plane failures
-     * could exhaust the budget and start refusing a co-located SEAT's telemetry. That theory is
-     * FALSE and the code says so: `TokenResolver::resolve()` reaches `fail()` — the only caller
-     * of `hitFailedAuth()` — solely when no bearer was presented or the token resolves to nothing.
-     * A seat holding a VALID token never consults this limit at all, so no amount of read-side
-     * failure can darken it. What sharing actually costs is that a request which was going to be
-     * refused anyway is refused `429` rather than `401`, on either plane. That is the whole of it.
+     * ⚠ READ-PLANE FAILURES CANNOT DARKEN A CO-LOCATED SEAT. `TokenResolver::resolve()` reaches
+     * `fail()` — the ingest's only use of this bucket — solely when no bearer was presented or the
+     * token resolves to nothing. A seat holding a VALID token never consults this limit at all, so no amount of read-side
+     * failure can darken it. What sharing costs is that a request which was going to be
+     * refused anyway is refused `429` rather than `401`, on either plane.
      *
      * ⚠ THE READ PLANE FEEDS THIS BUCKET A NARROWER SET than the ingest does, and the asymmetry is
      * deliberate: the ingest counts "no bearer presented" as a failure (`TokenResolver:60`),

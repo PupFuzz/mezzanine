@@ -14,15 +14,15 @@ use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Laravel\Fortify\Fortify;
 
 /**
- * ⛔ CARD#9471 · MOVE TO A NEW AUTHENTICATOR, CONFIRM-THEN-SWAP. The account's current second factor
+ * ⛔ MOVE TO A NEW AUTHENTICATOR, CONFIRM-THEN-SWAP. The account's current second factor
  * keeps working until a code from the new authenticator has been entered, and only then is it
  * replaced.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * WHY THIS IS NOT FORTIFY'S DISABLE ROUTE. Card#9445 removed "Start over" from the enrolment page for
- * confirmed accounts, which left a signed-in user with a replaced phone, or one signing in on
- * recovery codes, no way to enrol a new device. Fortify's `DELETE /user/two-factor-authentication`
- * would enrol one, but it clears the secret, the codes and `two_factor_confirmed_at` the moment it
+ * WHY THIS IS NOT FORTIFY'S DISABLE ROUTE. The enrolment page offers a confirmed account no "Start
+ * over", so this is how a signed-in user with a replaced phone, or one signing in on recovery codes,
+ * enrols a new device. Fortify's `DELETE /user/two-factor-authentication` followed by a fresh
+ * enrolment would do it too, but it clears the secret, the codes and `two_factor_confirmed_at` the moment it
  * runs. A move abandoned after that press leaves an account that signs in on its password alone,
  * and `mfa` then sends that session to enrolment — so an attacker holding a leaked password enrols
  * their own authenticator. A person who can reach this controller is already signed in, so they

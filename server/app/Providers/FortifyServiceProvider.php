@@ -31,7 +31,7 @@ class FortifyServiceProvider extends ServiceProvider
     public function register(): void
     {
         /*
-         * Card#9077. Fortify's own service provider binds this contract as a SINGLETON in its
+         * Fortify's own service provider binds this contract as a SINGLETON in its
          * `register()`, and package providers register before application ones, so rebinding here
          * replaces it before anything resolves it. What changes is the browser landing only — see
          * `App\Http\Responses\RecoveryCodesGeneratedResponse` for why the regeneration route stays
@@ -40,14 +40,14 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->singleton(RecoveryCodesGeneratedResponseContract::class, RecoveryCodesGeneratedResponse::class);
 
         /*
-         * Card#9445, the same mechanism: where a browser lands once its enrolment code is accepted.
+         * The same mechanism: where a browser lands once its enrolment code is accepted.
          * See `App\Http\Responses\TwoFactorConfirmedResponse`.
          */
         $this->app->singleton(TwoFactorConfirmedResponseContract::class, TwoFactorConfirmedResponse::class);
 
         /*
-         * Card#12179, the same mechanism: an accepted challenge with "Remember this browser for 30
-         * days" ticked also sets the remembered-browser cookie. See `App\Http\Responses\TwoFactorLoginResponse`.
+         * The same mechanism: an accepted challenge with "Remember this browser" ticked also sets the
+         * remembered-browser cookie. See `App\Http\Responses\TwoFactorLoginResponse`.
          */
         $this->app->singleton(TwoFactorLoginResponseContract::class, TwoFactorLoginResponse::class);
 
@@ -57,7 +57,7 @@ class FortifyServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // Card#12179: Fortify's own stage, with one decision changed — a browser remembered for the
+        // Fortify's own stage, with one decision changed — a browser remembered for the
         // account continues past the challenge. `App\Auth\RedirectIfTwoFactorAuthenticatable` owns it.
         Fortify::redirectUserForTwoFactorAuthenticationUsing(RedirectIfTwoFactorAuthenticatable::class);
 
@@ -101,7 +101,7 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         /*
-         * Card#9471 · THE MOVE-TO-A-NEW-AUTHENTICATOR CONFIRM. `two-factor` above cannot serve it: it
+         * THE MOVE-TO-A-NEW-AUTHENTICATOR CONFIRM. `two-factor` above cannot serve it: it
          * keys on the PENDING login id, which a signed-in session does not carry, so every account
          * would share one bucket. This keys on the signed-in account (`auth` runs before it) with the
          * challenge's budget. `App\Http\Controllers\Auth\TwoFactorMoveController` states what it is
@@ -112,7 +112,7 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         /*
-         * ⛔ CARD#9077 · THE EMAILED RESET REQUEST — TWO LIMITS, BOTH APPLIED, because the endpoint
+         * ⛔ THE EMAILED RESET REQUEST — TWO LIMITS, BOTH APPLIED, because the endpoint
          * has two distinct abuses and one key cannot answer both.
          *
          *   · PER ADDRESS — an attacker who wants one person's mailbox flooded, or who wants a
@@ -133,10 +133,9 @@ class FortifyServiceProvider extends ServiceProvider
          * consumes the same budget and earns the same 429 as one with an account. Keying on a
          * lookup would make "did I get throttled" answer "does this account exist".
          *
-         * ⚠ THE SAME `CACHE_STORE` DEPENDENCY THE LOGIN PATH ALREADY HAS. These limits live in the
+         * ⚠ THE LOGIN PATH'S `CACHE_STORE` DEPENDENCY HOLDS HERE TOO. These limits live in the
          * cache; `CACHE_STORE=array` makes them per-request and therefore decorative. `.env.example`
-         * ships `database` and `docs/PLAN.md § 5` states the obligation — this route is now a second
-         * thing that rests on it.
+         * ships `database` and `docs/PLAN.md § 5` states the obligation.
          *
          * ⚠ AND THE SAME `TrustProxies` DEPENDENCY: behind an untrusted reverse proxy every request
          * appears to come from the proxy, so the per-source limit becomes one shared bucket —

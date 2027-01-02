@@ -8,7 +8,7 @@ use Laravel\Fortify\Http\Responses\TwoFactorLoginResponse as FortifyTwoFactorLog
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Card#12179 · where a ticked "Remember this browser for 30 days" is honoured.
+ * Where a ticked "Remember this browser" is honoured.
  *
  * Fortify's `TwoFactorAuthenticatedSessionController::store()` returns this response only once the
  * code or the recovery code has been accepted and the account signed in; a rejected code takes

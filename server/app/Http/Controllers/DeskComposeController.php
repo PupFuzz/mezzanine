@@ -11,18 +11,19 @@ use App\Compose\ComposeMessage;
 use App\Compose\ComposeRefused;
 use App\Compose\ComposeTarget;
 use App\Compose\TargetResolver;
-use App\Fold\Clock;
 use App\Read\ReadRefusal;
 use App\Read\SeatRow;
+use App\Support\Anchored;
 use App\Support\Slug;
+use App\Support\UtcTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
 /**
- * `POST /desk/{seat_id}/compose` (by the seat's id alone since card#13117) — `docs/design/BOARD-TASK.md § 15`, card#9417: the floor's
- * one write, and THE ONE CALLER of `App\Compose` (AT-C10). Resolve, select, post, render; it holds no
- * channel logic and renders no sentence — the client renders § 15.11's row from the class.
+ * `POST /desk/{seat_id}/compose` — `docs/design/BOARD-TASK.md § 15`: the floor's one write, and the one
+ * caller that posts through `App\Compose` (AT-C10). Resolve, select, post, render; it holds no channel
+ * logic and renders no sentence — the client renders § 15.11's row from the class.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE ORDER IS § 15.6's, AND EACH STEP RUNS ONLY IF EVERY STEP ABOVE IT PASSED: step 0 (the seat
@@ -59,8 +60,8 @@ class DeskComposeController extends Controller
             $text = $this->text($request);
             $expected = $request->input('expected_ref');
 
-            if (! is_string($expected) || (preg_match('/^card#[1-9][0-9]*$/', $expected) !== 1
-                && preg_match('/^'.Slug::AGENT_NAME.'$/', $expected) !== 1)) {
+            if (! is_string($expected) || (preg_match(Anchored::pattern(ComposeTarget::CARD_LABEL), $expected) !== 1
+                && preg_match(Anchored::pattern(Slug::AGENT_NAME), $expected) !== 1)) {
                 throw new ComposeRefused(ComposeRefused::EXPECTED_REF);
             }
 
@@ -72,7 +73,7 @@ class DeskComposeController extends Controller
                 throw new ComposeRefused(ComposeRefused::TARGET_MOVED, ref: $target->label, moved: 'desk');
             }
 
-            // The channel for the target — a thread target is refused here, after C (F2).
+            // The channel for the target — a thread target is refused here, after C.
             $channel = (new ComposeChannels($config['base'], $config['token']))->for($target);
 
             // Step D — the live read, card targets only.
@@ -104,7 +105,7 @@ class DeskComposeController extends Controller
 
         return new JsonResponse([
             'ref' => $receipt->ref,
-            'posted_at' => Clock::wire(Clock::sql($receipt->postedAt)),
+            'posted_at' => UtcTime::wire($receipt->postedAt),
         ]);
     }
 
@@ -147,7 +148,7 @@ class DeskComposeController extends Controller
         }
 
         $winner = $row->board_user_id === null ? null : ($winners[(int) $row->board_user_id] ?? null);
-        $live = $winner === null ? null : 'card#'.$winner['id'];
+        $live = $winner === null ? null : ComposeTarget::cardLabel((int) $winner['id']);
 
         if ($live !== $shown) {
             throw new ComposeRefused(ComposeRefused::TARGET_MOVED, ref: $live, moved: 'board');
