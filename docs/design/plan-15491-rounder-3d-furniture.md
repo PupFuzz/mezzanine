@@ -622,6 +622,9 @@ Read down the last two columns:
 | slice 3 | 36,744 | 35,940 | 1,060, or 256 at the caps | 133,850 |
 | slice 4 | — | 39,160 | **over by 2,160** | 137,070 |
 
+**Read on the drawn cap floor after slice 2** (`--row budget`, passing): the furniture 32,748 triangles in 39 draw calls,
+the floor 130,658 in 159, the `.glb` transfer 0.078 MB in 9 files, and the placements those of [§ 5](#5-the-population).
+
 **The full scope does not fit under the stop figure.** Slices 1 to 3 do, by estimate, with 1,060 triangles to
 spare — 3 % of the figure — and only with the couch drawn coarsely. Slice 4 on top of them is expected to pass it
 by about 2,200. This is what question 2 of [§ 11](#11-questions-for-the-operator) now puts to the operator.
