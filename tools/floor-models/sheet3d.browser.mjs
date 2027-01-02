@@ -143,11 +143,12 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
     const floor = new Mesh(new PlaneGeometry(2 * REACH / UNIT, 2 * REACH / UNIT).rotateX(-Math.PI / 2), toon({ color: new Color(PALETTE.floor.boards) }));
     room.add(floor);
     showFloor(boardsShown(PALETTE, null, phase));
-    // the sitter built and fitted on its chair, or reported as art that failed
+    // every body built, the sitter fitted on its chair, or one reported as art that failed
+    const people = world.desks[0].interns.length + (species === null ? 0 : 1);
     const bodies = await new Promise((resolve) => {
-      const b = floorBodies({ document, creatures, wake() {}, art, failed: (ids) => { failed(ids); resolve(b); }, now: () => 0, marks: new Group(), seated: () => resolve(b) });
+      const b = floorBodies({ document, creatures, wake: () => { if (creatures.children.length === people) resolve(b); }, art, failed: (ids) => { failed(ids); resolve(b); }, now: () => 0, marks: new Group(), seated() {} });
       b.paint(world, 0);
-      if (species === null && !lounge) resolve(b);
+      if (people === 0) resolve(b);
     });
     bodies.place(0);
     const chairs = bodies.chairs();
