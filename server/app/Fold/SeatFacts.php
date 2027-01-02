@@ -11,13 +11,12 @@ use Illuminate\Support\Facades\DB;
  * inside the fold's own transaction.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * WHY `T` IS READ SEAT-WIDE AND NOT "THE CURRENT SESSION", WHICH IS A DEVIATION FROM § 4.3's
- * LITERAL TEXT.
+ * WHY `T` IS READ SEAT-WIDE AND NOT FROM THE CURRENT SESSION ALONE (§ 4.3).
  *
- * § 4.3 defines `T` as "an open turn on the seat's **current** session". Taken literally, a seat
- * running two terminals mints a FALSE IDLE: session X has an open turn (the model is generating,
- * no call open), session Y's clean `turn.end` is the newest turn record on the seat, so `L` is
- * clean, `C == 0`, `T` is false under the literal reading — and rule 4 fires. The desk renders
+ * § 4.3 defines `T` as "an open turn in any unended session of the seat". Read from the current
+ * session alone, a seat running two terminals would mint a FALSE IDLE: session X has an open turn
+ * (the model is generating, no call open), session Y's clean `turn.end` is the newest turn record
+ * on the seat, so `L` is clean, `C == 0`, `T` would be false — and rule 4 fires. The desk renders
  * `idle` while it is working, which is the one defect this whole document exists to prevent.
  *
  * § 4.4 already treats the sibling fact `S` seat-wide for exactly this reason: "`stalled` is per
