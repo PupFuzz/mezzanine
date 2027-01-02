@@ -479,11 +479,12 @@ round one that thin would stand clear of the base. The couch is authored at the 
 the record's by fractions of its box as the chair's are ([§ 3.4](#34-the-chair)), so no value of `COUCH` changes. The
 cushion leans back 15° inside the box the kit's stood in.
 
-**As built in slice 3.** The two lamps are one shape (`models.js`'s `lamp()`) at two sizes: a tapered shade with a closed
-top and a turned-in foot. The shade is three lathes of one step each, not one of three: a lathe shades its whole profile
-round, which leaves no crease for the line of [§ 3.2](#32-what-rounder-is-as-rules) rule 5, and apart they carry one at each
-rim for the same triangles. Its underside is open and it has no inner wall: from a camera tilted to near floor level the background shows through a standing lamp's shade. The desk lamp's box keeps
-the kit's depth for its width, so `ON_DESK_DEPTH` does not change, and the round shade stands clear of the box's front and
+**As built in slice 3.** The two lamps are one shape (`models.js`'s `lamp()`) at two sizes: a shade with a closed
+top, a tapered wall and an underside closed by a shallow cone that rises from the lower rim to the stem. The shade is three
+lathes of one step each, not one of three: a lathe shades its whole profile round, which leaves no crease for the line of
+[§ 3.2](#32-what-rounder-is-as-rules) rule 5, and apart they carry one at each rim for the same triangles. The underside is
+what a camera near floor level sees of a shade: a face is drawn from its front alone, so an open one is seen through there.
+The desk lamp's box keeps the kit's depth for its width, so `ON_DESK_DEPTH` does not change, and the round shade stands clear of the box's front and
 back; the standing lamp's box is as deep as it is wide. The monitor is a shell leaning back 20° on a post and an oval foot,
 and the material `metal` is a flat plate set into its front, 12 triangles over the estimate. The plate's front is the screen's
 face, `monitor-screen.js`'s `MONITOR`. Its square corners stand inside the shell's round ones, so the screen is 0.91 by 0.20
@@ -678,7 +679,7 @@ way and agree with the facet counts in `part-geometry.js:37`:
 | a box | 12 |
 
 So a couch at 640 is a base, a back and a seat slab at two chords a corner (420), two arm cylinders (160) and
-four box feet (48): 628. A lamp at 320 is a shade lathed in three steps (144), a stem and a foot (160): 304. A
+four box feet (48): 628. A lamp at 320 is a shade lathed in three steps, its top, its wall and its underside (144), a stem and a foot (160): 304. A
 monitor at 320 is a shell slab at two chords (140), a stand and a foot (160), and a screen plate (12): 312. Slice 4's estimate is a
 bookcase of six slabs at two chords (840), a plant of a pot and three leaves (432), a table of a top at four
 chords and four legs (556), a coat rack (400) and a book pile of three slabs at two chords (420).
@@ -796,6 +797,7 @@ slice meets them:
 | 1 | `tools/floor-models/selftest.mjs`, `totality` leg | every kind is in exactly one of `FILES`, `BUILT`, `PIECE3D`, `MISSING` | `desk` left in `FILES` as well as `BUILT`; `chair` in neither |
 | 2 | the same, `files` leg (unchanged) | no `.glb` beside the map that no kind names | `desk.glb` put back |
 | 3 | the same, new `built` leg | every `BUILT` kind has a model; no vertex outside the declared box; the triangle and material caps of [§ 6](#6-budgets); no joint of an `extrude` part's outline turns as much as the edge rule's angle (`LOOK.edge.crease`, 40°), so no rounded corner is inked as an upright line ([§ 3.2](#32-what-rounder-is-as-rules) rule 1) | `chair` listed with no model; a knob moved 0.05 past the box; the corner segments raised from 4 to 16; a corner of the desk's top drawn as two chords with its middle joint on the circle (45°) |
+| 3a | the same, `closed` leg | every built model is a closed surface: each edge of its triangles is met from both sides, but where a part's open end stands within the box of a closed part, as a chair arm's two ends do in its pads. It reads the boxes, not the pads' rounded corners | the lamps' underside left out; the underside wound to face up; a chair arm's upper end moved 0.065 forward, out of the back pad |
 | 4 | `seated-body-probe.mjs`, `chair` leg (`ASeatedCharacterIsClearOfItsFurnitureTest`), rewritten by fractions | the `CHAIR` record is the built chair's proportions: with the model stood by `fitted()` at a desk's own chair and again at a chair 1.8 times as wide and raised, every vertex is inside the four boxes `chairSolids()` gives for that placement, and the cushion's top is at that placement's seat top. The comparison of the record's `w`, `h` and `d` with a box's size is removed: the model's box is not the record's ([§ 3.4](#34-the-chair)) | the arms' radius doubled; the cushion lowered 0.02 |
 | 4a | the same, `seated` and `empty` legs, edited | each takes its chair's boxes from `chairSolids()` of the placement — the `seated` leg the four boxes, the `empty` leg their bound — and no longer from a file's box corner and the record's raw offsets. Left as it is, the `seated` leg would hold bodies clear of a chair narrower and lower than the one drawn, and pass. The `face` leg needs no edit in slice 1: it reads no chair (line 315) | a body seated 0.02 into the right arm of a chair fitted wide: `seat-fit.js`'s widening of the chair cut, in the probe's mutated copy of the tree, until a wide body's side stands 0.02 inside its arm |
 | 5 | the same, new `desk` leg | the built desk's highest point is the slab's top, and its top's bevel is at most `REST` | the top lowered 0.02; the bevel raised to 0.05 |
@@ -894,7 +896,8 @@ sandbox's checkout is the live one.
    a sheet for each theme and phase of a couch at each length a row makes it, the armchair and the cushion
    (`lounge-<theme>-<phase>.png`), and its close sheet a couch's corner, from above and from the side; slice 3 adds
    the standing lamp to the lounge sheets and a second close sheet (`monitor-lamp-close.png`) of the monitor from both sides
-   and the two shades: the two-chord corner is the
+   and the two shades, and for each theme and phase a sheet of the two lamps from the floor camera's lowest tilt, the eye
+   below their shades (`lamp-low-<theme>-<phase>.png`): the two-chord corner is the
    coarsest shape in this plan, and whether it reads as round is the eye's
    ([§ 3.2](#32-what-rounder-is-as-rules) rule 1).
 2. **The whole floor** — `node tools/design/floor3d.browser.mjs --row look --out <dir>`, run once on the base
