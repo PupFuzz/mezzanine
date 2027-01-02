@@ -1,0 +1,1 @@
+- **card#15491** — **The plan for bigger characters at the 2-D desks is written.** `docs/design/plan-15491-bigger-2d-characters.md` proposes drawing each seat's character and chair a fifth larger on the 2-D floor with the room kept its size; it changes nothing by itself.
