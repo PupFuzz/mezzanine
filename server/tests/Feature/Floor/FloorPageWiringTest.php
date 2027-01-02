@@ -195,6 +195,16 @@ class FloorPageWiringTest extends TestCase
         return array_values(array_filter($needles, fn (string $needle) => ! str_contains($js, $needle)));
     }
 
+    /** § 2.5: the 1 s tick moves the breaks on before the scene it redraws is read, so no render has to. */
+    public function test_the_age_tick_advances_the_screen_before_it_reads_the_scene(): void
+    {
+        $ticks = static fn (string $js): bool => preg_match(
+            '/startAgeTicker\(screen\.desks, clock, window, \(readouts\) => \{(?:(?!\n    \}\);).)*\n\s+screen\.advance\(\);(?:(?!\n    \}\);).)*screen\.sceneView\(/s', $js) === 1;
+
+        $this->assertTrue($ticks($this->pageJs()), 'the tick redraws the scene without moving the breaks on');
+        $this->assertFalse($ticks(str_replace('            screen.advance();', '', $this->pageJs())), 'CONTROL: the tick without its advance');
+    }
+
     /** @return array<string, string> */
     private function wiringDefects(string $html, string $js): array
     {

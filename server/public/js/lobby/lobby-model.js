@@ -3,12 +3,9 @@
  * `GET /api/fleet/snapshot` body (D2 § 8.2.2).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ NO DOM AND NO `fetch` IN THIS FILE, DELIBERATELY. There is no browser on the build host, so
- * anything that touches a document is a thing no check here can exercise. Every FACT the lobby
- * renders is decided in this file and asserted directly (`tests/Feature/Lobby`, driven through
- * `node`); `main.js` is the thin layer that puts these strings into elements, and it is the part
- * that is NOT covered by an automated check. Keeping the split sharp is what keeps the uncovered
- * part free of decisions.
+ * ⛔ NO DOM AND NO `fetch` IN THIS FILE, DELIBERATELY. Every FACT the lobby renders is decided in
+ * this file and asserted directly (`tests/Feature/Lobby`, driven through `node`, with no browser);
+ * `main.js` is the thin layer that puts these strings into elements.
  *
  * ⛔ EVERY RENDERED FACT NAMES ITS D2 MEMBER (§ 1.3 corollary 1: "No rendered fact without a
  * named field"). The map, once, so no function below has to argue it a second time:
@@ -38,10 +35,8 @@
  *   store / derivation / sweep . `fleet.db`, `fleet.fold`, `fleet.sweep`, `fleet.sweep_last_run_at`,
  *   / stats / ingest             `fleet.stats`, `fleet.stats_last_run_at`, `fleet.ingest_last_receipt_at`
  *
- * ⛔ `fleet.max_fold_lag_ms` IS NOT RENDERED HERE. It has a published form elsewhere — § 2.4's
- * fleet-banner figure, whose home is § 7.4's status strip on the FLOOR — and a second rendering
- * of one fact on a second surface is exactly what § 2.4's one-rendered-form-per-fact rule
- * forbids. The lobby's derivation indicator renders `fleet.fold` and stops there.
+ * ⛔ `fleet.max_fold_lag_ms` IS NOT RENDERED, here or on a floor: the derivation indicator renders
+ * `fleet.fold`, and a stalled fold is the health line's problem sentence, which carries no figure (§ 7.4).
  *
  * ⛔ THE FLEET READOUTS RENDER NO DURATION, and card#9209 CHANGED THE REASON WITHOUT CHANGING THE
  * ANSWER. It published the duration FORMAT — D3 § 2.4's one function, § 12's row, § 13 decision 23 —
@@ -73,7 +68,7 @@ import { NOT_REPORTED } from '../wire/null-render.js';
 /**
  * § 5.6's default, in decision 13's own word: "a null is rendered as **not reported**, never as a
  * zero … where the element's own space is drawn unconditionally, it reads *not reported*". The
- * three indicators and the two fleet readouts are drawn unconditionally, so they take this.
+ * indicators and the fleet readouts are drawn unconditionally, so they take this.
  * ⚠ The word is `../wire/null-render.js`'s, hoisted there at the desk, its third caller (card#7341
  * step 5), and re-exported so this module stays the lobby's one import.
  */
@@ -328,7 +323,6 @@ function plate(floor, name, aliases, rooms, held, hallway, theme, nowMs) {
         rooms,
         href: `/floor/${encodeURIComponent(floor)}`,
         summary: floorSummary(seats),
-        held: seats.length,
     };
 
     return {
@@ -712,8 +706,6 @@ export function indicators(fleet) {
             label: 'derivation',
             member: 'fleet.fold',
             value: typeof health.fold === 'string' ? health.fold : NOT_REPORTED,
-            // ⛔ NOT `fleet.max_fold_lag_ms`. See this file's header: its published form is the
-            // fleet banner's, and that banner is § 7.4's on the floor.
             detail: null,
         },
         {
@@ -752,7 +744,7 @@ export function indicators(fleet) {
  * "**the building layout could not be loaded — HTTP N**".
  *
  * ⚠ TWO FAILURES F17 DOES NOT WORD, because it words a status code and neither has one to name: a
- * request that never reached a status — worded as this file's snapshot twin is in `main.js` — and a
+ * request that never reached a status — worded as its snapshot twin is in `../wire/failure-render.js` — and a
  * `200` whose body is not a layout, which is F17's own words with what the code does not say added.
  * Neither string is ratified.
  */
@@ -784,7 +776,6 @@ export function startFailure(error) {
  * § 9 F17's cold start: "there is no layout to keep, so under that statement it lists the snapshot's
  * installs as rooms with **no floor claimed**, each a link to `/floor/{install_id}`". No floor, no key,
  * no name and no summary is derived — composing is exactly what the failed document was needed for.
- * `held` is carried so the lobby's held count still counts every seat the client holds.
  */
 function unclaimedRooms(snapshot) {
     const installs = Array.isArray(snapshot?.installs) ? snapshot.installs : [];
@@ -792,11 +783,7 @@ function unclaimedRooms(snapshot) {
     return installs.map((install) => {
         const install_id = String(install?.install_id);
 
-        return {
-            install_id,
-            href: `/floor/${encodeURIComponent(install_id)}`,
-            held: Array.isArray(install?.seats) ? install.seats.length : 0,
-        };
+        return { install_id, href: `/floor/${encodeURIComponent(install_id)}` };
     });
 }
 
@@ -816,25 +803,20 @@ function unclaimedRooms(snapshot) {
  * `layoutFailure` is the last layout request's failure, or `null`.
  *
  * ⛔ NO LAYOUT HELD COMPOSES NO BUILDING (§ 9 F17). `floors()` decides it and answers `null`, and
- * that `null` is what takes the uncomposed render here: F17's cold-start list, and no floors.
+ * that `null` is what takes the uncomposed render here: F17's cold-start list, and no floors. `pending` is a first
+ * layout request still on its way, which is not F17's failure: no room is listed, and the directory says what is awaited.
  */
-export function lobbyModel(snapshot, layout, layoutFailure = null, nowMs = null, authored = []) {
-    // ONE pass over the installs, and the held count summed from the same rows the lobby
-    // renders. Calling `heldSeats()` here as well would build the summaries twice and open the
-    // one gap that matters: two counts of one population that can disagree.
+export function lobbyModel(snapshot, layout, layoutFailure = null, nowMs = null, authored = [], pending = false) {
     const composed = floors(snapshot, layout, nowMs, authored);
-    const rows = composed ?? [];
-    const unclaimed = composed === null ? unclaimedRooms(snapshot) : [];
-    const held = [...rows, ...unclaimed].reduce((n, row) => n + row.held, 0);
 
     return {
-        floors: rows,
-        unclaimed,
+        floors: composed ?? [],
+        unclaimed: composed === null && !pending ? unclaimedRooms(snapshot) : [],
+        layout_pending: pending,
         layout_statement: layoutStatement(layoutFailure),
         // F17: "over the floors it already holds, labelled *last known layout*" — and on a cold start
         // there are none, so nothing is labelled as kept.
         layout_kept: layoutFailure !== null && composed !== null ? 'last known layout' : null,
-        held,
         building_line: buildingLine(
             (snapshot?.installs ?? []).flatMap((install) => install.seats),
             composed === null ? null : composed.length,

@@ -697,8 +697,8 @@ labelled Chosen.
 **The hook path does not know how many sites there are.** A hook loads the config, validates it,
 and appends each event **once** — one spool line, one index record, one counter line
 ([§ 2.2](#22-rules-that-protect-the-seat) P-4) — whether the seat reports to one site or four. P-5's
-budget is unmoved by this card: nothing per site runs in a hook. The two places a hook reads site
-state at all are read-only: the overflow drop counts a dropped bucket's undelivered lines **per
+budget is unmoved by the count: a hook loops over the sites it loaded to validate each one's keys and to
+register each one's secrets for redaction. The two places a hook reads site state at all are read-only: the overflow drop counts a dropped bucket's undelivered lines **per
 site**, from each site's cursor in `state.json` read through the same entry predicate the flusher
 uses (*State per site*, below; [§ 11.3](#113-rotation-and-the-overflow-policy)), and the respawn
 check finds the one `flusher.lock` ([§ 2.3](#23-the-flusher-must-be-alive-whenever-the-seat-is)).

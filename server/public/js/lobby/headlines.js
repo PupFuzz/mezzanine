@@ -8,6 +8,7 @@
  */
 
 import { DASH, GLANCE_STATE, hourMinute } from '../desk/state-words.js';
+import { DISPATCH_TOOLS } from '../desk/work-act.js';
 import { SEAT_CLOCK } from '../wire/age-readout.js';
 import { clockTime, clockTimeAt } from '../wire/clock.js';
 import { contextGauge } from '../wire/context-gauge.js';
@@ -17,9 +18,6 @@ import { counted, floorOf, fullestContext, longestCall, pick } from './lobby-mod
 
 /** The helpers at once from which a desk is worth a note. */
 export const BUSY_HELPERS = 2;
-
-/** The tools whose open call is a helper out, and not a command running. */
-const DISPATCH_TOOLS = ['Agent', 'Task'];
 
 /**
  * *since 09:12: 7 turns finished · 3 arrivals · 1 departure*, a part per count over zero; `null` with none counted.
