@@ -143,10 +143,8 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
 
         $this->assertStringStartsWith('feed: not live since ', $feed(null));
         $this->assertStringStartsWith('feed: connecting', $feed($this->mutatedModules(
-            ['lobby-screen.js', "        const feed = client.feed;
-", ''],
-            ['lobby-screen.js', "        // Before anything of the client is read:", "        const feed = client.feed;
-        // Before anything of the client is read:"],
+            ['lobby-screen.js', '        const feed = client.feed;', ''],
+            ['lobby-screen.js', '        // Before anything of the client is read:', '        const feed = client.feed; // Before anything of the client is read:'],
         )), 'CONTROL: the feed read before the refusal');
     }
 
