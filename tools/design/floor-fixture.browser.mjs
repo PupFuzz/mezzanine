@@ -161,7 +161,7 @@ export async function draw(chrome, run, { w, h }) {
   const server = await serve(page(run));
   const b = await browser(chrome, w, h, 'drawn', { media: [{ name: 'prefers-reduced-motion', value: 'reduce' }], timezone: 'UTC' });
   try {
-    await b.load(`http://127.0.0.1:${server.address().port}/`);
+    await b.load(`http://127.0.0.1:${server.address().port}/`, (run.until_ms ?? 0) + SETTLE_MS + 10000);
     const unscripted = await b.evaluate('window.__unscripted');
     if (unscripted.length > 0) throw new Error(`the page requested what the run scripts no response for: ${unscripted.join(', ')} (${JSON.stringify(await b.evaluate('window.__requests'))})`);
     // The picture is taken once two consecutive shots agree: art that is still arriving on a loaded host
