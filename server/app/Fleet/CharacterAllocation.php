@@ -44,7 +44,7 @@ final class CharacterAllocation
      * @param  string  $key  the new character's key — a seat's `seat_id`, an intern's `seat_id~call_id` — its
      *                       preference order's start
      * @param  iterable<object|array{install_id: string, species: string}>  $live  every live character: its install
-     *                                                                            (an intern's is its seat's room) and species
+     *                                                                             (an intern's is its seat's room) and species
      * @param  callable(): list<string>  $floorInstalls  the install ids on the new character's floor, its own
      *                                                   included, or none for one on no floor — called only when
      *                                                   rule 1 has no answer
