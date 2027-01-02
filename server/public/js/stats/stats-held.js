@@ -11,7 +11,7 @@
 import { wireMs } from '../wire/duration.js';
 import { stepOf } from './stats-scale.js';
 
-/** The `why` of a sheet over buckets that have been asked for and have not come. */
+/** The `why` of a sheet over buckets that are not held, whether or not a read is out for them. */
 export const WAITING = 'waiting';
 
 /** One answer's buckets, each with where it stands in time and its own figure of every measure. */

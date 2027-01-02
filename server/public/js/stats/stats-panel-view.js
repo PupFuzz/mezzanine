@@ -10,7 +10,7 @@ import { keepKeyboard, sayIn } from '../wire/page-element.js';
 import { svgShape } from '../wire/svg-shape.js';
 import { chartCanvas } from './stats-canvas.js';
 import { chartScale } from './stats-scale.js';
-import { axisShapes, bandBox, f, hatch, layout, paintRows, sheetShapes, timeShapes } from './stats-view.js';
+import { BAR, axisShapes, bandBox, barBox, barGap, f, hatch, layout, paintRows, sheetShapes, timeShapes } from './stats-view.js';
 
 const STACK_HEIGHT = 210;
 
@@ -40,7 +40,7 @@ export const STATE_FILLS = {
 };
 
 /** The room between two bars, a bar's round corners, and its outline, at this width of band: narrow bars stand side by side. */
-const barOf = ({ band }) => (band < 8 ? { gap: 0, rx: 0, outline: 0 } : { gap: Math.min(3, band * 0.12), rx: f(Math.min(4, band / 4)), outline: 1 });
+const barOf = ({ band }) => (band < BAR ? { gap: 0, rx: 0, outline: 0 } : { gap: barGap(band), rx: f(Math.min(4, band / 4)), outline: 1 });
 
 /** One stacked bar a bucket, the lanes from the foot up in the order the legend lists them. */
 export function stackDrawing(chart, width) {
@@ -69,7 +69,7 @@ export function stackDrawing(chart, width) {
             ...bars,
         ],
         at: scale.at,
-        box: bandBox(scale, area.top - 4, area.height + 4),
+        box: barBox(scale, area),
     };
 }
 

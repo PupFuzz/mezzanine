@@ -56,12 +56,11 @@ export const NO_ACTIVITY = 'no activity in this window';
 /** § 5.5: the client narrating its own request outcome, never a seat's fact. */
 export const WINDOW_NOT_FETCHED = 'the recent-activity window has not been fetched';
 
-/**
- * § 9 F11's render for the intern list, which "falls back to `subagents[]` **and says it is
- * capped**" — in the wording F11 publishes (ratified by the operator, card#7342, 2026-09-25). The
- * number is the seat object's own cap, `STOOL_CAP` (§ 8.1), never a second literal.
- */
-export const LIST_NOT_SOURCED = `unavailable — seat detail could not be read; showing the first ${STOOL_CAP} helpers only`;
+/** What the intern list says over `subagents[]` past its cap, `STOOL_CAP` (§ 8.1), where the detail answer is older than one of them. */
+export const LIST_CAPPED = `showing the first ${STOOL_CAP} helpers only`;
+
+/** The same with no detail answer behind it: § 9 F11's published wording. */
+export const LIST_NOT_SOURCED = `unavailable — seat detail could not be read; ${LIST_CAPPED}`;
 
 /** § 9 F11: "the sections that need `detail` read **unavailable**" — the cell's own word. */
 export const UNAVAILABLE = 'unavailable';
@@ -472,7 +471,8 @@ function panelGauge(context, age, sc) {
  *
  * ⛔ THE LIST IS THE SEAT OBJECT's `subagents[]` WHILE THAT HOLDS EVERY OPEN INTERN, AND `detail`'s PAST ITS CAP. Deltas patch
  * the array while the panel is open; `detail` is read once, as it opens, so its list keeps an intern that has finished and
- * never gains one. Past the cap `detail` alone holds them all, as of that read.
+ * never gains one. Past the cap `detail` holds them all as of that read, until an intern it has not starts: the array, which
+ * is the newest of them, is then the list again, under a sentence that says it is not all.
  *
  * ⛔ THE COUNT IS `subagents_open` AND NEVER `rows.length`. § 8: "the count is the wire's, never
  * `subagents.length`"; § 2.1 lists counting the array among the client's forbidden computations.
@@ -510,9 +510,13 @@ function internBlock(seat, missingDetail, sc) {
         return { open, statement: LIST_NOT_SOURCED, rows, listed: rows.length > 0 };
     }
 
-    const rows = subagents.length === open ? held() : internCalls(detail.open_calls).map((call) => internRow(call, call.opened_at, sc));
+    const calls = internCalls(detail.open_calls);
+    const read = new Set(calls.map(({ call_id: id }) => id));
+    const whole = subagents.length === open;
+    const capped = !whole && subagents.some(({ call_id: id }) => !read.has(id));
+    const rows = whole || capped ? held() : calls.map((call) => internRow(call, call.opened_at, sc));
 
-    return { open, statement: null, rows, listed: rows.length > 0 };
+    return { open, statement: capped ? LIST_CAPPED : null, rows, listed: rows.length > 0 };
 }
 
 /**

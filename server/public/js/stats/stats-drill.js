@@ -4,12 +4,11 @@
  * next finer step.
  */
 
-import { arrange } from '../wire/arrange.js';
 import { formatDuration } from '../wire/duration.js';
 import { sayIn } from '../wire/page-element.js';
-import { countWords, seriesUrl } from './stats-model.js';
+import { LOADING, SIGNED_OUT, helperWords, seriesUrl } from './stats-model.js';
 import { neighbourStep, stepOf } from './stats-scale.js';
-import { wearFace } from './stats-view.js';
+import { blankFace, keptList, wearFace } from './stats-view.js';
 
 const MEASURES = ['working_ms', 'helper_ms', 'seen_ms'];
 
@@ -32,8 +31,7 @@ export function drillRows(answer, agents) {
 
     return agents.map((agent) => {
         const [worked, helped, seen] = MEASURES.map((measure) => series.get(agent.key)?.[measure][0] ?? 0);
-        const helpers = helped / collected;
-        const words = [`worked ${formatDuration(worked / 1000)}`, ...(helped > 0 ? [`${countWords(helpers)} ${countWords(helpers) === '1' ? 'helper' : 'helpers'}`] : [])];
+        const words = [`worked ${formatDuration(worked / 1000)}`, ...(helped > 0 ? [helperWords(helped / collected)] : [])];
 
         // An agent that was away can still have a helper running, which the floor went on showing.
         return { ...agent, worked, helped, seen, words: seen === 0 && helped === 0 ? 'away' : words.join(' · ') };
@@ -57,19 +55,17 @@ export function finerWords(step) {
  */
 export function drillCard(el, page) {
     const doc = el.card.ownerDocument;
-    const held = new Map();
     /** The bucket the card is open on, or `null`; an answer to another is dropped. */
     let open = null;
     /** What the keyboard goes back to. */
     let back = null;
 
     function made(key) {
-        const [item, button, face, name, words] = ['li', 'button', 'img', 'span', 'span'].map((tag) => doc.createElement(tag));
+        const [item, button, name, words] = ['li', 'button', 'span', 'span'].map((tag) => doc.createElement(tag));
+        const face = blankFace(doc);
 
         button.type = 'button';
         button.addEventListener('click', () => page.choose(key));
-        face.className = 'stats-face';
-        face.alt = '';
         words.className = 'stats-drill-figure';
         button.append(face, name, words);
         item.append(button);
@@ -77,17 +73,11 @@ export function drillCard(el, page) {
         return { item, face, name, words };
     }
 
-    function paint(rows) {
-        arrange(el.agents, rows.map((row) => {
-            const { item, face, name, words } = held.get(row.key) ?? held.set(row.key, made(row.key)).get(row.key);
-
-            sayIn(name, row.name);
-            sayIn(words, row.words);
-            wearFace(face, page.picture(row));
-
-            return item;
-        }));
-    }
+    const paint = keptList(el.agents, made, ({ face, name, words }, row) => {
+        sayIn(name, row.name);
+        sayIn(words, row.words);
+        wearFace(face, page.picture(row));
+    });
 
     /** @param {boolean} seen whether it was shut from the card itself, so that what gets the keyboard back is to be seen */
     function shut(seen) {
@@ -126,7 +116,7 @@ export function drillCard(el, page) {
             card.hidden = false;
             sayIn(el.when, bucket.when);
             sayIn(el.finer, bucket.absent === null ? finerWords(step) : null);
-            sayIn(el.words, bucket.absent === null ? 'Fetching the ledgers…' : bucket.note);
+            sayIn(el.words, bucket.absent === null ? LOADING : bucket.note);
             paint([]);
 
             const free = width - card.offsetWidth;
@@ -147,7 +137,7 @@ export function drillCard(el, page) {
             }
 
             if (body === undefined) {
-                sayIn(el.words, refused ?? (signedOut ? 'You have been signed out.' : 'Could not load the agents of this bar. Press it again to retry.'));
+                sayIn(el.words, refused ?? (signedOut ? SIGNED_OUT : 'Could not load the agents of this bar. Press it again to retry.'));
 
                 return;
             }
