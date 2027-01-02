@@ -3171,7 +3171,7 @@ A `task` answered by `telemetry`, or by a value this client does not know, is no
 action, and rows 3 to 5 read the same work in words.
 
 **The step** is `step`, never `action`: the main agent's latest command, which the server keeps after it
-finishes until the next one or the next prompt ([D2 § 4.11](FLEET-STATE.md#411-the-step--what-the-main-agents-latest-command-is)),
+finishes until the next one or the next prompt that starts a turn ([D2 § 4.11](FLEET-STATE.md#411-the-step--what-the-main-agents-latest-command-is)),
 so the line neither blanks between commands nor names a helper's. It is said by `step.purpose` when that is
 not blank and holds no redaction mark (`‹`) — a sentence with a hole in it is not words, and the drill-down
 carries it as it arrived — and otherwise by this phrase, with `<file>` the wire's `step.file`, or *a file* when
@@ -3224,7 +3224,7 @@ headline takes one. A line that is too long is cut with the mark, and the drill-
    never anything the *client* held ([§ 5.6](#56-the-null-render-for-every-nullable-member),
    [decision 13](#13-decisions-taken-revisable-at-review)). A finished command's *Last:* line is not that:
    `step` is a member the server publishes, every tab reads the same value, and a named wire event ends
-   it — the seat's next prompt, or the end of the step's session. The bubble says **which**, never **how
+   it — the seat's next prompt that starts a turn, or the end of the step's session. The bubble says **which**, never **how
    much**: neither its presence nor its position encodes a quantity, and its size is a function of
    **the text it holds** and of nothing else about the seat — a bubble that grew with a token count, a
    call count or an age would be
