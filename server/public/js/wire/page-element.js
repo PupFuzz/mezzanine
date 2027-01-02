@@ -1,4 +1,7 @@
-/** What every page's wiring does to its own markup: find an element by id, and write a line or a picture that hides itself when empty. */
+/**
+ * What every page's wiring does to its own markup: find an element by id, write a line or a picture that hides itself when empty,
+ * and keep the keyboard on something that shows.
+ */
 
 /**
  * The page's element `id`. ⛔ A MISSING ELEMENT THROWS RATHER THAN BEING GUARDED PAST: a guarded lookup is a silent no-op
@@ -29,6 +32,24 @@ export function sayIn(node, text) {
     }
 
     node.hidden = text === null || text === undefined || text === '';
+}
+
+/**
+ * Runs `change`, and where that hid or removed what had the keyboard, gives it to the element `standing()` then answers: the
+ * browser would drop it to the page's body. A keyboard that is elsewhere stays where it is.
+ *
+ * @param {Document} doc
+ * @param {function(): void} change
+ * @param {function(): HTMLElement} standing what shows in the place of what went
+ */
+export function keepKeyboard(doc, change, standing) {
+    const on = doc.activeElement;
+
+    change();
+
+    if (!on.isConnected || on.closest('[hidden]') !== null) {
+        standing().focus({ preventScroll: true });
+    }
 }
 
 /** A picture into an `<img>`, hidden when there is none, and handed to the browser only when it is another one. */

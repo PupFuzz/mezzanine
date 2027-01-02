@@ -27,6 +27,9 @@ const PER_HOUR = {
   sessions_started: 4, late_events: 1, ask_wait_ms: 0.7 * HOUR, samples: 90, agents_with_working: 11,
 };
 
+/** How many times as large the fleet is where it is read by the week: its numbers of agents reach four figures there. */
+const BY_THE_WEEK = 120;
+
 /** The record begins this long before now, and nothing of these hours before now was collected. */
 const BEGAN = 60 * DAY;
 const GAP = [9 * HOUR, 5 * HOUR];
@@ -48,13 +51,14 @@ export function statsAnswer({ pathname, searchParams }, now = Date.now()) {
   const buckets = [];
 
   for (let start = Math.floor(from / ms) * ms; start < to; start += ms) {
-    buckets.push({ start: at(start), ms, collected_ms: collected(start) });
+    buckets.push({ start: at(start), label_date: at(start).slice(0, 10), ms, collected_ms: collected(start) });
   }
 
   const keys = by === 'total' ? ['total'] : by === 'agent' ? AGENTS.filter((_, i) => i !== 7).map(({ key }) => key) : LABELS[by];
   const measures = [...searchParams.get('measures').split(','), ...by === 'total' ? ['agents_with_working'] : []];
+  const fleet = step === '1w' ? BY_THE_WEEK : 1;
   const figure = (measure, { start, collected_ms: held }, k) => {
-    const wave = 1 + 0.6 * Math.sin(Date.parse(start) / (4 * HOUR) + k);
+    const wave = fleet * (1 + 0.6 * Math.sin(Date.parse(start) / (4 * HOUR) + k));
 
     return held === 0 ? null : Math.round(measure === 'agents_with_working' ? 8 + 5 * wave : PER_HOUR[measure] * wave * held / HOUR / keys.length);
   };
@@ -82,6 +86,7 @@ export const statsPlants = ([upright, side]) => {
   return {
     'stats-sideways': [css, '.stats-table-box {\n    max-height: 420px;\n    overflow: auto;', '.stats-table-box {\n    max-height: 420px;', [upright]],
     'stats-letters': ['js/stats/stats-hours.js', 'const ROW = 18;', 'const ROW = 0;', [upright]],
+    'stats-letters figures': ['js/stats/stats-view.js', 'left: Math.ceil(FIGURE_GAP + 4 * FIGURE)', 'left: 34', [upright, side]],
     'stats-press': [css, '@media (max-width: 699.98px), (max-height: 440px) {\n    .stats', '@media (max-width: 699.98px) {\n    .stats', [side]],
     'stats-hint': [css, '@media (pointer: coarse) {\n    .stats-by-mouse', '@media (pointer: none) {\n    .stats-by-mouse', [upright, side]],
     'stats-hint mouse': [css, '@media (pointer: coarse) {\n    .stats-by-mouse', '@media all {\n    .stats-by-mouse'],
@@ -96,6 +101,7 @@ export const statsPlants = ([upright, side]) => {
     'stats-keys stop': ['js/stats/stats-moves.js', 'others.timed.forEach(', 'others.timed.slice(1).forEach('],
     'stats-keys': ['js/stats/stats-moves.js', 'step: (by) => pointAt(number() + by),', 'step: (by) => on.svg === chart && pointAt(number() + by),'],
     'stats-keys sight': ['js/stats/stats-card.js', "            el('plot').scrollIntoView({ block: 'nearest' });\n", ''],
+    'stats-kept': ['js/wire/page-element.js', "if (!on.isConnected || on.closest('[hidden]') !== null) {", 'if (false) {'],
     'stats-turned': ['js/stats/stats-sheet.js', "    [narrow, short].forEach((size) => size.addEventListener('change', shutCard));\n", '', [upright, side]],
   };
 };
@@ -358,11 +364,65 @@ async function keyDefects(b) {
   return out;
 }
 
+/**
+ * What has the keyboard once the browser's Back and Forward keys, or a press that goes with what it mends, have hidden what had
+ * it: the line that says why there is no chart, the sentence in a smaller chart's place, or the chart that came.
+ */
+async function keptDefects(b) {
+  const out = [];
+  const nothing = `!document.getElementById('stats-trouble').hidden`;
+  const charts = `!document.getElementById('stats-others').hidden && document.querySelector('.dimmed') === null`;
+  const helpers = `document.querySelector('.stats-panel[aria-label="Helpers by type"]')`;
+  const click = (selector) => b.evaluate(`document.querySelector('${selector}').click()`);
+  const expect = async (what, shown, wanted) => {
+    await until(b, shown, what);
+    await b.evaluate(DRAWN);
+    const on = await b.evaluate(`(() => { const e = document.activeElement; return e.matches('${wanted}') ? null : e.id || e.localName; })()`);
+    if (on !== null) out.push(['stats-kept', `${what}: the keyboard is on ${on}, not ${wanted}`]);
+  };
+
+  await click('#stats-none');
+  await until(b, nothing, 'that no agent is chosen');
+  await focusOn(b, '#stats-offers button');
+  await key(b, 'Enter', '\r');
+  await expect('every agent shown again', charts, '#stats-chart');
+  for (const chart of ['#stats-chart', '[aria-label="Helpers by type"] svg.stats-chart']) {
+    await b.evaluate(`document.querySelector('${chart}').focus()`);
+    await b.evaluate('history.back()');
+    await expect(`Back from ${chart} to no agent`, nothing, '#stats-trouble');
+    await b.evaluate('history.forward()');
+    await expect(`Forward from no agent after ${chart}`, charts, '#stats-chart');
+  }
+
+  // A range from before the record began, in which each smaller chart is a sentence.
+  const [from, to] = [BEGAN + 40 * DAY, BEGAN + 10 * DAY].map((ago) => new Date(Math.floor(Date.now() / DAY) * DAY - ago).toISOString());
+  await b.evaluate(`history.pushState(null, '', '?step=1d&from=${from}&to=${to}'); dispatchEvent(new PopStateEvent('popstate'))`);
+  await until(b, `${charts} && ${helpers}.querySelector('.stats-plot').getClientRects().length === 0`, 'a range without a helper');
+  await click('#stats-ranges button');
+  await until(b, `${charts} && ${helpers}.querySelector('.stats-plot').getClientRects().length > 0`, 'the last day again');
+  await focusOn(b, '[aria-label="Helpers by type"] svg.stats-chart');
+  await key(b, 'Tab');
+  await expect('Tab from a smaller chart', 'true', '[aria-label="Helpers by type"] summary');
+  await b.evaluate('history.back()');
+  await expect('Back from a chart\'s table to a range without it', `${charts} && ${helpers}.querySelector('.stats-plot').getClientRects().length === 0`, '[aria-label="Helpers by type"] .stats-said');
+
+  return out;
+}
+
 /** A week of hours, and every table open. */
 async function weekDefects(b) {
   await b.evaluate(`document.querySelectorAll('#stats-ranges button')[1].click()`);
   await until(b, `document.querySelectorAll('#stats-table tr').length > 150 && document.querySelector('.dimmed') === null`, 'a week');
   await b.evaluate(`document.querySelectorAll('.stats-table').forEach((table) => { table.open = true; })`);
+  await b.evaluate(DRAWN);
+
+  return b.evaluate(ACROSS);
+}
+
+/** The last twelve months, whose numbers of agents have four figures. */
+async function yearDefects(b) {
+  await b.evaluate(`document.querySelectorAll('#stats-ranges button')[3].click()`);
+  await until(b, `document.querySelector('.dimmed') === null && [...document.querySelectorAll('#stats-chart text')].some((text) => /^\\d{4}$/.test(text.textContent))`, 'a label of four figures');
   await b.evaluate(DRAWN);
 
   return b.evaluate(ACROSS);
@@ -375,7 +435,7 @@ async function windowDefects(b, { w, h }, { press, narrow }) {
 
   if (at.isNarrow) out.push(...await oneSheetDefects(b));
   await b.evaluate(`document.getElementById('stats-drill-shut').click()`);
-  out.push(...await turnedDefects(b, at), ...await fingerDefects(b), ...await filterDefects(b, at), ...await weekDefects(b));
+  out.push(...await turnedDefects(b, at), ...await fingerDefects(b), ...await filterDefects(b, at), ...await weekDefects(b), ...await yearDefects(b));
 
   return out;
 }
@@ -408,6 +468,8 @@ export async function statsDefects(chrome, url, { phones, widths, ...sizes }) {
     await b.load(url);
     say(`${widths[0]}x800`, await hintDefects(b, false));
     say('1280x800', await keyDefects(b));
+    await b.load(url);
+    say('1280x800', await keptDefects(b));
     await b.load(url);
 
     for (const width of widths) {

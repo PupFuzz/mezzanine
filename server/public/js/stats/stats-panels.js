@@ -4,6 +4,7 @@
  * day are asked for here once it has, so a view the server refuses or cannot answer is said once, over the main chart.
  */
 
+import { keepKeyboard } from '../wire/page-element.js';
 import { busiest, hoursDrawing, hoursGrid, hoursReadout, hoursTable, hoursView } from './stats-hours.js';
 import { BREAKDOWNS, TOTALS, breakdownChart, panelReadout, panelTable, totalCharts } from './stats-measures.js';
 import { seriesUrl } from './stats-model.js';
@@ -116,10 +117,12 @@ export function otherCharts(window, el, read, zone, card) {
             tiles.classList.add('dimmed');
             [...timed, hours].forEach((panel) => panel.dim(true));
         },
-        /** There is nothing to draw. */
+        /** There is nothing to draw: the main chart's card, which says why, takes the keyboard from a chart here. */
         hide() {
-            tiles.hidden = true;
-            others.hidden = true;
+            keepKeyboard(others.ownerDocument, () => {
+                tiles.hidden = true;
+                others.hidden = true;
+            }, card.standing);
         },
     };
 }

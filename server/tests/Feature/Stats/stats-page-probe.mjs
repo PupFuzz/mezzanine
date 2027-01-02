@@ -1,18 +1,18 @@
 // THE STATS PAGE STARTED OVER A STAND-IN DOCUMENT — `stats/stats-page.js` as the page runs it, over the ids the served page
-// declares and a scripted server. argv[2]: the module directory, shipped or a mutated copy's. stdin:
-// `{"ids": [...], "hidden": [...], "live": [<the ids the page marks `aria-live`>], "box": <the furniture box>, "search": <the address's query>, "now": <ms>,
+// declares, each inside the one the page has it in, and a scripted server. argv[2]: the module directory, shipped or a mutated copy's. stdin:
+// `{"ids": [...], "parents": {<id>: <the id of the element round it, or null>}, "hidden": [...], "live": [<the ids the page marks `aria-live`>], "box": <the furniture box>, "search": <the address's query>, "now": <ms>,
 //   "answers": [{"on": <text its URL holds>, "status": n, "body": {...}, "wait": <ms>, "gate": <name>, "hourly": <bool>}], "steps": [<step>]}`;
 // the last answer that matches a URL is given: an `hourly` one is its body's first bucket over every bucket of the step and the stretch the URL asks for, and any other
 // refuses a stretch its body has no bucket in. One with a `gate` comes once a step `{"open": <its name>}` has let it. A step is `{"press": [<id>, <a button's words>|null]}`, `{"tick": <agent's name>}`,
 // `{"point": <x>, "on": <id>}` (no button held; `"kind"` as for a tap), `{"leave": <"mouse", or "pen">}`, `{"retry": <a smaller chart's title>}`, `{"tap": <x>, "kind": <"touch", or "pen">}` (these but the retry `"on"` a smaller chart by its title too), `{"drag": [<x>, <to x>, ...], "on": <id>}`, `{"hold": [<x>, <to x>, ...], "on": <id>}` (a drag not let go), `{"menu": <x>, "button": <2, or 0 for a Ctrl+click>, "on": <id>}` (a press whose lift the menu it opens keeps), `{"wheel": {...}}` (a
-// `WheelEvent`'s members), `{"focus": <id, or a smaller chart's title>}`, `{"key": <a key, "Shift+" before it>, "on": <a smaller chart's title, or none for the main chart>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"tell": true, "on": <as for a key>}` (reads the chart's readout between two acts), `{"lose": true}` (the keyboard goes from its element and nothing is told), `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. A step that is also
+// `WheelEvent`'s members), `{"focus": <id, or a smaller chart's title>}` (with `"part"` its `retry` button, its table's `summary` or the `box` the table scrolls in), `{"key": <a key, "Shift+" before it>, "on": <a smaller chart's title, or none for the main chart>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"tell": true, "on": <as for a key>}` (reads the chart's readout between two acts), `{"lose": true}` (the keyboard goes from its element and nothing is told), `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. A step that is also
 // `"soon"` is read, and followed by the next, while a waiting answer is still on its way, and one that is `"late"` waits for a slow one. stdout: a reading of the page
 // after its start and after each step: what each written element says while it shows, each smaller chart by its title, the addresses put in the bar,
 // the reads made, and as `spoken` each change of the words of an `aria-live` element, by the chart it is the readout of. Any other step's reads have ended by its reading, a waiting one included.
 import { readFileSync } from 'node:fs';
 import { Element } from '../Floor/fake-floor-page.mjs';
 
-const { ids, hidden, live, box, search, now, answers, steps } = JSON.parse(readFileSync(0, 'utf8'));
+const { ids, parents, hidden, live, box, search, now, answers, steps } = JSON.parse(readFileSync(0, 'utf8'));
 const classes = new Map();
 const texts = new Map();
 /** The elements brought into sight since the last reading. */
@@ -45,6 +45,15 @@ class Part extends Element {
         texts.set(this, text);
     }
 
+    replaceChildren(...nodes) {
+        this.children.forEach((child) => { child.parentNode = null; });
+        super.replaceChildren(...nodes);
+    }
+
+    get isConnected() { return this.nearest((node) => node === body) !== null; }
+
+    closest(selector) { return selector === '[hidden]' ? this.nearest((node) => node.hidden) : super.closest(selector); }
+
     classes() { return classes.get(this) ?? classes.set(this, new Set()).get(this); }
 
     /** The words of an element and of all it holds. */
@@ -73,7 +82,7 @@ class Part extends Element {
 
     focus() {
         if (document.activeElement !== this) {
-            document.activeElement?.fire('blur');
+            document.activeElement.fire('blur');
             document.activeElement = this;
             this.fire('focus');
         }
@@ -82,19 +91,20 @@ class Part extends Element {
     scrollIntoView() { scrolled.push(ids.find((id) => page.get(id) === this)); }
 }
 
+const body = new Part('body');
 const page = new Map(ids.map((id) => [id, new Part(id)]));
+
+ids.forEach((id) => (page.get(parents[id]) ?? body).append(page.get(id)));
 
 hidden.forEach((id) => { page.get(id).hidden = true; });
 live.forEach((id) => page.get(id).setAttribute('aria-live', 'polite'));
 page.get('stats-body').dataset.furnitureBox = box;
-// The card holds its own parts, as the page nests them: where the keyboard is on one of them, it is on the card.
-page.get('stats-drill').append(...ids.filter((id) => id.startsWith('stats-drill-')).map((id) => page.get(id)));
 page.get('stats-plot').clientWidth = 1053;
 page.get('stats-strip').clientWidth = 1048;
 
 const make = (name) => new Part(name);
 
-globalThis.document = { activeElement: null, getElementById: (id) => page.get(id) ?? null, createElement: make, createElementNS: (ns, name) => make(name) };
+globalThis.document = { activeElement: body, getElementById: (id) => page.get(id) ?? null, createElement: make, createElementNS: (ns, name) => make(name) };
 
 const [reads, addresses, listening] = [[], [], {}];
 const bar = (state, title, address) => { addresses.push(address); window.location.search = address; };
@@ -188,7 +198,7 @@ const drawnAs = (name, node) => [...(node.attrs.class === name ? [node] : []), .
 function focused() {
     const on = document.activeElement;
 
-    if (on === null || on.nearest((node) => node.hidden) !== null) {
+    if (on === body || !on.isConnected || on.closest('[hidden]') !== null) {
         return null;
     }
 
@@ -206,7 +216,7 @@ function panel(card) {
     const shows = (node) => (node.hidden ? null : node.words());
 
     return { said: shows(said), trouble: shows(trouble), retry: shows(retry), drawn: !drawn.hidden, dimmed: drawn.classes().has('dimmed'), saidDimmed: said.classes().has('dimmed'), readout: readout.words(), rows: table.children[1].children[0].children[1]?.children.length ?? 0,
-        stop: [svg.attrs.role, svg.attrs.tabindex, svg.attrs['aria-keyshortcuts']], name: svg.attrs['aria-label'] ?? null, live: readout.attrs['aria-live'] ?? null, ringed: ring?.attrs.visibility === 'visible' };
+        scrolls: ['tabindex', 'role', 'aria-label'].map((name) => table.children[1].attrs[name] ?? null), stop: [svg.attrs.role, svg.attrs.tabindex, svg.attrs['aria-keyshortcuts']], name: svg.attrs['aria-label'] ?? null, live: readout.attrs['aria-live'] ?? null, ringed: ring?.attrs.visibility === 'visible' };
 }
 
 const cards = () => [...page.get('stats-states').children, ...page.get('stats-more').children];
@@ -222,6 +232,14 @@ function target(on) {
     const [, , plot] = drawn.children;
 
     return plot.children[0];
+}
+
+/** A part of a smaller chart's card beside its drawing. */
+function partOf(title, part) {
+    const [, , , retry, drawn] = cardOf(title).children;
+    const [summary, box] = drawn.children[3].children;
+
+    return { retry, summary, box }[part];
 }
 
 const said = ['problem', 'notice', 'trouble', 'offers', 'sign', 'range', 'filter-words', 'agents-trouble', 'readout', 'agents', 'table'];
@@ -325,12 +343,13 @@ const ACTS = {
     on: () => {},
     kind: () => {},
     button: () => {},
+    part: () => {},
     wheel: ({ x = 0, times = 1, ...delta }) => { moving.push(Array.from({ length: times }, () => page.get('stats-chart').fire('wheel', x, 'mouse', { deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, ...delta }).prevented === true)); },
-    focus: (on) => target(on).focus(),
+    focus: (on, { part }) => (part === undefined ? target(on) : partOf(on, part)).focus(),
     key: (key, { on = 'stats-chart' }) => target(on).fire('keydown', 0, 'mouse', { key: key.replace('Shift+', ''), shiftKey: key.startsWith('Shift+') }),
     card: (key) => page.get('stats-drill').fire('keydown', 0, 'mouse', { key }),
     tell: (_, { on = 'stats-chart' }) => told.push(on === 'stats-chart' ? page.get('stats-readout').words() : panel(cardOf(on)).readout),
-    lose: () => { document.activeElement = null; },
+    lose: () => { document.activeElement = body; },
     row: (name) => click(page.get('stats-drill-agents').children.map((item) => item.children[0]).find((button) => button.children[1].textContent === name)),
     back: (query) => { window.location.search = query; listening.popstate(); },
     answers: (more) => answers.push(...more),

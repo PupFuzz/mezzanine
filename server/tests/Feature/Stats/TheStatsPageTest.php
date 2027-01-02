@@ -29,6 +29,9 @@ class TheStatsPageTest extends FeedTestCase
     /** The charts a key is pressed on: the main one, one drawn from the total, and one with a read of its own. */
     private const KEYED = ['stats-chart', 'Turns and tool calls', 'Helpers by type'];
 
+    /** A page that leaves the keyboard on what it has hidden. */
+    private const UNKEPT = ['../wire/page-element.js', "if (!on.isConnected || on.closest('[hidden]') !== null) {", 'if (false) {'];
+
     protected function moduleDir(): string
     {
         return $this->jsRoot().'/stats';
@@ -720,7 +723,7 @@ class TheStatsPageTest extends FeedTestCase
         ], $this->everyHour(), $modules), 1));
 
         $this->assertSame(["{$on} svg", "{$on} p", "{$on} svg"], $run());
-        $this->assertNull($run($this->mutatedModules(['stats-panel-view.js', 'if (held)', 'if (false)']))[1], 'CONTROL: a keyboard lost with its chart went unseen');
+        $this->assertNull($run($this->mutatedModules(self::UNKEPT))[1], 'CONTROL: a keyboard lost with its chart went unseen');
 
         // Away to a range without one, and back to the bar the keyboard was on.
         $wheel = fn (int $x): array => ['wheel' => ['deltaX' => $x, 'x' => 534]];
@@ -729,7 +732,22 @@ class TheStatsPageTest extends FeedTestCase
         [$gone, $again] = $back();
         $this->assertSame([false, "{$on} p"], [$gone['panels'][$on]['drawn'], $gone['focus']]);
         $this->assertSame(['Wed 26 Aug, 10:00 – 11:00', true], [$this->told($again, $on)['when'], $this->told($again, $on)['ringed']]);
-        $this->assertSame('Wed 26 Aug, 11:00 – 12:00', $this->told($back($this->mutatedModules(['stats-panel-view.js', 'pointed = held ||', 'pointed = on === svg ||']))[1], $on)['when'], 'CONTROL: a bar forgotten with its chart went unseen');
+        $this->assertSame('Wed 26 Aug, 11:00 – 12:00', $this->told($back($this->mutatedModules(['stats-panel-view.js', 'pointed = held ||', 'pointed = doc.activeElement === svg ||']))[1], $on)['when'], 'CONTROL: a bar forgotten with its chart went unseen');
+    }
+
+    public function test_a_chart_drawn_again_under_a_sentence_of_its_own_takes_the_keyboard_back(): void
+    {
+        $on = 'Where the time went';
+        $none = $this->answer([['2026-08-25T12:00:00.000Z', self::HOUR_MS, 0, null, null, null, null]]);
+        $none['collected']['from'] = '2026-08-01T00:00:00.000Z';
+        $run = fn (?string $modules = null): array => array_slice($this->readings([['focus' => $on],
+            ['answers' => [['on' => 'by=total', 'status' => 200, 'body' => $none]], 'back' => '?step=1h&from=2026-08-25T12:00:00.000Z&to=2026-08-25T13:00:00.000Z'],
+            ['answers' => [$this->everyHour()], 'back' => '?step=1h&from=2026-08-25T12:00:00.000Z&to=2026-08-26T12:00:00.000Z']], $this->everyHour(), $modules), 2);
+        [$gone, $again] = $run();
+
+        $this->assertSame([false, "{$on} p"], [$gone['panels'][$on]['drawn'], $gone['focus']]);
+        $this->assertSame([true, true, "{$on} svg"], [$again['panels'][$on]['drawn'], $again['panels'][$on]['said'] !== null, $again['focus']]);
+        $this->assertSame("{$on} p", $run($this->mutatedModules(['stats-panel-view.js', 'if (doc.activeElement === said)', 'if (false)']))[1]['focus'], 'CONTROL: a keyboard left on a sentence over its chart went unseen');
     }
 
     public function test_a_read_that_fails_while_the_keyboard_is_on_the_sentence_leaves_it_on_the_retry_button_and_then_on_the_chart(): void
@@ -745,14 +763,83 @@ class TheStatsPageTest extends FeedTestCase
 
         $this->assertSame(["{$on} p", "{$on} button", "{$on} button", "{$on} svg"], $focus($readings));
         $this->assertSame(['Wed 26 Aug, 10:00 – 11:00', true], array_slice(array_values($this->told($readings[3], $on)), 0, 2));
-        $this->assertNull($focus($run($this->mutatedModules(['stats-panel-view.js', 'if (doc.activeElement === said)', 'if (false)'])))[1], 'CONTROL: a keyboard lost with the sentence went unseen');
-        $this->assertNull($focus($run($this->mutatedModules(['stats-panel-view.js', '[svg, said, retry].includes(on)', '[svg, said].includes(on)'])))[3], 'CONTROL: a keyboard lost with the retry button went unseen');
+        $this->assertNull($focus($run($this->mutatedModules(self::UNKEPT)))[1], 'CONTROL: a keyboard lost with the sentence went unseen');
+        $this->assertSame('Wed 26 Aug, 11:00 – 12:00', $this->told($run($this->mutatedModules(['stats-panel-view.js', '[svg, said, retry].includes(', '[svg, said].includes(']))[3], $on)['when'], 'CONTROL: a bar forgotten while the keyboard was on the retry button went unseen');
 
         // From the button to a range with nothing of the kind, whose sentence then stands.
         $this->assertSame("{$on} p", array_last($this->readings([['focus' => $on],
             ['answers' => [['body' => ['series' => []]] + $this->helpers()]] + $this->keys($on, 'Shift+ArrowLeft'),
             ['answers' => [$failed], 'back' => '?step=1h&from=2026-08-25T12:00:00.000Z&to=2026-08-26T12:00:00.000Z'],
             ['answers' => [['body' => ['series' => []]] + $this->helpers()], 'retry' => $on]], $this->everyHour()))['focus']);
+    }
+
+    public function test_a_page_with_nothing_to_draw_takes_the_keyboard_from_the_chart_it_hides_to_the_line_that_says_why(): void
+    {
+        $day = '?step=1h&from=2026-08-25T12:00:00.000Z&to=2026-08-26T12:00:00.000Z';
+        $focus = fn (array $steps, ?string $modules = null): array => array_column(array_slice($this->readings($steps, $this->everyHour(), $modules), 1), 'focus');
+
+        foreach (['stats-chart', 'Helpers by type', 'Hours of the day'] as $on) {
+            $away = [['press' => ['stats-none', null]], ['press' => ['stats-offers', 'show every agent']], ['focus' => $on], ['back' => "{$day}&agents="], ['back' => $day]];
+
+            $this->assertSame(['stats-none', 'stats-chart', $on === 'stats-chart' ? $on : "{$on} svg", 'stats-trouble', 'stats-chart'], $focus($away), $on);
+            $this->assertNull($focus($away, $this->mutatedModules(self::UNKEPT))[3], "CONTROL: a keyboard lost with {$on} went unseen");
+        }
+
+        $this->assertSame(array_fill(0, 3, 'stats-earlier'), $focus([['focus' => 'stats-earlier'], ['back' => "{$day}&agents="], ['back' => $day]]), 'a keyboard that is elsewhere stays there');
+
+        // The table of a smaller chart goes with it.
+        foreach (['summary', 'box'] as $part) {
+            $this->assertSame('stats-trouble', $focus([['focus' => 'Helpers by type', 'part' => $part], ['back' => "{$day}&agents="]])[1], $part);
+        }
+
+        $never = $this->everyHour();
+        $never['body']['collected'] = ['from' => null, 'through' => null] + $never['body']['collected'];
+        $this->assertSame('stats-sign', $focus([['focus' => 'Helpers by type'], ['answers' => [$never], 'press' => ['stats-earlier', null], 'focus2' => 'Helpers by type']])[1]);
+    }
+
+    public function test_a_press_over_the_main_chart_that_is_taken_away_leaves_the_keyboard_on_what_comes_of_it(): void
+    {
+        $failed = ['on' => 'by=total', 'status' => 500, 'body' => []];
+        $slow = ['gate' => 'view'] + $this->everyHour();
+        $run = fn (array $steps, ?string $modules = null): array => array_column(array_slice($this->readings($steps, $failed, $modules), 1), 'focus');
+
+        // The first read fails, and with it nothing is drawn: the sign stands while the next is on its way.
+        $steps = [['press' => ['stats-offers', 'retry']], ['answers' => [$slow], 'press' => ['stats-offers', 'retry'], 'soon' => true], ['open' => 'view'],
+            ['answers' => [$failed], 'press' => ['stats-earlier', null]], ['press' => ['stats-offers', 'retry']], ['answers' => [$this->everyHour()], 'press' => ['stats-offers', 'retry']]];
+        $this->assertSame(['stats-trouble', 'stats-sign', 'stats-chart', 'stats-earlier', 'stats-trouble', 'stats-chart'], $run($steps));
+        $this->assertSame([null, null, null, 'stats-earlier', null, null], $run($steps, $this->mutatedModules(self::UNKEPT)), 'CONTROL: a keyboard lost with the button pressed went unseen');
+    }
+
+    public function test_the_table_of_a_smaller_chart_that_goes_leaves_the_keyboard_on_the_sentence(): void
+    {
+        $on = 'Helpers by type';
+        $day = ['back' => '?step=1h&from=2026-08-25T12:00:00.000Z&to=2026-08-26T12:00:00.000Z'];
+        $none = ['answers' => [['body' => ['series' => []]] + $this->helpers()], 'back' => '?step=1h&from=2026-08-24T12:00:00.000Z&to=2026-08-25T12:00:00.000Z'];
+
+        foreach (['summary' => 'summary', 'box' => 'div'] as $part => $name) {
+            $run = fn (array $after, ?string $modules = null): array => array_column(array_slice($this->readings([['focus' => $on, 'part' => $part], ...$after], $this->everyHour(), $modules), 1), 'focus');
+
+            $this->assertSame(["{$on} {$name}", "{$on} p", "{$on} svg"], $run([$none, ['answers' => [$this->helpers()]] + $day]), $part);
+            $this->assertSame(["{$on} {$name}", "{$on} {$name}"], $run([$day]), 'a chart drawn again leaves the keyboard on its table');
+            $this->assertNull($run([$none], $this->mutatedModules(self::UNKEPT))[1], "CONTROL: a keyboard lost with the {$part} went unseen");
+        }
+    }
+
+    public function test_each_table_is_a_tab_stop_with_a_name_of_its_own(): void
+    {
+        $named = fn (?string $modules = null): array => [
+            array_map(fn (\DOMElement $box): array => array_map($box->getAttribute(...), ['tabindex', 'role', 'aria-label']), iterator_to_array($this->page()['xpath']->query('//*[@class="stats-table-box"]'), false))[0],
+            ...array_values(array_column($this->readings([], $this->everyHour(), $modules)[0]['panels'], 'scrolls')),
+        ];
+        $boxes = $named();
+
+        $this->assertCount(10, $boxes);
+        $this->assertSame([['0', 'region']], array_values(array_unique(array_map(fn (array $box): array => array_slice($box, 0, 2), $boxes), SORT_REGULAR)));
+        $this->assertSame(['Agents and helpers, as a table', 'Where the time went, as a table'], array_slice(array_column($boxes, 2), 0, 2));
+        $this->assertSame(array_column($boxes, 2), array_values(array_unique(array_column($boxes, 2))));
+
+        $alike = array_column($named($this->mutatedModules(['stats-panel-view.js', '`${title}, as a table`', "'Table'"])), 2);
+        $this->assertNotSame($alike, array_values(array_unique($alike)), 'CONTROL: tables of one name went unseen');
     }
 
     public function test_escape_from_a_card_whose_chart_has_gone_leaves_the_keyboard_on_the_sentence(): void
@@ -766,7 +853,7 @@ class TheStatsPageTest extends FeedTestCase
 
         $this->assertSame(['stats-drill', false], [$open['focus'], $open['panels'][$on]['drawn']]);
         $this->assertSame([null, "{$on} p"], [$shut['card'], $shut['focus']]);
-        $this->assertNull($run($this->mutatedModules(['stats-panel-view.js', '(drawn.hidden ? said : svg).focus(options)', 'svg.focus(options)']))[1]['focus'], 'CONTROL: a keyboard left on nothing went unseen');
+        $this->assertNull($run($this->mutatedModules(['stats-panel-view.js', 'focus: (options) => standing()', 'focus: (options) => svg']))[1]['focus'], 'CONTROL: a keyboard left on nothing went unseen');
     }
 
     public function test_an_answer_for_the_view_before_one_that_failed_is_drawn_as_the_old_view_it_is(): void
@@ -1090,7 +1177,7 @@ class TheStatsPageTest extends FeedTestCase
     {
         $page = $this->page();
 
-        return $this->probe(['ids' => $page['ids'], 'hidden' => $page['hidden'], 'live' => $page['live'], 'box' => $page['box'], 'search' => $address, 'now' => self::NOW,
+        return $this->probe(['ids' => $page['ids'], 'parents' => $page['parents'], 'hidden' => $page['hidden'], 'live' => $page['live'], 'box' => $page['box'], 'search' => $address, 'now' => self::NOW,
             'answers' => [self::AGENTS, ['on' => 'by=', 'status' => 200, 'body' => ['series' => []]], ['hourly' => true, 'on' => 'by=agent', 'status' => 200, 'body' => ['series' => []] + $this->series()['body']], $this->helpers(), $series ?? $this->series()], 'steps' => $steps], $modules);
     }
 
@@ -1152,7 +1239,7 @@ class TheStatsPageTest extends FeedTestCase
         return User::factory()->twoFactorConfirmed()->create(['role' => $role]);
     }
 
-    /** @return array{ids: list<string>, hidden: list<string>, live: list<string>, box: string, xpath: \DOMXPath} the page as it is served, read by a parser */
+    /** @return array{ids: list<string>, parents: array<string, string|null>, hidden: list<string>, live: list<string>, box: string, xpath: \DOMXPath} the page as it is served, read by a parser */
     private function page(): array
     {
         $dom = new \DOMDocument;
@@ -1160,6 +1247,8 @@ class TheStatsPageTest extends FeedTestCase
         $xpath = new \DOMXPath($dom);
         $ids = fn (string $which): array => array_map(fn (\DOMElement $e): string => $e->getAttribute('id'), iterator_to_array($xpath->query("//*[starts-with(@id, 'stats-')]{$which}"), false));
 
-        return ['ids' => $ids(''), 'hidden' => $ids('[@hidden]'), 'live' => $ids('[@aria-live]'), 'box' => $dom->getElementById('stats-body')->getAttribute('data-furniture-box'), 'xpath' => $xpath];
+        $parent = fn (string $id): ?string => $xpath->query("//*[@id='{$id}']/ancestor::*[starts-with(@id, 'stats-')][1]/@id")->item(0)?->nodeValue;
+
+        return ['ids' => $ids(''), 'parents' => array_combine($ids(''), array_map($parent, $ids(''))), 'hidden' => $ids('[@hidden]'), 'live' => $ids('[@aria-live]'), 'box' => $dom->getElementById('stats-body')->getAttribute('data-furniture-box'), 'xpath' => $xpath];
     }
 }
