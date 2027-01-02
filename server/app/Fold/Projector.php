@@ -528,13 +528,15 @@ class Projector
         // killed mid-turn leaves the old one open, and the first prompt after the resume starts another.
         //
         // An older prompt of the same turn arriving late is its real opener, so the time is lowered to it.
+        // One older than the turn's end opened a turn too where no opener is recorded.
         $resumedUnprompted = $row->start_source === 'resume'
             && ($row->turn_started_at === null || $row->turn_started_at < $row->started_at);
 
         $continues = ! $resumedUnprompted
             && ($row->turn_open || $row->turn_close_source === 'server_offline');
 
-        if (! $superseded && (! $continues || $this->groupIsOlder($e, $row->turn_opened_at, $row))) {
+        if ($row->turn_opened_at === null
+            || (! $superseded && (! $continues || $this->groupIsOlder($e, $row->turn_opened_at, $row)))) {
             $update['turn_opened_at'] = $e->eventTime;
         }
 

@@ -3092,7 +3092,8 @@ fleet, so the guards stay. These guards follow from that:
 - **The turn narrative** (`turn_started_at`, `turn_prompt_chars`, `console_url`) is guarded on
   `turn_started_at`, so an older `turn.start` arriving late leaves the newer turn's narrative alone.
   The open flag stays guarded on the turn record, as before.
-- **The turn's opener** (`turn_opened_at`) is written by a `turn.start` not older than the turn record's close: by one
+- **The turn's opener** (`turn_opened_at`) is written by any `turn.start` while none is recorded, and otherwise by a
+  `turn.start` not older than the turn record's close: by one
   that opens a turn ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is)), and by one older than the
   stored opener, which is the same turn's real first prompt arriving late.
 - **A `session.end` that finds its session's turn closed by offline quiescence** re-labels that close
@@ -3135,7 +3136,10 @@ it, where the exited run's turn was still open (that turn leaves no record of it
 turn record are gone with `ended_at`); a `turn.start` or `tool.start` older than a session close, arriving after it
 (the turn or call opens in an ended session — or, where a resume has re-opened it, in the resumed run, so a late
 `turn.start` from the exited run shows the seat `working` until the next turn end or exit); a `turn.end` older than the open turn's start (it closes
-the newer turn, and `turn_opened_at` stays at the earlier turn's opener); a resumed session's first prompt applied
+the newer turn, and `turn_opened_at` stays at the earlier turn's opener); a later
+turn's opening `turn.start` older than that turn's own `turn.end`, arriving after it (from a reporter older than
+card#11563 or a writer without the seat's lock: `turn_opened_at` stays at the earlier turn's opener, so a desk whose
+later turn ran no command shows the previous turn's command; live and rebuilt agree, measured 2027-01-01); a resumed session's first prompt applied
 before its `session.start` (it continues the exited run's turn, and `turn_opened_at` does not move); a `turn.start`
 older than a silence close that reached a session already closed offline, arriving after it (live, the turn record's
 close is still the sweeper's stamp, so the prompt opens a turn; a rebuild refuses it as older than the silence
@@ -7217,7 +7221,8 @@ session of the seat ending or starting (card#16008).*
   stamped before its session's `session.end`, an older `turn.start` arriving after a newer one, a
   `session.start` older than its session's end and a `session.end` older than its session's resume each
   end in the same session row and seat state whichever arrives first. So do a prompt inside a turn and that turn's
-  `turn.end` (card#15488), and in both prompt pairs `turn_opened_at` is the turn's first prompt.
+  `turn.end` (card#15488), and a first turn's only prompt and its
+  `turn.end`; in each of these pairs `turn_opened_at` is the turn's first prompt.
 - **RED:** apply state by arrival order (drop the `applied_*` comparator) → the older `turn.end` wins,
   the seat's last-turn record regresses, and a completed call reopens and renders `working` forever.
 - **Second RED — the epoch:** deliver an event from a **new** `seq_epoch` with a lower `seq` than the

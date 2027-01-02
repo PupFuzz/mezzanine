@@ -1249,12 +1249,15 @@ $resumedUnprompted = $row->start_source === 'resume'
 $continues = ! $resumedUnprompted
     && ($row->turn_open || $row->turn_close_source === 'server_offline');
 
-if (! $superseded && (! $continues || $this->groupIsOlder($e, $row->turn_opened_at, $row))) {
+if ($row->turn_opened_at === null
+    || (! $superseded && (! $continues || $this->groupIsOlder($e, $row->turn_opened_at, $row)))) {
     $update['turn_opened_at'] = $e->eventTime;
 }
 ```
 
-The second half of the condition is the out-of-order case, not a second rule: an older prompt of the
+The first half of the condition is a session with no opener recorded: whatever prompt arrives is the best
+opener known, one that arrives after its own turn's end included. The `groupIsOlder()` test is the other
+out-of-order case, not a second rule: an older prompt of the
 same open turn that arrives after a newer one is the turn's real opener, and in order it would have
 been written first ([§ 16.4](#164-rebuild-equals-fold-and-out-of-order-arrival)).
 
@@ -1454,6 +1457,8 @@ which compares whole rows). For the new column, in a session that was not resume
 | P1, P2 of one open turn → P2, P1 | P1 opens; P2 continues: P1 | P2 opens: P2; P1 continues and is older than the stored value: lowered to P1 | yes — the second half of the write condition |
 | P1b (mid-turn), E (`turn.end`) → E, P1b | P1b continues: unchanged | P1b is `$superseded`: no write | yes |
 | E0, P1 (next turn's opener) → P1, E0 | E0 closes; P1 opens: P1 | P1 continues the old turn and writes nothing; E0 then closes the turn P1 belongs to | **no** — and the turn record already is not: D2 § 6.5 lists *a `turn.end` older than the open turn's start (it closes the newer turn)*. The bound stays at the earlier turn's opener |
+| P0, E (the session's first turn) → E, P0 | P0 opens: P0; E closes | P0 is `$superseded`, and no opener is recorded: written, P0 | yes — the first half of the write condition |
+| P2, E2 (a later turn) → E2, P2 | P2 opens: P2; E2 closes | P2 is `$superseded` and an opener is recorded: no write | **no — accepted.** The bound stays at the earlier turn's opener. A desk whose later turn ran no command then shows the previous turn's command as *Last:*, where in order it shows none; if the turn ran one, both show that. Measured in the build: in both cases the live fold and a rebuild gave the same `turn_opened_at` and the same step, because a rebuild replays the same arrival order |
 
 **One divergence is new with this column, and accepted:** a resumed session's first prompt P that is
 folded **before** its `session.start` S. It does not see the resume, continues the dead turn, and is not
@@ -1464,7 +1469,12 @@ bound is then T1 and the desk shows b until A's next command; with one terminal 
 test holds the dead run's commands out. It needs a reporter older than card#11563, or a writer that went
 ahead without the seat's lock, on top of the killed harness.
 
-The third row is the other accepted one. The turn record it rests on already does not converge there, but
+The last row needs the same reporter older than card#11563, or a writer without the seat's lock. The
+row cannot tell a late opener from a late mid-turn prompt (the second row): both are older than the
+turn's end, and a `turn.end` between the two turns leaves no trace once E2 is applied. Settling it would
+take another column.
+
+The third row is accepted too. The turn record it rests on already does not converge there, but
 the wrong step is new with this column: on `dev` the bound followed P1 in both orders. It needs a
 pre-card#11563 reporter to land a turn's end after the next turn's start, and it costs the previous turn's
 last command shown as the step on that desk until its next command starts.
@@ -1585,6 +1595,7 @@ are in `Tests\Feature\Fold\TheStepTest` unless another class is named, and exten
 
 | T56 | `TheTurnOpenerMigrationKeepsEveryStepTest` — the migration's third statement | of two sessions whose turn is closed `server_offline`, the one with `closed_by: wire` becomes `session_close` and the one with `closed_by: server_offline` does not | the statement left out ⇒ the first; written without its `closed_by` condition ⇒ the second |
 | T57 | row 13's log: an exit from before a resume leaves the resumed run's turn | `prompt`, an exit not yet delivered, `sessionStart('resume')`, `prompt` P, `toolStart` a, `toolEnd` a, an outage past offline and a sweep, a `compaction.start` (it re-opens the session and not its turn), then the exit: `turn_close_source` is still `server_offline`; a further `prompt` leaves `turn_opened_at` at P and the step a. A rebuild agrees | `! $sinceResume(…)` removed from the re-label ⇒ it is `session_close` |
+| T58 | `At11OutOfOrderTest` — a first turn's opener arriving after its end is still its opener | a `turn.start` and its `turn.end`, in both orders, with nothing before them: the same row, `turn_opened_at` the prompt's time and the turn closed | the null half of the write condition removed ⇒ null out of order. `test_three_batches_delivered_3_1_2_…` reds on the same removal, unedited |
 
 T52 is in the same class as T56, which runs the migration by hand on committed rows.
 
@@ -1614,9 +1625,9 @@ Each is corrected in the build PR, because `tools/design/verify-fleet-state.py` 
 | | § 4.11, *It is derived on every recompute…* and *The read is bounded by the newest prompt* | *nothing is written when a prompt arrives* stays true of the step and is now false of `sessions`; the bound's name, and its worst case ([§ 16.10](#1610-what-could-falsify-it-and-what-is-not-defended)) |
 | | § 4.6.1 | a prompt after an offline close continues the turn for the step's bound; a `session.end` after an offline close re-labels it `session_close`; a resumed session's first prompt opens a turn |
 | | § 6.4 | `sessions.turn_opened_at` after `turn_started_at`; the `ix_step` comment (*the calls since the newest prompt*) |
-| | § 6.5 | a guard bullet for the new group and one for `sessionEnd()`'s re-label; among the compositions that do not converge, the third row of [§ 16.4](#164-rebuild-equals-fold-and-out-of-order-arrival)'s out-of-order table, a resumed session's prompt folded before its `session.start`, and rows 14 and 15 of the walked sequences |
+| | § 6.5 | a guard bullet for the new group and one for `sessionEnd()`'s re-label; among the compositions that do not converge, the third and last rows of [§ 16.4](#164-rebuild-equals-fold-and-out-of-order-arrival)'s out-of-order table, a resumed session's prompt folded before its `session.start`, and rows 14 and 15 of the walked sequences |
 | | § 8.2.1 | the `step` row's *since the seat's newest prompt* |
-| | § 11 AT-D2-35 (title and GREEN/RED), AT-D2-11's pairs | T43–T57 |
+| | § 11 AT-D2-35 (title and GREEN/RED), AT-D2-11's pairs | T43–T58 |
 | | § 13 row 68, Appendix B | the decision row's *since the seat's newest prompt* and its stated cost (*a prompt in one terminal clears the other's running step*) narrow to a prompt that opens a turn; a build row for this change |
 | `FLOOR.md` | § 5.1 — *keeps after it finishes until the next one or the next prompt*; rule 2's *the seat's next prompt, or the end of the step's session* | both become *the next prompt that starts a turn* |
 | `EVENT-SCHEMA.md` | — | nothing: no wire field, no reporter behaviour and no version changes. § 6.3 already says every `UserPromptSubmit` emits `turn.start` |
@@ -1783,7 +1794,7 @@ The count of sandbox rows in that state (none, of 11 closed `server_offline`) wa
 have no writer outside it, were read from `Projector.php` and from
 `grep -rn "'started_at'\|'start_source'" server/app`, whose only writes are that method's.
 
-**Run in the build, 2027-01-01,** on a private MariaDB 11.8.6: T43 to T57, each seen red on the unchanged code
+**Run in the build, 2027-01-01,** on a private MariaDB 11.8.6: T43 to T58, each seen red on the unchanged code
 or on the plant its row names and then green; rows 1, 2, 3, 5, 6, 9, 11 and 13 of § 16.4's walked sequences
 are in those tests; rows 4, 7, 8, 10 and 12 were driven live and rebuilt by a scratch test and gave the table's
 answers; rows 14 and 15 were walked by reading only; the step
