@@ -37,7 +37,7 @@ WORKFLOWS = {
     "base.yml": "on:\n  pull_request:\n    branches: [dev]\njobs:\n  base-only:\n    runs-on: x\n",
     "push.yml": "on: [push]\njobs:\n  tagger:\n    runs-on: x\n",
 }
-CLAUDE = "# x\n**Merge.** Merging `main` is OPERATOR ONLY; OPENING a PR to it is ask-first.\n"
+CLAUDE = "# x\n**Merge.** Merging `main` is OPERATOR ONLY; the release PR to it is opened without asking and its link is handed to the operator.\n"
 
 
 def rules(*contexts, extra=()):

@@ -435,9 +435,9 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
    Its body carries the line `Origin: bundle` beside `Built:` and `**Coordinated in:**`, and
    `bin/pr-body-lint.py` reds a body without an `Origin:` line (the `coord:release-pr` skill
    § PR body owns the provenance lines).
-   ⛔ **Opening it is ask-first.** The policy is declared in `CLAUDE.md` § Install standing rules,
-   on its `**Merge.**` line, and is stated there only; `python3 bin/release-facts.py` cites that
-   line as it reads it.
+   **Open it without asking, and hand its link to the operator.** The policy is declared in
+   `CLAUDE.md` § Install standing rules, on its `**Merge.**` line; `python3 bin/release-facts.py`
+   cites that line as it reads it.
 8. **Wait for every CI check to complete and pass — and read WHICH of them GitHub will hold the
    merge on.** A subset of the lanes is required on `main`, and GitHub holds the merge until
    exactly that subset has passed, alongside the branch's other rules; every lane outside the
