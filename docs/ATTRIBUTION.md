@@ -107,13 +107,12 @@ very fact it exists to check.
 | `resources/floor/tiles/floor-plane/pet-bed.svg` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-29 | `7093143128df7230f6dd683473915114ba6df1f7169eea1c0e0c027e2e13f9f9` |
 | `resources/floor/tiles/floor-plane/water-cooler.svg` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-11-04 | `f4677b63a1c80497156d9e48cc5643e7b0a37f4c4994bc48b2e7446e12650ab6` |
 | `resources/floor/tiles/floor-plane/whiteboard.svg` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-11-04 | `3e695bde0dcaec0e978b622b00927e618f43b089796b399523bd28b53d4e5753` |
-| `resources/floor/models/kenney-furniture-kit/map.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-29 | `d18d70e4525a60e887ff324cfdf1c800eaf46a99bd08b4cadb41d498b05f1eab` |
+| `resources/floor/models/house/models.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2027-01-01 | `b658c478b1278d49bc6616edc22420eec486459ee3233fc49618b453b3a59996` |
+| `resources/floor/models/kenney-furniture-kit/map.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2027-01-01 | `4eacd6740b86fb04199eae5bf1a0ef90796bc41aef0cdae2bfa9419b0bad2ecb` |
 | `resources/floor/models/kenney-furniture-kit/bookcaseOpen.glb` | licensed | https://kenney.nl/assets/furniture-kit | Kenney | CC0-1.0 | 2026-11-11 | `750702218d68c062b15dfef6ab06a4014d1cfa8bd05f02e57c53b7e13bec157c` |
 | `resources/floor/models/kenney-furniture-kit/books.glb` | licensed | https://kenney.nl/assets/furniture-kit | Kenney | CC0-1.0 | 2026-11-11 | `b8dc56e5d29f6fc1f4727fccb1b9642627fee9942c48060a00034e98df02701c` |
-| `resources/floor/models/kenney-furniture-kit/chairDesk.glb` | licensed | https://kenney.nl/assets/furniture-kit | Kenney | CC0-1.0 | 2026-11-11 | `46406619186034cbe92b19b79a5f1a8e3f442a17a70a7524ef2c0ad0f35095c6` |
 | `resources/floor/models/kenney-furniture-kit/coatRackStanding.glb` | licensed | https://kenney.nl/assets/furniture-kit | Kenney | CC0-1.0 | 2026-11-11 | `d8231c22dab63ceb9fc8678f6c8ceafc62afa8726b51a73b4ce349043d3cdc91` |
 | `resources/floor/models/kenney-furniture-kit/computerScreen.glb` | licensed | https://kenney.nl/assets/furniture-kit | Kenney | CC0-1.0 | 2026-11-11 | `5942cbad29a2d2b956619569926e81d50a4174403d592fece6556e57632dc643` |
-| `resources/floor/models/kenney-furniture-kit/desk.glb` | licensed | https://kenney.nl/assets/furniture-kit | Kenney | CC0-1.0 | 2026-11-11 | `0164fe828f028b321730fb8c74502e353583f751be74da1682d42fff7d3c5a42` |
 | `resources/floor/models/kenney-furniture-kit/lampRoundFloor.glb` | licensed | https://kenney.nl/assets/furniture-kit | Kenney | CC0-1.0 | 2026-11-11 | `50fe1b5b588edf15bfa9cc880f71a02a4fda6036350b24733d0ef4de5cc5e908` |
 | `resources/floor/models/kenney-furniture-kit/lampRoundTable.glb` | licensed | https://kenney.nl/assets/furniture-kit | Kenney | CC0-1.0 | 2026-11-11 | `75bb644caaa3da003b4fcad7a931722dd61cd2858aab70cf660021d5061fa1b2` |
 | `resources/floor/models/kenney-furniture-kit/loungeChair.glb` | licensed | https://kenney.nl/assets/furniture-kit | Kenney | CC0-1.0 | 2026-11-11 | `ddfe6bc4b3451bca61666d7b614552d6ed2a03d82fc76244b72ae3155874dc6c` |
@@ -177,7 +176,7 @@ owns the clauses and the admitted file types, and this file does not restate the
 
 ## The floor — first-party since card#11046's row 22
 
-**Every `resources/floor/` row is `first-party` / `MIT` except the 3-D floor's furniture models**, which are
+**Every `resources/floor/` row is `first-party` / `MIT` except the 3-D floor's `.glb` furniture models**, which are
 Kenney's CC0 kit, below. The bridge tileset that stood here from
 **2026-09-12** — Kenney's CC0 **Furniture Kit**, chosen by the operator *explicitly as a bridge to
 first-party vector art* — left the tree with its rows and its `LINEAGE.md` at
@@ -209,7 +208,9 @@ its own.
 `resources/floor/models/kenney-furniture-kit/` holds `.glb` files from Kenney's **Furniture Kit**
 (<https://kenney.nl/assets/furniture-kit>), the operator's answer Q1 A of 2026-11-11
 ([`FLOOR.md` § 14](design/FLOOR.md#14-open-questions-for-the-review-loop) item 49): the 3-D floor's furniture from
-the kit, recoloured per theme, and a first-party piece for each kind it lacks. Each file is a `licensed` /
+the kit, recoloured per theme, and a first-party piece for each kind it lacks. The desk and its chair are first-party
+too, built in code (`resources/floor/models/house/models.js`) by the operator's choice of 2026-12-23 on card#15491. Each
+`.glb` file is a `licensed` /
 `CC0-1.0` row above. CC0 is a public-domain dedication and obliges no notice; Kenney asks for credit and does not
 require it, and this paragraph gives it.
 

@@ -42,6 +42,7 @@ import { browser, findChrome } from './headless-chromium.mjs';
 import { BURST_MS, BURST_SAMPLER, burstDefects } from './burst-read.mjs';
 import { fixtureRun } from './fixture-run.mjs';
 import { StaleAnchor, serve } from './served-pages.mjs';
+import { primitivesIn } from '../floor-models/glb.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
@@ -105,8 +106,9 @@ const TICK_SLACK = 0;
 const TICKS = `(() => { if (window.__floor3dTicks === undefined) { window.__floor3dTicks = 0; const t = () => { window.__floor3dTicks++; requestAnimationFrame(t); }; requestAnimationFrame(t); } return window.__floor3dTicks; })()`;
 const FRAMES_TICKS = `({ frames: document.getElementById('floor3d-canvas').inspect().frames, ticks: window.__floor3dTicks })`;
 
-/** § 6's budgets — the plan's figures, each a claim this leg checks (plan § 6's table). */
-const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls: 2, fixed: 22, transient: 20 };
+/** § 6's budgets — the plan's figures, each a claim this leg checks (plan § 6's table); `furniture` the triangles the
+ *  furniture term stops at, which keeps the rest of the total for what stands beside it (plan-15491 § 6). */
+const BUDGET = { calls: 260, triangles: 150000, furniture: 37000, textureMB: 128, glbMB: 2, walls: 2, fixed: 22, transient: 20 };
 
 /**
  * § 6's fixed term derived from the room's own members (plan § 6: *each counted from the world's own members*): a plane
@@ -278,13 +280,8 @@ const tabFromName = async (p, from, motion) => {
   return { focused, defects };
 };
 
-/** Primitives a kit file carries, read off its own JSON chunk — `k` of § 6's furniture term is the most of them. */
-const primitives = (file) => {
-  const b = readFileSync(join(KIT, file));
-  const j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString('utf8'));
-  return j.meshes.reduce((n, m) => n + m.primitives.length, 0);
-};
-const K = Math.max(...Object.values(KITMAP.FILES).map(primitives));
+/** `k` of § 6's furniture term: the most primitives a kit file is drawn in, or materials a built model carries. */
+const K = Math.max(...Object.values(KITMAP.FILES).map((file) => primitivesIn(join(KIT, file))), ...KITMAP.BUILT.map((kind) => new Set(KITMAP.MODELS[kind].parts.map((p) => p.material)).size));
 /** § 6's furniture term: each of the 22 kinds and parts at most `k` calls, and a dressed kind's dressing one more. */
 const DRESSINGS = KITMAP.DRESSED.length;
 const FURNITURE = 22 * K + DRESSINGS;
@@ -1862,7 +1859,8 @@ const ROWS = {
       ['every part\'s facets ×4 (a lathe of 96 segments)', { plant: [P('js/floor3d/part-geometry.js', 'seat: Object.freeze({ lathe: 24, sphere: [16, 10], bead: [8, 6], tube: [2, 6], cone: 8, cylinder: 20, torus: [8, 24], curve: 4, bevel: 2 }),', 'seat: Object.freeze({ lathe: 96, sphere: [64, 40], bead: [32, 24], tube: [8, 24], cone: 32, cylinder: 80, torus: [32, 96], curve: 16, bevel: 8 }),'), P('js/floor3d/part-geometry.js', 'chibi: Object.freeze({ lathe: 12, sphere: [10, 7], bead: [6, 4], tube: [1, 4], cone: 6, cylinder: 10, torus: [5, 12], curve: 2, bevel: 1 }),', 'chibi: Object.freeze({ lathe: 48, sphere: [40, 28], bead: [24, 16], tube: [4, 16], cone: 24, cylinder: 40, torus: [20, 48], curve: 8, bevel: 4 }),')] }],
       ['a second cab room in the doorway', { plant: [P(DOORS, '        cab.geometry = cabGeometry(world.band.cab, world.band, cabRead);', "        cab.geometry = cabGeometry(world.band.cab, world.band, cabRead);\n        doorway.add(onTerm(new Mesh(cab.geometry, cab.material), 'fixed'));")] }],
       ['every face at the 512 px bucket', { plant: [P('js/floor3d/creature-paint.js', 'export const FACE_TEXTURE = 256;', 'export const FACE_TEXTURE = 512;')] }],
-      ['a 3 MB file added to the kind map', { plant: [P('art:floor/models/kenney-furniture-kit/map.js', "    desk: 'desk.glb',", "    desk: 'bulky.glb',")], files: { '/art/floor/models/kenney-furniture-kit/bulky.glb': Buffer.alloc(3 * 1048576) } }],
+      ['a 3 MB file added to the kind map', { plant: [P('art:floor/models/kenney-furniture-kit/map.js', "    monitorFrame: 'computerScreen.glb',", "    monitorFrame: 'bulky.glb',")], files: { '/art/floor/models/kenney-furniture-kit/bulky.glb': Buffer.alloc(3 * 1048576) } }],
+      ['the built desk\'s and chair\'s corners at 20 chords (over the furniture\'s own stop, under the total)', { plant: [P('art:floor/models/house/models.js', 'const CHORDS = 4;', 'const CHORDS = 20;')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c, { kit: false });
@@ -1884,7 +1882,7 @@ const ROWS = {
         const members = { ...i.room.members, rugs: i.rugs.draws };
         if (S < desks || I < 8 * desks) d.push(`CONTROL: the cap floor drew ${S} seats and ${I} interns — not ${desks} desks each at the cap`);
         if (t.characters.calls > S + 2 * I) d.push(`characters ${t.characters.calls} calls > S + 2I = ${S + 2 * I}`);
-        if (t.furniture.calls > FURNITURE) d.push(`furniture ${t.furniture.calls} calls > 22 k + ${DRESSINGS} = ${FURNITURE} (k = ${K}, the most primitives a kit file carries; a dressing each dressed kind)`);
+        if (t.furniture.calls > FURNITURE) d.push(`furniture ${t.furniture.calls} calls > 22 k + ${DRESSINGS} = ${FURNITURE} (k = ${K}, the most primitives a kit file or materials a built model carries; a dressing each dressed kind)`);
         if (t.walls.calls > BUDGET.walls) d.push(`walls ${t.walls.calls} calls > ${BUDGET.walls}`);
         if (t.fixed.calls > BUDGET.fixed) d.push(`fixed ${t.fixed.calls} calls > ${BUDGET.fixed}`);
         if (t.fixed.calls > fixedOf(members)) d.push(`fixed ${t.fixed.calls} calls > the ${fixedOf(members)} its members count (${JSON.stringify(members)})`);
@@ -1892,12 +1890,13 @@ const ROWS = {
         if (t.transient.calls > transientOf(i.transient, i.room.fading)) d.push(`transient ${t.transient.calls} calls > the ${transientOf(i.transient, i.room.fading)} drawn`);
         if (total > BUDGET.calls) d.push(`${total} draw calls > ${BUDGET.calls}`);
         if (i.triangles > BUDGET.triangles) d.push(`${i.triangles} triangles > ${BUDGET.triangles}`);
+        if (t.furniture.triangles > BUDGET.furniture) d.push(`furniture ${t.furniture.triangles} triangles > its stop figure ${BUDGET.furniture}`);
         if (mb > BUDGET.textureMB) d.push(`${mb.toFixed(1)} MB of textures > ${BUDGET.textureMB} MB`);
         if (glbMB > BUDGET.glbMB) d.push(`${glbMB.toFixed(2)} MB of .glb > ${BUDGET.glbMB} MB`);
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         if (argOf('--out') !== null && !(c.plant ?? []).length) writeFileSync(join(argOf('--out'), 'floor3d-cap.png'), await p.shot());
         const perDesk = (x) => (x / desks).toFixed(1);
-        return { defects: d, facts: { desks, S, I, k: K, furnitureBound: FURNITURE, members, fixedOf: fixedOf(members), terms: t, calls: total, triangles: i.triangles, perDesk: { calls: perDesk(total), triangles: perDesk(i.triangles) }, textureMB: mb.toFixed(1), textures: i.textures.length, glbMB: glbMB.toFixed(3), glb: glb.length, memory: i.memory } };
+        return { defects: d, facts: { desks, S, I, k: K, furnitureBound: FURNITURE, members, fixedOf: fixedOf(members), placements: i.placements, terms: t, calls: total, triangles: i.triangles, perDesk: { calls: perDesk(total), triangles: perDesk(i.triangles) }, textureMB: mb.toFixed(1), textures: i.textures.length, glbMB: glbMB.toFixed(3), glb: glb.length, memory: i.memory } };
       } finally { p.close(); }
     },
   },
