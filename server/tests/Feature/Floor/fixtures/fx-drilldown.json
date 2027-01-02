@@ -7991,7 +7991,7 @@
                 "predicates": [],
                 "open_calls": [
                   {
-                    "call_id": "01K3TD0000000000000000000",
+                    "call_id": "2SJ650Q0KMCRB0000000000000",
                     "tool_name": "Agent",
                     "descriptor": null,
                     "agent_scope": "main",
@@ -8003,7 +8003,7 @@
                     "opened_at": "2026-08-23T14:23:15.400Z"
                   },
                   {
-                    "call_id": "01K3TD0100000000000000000",
+                    "call_id": "MCBER9GSAVH650000000000000",
                     "tool_name": "Agent",
                     "descriptor": null,
                     "agent_scope": "main",
@@ -8015,7 +8015,7 @@
                     "opened_at": "2026-08-23T14:23:16.400Z"
                   },
                   {
-                    "call_id": "01K3TD0200000000000000000",
+                    "call_id": "6Z4PBH9H12NNE0000000000000",
                     "tool_name": "Agent",
                     "descriptor": null,
                     "agent_scope": "main",
@@ -8027,7 +8027,7 @@
                     "opened_at": "2026-08-23T14:23:17.400Z"
                   },
                   {
-                    "call_id": "01K3TD0300000000000000000",
+                    "call_id": "RJXYYS29R9S370000000000000",
                     "tool_name": "Agent",
                     "descriptor": null,
                     "agent_scope": "main",
@@ -8039,7 +8039,7 @@
                     "opened_at": "2026-08-23T14:23:18.400Z"
                   },
                   {
-                    "call_id": "01K3TD0400000000000000000",
+                    "call_id": "A5P6J2V1EGXH10000000000000",
                     "tool_name": "Agent",
                     "descriptor": null,
                     "agent_scope": "main",
@@ -8051,7 +8051,7 @@
                     "opened_at": "2026-08-23T14:23:19.400Z"
                   },
                   {
-                    "call_id": "01K3TD0500000000000000000",
+                    "call_id": "WREE5AKS5R2ZA0000000000000",
                     "tool_name": "Agent",
                     "descriptor": null,
                     "agent_scope": "main",
@@ -8063,7 +8063,7 @@
                     "opened_at": "2026-08-23T14:23:20.400Z"
                   },
                   {
-                    "call_id": "01K3TD0600000000000000000",
+                    "call_id": "EB7PRKCHWZ6D40000000000000",
                     "tool_name": "Agent",
                     "descriptor": null,
                     "agent_scope": "main",
@@ -8075,7 +8075,7 @@
                     "opened_at": "2026-08-23T14:23:21.400Z"
                   },
                   {
-                    "call_id": "01K3TD0700000000000000000",
+                    "call_id": "0Y0YBV59K6AVD0000000000000",
                     "tool_name": "Agent",
                     "descriptor": null,
                     "agent_scope": "main",

@@ -4,15 +4,14 @@
  */
 
 import { keepKeyboard, sayIn } from '../wire/page-element.js';
-import { readoutWords } from './stats-model.js';
+import { LOADING, readoutWords } from './stats-model.js';
 import { NARROW } from './stats-sheet.js';
-import { chartPainter, paintTable } from './stats-view.js';
+import { chartPainter, paintTable, pressButton } from './stats-view.js';
 
 /** The chart's height in CSS pixels, and in a window under 700 px. */
 const HEIGHT = 280;
 const NARROW_HEIGHT = 220;
 
-const LOADING = 'Fetching the ledgers…';
 const UNREAD = 'Not fetched yet.';
 const EMPTY = 'Nothing counted yet. Counting starts when this server\'s stats job first runs.';
 
@@ -113,13 +112,7 @@ export function chartCard(doc, window, el, card) {
     const standing = () => [el('trouble'), el('sign')].find((node) => !node.hidden) ?? svg;
 
     function offer(offers) {
-        el('offers').replaceChildren(...offers.map(([name, press]) => {
-            const button = Object.assign(doc.createElement('button'), { type: 'button', textContent: name });
-
-            button.addEventListener('click', press);
-
-            return button;
-        }));
+        el('offers').replaceChildren(...offers.map(([name, press]) => pressButton(doc, name, press)));
         el('offers').hidden = offers.length === 0;
     }
 

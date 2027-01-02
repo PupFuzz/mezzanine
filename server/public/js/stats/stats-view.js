@@ -1,7 +1,7 @@
 /**
  * THE STATS PAGE's DRAWING — `docs/design/plan-16028-stats.md` §§ 10.6–10.8: one chart as shapes, decided from its model,
- * and the elements it, its table and its legend are put into. The colours are the sheet's (`.stats-chart`): a shape here
- * carries a class and never a colour.
+ * and the elements it, its table and the lists of agents are put into. The colours are the sheet's (`.stats-chart`): a shape
+ * here carries a class and never a colour.
  *
  * ⛔ WHERE NOTHING WAS COLLECTED THERE IS A DUST SHEET AND NO MARK (§ 5.4): a line stops at its edge and starts again
  * after it.
@@ -101,15 +101,16 @@ function fillShapes({ strokes }, foot) {
     });
 }
 
-/** The narrowest band, in CSS pixels, that shows its agents as a bar of its own. */
-const BAR = 8;
+/** The narrowest band, in CSS pixels, whose bar stands apart from its neighbours, and the room it leaves on each side. */
+export const BAR = 8;
+export const barGap = (band) => Math.min(3, band * 0.12);
 
 /**
  * The agents that worked: a bar for each bucket, or, where the bands are too narrow to stand apart, one stepped outline
  * over each run of neighbours.
  */
 function workedShapes(buckets, scale, foot) {
-    const gap = Math.min(3, scale.band * 0.12);
+    const gap = barGap(scale.band);
     const bars = scale.band >= BAR;
     const shapes = [];
     let steps = null;
@@ -139,7 +140,7 @@ function workedShapes(buckets, scale, foot) {
 }
 
 /**
- * A dust sheet over what was not collected, or a bare one over what is still being fetched, with as many of its words as
+ * A dust sheet over what was not collected, or a bare one over what the page does not hold, with as many of its words as
  * fit it, if it has any. `dust` is its drawing's own hatching.
  */
 export function sheetShapes({ why, from, to, words, short }, scale, area, dust = 'stats-dust') {
@@ -213,8 +214,8 @@ function cutShapes(marks, { left, width }, height) {
  * The main chart as shapes, back to front: the rules, the agents that worked as pale bars, the dust sheets, and the two
  * lines — agents working solid over a soft fill, helpers dotted, so that neither is told by its colour alone.
  *
- * @param {object} chart `stats-model.js`'s `mainChart()`; one being moved also says how many buckets it shows (`shown`), how
- *        far into its own the first of them is (`lead`), and that one's number
+ * @param {object} chart `stats-model.js`'s `mainChart()`; the timeline's also says how many buckets it shows (`shown`), how far
+ *        into its own the first of them is (`lead`), and the number of its own first
  * @param {{width: number, height: number}} size the drawing's, in CSS pixels
  * @returns {Array<object>} `wire/svg-shape.js`'s shapes
  */
@@ -237,6 +238,9 @@ export function chartShapes(chart, size) {
 /** A band of a scale as the box a ring goes round, from `top` down. */
 export const bandBox = (scale, top, height) => (i) => ({ x: f(scale.left(i)), y: top, width: f(scale.band), height });
 
+/** A bar's box in a chart whose plot is `area`: the plot's height and a little over it. */
+export const barBox = (scale, { top, height }) => bandBox(scale, top - 4, height + 4);
+
 /**
  * The painter of the main chart's `<svg>`. `paint(chart, size)` draws a chart; `mark(i)` rings a bucket, or none for `null`;
  * `at(x)` is the bucket at a distance across the drawing, `share(x)` how much of the plot's width that is, and `middle(i)`
@@ -251,9 +255,9 @@ export function chartPainter(svg) {
             held = layout(chart, size);
             canvas.draw({ ...size, name: chart.name, shapes: chartShapes(chart, size) });
         },
-        mark: (i) => canvas.mark(i === null ? null : bandBox(held.scale, held.area.top - 4, held.area.height + 4)(i)),
+        mark: (i) => canvas.mark(i === null ? null : barBox(held.scale, held.area)(i)),
         follow: canvas.follow,
-        at: (x) => held?.scale.at(x) ?? null,
+        at: (x) => held.scale.at(x),
         share: (x) => held.scale.share(x),
         middle: (i) => held.scale.middle(i),
     };
@@ -280,6 +284,18 @@ export function paintTable(body, chart) {
     paintRows(body, tableRows(chart).map(({ when, figures, note }) => [when, ...(figures ?? ['—', '—', '—']), note]));
 }
 
+/** A button that says `name`, and what a press on it does. */
+export function pressButton(doc, name, press) {
+    const button = Object.assign(doc.createElement('button'), { type: 'button', textContent: name });
+
+    button.addEventListener('click', press);
+
+    return button;
+}
+
+/** An agent's `<img>` before it has a picture. Its name stands beside it, so it has no words of its own. */
+export const blankFace = (doc) => Object.assign(doc.createElement('img'), { className: 'stats-face', alt: '' });
+
 /** An agent's picture into its `<img>`. One with no picture keeps the face's place, so the names stay in line. */
 export function wearFace(face, picture) {
     face.classList.toggle('blank', picture === null);
@@ -290,8 +306,27 @@ export function wearFace(face, picture) {
 }
 
 /**
- * The filter's list of agents, each a tick box with its face and its name, kept from one paint to the next so that the
- * keyboard stays on the one it is on.
+ * A list whose items are kept by their row's `key` from one paint to the next, so that the keyboard stays on the one it is on.
+ *
+ * @param {Element} list
+ * @param {function(string): {item: Element}} made an item for a key, and the parts of it that are written
+ * @param {function(object, object): void} write a row into its item's parts
+ * @returns {function(Array<object>): void} takes the rows, in the order they stand
+ */
+export function keptList(list, made, write) {
+    const held = new Map();
+
+    return (rows) => arrange(list, rows.map((row) => {
+        const parts = held.get(row.key) ?? held.set(row.key, made(row.key)).get(row.key);
+
+        write(parts, row);
+
+        return parts.item;
+    }));
+}
+
+/**
+ * The filter's list of agents, each a tick box with its face and its name.
  *
  * @param {Element} list
  * @param {function(string, boolean): void} choose told the agent ticked or unticked
@@ -299,32 +334,24 @@ export function wearFace(face, picture) {
  */
 export function agentList(list, choose) {
     const doc = list.ownerDocument;
-    const held = new Map();
 
     function made(key) {
-        const [item, label, tick, face, name] = ['li', 'label', 'input', 'img', 'span'].map((el) => doc.createElement(el));
+        const [item, label, tick, name] = ['li', 'label', 'input', 'span'].map((el) => doc.createElement(el));
+        const face = blankFace(doc);
 
         tick.type = 'checkbox';
         tick.addEventListener('change', () => choose(key, tick.checked));
-        face.className = 'stats-face';
-        face.alt = '';
         label.append(tick, face, name);
         item.append(label);
 
         return { item, tick, face, name };
     }
 
-    return (rows, pictureOf) => {
-        const items = rows.map((row) => {
-            const { item, tick, face, name } = held.get(row.key) ?? held.set(row.key, made(row.key)).get(row.key);
+    const paint = keptList(list, made, ({ tick, face, name }, { row, picture }) => {
+        tick.checked = row.chosen;
+        sayIn(name, row.name);
+        wearFace(face, picture);
+    });
 
-            tick.checked = row.chosen;
-            sayIn(name, row.name);
-            wearFace(face, pictureOf(row));
-
-            return item;
-        });
-
-        arrange(list, items);
-    };
+    return (rows, pictureOf) => paint(rows.map((row) => ({ key: row.key, row, picture: pictureOf(row) })));
 }

@@ -3,9 +3,9 @@
  * it, and what is asked of the server so that a screen each side is ready. The arithmetic is `stats-scale.js`'s and the
  * hold `stats-held.js`'s; the page draws what this hands it.
  *
- * ⛔ A MOVE DRAWS AT ONCE AND SETTLES ONCE. While a finger, a wheel or a key moves the window only the chart follows; when it
- * has been still for `STILL_MS`, or the press ends, the window comes to rest on whole buckets and is a view: the address,
- * the controls and the table are written then, so one gesture is one entry in the browser's history.
+ * ⛔ A MOVE DRAWS AT ONCE AND SETTLES ONCE. While a finger, a wheel or a key moves the window the main chart, the strip and the
+ * controls follow; when it has been still for `STILL_MS`, or the press ends, the window comes to rest on whole buckets and is a
+ * view: the address, the table and the other charts are written then, so one gesture is one entry in the browser's history.
  */
 
 import { WAITING, answerOf, endOf, heldOf, joined, numberAt, timeAt, trimmed } from './stats-held.js';
@@ -15,7 +15,7 @@ import { mostShown, panned, presentEnd, rested, stepOffered, zoomed } from './st
 /** How long the window stands still, in ms, before a wheel or a key press that moved it has ended. */
 const STILL_MS = 300;
 
-/** How much of a screen must be ready on a side before more is fetched there: at rest all of it, and half during a move. */
+/** How much of a screen is kept ready on each side: with less than this left there, more is fetched. */
 const READY = { resting: 1, moving: 0.5 };
 
 const FETCHING = 'fetching…';

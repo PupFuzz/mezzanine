@@ -149,7 +149,7 @@ trait DrivesTheDrillDownClient
             'open_calls' => 1,
             'open_turn' => true,
             'subagents' => [[
-                'call_id' => '01K3TA6G7H8J9K0M1N2P3Q4R5T',
+                'call_id' => '01K3TA6G7H8J9K0M1N2P3Q4R00',
                 'title' => 'draft the D1 event schema',
                 'subagent_type' => 'coder',
                 'started_at' => '2026-08-23T14:23:31.004Z',

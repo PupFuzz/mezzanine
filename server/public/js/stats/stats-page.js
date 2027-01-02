@@ -20,14 +20,14 @@ import { wireMs } from '../wire/duration.js';
 import { keepKeyboard, pageElement, pictureIn, sayIn } from '../wire/page-element.js';
 import { chartCard } from './stats-card.js';
 import { bucketRequest, drillCard } from './stats-drill.js';
-import { chosenAfter, collectionLine, filterRows, filterWords, rangeWords, requestsOf, seriesUrl } from './stats-model.js';
+import { SIGNED_OUT, chosenAfter, collectionLine, filterRows, filterWords, rangeWords, requestsOf, seriesUrl } from './stats-model.js';
 import { chartMoves } from './stats-moves.js';
 import { otherCharts } from './stats-panels.js';
 import { RANGES, STEPS, coarserStep, finerView, movedView, presentEnd, rangeOf, rangeView, searchOf, stepOf, stepView, viewFrom, viewOf } from './stats-scale.js';
 import { smallWindow } from './stats-sheet.js';
 import { overviewStrip, wholeView } from './stats-strip.js';
 import { timeline } from './stats-timeline.js';
-import { agentList } from './stats-view.js';
+import { agentList, pressButton } from './stats-view.js';
 
 /** Who holds the sign while there is no chart: the records room's own keeper, no agent of the fleet. */
 const KEEPER = { id: 'records-room', species: 'owl' };
@@ -84,7 +84,7 @@ function troubleOf(answer, view, go, again, window) {
     }
 
     if (answer.signedOut) {
-        return { text: 'You have been signed out.', offers: [['sign in again', () => window.location.reload()]] };
+        return { text: SIGNED_OUT, offers: [['sign in again', () => window.location.reload()]] };
     }
 
     if (answer.refused === undefined) {
@@ -103,13 +103,7 @@ function troubleOf(answer, view, go, again, window) {
 
 /** A row of buttons, one for each choice: `use(key)` says which is in use, `offer(key)` which is worth a press now, or none, and `button(key)` is one's own. */
 function choices(doc, box, options, press) {
-    const buttons = options.map(({ key, name }) => {
-        const button = Object.assign(doc.createElement('button'), { type: 'button', textContent: name });
-
-        button.addEventListener('click', () => press(key));
-
-        return [key, button];
-    });
+    const buttons = options.map(({ key, name }) => [key, pressButton(doc, name, () => press(key))]);
 
     box.append(...buttons.map(([, button]) => button));
 
