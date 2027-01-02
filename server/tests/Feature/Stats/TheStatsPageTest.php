@@ -30,7 +30,7 @@ class TheStatsPageTest extends FeedTestCase
     private const KEYED = ['stats-chart', 'Turns and tool calls', 'Helpers by type'];
 
     /** A page that leaves the keyboard on what it has hidden. */
-    private const UNKEPT = ['../wire/page-element.js', "if (!on.isConnected || on.closest('[hidden]') !== null) {", 'if (false) {'];
+    private const UNKEPT = ['../wire/page-element.js', "if (!on.isConnected || on.disabled || on.closest('[hidden]') !== null) {", 'if (false) {'];
 
     protected function moduleDir(): string
     {
@@ -823,6 +823,45 @@ class TheStatsPageTest extends FeedTestCase
             $this->assertSame(["{$on} {$name}", "{$on} {$name}"], $run([$day]), 'a chart drawn again leaves the keyboard on its table');
             $this->assertNull($run([$none], $this->mutatedModules(self::UNKEPT))[1], "CONTROL: a keyboard lost with the {$part} went unseen");
         }
+    }
+
+    public function test_a_press_on_later_that_reaches_the_present_leaves_the_keyboard_on_the_step_in_use(): void
+    {
+        $day = '?step=1h&from=2026-08-25T12:00:00.000Z&to=2026-08-26T12:00:00.000Z';
+        $run = fn (array $steps, ?string $modules = null): array => array_slice($this->readings($steps, $this->everyHour(), $modules), 1);
+        $focus = fn (array $steps, ?string $modules = null): array => array_column($run($steps, $modules), 'focus');
+        $twice = [['press' => ['stats-earlier', null]], ['press' => ['stats-earlier', null]], ['press' => ['stats-later', null]], ['press' => ['stats-later', null]]];
+        $back = [['press' => ['stats-earlier', null]], ['focus' => 'stats-later'], ['back' => $day]];
+
+        $this->assertSame(['stats-earlier', 'stats-earlier', 'stats-later', 'button 1 hour'], $focus($twice));
+        $this->assertSame(['stats-earlier', 'stats-later', 'button 1 hour'], $focus($back));
+        $this->assertSame(['stats-earlier', 'stats-earlier'], $focus([['press' => ['stats-earlier', null]], ['back' => $day]]), 'a keyboard that is elsewhere stays there');
+
+        // A key held down, or pressed once too often, goes on to that button.
+        [$there, $again] = array_slice($run([...$twice, ['press' => ['stats-steps', '1 hour']]]), -2);
+        $this->assertSame([$there['range'], [], false], [$again['range'], $again['addresses'], $again['later']]);
+
+        $usable = $this->mutatedModules(['../wire/page-element.js', ' || on.disabled', '']);
+        $this->assertNull($focus($twice, $usable)[3], 'CONTROL: a keyboard lost with the button that is disabled went unseen');
+        $this->assertNull($focus($back, $usable)[2], 'CONTROL: and one lost to the Back key');
+    }
+
+    public function test_an_agent_that_leaves_the_filter_under_the_keyboard_leaves_it_on_the_filters_line(): void
+    {
+        $before = '?step=1h&from=2026-08-24T12:00:00.000Z&to=2026-08-25T12:00:00.000Z';
+        $alone = self::AGENTS;
+        $alone['body']['agents'] = [$alone['body']['agents'][0]];
+        $focus = fn (string $on, array $steps, ?string $modules = null): array => array_column(array_slice($this->readings([['focus' => $on, 'part' => 'tick'], ...$steps], $this->everyHour(), $modules), 1), 'focus');
+        $back = [['answers' => [$alone], 'back' => $before]];
+        // An agent that is chosen keeps its row in a range without it, until it is chosen no more.
+        $chosen = [['answers' => [$alone], 'back' => "{$before}&agents=quill"], ['tick' => 'quill — retired']];
+
+        $this->assertSame(['input', 'stats-filter'], $focus('quill — retired', $back));
+        $this->assertSame(['input', 'input', 'stats-filter'], $focus('quill — retired', $chosen));
+        $this->assertSame(['input', 'input'], $focus('pip', $back), 'an agent that stays keeps the keyboard');
+
+        $unkept = $this->mutatedModules(self::UNKEPT);
+        $this->assertSame([null, null], [$focus('quill — retired', $back, $unkept)[1], $focus('quill — retired', $chosen, $unkept)[2]], 'CONTROL: a keyboard lost with the agent went unseen');
     }
 
     public function test_each_table_is_a_tab_stop_with_a_name_of_its_own(): void
