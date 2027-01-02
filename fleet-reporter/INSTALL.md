@@ -457,7 +457,8 @@ or a `find` that fails, prints nothing, and the start runs. The path is the plat
 **How long an unclean death costs, derived.** The flusher touches `flusher.lock` at the start of every pass and
 before every request (`renewLock`), passes run `K.FLUSH_MS` apart, and a start treats the lock as held until it
 is `K.LOCK_STALE_MS` old. A flusher killed uncleanly leaves the lock, so no start takes over until
-`K.LOCK_STALE_MS` after its last touch; then the next cron minute, or a sooner hook, wins. A clean stop removes
+`K.LOCK_STALE_MS` after its last touch; then the next cron minute, or a sooner hook, wins. `install.js restart`
+ends that wait early: its stop removes the lock of a flusher that is no longer running. A clean stop removes
 the lock. **Measured on the first install (card#9368)**: a `SIGKILL` at 19:37:56, with the lock last touched at
 19:37:52 and no hooks wired, was followed by cron's 19:38 and 19:39 starts each logging `another flusher owns
 the lock; exiting`, and the 19:40 start, the first after the lock went stale, took over; its parents were
