@@ -28,7 +28,7 @@
 //                                  sitter's, the desk lamp and the standing lamp's shade
 //
 // THE ROWS ARE TREES. *Today* is every module, model and theme read out of the base commit by git; *new* is the same read
-// from this checkout. The *new* row is drawn when `resources/floor/models` differs from the base. The close sheet has one
+// from this checkout. The *new* row is drawn when `resources/floor/models` or `resources/floor/themes` differs from the base. The close sheet has one
 // more, *today, lines as marked here* — the base commit with this checkout's `floor3d/ink.js` — drawn when that file
 // differs. A row not drawn is left off the sheets and the tool prints a line saying so.
 //
