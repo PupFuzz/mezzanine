@@ -1,14 +1,15 @@
 /**
  * THE 3-D FLOOR's FURNITURE — every standing piece and every desk's furniture set the floor world places
  * (`floor/floor-world.js`'s `pieces` and each desk's `slab` and `parts`), drawn from Kenney's Furniture Kit where the kind
- * map gives a file and from the theme's `piece3d()` part lists where it lists the kind as first-party, and a kit piece the
- * map lists as `DRESSED` carrying the theme's `dressing3d()` part list on its top (the snack tables' coffee maker, donuts
- * and cups). Where each placement stands is `floor3d/furniture-placements.js`'s.
+ * map gives a file, from the house's own models where it lists the kind as `BUILT` (the desk and its chair), and from the
+ * theme's `piece3d()` part lists where it lists the kind as `PIECE3D`, and a kit piece the map lists as `DRESSED` carrying
+ * the theme's `dressing3d()` part list on its top (the snack tables' coffee maker, donuts and cups). Where each placement stands is `floor3d/furniture-placements.js`'s.
  * `docs/design/plan-13033-stage2-3d-floor.md` § 3.4 and § 6 (card#13033 stage 2 slice 4).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ONE INSTANCED MESH PER (PRIMITIVE, MATERIAL) PAIR — § 6's furniture term: a kit file is loaded once and each of its
- * primitives is one `InstancedMesh` holding every placement of its kind on the floor; a first-party piece, and a
+ * primitives is one `InstancedMesh` holding every placement of its kind on the floor; a built model is made once from its
+ * part list, one primitive a material, and stood by the same code (`builtModel()`); a theme's piece, and a
  * dressing, is one merged geometry of its parts per kind and drawn size, instanced the same way; the side table's couch
  * is its file lengthened once per couch length, instanced the same way (`shapesOf()`). So the floor's furniture costs a draw call per primitive
  * of each kind it places — the couch's per length it stands, a dressed kind's one more for its dressing — whatever the
@@ -16,12 +17,13 @@
  *
  * ⛔ THE KIT IS RECOLOURED BY REPLACING ITS MATERIALS, NEVER BY TINTING THEM. Its files declare `KHR_materials_unlit`,
  * so `GLTFLoader` builds a `MeshBasicMaterial` for each — unshaded. Every primitive is drawn in a toon material
- * (`toon.js`) of the colour the kind map's `PAINT` gives its material in the floor's theme, the creatures' material, so the
- * two sources shade alike under the room's lights; the loaded materials and textures are disposed of at once.
+ * (`toon.js`) of the colour the kind map's `PAINT` gives its material in the floor's theme — a built model's too — the
+ * creatures' material, so the sources shade alike under the room's lights; the loaded materials and textures are
+ * disposed of at once.
  *
- * ⛔ EVERY PIECE IS DRAWN WITH ITS EDGES (`ink.js`): each geometry — a kit primitive as loaded, a first-party merge, the
- * placeholder's slab — carries its creases (`marked()`), and every material draws them (`inked()`) in the floor theme's
- * line and highlight, in the same draw call as the faces.
+ * ⛔ EVERY PIECE IS DRAWN WITH ITS EDGES (`ink.js`): each geometry — a kit primitive as loaded, a couch as lengthened, a
+ * built model's primitive, a first-party merge, the placeholder's slab — carries its creases (`marked()`), and every
+ * material draws them (`inked()`) in the floor theme's line and highlight, in the same draw call as the faces.
  *
  * ⛔ EACH PIECE STANDS WHERE THE WORLD PUTS IT AND AS BIG AS ITS 2-D PICTURE: a kit model is fitted to the drawn width
  * across and the drawn height up (its depth follows its width, so it keeps its plan), its foot on the floor, its front
@@ -96,9 +98,12 @@ export const KIT = '/art/floor/models/kenney-furniture-kit/';
 export const KIT_MAP = '/art/floor/models/kenney-furniture-kit/map.js';
 
 /** The kind map of a page whose own did not load: it draws no kind, so each one placed is reported. */
-const NO_KIT = Object.freeze({ FILES: Object.freeze({}), PIECE3D: Object.freeze([]), DRESSED: Object.freeze([]), PAINT: Object.freeze({}) });
+const NO_KIT = Object.freeze({ FILES: Object.freeze({}), BUILT: Object.freeze([]), MODELS: Object.freeze({}), PIECE3D: Object.freeze([]), DRESSED: Object.freeze([]), PAINT: Object.freeze({}) });
 
-/** The kind map module (`FILES`, `PIECE3D`, `PAINT`), loaded by the asset route as the other art modules are, or `NO_KIT`. */
+/**
+ * The kind map module (`FILES`, `BUILT` and its `MODELS`, `PIECE3D`, `DRESSED`, `PAINT`), loaded by the asset route as the
+ * other art modules are, or `NO_KIT`.
+ */
 export function loadKitMap() {
     return import(KIT_MAP).catch(() => NO_KIT);
 }
@@ -154,6 +159,23 @@ function primitivesOf(gltf) {
     }
 
     return { primitives: out, box };
+}
+
+/**
+ * A built model (the kind map's `MODELS`: `{ box, parts }`) as `primitivesOf()` answers a file: one geometry a material, its
+ * edges marked, and the box it declares. Exported for the checks that measure a model as the floor draws it.
+ */
+export function builtModel({ box: { w, h, d }, parts }) {
+    const primitives = [...new Set(parts.map((p) => p.material))].map((material) => {
+        const geometry = mergeGeometries(parts.filter((p) => p.material === material).map((p) => partGeometry(p, DETAIL.seat)), false);
+
+        // a flat colour reads no texture coordinate
+        geometry.deleteAttribute('uv');
+
+        return { geometry: marked(geometry), material };
+    });
+
+    return { primitives, box: new Box3(new Vector3(-w / 2, 0, -d / 2), new Vector3(w / 2, h, d / 2)) };
 }
 
 /**
@@ -220,7 +242,8 @@ function footprintOf(kind, box, m, p) {
 /**
  * The couch's file lengthened by `stretch` file units between its arms: every vertex right of the middle of its seat
  * moves out by that much — the whole right arm, and the seat's and the back's right ends — so the arms keep their
- * thickness at every length (every vertex stands at one arm or the other: `COUCH`, re-measured by the world probe).
+ * thickness at every length (every vertex stands at one arm or the other: `COUCH`, re-measured by the world probe). Its
+ * edges are marked again as it then stands: a continued line's marks are distances (`ink.js`), which the move changes.
  */
 function lengthened(model, stretch) {
     const middle = model.box.min.x + (COUCH.seat.left + COUCH.seat.right) / 2;
@@ -234,7 +257,7 @@ function lengthened(model, stretch) {
             }
         }
 
-        return { geometry: out, material };
+        return { geometry: marked(out), material };
     });
     const box = model.box.clone();
 
@@ -294,8 +317,8 @@ function mergedParts(parts, detail) {
  * @param {{map: object, theme: string, palette: object, rules: object, pixelRatio: number, piece3d: function|null,
  *          dressing3d: function|null, reduce: boolean, ready: function(): void,
  *          failed: function(list<string>): void, fetch?: function(string): Promise<ArrayBuffer>}}
- *        options the kind map module (`FILES`, `PIECE3D`, `DRESSED`, `PAINT`), the floor's theme, its `PALETTE` and its
- *        paint `RULES` (the edges' line and rim colours), the renderer's pixel ratio (the edges' widths), the `piece3d()`
+ *        options the kind map module (`FILES`, `BUILT`, `MODELS`, `PIECE3D`, `DRESSED`, `PAINT`), the floor's theme, its
+ *        `PALETTE` and its paint `RULES` (the edges' line and rim colours), the renderer's pixel ratio (the edges' widths), the `piece3d()`
  *        that draws the first-party kinds and the `dressing3d()` that dresses the `DRESSED` ones (each the theme's, or the
  *        house theme's), reduced motion (swimmers drawn still), what is called when a kit file has answered or
  *        failed, § 9 F14's report of the assets that could not be drawn, and how a file's bytes are fetched
@@ -307,6 +330,8 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
     const loader = new GLTFLoader();
     /** file → `{ primitives, box }` once parsed */
     const models = new Map();
+    /** a `BUILT` kind → its model, made when it is first stood */
+    const house = new Map();
     /** the files requested, each once */
     const requests = new Set();
     /** the files that could not be fetched or parsed */
@@ -378,7 +403,7 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
     /** what the last stand placed, and how many files had answered or failed — a paint that changes neither rebuilds nothing */
     let stood = null;
 
-    /** A kit kind's material `name` in the floor's theme — lit as each instance's desk is where `atDesks`. */
+    /** A kit or built kind's material `name` in the floor's theme — lit as each instance's desk is where `atDesks`. */
     const materialOf = (kind, name, atDesks) => {
         const key = `${kind}/${name}`;
 
@@ -413,15 +438,26 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
         }
     };
 
-    /** Every parsed file's geometries disposed of, and none held. */
+    /** Every parsed file's and built model's geometries disposed of, and none held. */
     const releaseModels = () => {
-        for (const model of models.values()) {
-            for (const p of model.primitives) {
-                p.geometry.dispose();
+        for (const held of [models, house]) {
+            for (const model of held.values()) {
+                for (const p of model.primitives) {
+                    p.geometry.dispose();
+                }
             }
+
+            held.clear();
+        }
+    };
+
+    /** A `BUILT` kind's model, made the first time it is asked for. */
+    const houseModel = (kind) => {
+        if (!house.has(kind)) {
+            house.set(kind, builtModel(map.MODELS[kind]));
         }
 
-        models.clear();
+        return house.get(kind);
     };
 
     /** § 9 F14: `kind`, which cannot be drawn, reported under the scene's asset for each of its `placements` in `world`. */
@@ -612,6 +648,22 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
         }
     };
 
+    /** A kind's `model` — a file's or a built one — at each of its `placements`: an instanced mesh a primitive. */
+    const standModel = (kind, model, placements) => {
+        // a kind is placed at desks or never (`placementsOf()`), so its first placement says which
+        const atDesks = placements[0].desk !== undefined;
+
+        for (const [shape, same] of shapesOf(kind, model, placements)) {
+            const matrices = same.map((q) => fitted(shape.box, q));
+
+            for (const p of shape.primitives) {
+                instanced(p.geometry, materialOf(kind, p.material, atDesks), matrices, atDesks ? same : null);
+            }
+
+            footprints.push(...same.map((q, i) => footprintOf(kind, shape.box, matrices[i], q)));
+        }
+    };
+
     const stand = (world) => {
         const placed = placementsOf(world, map.DRESSED, dressing3d, chairs);
         const signature = `${models.size}|${failures.size}|${JSON.stringify([...placed])}`;
@@ -644,19 +696,10 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
                         report(world, kind, placements);
                     }
                 } else {
-                    // a kind is placed at desks or never (`placementsOf()`), so its first placement says which
-                    const atDesks = placements[0].desk !== undefined;
-
-                    for (const [shape, same] of shapesOf(kind, model, placements)) {
-                        const matrices = same.map((q) => fitted(shape.box, q));
-
-                        for (const p of shape.primitives) {
-                            instanced(p.geometry, materialOf(kind, p.material, atDesks), matrices, atDesks ? same : null);
-                        }
-
-                        footprints.push(...same.map((q, i) => footprintOf(kind, shape.box, matrices[i], q)));
-                    }
+                    standModel(kind, model, placements);
                 }
+            } else if (map.BUILT.includes(kind)) {
+                standModel(kind, houseModel(kind), placements);
             } else if (map.PIECE3D.includes(kind) && piece3d !== null) {
                 firstParty(placements, (size) => piece3d(kind, size), DETAIL.seat, kind);
             } else if (dressings.has(kind)) {

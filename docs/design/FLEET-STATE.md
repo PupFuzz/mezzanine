@@ -907,7 +907,15 @@ a kept helper; `plan-16149-keep-showing-wait.md` § 12 lists what is not defende
 heartbeats go on and quiescence never comes: a hold there would never end. Each of its helpers leaves at its ceiling, as on a
 seat that waits for nobody, and is back at its next command once reporting is on again. `App\Fold\SignOfLife` asks this, so
 the sweeper's hold, the renewal at a wait's end and the return below have one answer. It reads the stored flag and not
-`link_state`: a replay writes the flag from the same heartbeats, and `link_state` depends on the clock.
+`link_state`: a replay writes the flag from the same heartbeats, and `link_state` depends on the clock. The flag is asked when
+a helper's ceiling is judged, so a helper that finished while reporting was off is kept if reporting is on again by then and the
+request is still open: a known limit.
+
+**While the fold is behind, the sweeper judges helpers by what the fold has read.** It lets go of a helper whose newer commands
+are unread, and keeps one whose answer and stop are unread. During the catch-up a helper can be put back and dropped again many
+times, and afterwards a waiting helper can stay missing, or a dead one stay, until something else ends it. These are known limits;
+[`plan-16149-keep-showing-wait.md` § 17](plan-16149-keep-showing-wait.md#17-what-the-floor-shows-for-helpers-while-the-server-is-behind-and-after-it-catches-up)
+lists each case, how long it lasts and what decides it.
 
 **Offline quiescence** (transition `cause: offline_quiesce`). When a seat crosses the `offline`
 threshold, the sweeper closes its open facts:
@@ -3017,7 +3025,11 @@ with nothing from the seat behind them: `server_orphan`, at the ceiling, and `se
 the ceiling a renewal would, and writes one `helper_returns` row ([§ 6.4](#64-ddl)). `left_at` is when the floor dropped
 the helper: the ceiling for the first close, the close's own instant for the second, whose ceiling is still to come.
 `returned_at` is the fold's clock, not the event's `received_at`: a command that waited for a stalled fold puts the helper
-back when it is folded. The row is the same row, so the helper keeps its `call_id`, its `opened_*`, its title and its
+back when it is folded. The ceiling still counts from the command's receipt, so a command folded more than 60 minutes after it
+puts the helper back with a ceiling already past: the next sweep closes the call again, unless a waiting seat keeps it, and each
+such command can write a row of its own
+([`plan-16149-keep-showing-wait.md` § 17](plan-16149-keep-showing-wait.md#17-what-the-floor-shows-for-helpers-while-the-server-is-behind-and-after-it-catches-up)).
+The row is the same row, so the helper keeps its `call_id`, its `opened_*`, its title and its
 species. The reopen moves `subagents`, so it does send a delta. **A call the seat closed is never reopened**: its stop, its
 reap, and a session end the seat reported leave a helper no later command should bring back, and a command folded after
 the stop is ordinary, two hooks writing at once. That is why `server_session_close` is not a guess here. The one session
@@ -3055,7 +3067,8 @@ each dispatch call that meets all of:
 
 The ceiling is that heartbeat's `received_at` plus 60 minutes, the absence is a `helper_returns` row to the fold's clock, and a
 delta is sent. A request answered while the seat was out of contact, in a batch the reporter had built with no heartbeat due, is
-resolved before the heartbeat arrives, and that helper is back at its next command.
+resolved before the heartbeat arrives, and that helper is back at its next command. On a seat that is still out of contact, a
+heartbeat folded late puts the helper back until the next sweep quiesces the seat again.
 
 **Arrival order for visiting, `(event_time, seq_epoch, seq)` for applying.** The fold *reads* in
 `events.id` order because `seq` cannot carry a cursor at all: it can have permanent holes
@@ -3424,7 +3437,8 @@ the two paths can hold different rows. Every close a command can be given, and h
 
 Where a replay does not reproduce the live row, none of it defended: **while a wait is still open**, a kept helper has the ceiling
 of its last command until the next sweep pass holds it again, and a stats run in those seconds counts it short; **a helper the
-sweeper let go during the wait** is open after a replay until the next pass, and if its session then ended and the reporter's own
+sweeper let go during the wait** is open after a replay until the next pass, which closes it again or, while the wait is open and it
+has its sign of life, keeps it, and if its session then ended and the reporter's own
 close of it was lost, its closed row has a later ceiling than the live one; **a request folded after the sweep closed a helper, and
 received before that helper's ceiling**, renews it on a replay only; **a helper whose ceiling had passed and which no sweep had
 closed when the request was folded** is held live and not renewed on a replay; **a helper let go because its seat's reporting was off** ([§ 4.6](#46-every-open-fact-has-a-ceiling)), when reporting is on again before

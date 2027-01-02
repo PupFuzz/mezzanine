@@ -15,8 +15,9 @@
  * - `furniture` — over every drawn scene, its desks given every lighting in turn and every second one the layout's
  *   fold-lag fade on its art, the shipped `floor3d/furniture.js`
  *   stands the world's furniture and every instance standing at a desk carries that desk's figures in its `deskLight`
- *   attribute, a desk's lighting and fade changed and painted again are carried too, and each desk has as many such instances as
- *   the pieces placed at it — desk, chair, monitor, lamp, couches — are drawn in: one a primitive of each one's kit file;
+ *   attribute, a desk's lighting and fade changed and painted again are carried too, one drawn as a placeholder (§ 9 F14) as well, and
+ *   each desk has as many such instances as the pieces placed at it — desk, chair, monitor, lamp, couches, or a
+ *   placeholder's slab and seat — are drawn in: one a primitive of a kit file, one a material of a built model;
  * - `shader` — a toon material treated per instance and a basic material under one desk's uniform each patch Three's own
  *   shader source: the treatment is applied after the colour-space conversion (on the pixel as shown, where the 2-D
  *   floor's opacity and `saturate()` act), from the attribute or the uniform the material was patched for, and found by
@@ -32,7 +33,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { furnitureKit, kitPrimitives, standFurniture } from './stood-furniture.mjs';
+import { drawnIn, furnitureKit, standFurniture } from './stood-furniture.mjs';
 
 const wire = process.argv[2];
 const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
@@ -101,14 +102,14 @@ if (Object.keys(printed.classes).length === 0) legs.table.push('CONTROL: no ligh
 
 // ── furniture: every instance at a desk carries its desk's figures ──
 const members = Object.keys(LIGHTING);
-const { FILES } = (await furnitureKit()).KITMAP;
-/** desk key → how many instances its furniture is drawn in: every primitive of the kit file of each piece placed at it. */
+const { KITMAP } = await furnitureKit();
+/** desk key → how many instances its furniture is drawn in (`drawnIn()`), over each piece placed at it. */
 const instancesAt = (world) => {
     const out = new Map(world.desks.map((d) => [d.key, 0]));
 
     for (const [kind, placements] of placementsOf(world, [], null)) {
         for (const { desk } of placements.filter((p) => p.desk !== undefined)) {
-            out.set(desk, out.get(desk) + kitPrimitives(FILES[kind]));
+            out.set(desk, out.get(desk) + drawnIn(KITMAP, kind));
         }
     }
 
@@ -124,15 +125,18 @@ const lit = (scene, shift) => ({ ...scene, desks: scene.desks.map((d, i) => ({
     lighting: members[(i + shift) % members.length],
     elements: d.elements.map((e) => (fadeAt(i, shift) !== 1 && ART.includes(e.kind) ? { ...e, opacity: fadeAt(i, shift) } : e)),
 })) });
+/** `scene` with its first desk drawn as a placeholder, as the page draws one whose art failed. */
+const firstPlain = (scene) => ({ ...scene, desks: scene.desks.map((d, i) => (i === 0 ? { ...d, placeholder: true } : d)) });
 
 for (const { run, scene } of scenes) {
     const { furniture, complete } = await standFurniture(wire, floorWorld(lit(scene, 0)));
 
     if (!complete) legs.furniture.push(`CONTROL: [${run}] a kit file never answered — the furniture was not stood`);
 
-    // a second paint, every desk's lighting and fade moved on by one: the furniture is stood again under the new figures
-    for (const shift of [0, 1]) {
-        const world = floorWorld(lit(scene, shift));
+    // a second paint, every desk's lighting and fade moved on by one, and a third with a placeholder desk: the furniture is stood
+    // again under the new figures
+    for (const [shift, as] of [[0, (s) => s], [1, (s) => s], [2, firstPlain]]) {
+        const world = floorWorld(as(lit(scene, shift)));
 
         const fades = new Map(scene.desks.map((d, i) => [d.key, fadeAt(i, shift)]));
 
