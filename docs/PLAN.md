@@ -138,6 +138,11 @@ its date, its decider and the scope of what it moved. The original row above sta
   chair and its couches, the armchair and the cushion. **What does NOT move:** the lamps and the monitor are still the
   kit's until the plan's next step; the bookcase, the tables, the coat rack, the plant and the books stay the kit's.
 
+- **D-07 · the monitor, the desk lamp and the standing lamp are first-party too — the same answer's second step,
+  2027-01-02 (card#15491).** Three more kinds move to `BUILT`, and their kit files left the tree with their rows. **What
+  moves:** the two entries above now cover the whole desk set, the armchair, the cushion and the standing lamp. **What does
+  NOT move:** the bookcase, the tables, the coat rack, the plant and the books stay the kit's, by that answer.
+
 - **D-08 · the target is named — operator, 2026-09-14.**
   D-08 reads *"App deploys to a **separate host** (operator provisions; target TBD)"*. The
   operator named the target on the 2026-09-14 Decision Docket: the production host is

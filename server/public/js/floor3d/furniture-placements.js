@@ -44,8 +44,8 @@ export function monitorPlacement({ slab, parts }) {
 }
 
 /**
- * How deep each piece on a desk's top stands, over how wide — its kit file's box (the kind map's file), which `fitted()`
- * keeps when it fits the piece to its width. `seated-body-probe.mjs` re-measures the files and reds when one drifts.
+ * How deep each piece on a desk's top stands, over how wide — its model's box (the kind map's `MODELS`), which `fitted()`
+ * keeps when it fits the piece to its width. `seated-body-probe.mjs` re-measures the models and reds when one drifts.
  */
 export const ON_DESK_DEPTH = Object.freeze({ monitorFrame: 0.264851, deskProps: 1.154701 });
 
