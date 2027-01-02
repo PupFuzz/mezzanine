@@ -4,7 +4,7 @@ namespace App\Fold;
 
 /**
  * The monotonic clock `Fold::window()` measures its `seat_state` hold against `Fold::WINDOW_BUDGET_MS`
- * with (card#9464).
+ * with.
  *
  * `hrtime()`, never `now()`: the suite freezes and travels the application clock (`Carbon::setTestNow()`,
  * `travel()`), and a window budget read from that clock would never elapse under a frozen one. A

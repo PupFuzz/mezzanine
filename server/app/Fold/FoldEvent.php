@@ -29,7 +29,7 @@ use App\Ingest\Wire;
  * and `notification_kind` have NOT NULL columns, so there the insert still fails and § 6.5's
  * poison-event rule answers it, as `Projector`'s note on fabricated fallbacks says. A string the store
  * keeps in an ASCII column is the same case — a non-ASCII value is a write MariaDB refuses — and
- * `conforming()` answers it the same way, holding the value to its published format (card#9346).
+ * `conforming()` answers it the same way, holding the value to its published format.
  */
 final class FoldEvent
 {
@@ -91,13 +91,12 @@ final class FoldEvent
      * A JSON number and its string spelling are the same value, so they get the same answer: the
      * string is turned into an int FIRST — and only when it is a whole integer inside PHP's int
      * range, so nothing is clamped, though `filter_var` does tolerate surrounding whitespace — and
-     * the single range test below then runs on the int whichever way it arrived. The predecessor of this
-     * method tested the two encodings separately — `is_int($value) || ctype_digit($value)` — and the
-     * two tests disagreed in both directions: `ctype_digit("-5000")` is false so the string was
-     * refused while `is_int(-5000)` is true so the number was ACCEPTED and written to an UNSIGNED
-     * column, and `ctype_digit` says yes to a digit string of any length so a magnitude above
-     * `PHP_INT_MAX` was silently CLAMPED as a string while the same value as a JSON number decoded
-     * to a float and was refused.
+     * the single range test below then runs on the int whichever way it arrived. Testing the two
+     * encodings separately — `is_int($value) || ctype_digit($value)` — would have them disagree in
+     * both directions: `ctype_digit("-5000")` is false while `is_int(-5000)` is true, so the number
+     * would reach an UNSIGNED column and the string would not, and `ctype_digit` says yes to a digit
+     * string of any length, so a magnitude above `PHP_INT_MAX` would be silently CLAMPED as a string
+     * while the same value as a JSON number decodes to a float and is refused.
      *
      * ⛔ THE RANGE IS `>= 0`, AND IT BELONGS HERE RATHER THAN AT THE COLUMN. Every column this
      * method feeds is `UNSIGNED` in § 6.4 — durations, counts, ages, token totals, none of which has
@@ -131,13 +130,12 @@ final class FoldEvent
      * A `data` string held to its published FORMAT — the value, or `null` and one count.
      *
      * ⛔ THE INGEST CHECKS A BYTE BOUND AND NO PATTERN (D1 § 12.1 step 10), SO A VALUE OFF ITS FORMAT
-     * REACHES THIS PLANE, AND WHERE ITS COLUMN IS ASCII IT USED TO TAKE THE WHOLE EVENT WITH IT
-     * (card#9346). A non-ASCII value fails the write under the store's strict mode, the transaction
-     * rolls back, and § 6.5's poison-event rule quarantines the event: on a heartbeat that rolled
-     * back `last_heartbeat_received_at`, so one bad label drifted a healthy seat to `stale` with a
-     * `derivation_error` badge. The operator's ruling on the card (D18, option (a)): the fold stores
-     * `null` for the non-conforming field, counts it, and lands the rest of the event. Refusing the
-     * batch at the ingest instead was declined.
+     * REACHES THIS PLANE, AND WHERE ITS COLUMN IS ASCII IT WOULD TAKE THE WHOLE EVENT WITH IT. A
+     * non-ASCII value fails the write under the store's strict mode, the transaction rolls back, and
+     * § 6.5's poison-event rule quarantines the event: on a heartbeat that would roll back
+     * `last_heartbeat_received_at`, so one bad label would drift a healthy seat to `stale` with a
+     * `derivation_error` badge. So the fold stores `null` for the non-conforming field, counts it, and
+     * lands the rest of the event.
      *
      * Every `data` string the fold writes into an ASCII column goes through here, with the pattern
      * D1 publishes for it (`App\Ingest\Wire` keeps the bodies). The whole published format is
@@ -146,12 +144,12 @@ final class FoldEvent
      * equal, and stored it would read as a declaration.
      *
      * Missing and `null` are not a violation (§ 6.0: they are one thing) and return `null`
-     * uncounted. Anything else that does not match — `""` and a non-string included, as
-     * `console_url` always counted them — is `format_refused.<key>`, counted ONCE per event and field however
+     * uncounted. Anything else that does not match — `""` and a non-string included — is
+     * `format_refused.<key>`, counted ONCE per event and field however
      * many times a projection reads it (`StateRecompute` reads `harness_label` twice beside the
      * projection's own read). The count is per instance and is a row inside the attempt's
      * transaction, and `Fold` builds a fresh instance per transaction attempt — the window's, and
-     * each of the poison-event rule's one-event attempts (card#11573) — so a rolled-back attempt
+     * each of the poison-event rule's one-event attempts — so a rolled-back attempt
      * counts nothing and the attempt that lands counts once. The quarantine reads no `data` field.
      * A rebuild's replay counts nothing either: `Counters::replaying()` drops it.
      *

@@ -7927,8 +7927,8 @@ the ruling, and restated because the ruling made it the main path rather than th
 gate sees a document in a database column, because neither can: § 10.1 is a statement about "every
 asset file in the repository", and a document in a column is not a file with a path — Gate 1 has no
 row to check and Gate 2 has no file to admit. So the console enforces **clause 3 in full at the
-write**, in the table above — `App\Floor\FloorMap` is that check, and
-`Tests\Feature\Admin\FloorConsoleTest` watches each refusal go red against the same map with one
+write**, in the table above — `App\Floor\FloorMap` is that check, with `App\Floor\DeskLayer` for its `desks` layer, and
+`Tests\Feature\Admin\FloorMapSaveConsoleTest` watches each refusal go red against the same map with one
 property changed — because what clause 3 protects is not the repository tree but the property that an
 asset has a path, therefore a row, therefore a provenance. The tileset an authored map references is
 a repository file like any other and owes its row like any other, and the table above now checks the
