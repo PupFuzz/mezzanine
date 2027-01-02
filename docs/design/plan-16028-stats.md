@@ -1253,7 +1253,9 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
 ### 10.9 The first slice, as built (row 3)
 
 - **What a step button does.** The view keeps its centre and holds between 24 and 300 buckets of the
-  new step, never past the present and never longer than § 9.3 answers.
+  new step, never past the present and never longer than § 9.3 answers. The button of the step in use does
+  nothing: a shorter range, as 7 days in steps of a day, stays as it is, with no entry in the history and no
+  read.
 - **What a range shortcut does.** It keeps the step where the range is then 7 to 300 buckets, and
   otherwise takes the shortcut's own: an hour for 24 hours and 7 days, a day for 30 days, a week for
   12 months.
@@ -1269,7 +1271,7 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   thinner with a hollow point.
 - **The faces** come from `floor/agent-picture.js` and the character tree, so the page loads those and
   what they import, beside § 10.8's list.
-- **Not in it**, beside what rows 5, 6 and 8 name: a refresh by itself. A press or a reload reads again.
+- **Not in it**, beside what rows 5, 6 and 8 name: a refresh by itself. A press on any control but the step in use, or a reload, reads again.
 
 ### 10.10 The other charts, as built (row 5)
 
@@ -1322,8 +1324,8 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   one on a button there (*retry*, *show every agent*) that goes once pressed. When a view is drawn the main chart takes it, whichever chart
   it was on before. A keyboard that is elsewhere on the page stays there.
 - **Where *later* comes to the present** and is disabled with the keyboard on it, the keyboard goes to the button of the
-  step in use. That button pressed again, as by a key held down, leaves the page at the present, where *earlier* would lead
-  away from it.
+  step in use. That button pressed again, as by a key held down, does nothing (§ 10.9), where *earlier* would lead away
+  from the present.
 - **Where an agent leaves the filter** with the keyboard on its box, as Back to a range without it does, the keyboard goes to the
   filter's own line, *Agents: all 7*.
 - **The outline of the keyboard on a card** is the charts' own colour: the page's yellow is too pale for the cream.
@@ -1351,8 +1353,8 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   marked *fetching…* while a read is out for it. Nothing farther than two screens from the window is kept. A move that ends past
   what is held, or where the server refused or failed the read ahead, is read as a view of its own, so
   a refusal shows § 10.4's line and its button. Where that read fails and what was read ahead brings the
-  rest of the view, before it or after, the view is drawn. A press on a button that names a view with agents in it always reads again, and where the
-  view was all there when pressed, the page says so where that fails.
+  rest of the view, before it or after, the view is drawn. A press on a button that names a view with agents in it always reads again, the
+  step in use apart (§ 10.9), and where the view was all there when pressed, the page says so where that fails.
 - **A press ends when the pointer moves with no button held**, for the menu a Ctrl+click opens on a Mac can
   keep the event that would have ended it.
 - **The wheel** zooms by at most a notch (18 %) an event, and sideways it pans. At either end of the zoom,

@@ -897,11 +897,13 @@ step; a reload in `reload-required` only after its own fetch succeeds — each w
 `FloorPageWiringTest`, `Floor3dPageWiringTest`, `LobbyPageWiringTest`. `FLOOR.md § 4.4` (routes) gains the
 parameter and `§ 4.5` the fit rule; `§ 9`'s F8 gains the wall screen's reload.
 
-**Not designed here, and it gates real use:** how long a signed-in session lasts on an unattended screen.
-The client keeps the session alive while its stream is connected, at an interval derived from the lifetime
-the server prints into the page (`wire/live-page.js:46-55`, `TheSessionIsKeptAliveWhileTheStreamIsConnectedTest`);
-whether an absolute lifetime or the second factor's remembered-browser period ends it anyway was not read. If
-it does, the screen shows the sign-in prompt and nobody is there to answer it. A display-only credential
+**How long a signed-in session lasts on an unattended screen**, read from the code and not watched on a
+screen. The client keeps the session alive while its stream is connected, at an interval derived from the lifetime
+the server prints into the page (`wire/live-page.js:46-55`, `TheSessionIsKeptAliveWhileTheStreamIsConnectedTest`),
+and every step of the tour renews it too. The session slides and has no absolute lifetime, so it stays while the page is open, the device is
+awake and the server answers. An outage or a sleep longer than the lifetime, or an act that ends the
+account's sessions, ends it: the last picture stays, dimmed, under *your session has ended*, until somebody signs
+in, or, after an outage or a sleep where *Remember me* was ticked at sign-in, reloads the page. A display-only credential
 would change what the system accepts and is the owner's to ask for
 ([decision 9](#14-decisions-only-the-product-owner-can-make)).
 
@@ -1572,7 +1574,7 @@ empty folder (it errors).
 - Frame time and paint time with sixteen working desks, in either renderer; the 3-D label cull and draw-call
   budget with one more label a desk.
 - The cost of the 24-hour queries on the live store.
-- The session's lifetime on an unattended screen; browser autoplay behaviour and hidden-tab timer throttling
+- A signed-in session watched for hours on a real unattended screen; browser autoplay behaviour and hidden-tab timer throttling
   for the chime.
 - The practical half's first five pull requests have merged since the first draft.
   [§ 8](#8-slice-13--chime-and-browser-notification)'s trigger, place and mount, and Brief 2, are rewritten

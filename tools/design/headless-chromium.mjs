@@ -79,9 +79,10 @@ async function browser(chrome, width, height, ready = 'drawn', emulate = {}) {
     return r.result.value;
   };
   return {
-    async load(url) {
+    /** Opens `url` and waits for its title to read `ready`, for about `within` ms: longer for a page that plays a run first. */
+    async load(url, within = 10000) {
       await page('Page.navigate', { url });
-      for (let i = 0; i < 200; i += 1) {
+      for (let i = 0; i < within / 50; i += 1) {
         if ((await evaluate('document.title')) === ready) return;
         await new Promise((r) => setTimeout(r, 50));
       }

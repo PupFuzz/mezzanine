@@ -86,9 +86,9 @@
 #       way (card#11795): absent for the same reason. Its `starts` row is the `browser-smoke` job.
 #   `sleeper-zs.browser.mjs`'s full scan and `--selftest` — run by hand for their length: they rasterise a hundred keys of
 #       every species and variant, once per control. Its reduced run is the `browser-smoke` job's.
-#   `floor3d.browser.mjs --selftest`, its `url`, `panel-over`, `camera`, `resize`, `cutaway`, `loop`, `labels`, `name-press`, `face`, `budget`, `acts`, `burst`, `strap`, `churn` and
-#       `first` and `furnished` rows — the same browser (card#13033 stage 2): each times a gesture, a tween, a frame rate or a load on
-#       the shell, which nobody has measured on a runner. Its `still` and `no-webgl` rows are the `browser-smoke` job's.
+#   `floor3d.browser.mjs --selftest`, every row but `still` and `no-webgl` — the same browser (card#13033 stage 2): each times a
+#       gesture, a tween, a frame rate or a load on the shell, which nobody has measured on a runner. Those two rows are the
+#       `browser-smoke` job's.
 #
 # ⛔ NONE IS WIRED AS A SKIP. The card's own argument: an "N/A" that reads green re-mints this
 # very defect one layer down — a check reported as passed that never ran. They are absent and
