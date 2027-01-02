@@ -5,7 +5,7 @@
 // ⛔ PURE, TOTAL, NO I/O, NO THREE, NO COLOUR OF ITS OWN — the theme's rules. The frame is the house theme's
 // `pieces-3d.js`'s: world units, the piece's foot centre at the origin, `y` up, its front toward `+z`.
 
-import { block, part, post, tableCloth } from '../parts-3d.js';
+import { block, brim, part, post, tableCloth } from '../parts-3d.js';
 
 /** One cupcake standing at `(x, y, z)`: a liner, the sponge's top, a swirl of `frosting`, a cherry on the top one. */
 function cupcake(P, x, y, z, k, frosting, cherry) {
@@ -31,7 +31,7 @@ function teacup(P, x, y, z, k) {
         post(4.7 * k, s, x, y, z, P.cup),
         part('lathe', { points: [[3 * k, 5 * k], [2.8 * k, 2.2 * k], [1.6 * k, 0]] }, [x, y + s, z], P.cup),
         post(2.95 * k, 0.9 * k, x, y + s + 2.8 * k, z, P.band),
-        post(2.9 * k, 0.2 * k, x, y + s + 4.6 * k, z, P.tea),
+        ...brim([3 * k, 5 * k], [2.9 * k, 4.8 * k], [x, y + s, z], P.cup, P.tea),
         part('torus', { radius: k, tube: 0.4 * k }, [x + 3.4 * k, y + s + 3 * k, z], P.cup),
     ];
 }
@@ -71,8 +71,9 @@ function teaDressing(P, { top, n }, { w, px }) {
     parts.push(part('torus', { radius: tr * 0.9, tube: 0.7 * k }, [tx, ty - k, tz], P.stand, [90, 0, 0]));
     parts.push(post(tr * 0.5, 1.6 * k, tx, ty + tr * 0.8, tz, P.teapot));
     parts.push(part('sphere', { r: 1.4 * k }, [tx, ty + tr * 0.92 + 1.6 * k, tz], P.stand));
-    parts.push(part('tube', { points: [[tx - tr + k, ty - 2 * k, tz], [tx - tr - 2 * k, ty, tz], [tx - tr - 5 * k, ty + 4 * k, tz]], radius: 1.2 * k }, [0, 0, 0], P.teapot));
-    parts.push(part('tube', { points: [[tx + tr - k, ty + 4 * k, tz], [tx + tr + 3.5 * k, ty + 1 * k, tz], [tx + tr - k, ty - 3.5 * k, tz]], radius: 0.8 * k }, [0, 0, 0], P.teapot));
+    parts.push(part('tube', { points: [[tx - tr + 3 * k, ty - 2 * k, tz], [tx - tr - 2 * k, ty, tz], [tx - tr - 5 * k, ty + 4 * k, tz]], radius: 1.2 * k }, [0, 0, 0], P.teapot));
+    parts.push(part('cone', { radius: 1.5 * k, height: 0.6 * k, dir: [-3, 4, 0] }, [tx - tr - 5 * k, ty + 4 * k, tz], P.teapot));
+    parts.push(part('tube', { points: [[tx + tr - 3 * k, ty + 4 * k, tz], [tx + tr + 3.5 * k, ty + 1 * k, tz], [tx + tr - 3 * k, ty - 3.5 * k, tz]], radius: 0.8 * k }, [0, 0, 0], P.teapot));
 
     // the cake stand in the middle: a foot, a stem, the plate and its cupcakes, a smaller plate over them with one more
     const sx = -w / 2 + 37 * k, plate = base + 6 * k, upper = plate + 13 * k;

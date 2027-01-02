@@ -20,6 +20,19 @@ export function post(r, h, x, y, z, colour) {
     return part('cylinder', { radius: r, height: h }, [x, y + h / 2, z], colour);
 }
 
+/**
+ * WHAT A VESSEL FILLED TO `fill` SHOWS INSIDE ITS RIM, its foot at `(x, y, z)`: the wall's inner face from the rim
+ * (`rim`, its radius and height) down to the filling (`fill`, the same), in `wall`, and the filling's surface, in
+ * `filling`. A face is drawn from its front alone, so a wall with no inner face is seen through over its near rim. The
+ * inner face is a lathe of its own: one profile over the rim would shade round and leave the rim no edge line.
+ */
+export function brim(rim, fill, [x, y, z], wall, filling) {
+    return [
+        part('lathe', { points: [fill, rim] }, [x, y, z], wall),
+        part('lathe', { points: [[0, fill[1]], fill] }, [x, y, z], filling),
+    ];
+}
+
 /** `p` turned `deg` degrees about `x` — where a point of a tilted part's own plane stands. */
 export function tilted([x, y, z], deg) {
     const a = deg * Math.PI / 180;

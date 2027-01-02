@@ -21,6 +21,11 @@
 // - every `BUILT` model is a closed surface: each edge of its triangles is met from both sides, but where a part's open
 //   end stands within the box of a closed part (a chair arm's ends, in its pads) — a face is drawn from its front alone,
 //   so an open one is seen through from behind;
+// - every theme's `piece3d` and `dressing3d` pieces, at their shipped tiles' sizes and in each pose, show no camera of
+//   the floor a face from behind: from a grid of points on each open part, along a grid of views down to the floor's
+//   lowest tilt and a little up at a thing standing higher than the eye, either the face is turned to the eye or another
+//   face drawn toward the eye stands before it. An opening narrower than the grids' steps passes, and a see-through part
+//   hides nothing behind it;
 // - a non-empty `PIECE3D` has the house theme exporting `piece3d`, which draws every kind it lists (a part list, each
 //   part coloured);
 // - every `DRESSED` kind is a `FILES` kind, and every theme of the registry exports its own `dressing3d`, which dresses
@@ -54,8 +59,8 @@ const load = (...parts) => import(pathToFileURL(join(REPO, ...parts)).href);
 // the furniture's own geometry code imports Three by its bare name, as the page's import map resolves it
 wireThree(join(REPO, 'server', 'public', 'js', 'wire'));
 const { builtModel } = await load('server', 'public', 'js', 'floor3d', 'furniture.js');
-const { partGeometry } = await load('server', 'public', 'js', 'floor3d', 'part-geometry.js');
-const { Box3, Vector3 } = await load('server', 'public', 'js', 'vendor', 'three', 'three.module.js');
+const { DETAIL, partGeometry } = await load('server', 'public', 'js', 'floor3d', 'part-geometry.js');
+const { Box3, Ray, Sphere, Vector3 } = await load('server', 'public', 'js', 'vendor', 'three', 'three.module.js');
 const { LOOK } = await load('server', 'public', 'js', 'floor3d', 'look.js');
 /**
  * The most triangles each built kind may cost (`docs/design/plan-15491-rounder-3d-furniture.md` § 6): its slice's share
@@ -69,11 +74,15 @@ const MATERIALS_MAX = 3;
 // operator's answer Q1 A), the scenery dispatcher (its kinds are `KINDS`, counted there), and the two data exports.
 /** A tile the dressing leg asks each theme to dress: the tall snack table's, 72 × 96 picture px, in world units. */
 const { UNIT } = await load('server', 'public', 'js', 'floor', 'floor-world.js');
+const { walkerSize } = await load('server', 'public', 'js', 'floor', 'walk-parts.js');
+const { SCENE_H, SCENE_W } = await load('resources', 'characters', 'index.js');
 const { swimPose } = await load('server', 'public', 'js', 'floor3d', 'swim.js');
 /** FLOOR.md § 12's *Decorative motion's minimum cycle*, ms. */
 const DECORATIVE_CYCLE_MS = 2000;
 /** The poses the swim leg reads in each of a swimmer's two cycles. */
 const SWIM_SAMPLES = 240;
+/** The `openViews` leg's grids: how many steps a triangle's side is sampled in, and its views, degrees from straight above and round the piece. */
+const SEEN = Object.freeze({ steps: 4, polar: [10, 36, 60, 75, 88, 110], azimuth: [0, 45, 90, 135, 180, 225, 270, 315] });
 const TILE = Object.freeze({ w: 72 / UNIT, h: 96 / UNIT, px: 1 / UNIT });
 
 const NOT_FURNITURE = Object.freeze(['band', 'windowSurround', 'elevatorSurround', 'clockCase', 'plane', 'rug', 'scenery', 'PALETTE', 'surfaces']);
@@ -135,6 +144,13 @@ async function reading() {
             ? Object.fromEntries(map.DRESSED.map((k) => [k, m.dressing3d(k, TILE)]))
             : null])),
         dressedKinds: [...map.DRESSED],
+        // every part list a theme draws, at the facets the page builds it with: each piece at its shipped tile's size, the
+        // pet's bed in both its poses
+        themePieces: Object.entries(modules).flatMap(([t, m]) => [
+            ...(typeof m.piece3d === 'function' ? map.PIECE3D.flatMap((k) => (k === 'pet-bed' ? ['rest', 'watch'] : [undefined]).map((pose) => ({ name: [t, k, ...(pose === undefined ? [] : [pose])].join(' '), parts: m.piece3d(k, { ...tileSize(k), pose }), detail: DETAIL.seat }))) : []),
+            ...(typeof m.dressing3d === 'function' ? map.DRESSED.map((k) => ({ name: `${t} ${k}`, parts: m.dressing3d(k, { ...tileSize(k), px: 1 / UNIT }).parts, detail: DETAIL.chibi })) : []),
+        ]),
+        nearest: walkerSize({ w: SCENE_W, h: SCENE_H }).h / UNIT,
         materials: {
             ...Object.fromEntries(Object.entries(map.FILES).map(([k, f]) => [k, (readGlb(join(KIT_DIR, f)).json.materials ?? []).map((m) => m.name)])),
             ...Object.fromEntries(Object.entries(map.MODELS).map(([k, m]) => [k, [...new Set(m.parts.map((p) => p.material))]])),
@@ -287,6 +303,65 @@ function closedDefects(r) {
 
         return seen.length === 0 ? [] : [`\`${kind}\` is open along ${seen.length} edges, ${Math.min(...seen.flat().map((p) => p[1])).toFixed(3)} up — it is seen through from that side`];
     });
+}
+
+/** A triangle soup's triangles, each `{ a, b, c, n }` — its corners and its front's unit normal — less those with no area. */
+function trianglesOf(soup) {
+    return Array.from({ length: soup.length / 9 }, (_, t) => {
+        const [a, b, c] = [0, 3, 6].map((v) => new Vector3().fromArray(soup, 9 * t + v));
+
+        return { a, b, c, n: new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a)).normalize() };
+    }).filter(({ n }) => n.lengthSq() > 0);
+}
+
+/** Whether a face drawn toward the eye along `ray` stands between its origin and the eye: `solids`' triangles facing away are not drawn. */
+function hidden(ray, solids) {
+    const at = new Vector3();
+
+    // `intersectTriangle()` with culling on answers only a triangle whose front the ray meets, and this ray runs to the eye
+    return solids.some(({ sphere, triangles }) => ray.intersectsSphere(sphere)
+        && triangles.some(({ a, b, c }) => ray.intersectTriangle(c, b, a, true, at) !== null && at.distanceTo(ray.origin) > WELD));
+}
+
+function openViewDefects(r) {
+    const defects = [];
+
+    for (const { name, parts, detail } of r.themePieces) {
+        const soups = parts.map((p) => partGeometry(p, detail).getAttribute('position').array);
+        const bodies = soups.map((s) => ({ triangles: trianglesOf(s), sphere: new Box3().setFromArray(s).getBoundingSphere(new Sphere()) }));
+        const solids = bodies.filter((_, i) => parts[i].glass !== true);
+        const open = bodies.map((body, i) => ({ ...body, i })).filter(({ i }) => openEdges([soups[i]]).length > 0);
+
+        for (const { i, triangles } of open) {
+            const seen = new Map();
+
+            for (const polar of SEEN.polar) {
+                for (const azimuth of SEEN.azimuth) {
+                    const eye = new Vector3().setFromSphericalCoords(1, polar * Math.PI / 180, azimuth * Math.PI / 180);
+
+                    for (const { a, b, c, n } of triangles.filter((t) => t.n.dot(eye) < -WELD)) {
+                        for (let u = 0; u < SEEN.steps; u++) {
+                            for (let v = 0; u + v < SEEN.steps; v++) {
+                                const [p, q] = [(u + 1 / 3) / SEEN.steps, (v + 1 / 3) / SEEN.steps];
+                                const at = new Vector3().addScaledVector(a, 1 - p - q).addScaledVector(b, p).addScaledVector(c, q);
+
+                                // an eye as near as the floor lets one come, under the floor: no camera stands there
+                                if (at.y + eye.y * r.nearest > 0 && !hidden(new Ray(at, eye), solids)) {
+                                    seen.set(polar, (seen.get(polar) ?? 0) + 1);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (seen.size > 0) {
+                defects.push(`${name}'s ${parts[i].shape} ${i} (${parts[i].colour}) is seen through at ${[...seen].map(([polar, n]) => `${polar}° (${n})`).join(', ')} from above`);
+            }
+        }
+    }
+
+    return defects;
 }
 
 function piece3dDefects(r) {
@@ -501,7 +576,7 @@ function monitorBackDefects(r) {
     }).filter((d) => d !== null);
 }
 
-const LEGS = { totality: totalityDefects, files: fileDefects, built: builtDefects, closed: closedDefects, piece3d: piece3dDefects, flag: flagDefects, swim: swimDefects, pet: petDefects, dressing: dressingDefects, paint: paintDefects, monitorBack: monitorBackDefects };
+const LEGS = { totality: totalityDefects, files: fileDefects, built: builtDefects, closed: closedDefects, openViews: openViewDefects, piece3d: piece3dDefects, flag: flagDefects, swim: swimDefects, pet: petDefects, dressing: dressingDefects, paint: paintDefects, monitorBack: monitorBackDefects };
 
 const shipped = await reading();
 const { standing, parts } = population(shipped);
