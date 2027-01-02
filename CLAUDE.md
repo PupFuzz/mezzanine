@@ -5,7 +5,7 @@ to the repository must follow.
 
 ## Install standing rules
 
-**Merge.** Work targets `dev`. Merging `main` is OPERATOR ONLY; OPENING a PR to it is ask-first.
+**Merge.** Work targets `dev`. Merging `main` is OPERATOR ONLY; the release PR to it is opened without asking and its link is handed to the operator.
 
 **Canon.** `canon #N` in the documents and code comments is rule N of the engineering canon of the
 Agent Board Framework (its `coord` plugin, `docs/engineering-canon.md`).

@@ -308,9 +308,9 @@ def unverifiable_section(root: Path, hidden_bypass, unread_branches) -> None:
     print("\n== 3. NOT VERIFIABLE BY THIS SCRIPT (always printed) ==")
     cm = root / "CLAUDE.md"
     hits = ([f"CLAUDE.md:{n}: {l.strip()}" for n, l in enumerate(cm.read_text(encoding="utf-8").splitlines(), 1)
-             if "ask-first" in l and "main" in l] if cm.is_file() else [])
+             if l.startswith("**Merge.**")] if cm.is_file() else [])
     print("  - opening a release PR to main: a POLICY, not code, so nothing here can check it. Declared at:")
-    for h in hits or ["NOT FOUND — no CLAUDE.md line names main and ask-first; read CLAUDE.md before acting"]:
+    for h in hits or ["NOT FOUND — no CLAUDE.md line opens with **Merge.**; read CLAUDE.md before acting"]:
         print(f"      {h}")
     print("  - organisation rulesets: this script reads the repository's branch rules and the rulesets they"
           " cite; whether an organisation ruleset exists that this credential cannot see is not established")

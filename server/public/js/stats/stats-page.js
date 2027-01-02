@@ -17,7 +17,7 @@ import { loadCharacters, svgUri } from '../floor/cab-paint.js';
 import { request } from '../wire/building.js';
 import { viewerZone } from '../wire/clock.js';
 import { wireMs } from '../wire/duration.js';
-import { pageElement, pictureIn, sayIn } from '../wire/page-element.js';
+import { keepKeyboard, pageElement, pictureIn, sayIn } from '../wire/page-element.js';
 import { chartCard } from './stats-card.js';
 import { bucketRequest, drillCard } from './stats-drill.js';
 import { chosenAfter, collectionLine, filterRows, filterWords, rangeWords, requestsOf, seriesUrl } from './stats-model.js';
@@ -101,7 +101,7 @@ function troubleOf(answer, view, go, again, window) {
     return { text: answer.refused, offers };
 }
 
-/** A row of buttons, one for each choice: `use(key)` says which is in use, and `offer(key)` which is worth a press now, or none. */
+/** A row of buttons, one for each choice: `use(key)` says which is in use, `offer(key)` which is worth a press now, or none, and `button(key)` is one's own. */
 function choices(doc, box, options, press) {
     const buttons = options.map(({ key, name }) => {
         const button = Object.assign(doc.createElement('button'), { type: 'button', textContent: name });
@@ -114,6 +114,7 @@ function choices(doc, box, options, press) {
     box.append(...buttons.map(([, button]) => button));
 
     return {
+        button: (chosen) => buttons.find(([key]) => key === chosen)[1],
         use: (chosen) => buttons.forEach(([key, button]) => button.setAttribute('aria-pressed', String(key === chosen))),
         offer: (offered) => buttons.forEach(([key, button], i) => {
             button.classList.toggle('offered', key === offered);
@@ -123,7 +124,7 @@ function choices(doc, box, options, press) {
 }
 
 /** The agent filter: the list, its line, and the two presses for all of them and none. */
-function agentFilter(el, go, box) {
+function agentFilter(doc, el, go, box) {
     const known = new Map();
     let pictures = () => null;
     let [listed, view, rows] = [[], null, []];
@@ -136,7 +137,8 @@ function agentFilter(el, go, box) {
     function draw() {
         rows = filterRows(listed, view.agents, known);
         sayIn(el('filter-words'), listed.length === 0 && view.agents === null ? 'Agents: all' : filterWords(rows, view.agents));
-        paint(rows, picture);
+        // The filter's own line has the keyboard of an agent that leaves the list.
+        keepKeyboard(doc, () => paint(rows, picture), () => el('filter-words').parentElement);
     }
 
     return {
@@ -183,7 +185,10 @@ function controls(doc, window, el, go) {
             view = next;
             pressed.step.use(view.step);
             pressed.range.use(rangeOf(view, now));
-            el('later').disabled = view.to >= presentEnd(view.step, now);
+            // The step in use, and not *earlier*: pressed again by a key that is held down, it leaves the page at the present.
+            keepKeyboard(doc, () => {
+                el('later').disabled = view.to >= presentEnd(view.step, now);
+            }, () => pressed.step.button(view.step));
             sayIn(el('range'), `${rangeWords(view)} · your local time`);
         },
         view: () => view,
@@ -227,7 +232,7 @@ export function startStatsPage(doc, window) {
     const el = (id) => pageElement(doc, 'the stats page', `stats-${id}`);
     const zone = viewerZone();
     const card = chartCard(doc, window, el, { open: openBucket, isOpen: () => drill.isOpen() });
-    const filter = agentFilter(el, go, JSON.parse(el('body').dataset.furnitureBox));
+    const filter = agentFilter(doc, el, go, JSON.parse(el('body').dataset.furnitureBox));
     const control = controls(doc, window, el, go);
     const address = addressBar(window, show);
     const others = otherCharts(window, el, (url) => read(window, url), zone, card);

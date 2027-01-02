@@ -68,11 +68,11 @@ class Element extends PageElement {
         super.replaceChildren(...nodes);
     }
 
+    get isConnected() { return ancestry(this).at(-1) === body; }
+
     /** A browser's `focus()` on this element would take. */
     get focusable() {
-        const line = ancestry(this);
-
-        return line.at(-1) === body && !this.disabled && line.every((n) => n.hidden !== true)
+        return this.isConnected && !this.disabled && ancestry(this).every((n) => n.hidden !== true)
             && (CONTROLS.includes(this.name) || this.hasAttribute('tabindex'));
     }
 
