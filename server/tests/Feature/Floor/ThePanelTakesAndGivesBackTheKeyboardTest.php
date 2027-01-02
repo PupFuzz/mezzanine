@@ -231,7 +231,7 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
                 [...$typing, 'the page repaints'], ['compose-text', true]],
             'a close that hands nothing back' => [[$module, '        if (held) {', '        if (false) {'],
                 ['the desk is opened from the drawing', 'Escape is pressed'], [self::DESK, false]],
-            'a repaint that drops a withdrawn control\'s focus' => [[$module, "held !== null && (held.disabled || held.closest('[hidden]') !== null)", 'false'],
+            'a repaint that drops a withdrawn control\'s focus' => [['../wire/page-element.js', "if (!on.isConnected || on.disabled || on.closest('[hidden]') !== null) {", 'if (false) {'],
                 ['the desk is opened from the drawing', 'the reader goes to Older activity', 'Older activity is pressed on the last page'], ['floor-panel', true]],
             'a refusal that hides the box being typed in' => [['../drilldown/main.js', " && text.value.trim() === ''", ''],
                 [...$typing, "the desk's card ends"], ['compose-text', true]],
