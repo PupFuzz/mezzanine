@@ -1271,7 +1271,7 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   thinner with a hollow point.
 - **The faces** come from `floor/agent-picture.js` and the character tree, so the page loads those and
   what they import, beside § 10.8's list.
-- **Not in it**, beside what rows 5, 6 and 8 name: a refresh by itself. A press or a reload reads again.
+- **Not in it**, beside what rows 5, 6 and 8 name: a refresh by itself. A press on any control but the step in use, or a reload, reads again.
 
 ### 10.10 The other charts, as built (row 5)
 
