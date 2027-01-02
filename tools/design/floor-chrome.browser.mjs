@@ -78,7 +78,8 @@
 // ⛔ THE STATS PAGE's ROWS (`docs/design/plan-16028-stats.md` § 10.5) are `stats-page.mjs`'s: `/stats` as it is served, with its
 // own scripts over an invented record, in both windows of `PHONES` and at every width of `MENU_WIDTHS`:
 //   **stats-sideways** — the page gains no sideways scroll, in a phone's window with every table open as well.
-//   **stats-letters** — no text of a drawing is cut by its edge or runs into another.
+//   **stats-letters** — no text of a drawing is cut by its edge or runs into another, in both windows over twelve months too, where
+//   the numbers of agents have four figures.
 //   **stats-press** — in a phone's window either way up, every button, summary and agent of the page under its header, the
 //   filter's and the bar's card's among them, is at least 44 × 44 px.
 //   **stats-hint** — the line under the chart tells a finger what a finger does, and a mouse of the wheel and the keyboard.
@@ -91,6 +92,8 @@
 //   **stats-one** — there, the filter opens in the place of a bar's card, and by the keyboard a card in the place of the filter.
 //   **stats-keys** — with the keyboard alone, Tab meets every chart once, an arrow moves each one's bucket, and Enter on a smaller
 //   chart shows that bucket's card, from which Escape leads back to the chart.
+//   **stats-kept** — the browser's Back and Forward keys, and a press that goes with what it mends, leave the keyboard on what shows:
+//   the line that says why there is no chart, the sentence in a smaller chart's place, or the main chart.
 //   **stats-turned** — a phone turned either way with a bar's card open shuts it and gives the chart the keyboard.
 //   **stats-finger** — one finger moved up the chart scrolls the page and moves no chart, and moved across it the reverse; and
 //   the chart and the strip leave the browser the upright way alone (`touch-action: pan-y`), which a page with nothing to

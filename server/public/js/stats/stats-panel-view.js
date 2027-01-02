@@ -6,7 +6,7 @@
  * A drawing is `{height, shapes, at, box}`: `at(x, y)` is what stands under a point, and `box(i)` where the ring round it goes.
  */
 
-import { sayIn } from '../wire/page-element.js';
+import { keepKeyboard, sayIn } from '../wire/page-element.js';
 import { svgShape } from '../wire/svg-shape.js';
 import { chartCanvas } from './stats-canvas.js';
 import { chartScale } from './stats-scale.js';
@@ -189,10 +189,14 @@ function cardParts(box, title) {
     const scroll = make('div', 'stats-table-box');
 
     trouble.setAttribute('role', 'status');
-    // Takes the keyboard from a chart that has gone, and is no stop of its own.
+    // Takes the keyboard from what has gone with the chart, and is no stop of its own.
     said.setAttribute('tabindex', '-1');
     section.setAttribute('aria-label', title);
     sheet.setAttribute('aria-label', title);
+    // Not every browser lets the keyboard scroll a box that is no tab stop.
+    scroll.setAttribute('tabindex', '0');
+    scroll.setAttribute('role', 'region');
+    scroll.setAttribute('aria-label', `${title}, as a table`);
     plot.append(svg);
     scroll.append(sheet);
     held.append(Object.assign(make('summary'), { textContent: 'Show as a table' }), scroll);
@@ -263,6 +267,9 @@ export function chartPanel(box, window, title, { draw, table, places, told: told
         readOut();
     }
 
+    /** The chart, or the sentence that stands in its place. */
+    const standing = () => (drawn.hidden ? said : svg);
+
     canvas.follow((x, y) => drawing.at(x, y), (at) => point(at === null ? null : places(chart)[at]));
     // Only the chart the keyboard is on speaks: a load would else announce every one of them.
     svg.addEventListener('focus', () => {
@@ -279,34 +286,35 @@ export function chartPanel(box, window, title, { draw, table, places, told: told
         point,
         readOut,
         /** Gives the chart the keyboard, or the sentence that stands in its place. */
-        focus: (options) => (drawn.hidden ? said : svg).focus(options),
+        focus: (options) => standing().focus(options),
         /** The place before or after the one told, and the first or the last. */
         step: (by) => point(places(chart)[Math.min(places(chart).length - 1, Math.max(0, places(chart).indexOf(told) + by))]),
         end: (which) => point(places(chart).at(-which)),
         /** What its answer makes of it. It stays dimmed where that is `gone`: the page has asked for another view since, which did not come. */
         paint(next, gone = false) {
-            const on = doc.activeElement;
-            const held = [svg, said, retry].includes(on);
+            const held = [svg, said, retry].includes(doc.activeElement);
 
             chart = next;
             pointed = held || pointed === kept() ? pointed : null;
             lost = gone;
             canvas.forget();
-            sayIn(said, next.none ?? next.said);
-            sayIn(trouble, null);
-            retry.hidden = true;
-            drawn.hidden = next.none !== null;
-            [said, drawn].forEach((node) => node.classList.toggle('dimmed', gone));
+            keepKeyboard(doc, () => {
+                sayIn(said, next.none ?? next.said);
+                sayIn(trouble, null);
+                retry.hidden = true;
+                drawn.hidden = next.none !== null;
+                [said, drawn].forEach((node) => node.classList.toggle('dimmed', gone));
 
-            if (next.none === null) {
-                legend.replaceChildren(...next.unit === undefined ? [] : legendOf(doc, next));
-                paintSheet(sheet, table(next));
-                redraw();
-            }
+                if (next.none === null) {
+                    legend.replaceChildren(...next.unit === undefined ? [] : legendOf(doc, next));
+                    paintSheet(sheet, table(next));
+                    redraw();
+                }
+            }, standing);
 
-            // What had the keyboard may be hidden now. Focus on what has it already changes nothing.
-            if (held) {
-                (next.none === null ? svg : said).focus({ preventScroll: true });
+            // A chart drawn again takes the keyboard back from the sentence, which can stand over it too.
+            if (doc.activeElement === said) {
+                standing().focus({ preventScroll: true });
             }
         },
         /** What stands is of another view than the page's: its own answer is on its way, or, where that is `gone`, did not come. */
@@ -319,17 +327,14 @@ export function chartPanel(box, window, title, { draw, table, places, told: told
             again = ask;
             lost = true;
             readOut();
-            sayIn(trouble, 'This chart could not be loaded.');
-            retry.hidden = false;
+            keepKeyboard(doc, () => {
+                sayIn(trouble, 'This chart could not be loaded.');
+                retry.hidden = false;
 
-            if (drawn.hidden) {
-                // The sentence gives way to the button: so does the keyboard on it.
-                if (doc.activeElement === said) {
-                    retry.focus({ preventScroll: true });
+                if (drawn.hidden) {
+                    sayIn(said, null);
                 }
-
-                sayIn(said, null);
-            }
+            }, () => retry);
         },
     };
 }

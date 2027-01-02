@@ -3,7 +3,7 @@
  * and what stands in their place while there is nothing to draw. Which of its states shows is `stats-page.js`'s to say.
  */
 
-import { sayIn } from '../wire/page-element.js';
+import { keepKeyboard, sayIn } from '../wire/page-element.js';
 import { readoutWords } from './stats-model.js';
 import { NARROW } from './stats-sheet.js';
 import { chartPainter, paintTable } from './stats-view.js';
@@ -109,6 +109,9 @@ export function chartCard(doc, window, el, card) {
         sayIn(el('sign'), sign);
     }
 
+    /** What the keyboard can be on: the line that says what is wrong, the sign in the chart's place, or the chart. */
+    const standing = () => [el('trouble'), el('sign')].find((node) => !node.hidden) ?? svg;
+
     function offer(offers) {
         el('offers').replaceChildren(...offers.map(([name, press]) => {
             const button = Object.assign(doc.createElement('button'), { type: 'button', textContent: name });
@@ -135,6 +138,7 @@ export function chartCard(doc, window, el, card) {
             open(told(), back);
         },
         focus,
+        standing,
         /** The chart while it is being moved: the drawing and its readout alone. */
         slide(next) {
             chart = next;
@@ -143,9 +147,11 @@ export function chartCard(doc, window, el, card) {
         },
         wait() {
             if (chart === null) {
-                sayIn(el('trouble'), null);
-                offer([]);
-                show(LOADING);
+                keepKeyboard(doc, () => {
+                    sayIn(el('trouble'), null);
+                    offer([]);
+                    show(LOADING);
+                }, standing);
             }
 
             el('card').setAttribute('aria-busy', 'true');
@@ -154,10 +160,12 @@ export function chartCard(doc, window, el, card) {
             chart = next.begun ? next : null;
             el('card').setAttribute('aria-busy', 'false');
             el('drawn').classList.remove('dimmed');
-            sayIn(el('trouble'), null);
-            offer(offers);
-            show(chart === null ? EMPTY : null);
-            draw();
+            keepKeyboard(doc, () => {
+                sayIn(el('trouble'), null);
+                offer(offers);
+                show(chart === null ? EMPTY : null);
+                draw();
+            }, standing);
 
             if (chart !== null) {
                 paintTable(el('table'), chart);
@@ -168,9 +176,11 @@ export function chartCard(doc, window, el, card) {
             chart = blank ? null : chart;
             el('card').setAttribute('aria-busy', 'false');
             el('drawn').classList.add('dimmed');
-            sayIn(el('trouble'), text);
-            offer(offers);
-            show(null);
+            keepKeyboard(doc, () => {
+                sayIn(el('trouble'), text);
+                offer(offers);
+                show(null);
+            }, standing);
         },
     };
 }
