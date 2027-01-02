@@ -2,6 +2,7 @@
 
 namespace App\Ingest;
 
+use App\Fold\Clock;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -34,7 +35,7 @@ final class Acceptance
             'duplicates' => $this->duplicates,
             'ignored_unknown_kinds' => $this->ignoredUnknownKinds,
             'coerced_enum_values' => $this->coercedEnumValues,
-            'server_time' => $this->serverTime->format('Y-m-d\TH:i:s.v\Z'),
+            'server_time' => Clock::wireAt($this->serverTime),
         ], 202);
     }
 }

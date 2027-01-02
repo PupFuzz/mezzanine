@@ -5,11 +5,14 @@ namespace App\Fold;
 /**
  * `DATETIME(3)` ↔ milliseconds, in one place.
  *
- * Every timestamp this plane stores is `DATETIME(3)`, UTC, and never `TIMESTAMP` — because MySQL
+ * Every timestamp this plane stores is a UTC `DATETIME` — `DATETIME(3)` everywhere but the stats
+ * tables, whose bucket and gap bounds are whole seconds — and never `TIMESTAMP`, because MySQL
  * converts a `TIMESTAMP` by session time zone and does not convert a `DATETIME`
- * (`docs/design/FLEET-STATE.md § 6.3`). The store hands them back as `Y-m-d H:i:s.v` strings on
- * both engines, so every age arithmetic in the fold goes through here rather than through a
- * `strtotime` at the call site, which would silently pick up the process time zone.
+ * (`docs/design/FLEET-STATE.md § 6.3`). The store hands them back as `Y-m-d H:i:s.v` strings, so
+ * every age arithmetic goes through here rather than through a `strtotime` at the call site, which
+ * would silently pick up the process time zone. The wire's spelling of the same instant is written
+ * and read here too; `App\Console\UtcTimeOption` spells it once more, among the forms a command
+ * option may take.
  */
 final class Clock
 {
@@ -30,12 +33,9 @@ final class Clock
         }
 
         $dt = \DateTimeImmutable::createFromFormat('!'.self::FORMAT, $sql, new \DateTimeZone('UTC'))
-            // A `DATETIME(3)` whose fractional part is exactly zero came back from SQLite — the
-            // suite's store until card#9328 — as `Y-m-d H:i:s` with no `.000`, which the strict
-            // format above will not parse. This is not a tolerance for arbitrary shapes — it is the
-            // one documented second form of the same value, and letting it return null would put a
-            // hole in a total function. MariaDB returns the `.000`; whether any caller still hands
-            // this function the second form is not established, so the arm stays.
+            // The one other form this value has: a whole second written without its `.000`, which the
+            // strict format above does not parse. MariaDB writes the `.000` of a `DATETIME(3)`; the stats
+            // tables' plain `DATETIME` bounds, which the stats series read passes here, come without it.
             ?: \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $sql, new \DateTimeZone('UTC'));
 
         if ($dt === false) {
@@ -48,19 +48,12 @@ final class Clock
     /** A stored `DATETIME(3)` value, from milliseconds since the epoch. */
     public static function fromMs(int $ms): string
     {
-        return (new \DateTimeImmutable('@'.intdiv($ms, 1000), new \DateTimeZone('UTC')))
-            ->modify('+'.($ms % 1000).' milliseconds')
-            ->format(self::FORMAT);
+        return self::sql(self::moment($ms));
     }
 
     /**
      * The **wire** spelling of a stored `DATETIME(3)`: `docs/design/FLEET-STATE.md § 8.2.1`'s
      * `rfc3339_ms` — `2026-08-23T14:23:14.201Z`, always three fractional digits, always `Z`.
-     *
-     * It lives here, beside the two conversions it is the third of, because a second spelling of
-     * "how this project writes a timestamp on the wire" is a second thing free to disagree — and
-     * the first thing the two would disagree about is whether a whole second carries `.000`,
-     * which is exactly the second form `toMs()` above already absorbs.
      */
     public static function wire(?string $sql): ?string
     {
@@ -72,13 +65,9 @@ final class Clock
     /**
      * The INVERSE of `wire()`: § 8.2.1's `rfc3339_ms` back to a stored `DATETIME(3)` value.
      *
-     * It is here rather than at its caller for the reason the class docblock gives about `wire()`
-     * itself — the conversion the other way was already being written inline as a `str_replace()`
-     * of `T` and `Z`, which is a second, looser opinion about what an `rfc3339_ms` value is: it
-     * accepts `2026-08-23 14:23:14.201`, `…T…` without the `Z`, and a bare date with neither.
-     * A parameter a client round-trips through this server (`App\Read\TimelineCursor`) must be
-     * read by the exact inverse of what wrote it, or the two drift by whatever the looser one
-     * additionally admits.
+     * A parameter a client round-trips through this server (`App\Read\TimelineCursor`) is read by the
+     * exact inverse of what wrote it. Swapping the `T` and the `Z` out at the caller would also admit
+     * `2026-08-23 14:23:14.201`, `…T…` without the `Z`, and a bare date with neither.
      *
      * @throws \InvalidArgumentException on anything that is not the spelling `wire()` emits
      */
@@ -107,8 +96,19 @@ final class Clock
 
     public static function wireFromMs(int $ms): string
     {
+        return self::wireAt(self::moment($ms));
+    }
+
+    /** The wire spelling of a moment in hand, which the caller holds in UTC: the `Z` is written, never computed. */
+    public static function wireAt(\DateTimeInterface $at): string
+    {
+        return $at->format(self::WIRE);
+    }
+
+    /** The UTC moment `$ms` milliseconds after the epoch. */
+    private static function moment(int $ms): \DateTimeImmutable
+    {
         return (new \DateTimeImmutable('@'.intdiv($ms, 1000), new \DateTimeZone('UTC')))
-            ->modify('+'.($ms % 1000).' milliseconds')
-            ->format(self::WIRE);
+            ->modify('+'.($ms % 1000).' milliseconds');
     }
 }

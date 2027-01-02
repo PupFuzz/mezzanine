@@ -7,6 +7,7 @@ use App\Fleet\SeatTokenIssued;
 use App\Fleet\SeatTokenRefusal;
 use App\Fleet\SeatTokenRevocation;
 use App\Fleet\SeatTokens;
+use App\Http\Controllers\Concerns\AnswersConsoleActs;
 use App\Http\Controllers\Controller;
 use App\Support\Anchored;
 use App\Support\Slug;
@@ -17,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 /**
- * The console's AGENT TOKENS module — card#12331: a signed-in operator issues a seat's reporter token
+ * The console's AGENT TOKENS module: a signed-in operator issues a seat's reporter token
  * (and with it the seat), sees it once, and revokes it later, with no shell on the server host.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -53,6 +54,8 @@ use Illuminate\Support\Facades\Validator;
  */
 class SeatTokenController extends Controller
 {
+    use AnswersConsoleActs;
+
     /**
      * The refusal for a key that does not consume. It is true whether or not the earlier submit
      * issued anything: a reload of the result page, a Back re-POST and a double click did; a second
@@ -85,11 +88,11 @@ class SeatTokenController extends Controller
             return $this->back($request)->withErrors($validator);
         }
 
-        $result = SeatTokens::issue((string) $request->input('seat_id'), (string) $request->user()->email);
+        $result = SeatTokens::issue((string) $request->input('seat_id'), self::by($request));
 
         if ($result instanceof SeatTokenRefusal) {
             if ($result->reason === SeatTokenRefusal::SEAT_RETIRED) {
-                // card#9446: a flash is a plain string the layout prints, so it names no time; the
+                // A flash is a plain string the layout prints, so it names no time; the
                 // retirement record is rendered from `refusedRetired` with `<x-utc-time>`.
                 return $this->back($request)
                     ->withErrors([$result->field => sprintf(
@@ -110,10 +113,10 @@ class SeatTokenController extends Controller
         return $this->page($request, $result);
     }
 
-    /** Records the operator and the time; a revocation takes no reason (card#12441). */
+    /** Records the operator and the time; a revocation takes no reason. */
     public function revoke(Request $request, string $prefix): RedirectResponse
     {
-        $result = SeatTokens::revoke($prefix, (string) $request->user()->email);
+        $result = SeatTokens::revoke($prefix, self::by($request));
 
         $back = redirect()->route('admin.tokens.index');
 
@@ -132,13 +135,12 @@ class SeatTokenController extends Controller
 
     /**
      * The `ingest_url` line of the token file the issue response's *Save token file* button writes
-     * (card#12571, D6 § 4.2), or null when the site is not `https:` — D6 § 4.2's token-file parser
+     * (D6 § 4.2), or null when the site is not `https:` — D6 § 4.2's token-file parser
      * refuses a non-https `ingest_url`, so on such a site the button is not rendered at all.
      *
      * ⛔ FROM `app.url`, NEVER FROM THE REQUEST. A URL that followed the request's `Host` would point the
-     * seat's reporter at whatever host the request named. `url()` and `route()` no longer do — they are
-     * pinned to `app.url` as it stood at boot (`AppServiceProvider::pinUrlOrigin`, card#12881) — and this
-     * reads the setting itself, which is `IssueCoordHook`'s derivation of its hook URL, for the events route.
+     * seat's reporter at whatever host the request named. `IssueCoordHook` derives its hook URL from the
+     * same setting, for the coordination route.
      *
      * Public for `tools/design/render-floor-view.php tokens-issued`, which renders the issue response for
      * `tools/design/seat-token-file.selftest.mjs` with this derivation rather than a copy of it.
@@ -161,7 +163,7 @@ class SeatTokenController extends Controller
             'tokens' => SeatTokens::listing(),
             // A typing aid, not an authorization: any slug may be typed, which is how a NEW seat is
             // provisioned. The live seats are listed so an id that is already live — which issuing
-            // would RE-ISSUE for that seat, rotating its token (card#13117) — is seen before it is sent.
+            // would RE-ISSUE for that seat, rotating its token — is seen before it is sent.
             'seats' => DB::table('seats')->whereNull('retired_at')->orderBy('seat_id')->pluck('seat_id'),
             'seatPattern' => Slug::SEAT_ID,
         ]);

@@ -17,10 +17,11 @@ namespace App\Building;
  * ⭐ EVERY ROOM IT CAN KNOW OF COMES BACK ON A FLOOR — the layout's, or the UNASSIGNED floor. A room the layout does
  * not place, that the fleet REPORTS or that has an AUTHORED map, is drawn on one floor keyed `unassigned`, named
  * *Unassigned*, in the house theme, sorted after every named floor and present only while it holds a room — and so
- * is the snapshot's virtual install `unassigned`, the seats in no room. That population is `App\Floor\FloorInventory`'s own union, and the only one
- * the browser can know without a new member: a room that is neither reported nor authored is drawn nowhere, and the
- * console's Rooms module is where it is listed. So provisioning still renders without a layout edit — on Unassigned,
- * where the operator places it — and a floor can never have a hole where a room is.
+ * is the snapshot's virtual install `unassigned`, the seats in no room. That population is
+ * `App\Floor\FloorInventory`'s own union, and the only one the browser can know without a new member: a room that is
+ * neither reported nor authored is drawn nowhere, and the console's Rooms module is where it is listed. So provisioning
+ * still renders without a layout edit — on Unassigned, where the operator places it — and a floor can never have a hole
+ * where a room is.
  *
  * ⛔ AND EVERY ROOM THE LAYOUT DECLARES COMES BACK TOO, reported or not — § 4.6 draws such a room
  * and labels it rather than omitting it. A room whose install the fleet reports nothing for is

@@ -3,9 +3,8 @@
 namespace App\Floor;
 
 /**
- * THE THEME REGISTRY, as PHP reads it — `docs/design/FLOOR.md § 10.6` item 1 (card#11046, Appendix B row
- * 21): `resources/floor/themes/index.js`'s declaration lines, each parsed as written, the way
- * `App\Floor\FurnitureBox` reads `furniture-box.js`.
+ * THE THEME REGISTRY, as PHP reads it — `docs/design/FLOOR.md § 10.6` item 1: `resources/floor/themes/index.js`'s
+ * declaration lines, each parsed as written, the way `App\Floor\FurnitureBox` reads `furniture-box.js`.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ONE REGISTRY, TWO RUNTIMES, NO COPY. The browser imports the module by the asset route and this class

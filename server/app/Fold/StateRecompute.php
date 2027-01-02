@@ -7,27 +7,16 @@ use App\Ingest\Counters;
 use App\Ingest\SchemaVersions;
 use App\Ingest\Wire;
 use App\Support\ByteTruncation;
+use App\Support\CardLabel;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Recompute a seat's derived state after one applied event, and record what moved.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ONCE PER APPLIED EVENT, NOT ONCE PER PASS — AND THAT IS A READING OF THE DOCUMENT, FLAGGED IN
- * THE PR BODY.
- *
- * `docs/design/FLEET-STATE.md § 6.5`'s pseudocode puts `recompute` OUTSIDE its `for each event`
- * loop. Three other places in the same document contradict it, and they are the normative ones:
- *
- *   § 4.8 row 4  "one derivation pass per applied event"
- *   § 10         ten events ⇒ "Ten events, ten deltas, TWO transition rows"
- *   AT-D2-2      its first RED is the seat rendering `idle` BETWEEN E5 and E7 "for the duration
- *                of one fold pass" — unobservable unless the derivation runs between two events
- *                of one pass
- *
- * The decisive one is AT-D2-2's GREEN: it asserts EXACTLY TWO transition rows over the ten-event
- * `clear_kill` fixture. Recomputing once per pass over a single ten-event batch produces ONE row
- * (`offline → unknown`) and fails the document's own headline test. So: per event.
+ * ONCE PER APPLIED EVENT, NOT ONCE PER PASS (`docs/design/FLEET-STATE.md § 6.5`, § 4.8 row 4). § 10's ten events make
+ * ten deltas and TWO transition rows, and AT-D2-2 asserts exactly those two rows over the `clear_kill` fixture: one
+ * recompute over the whole batch would write ONE (`offline → unknown`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * `state_version` COUNTS RENDERED CHANGES; A TRANSITION ROW RECORDS ONLY A `render_state` CHANGE.
@@ -52,8 +41,7 @@ class StateRecompute
      *
      * PUBLIC because `BOARD-TASK.md § 8.4` requires the tier-1 poller to truncate to this same
      * bound — *"one bound, one place, so the input row and the projection can never disagree
-     * about what the title is"* — and `App\Board\BoardPoll` reads it from here. A second literal
-     * there would be the disagreement that sentence forbids, available the day either number moves.
+     * about what the title is"* — and `App\Board\CandidateRead` reads it from here.
      */
     public const TASK_TITLE_MAX_BYTES = 120;
 
@@ -99,12 +87,9 @@ class StateRecompute
      * state_version += 1" / "if render_state changed: INSERT seat_state_transitions" — and the
      * poison-event rule adds a third: a fold error writes its row "regardless". Computed
      * independently, those conditions can disagree, and a transition row written at a version that
-     * was never incremented is a state change NO CONSUMER CAN LEARN ABOUT: § 8.5 makes
-     * `state_version` the feed's ordering key and has the client apply a delta iff
-     * `delta.state_version == local.state_version + 1`, so a row at the version the client already
-     * holds is a row it will never be told about. That is what happened to a repeat fold error on a
-     * seat already badged `derivation_error` — nothing version-bearing moves, so three consecutive
-     * quarantines cited one version between them.
+     * was never incremented is a state change NO CONSUMER CAN LEARN ABOUT: § 8.5 has the client
+     * apply a delta iff `delta.state_version == local.state_version + 1`. A repeat fold error on a
+     * seat already badged `derivation_error` is such a row: nothing version-bearing moves with it.
      *
      * So: `$before`/`$after` are read ONCE each, both conditions are read out of that one pair, and
      * the version is bumped whenever a row is written. The render comparison in particular is not a
@@ -117,40 +102,22 @@ class StateRecompute
      * change no client is told about, which is the failure this whole method exists to prevent.
      *
      * ─────────────────────────────────────────────────────────────────────────────────────────
-     * ⛔ `$before` IS THE CALLER'S TO SAMPLE, AND IT IS A REQUIRED ARGUMENT RATHER THAN A DEFAULT
-     * — card #7837.
+     * ⛔ `$before` IS THE CALLER'S TO SAMPLE, AND IT IS A REQUIRED ARGUMENT. THE RULE, the same at
+     * every call site: **`$before` is `SeatFacts::versionBearing()` sampled before the FIRST write
+     * of the unit of work** — which is the fingerprint the connected client is currently holding.
+     * Only the caller knows when that was. `Fold` applies the event through `Projector::apply()`
+     * before it calls this, and the projector writes `enabled`, `context.*`, `model_label`,
+     * `selftest_failed`, `reporter_degraded` and the `calls` rows behind `subagents`; sampled here,
+     * `$before` and `$after` would agree on exactly those members, and neither the bump nor § 8.3's
+     * patch would carry them.
      *
-     * This method used to sample `$before` on its own first line, and that was WRONG for every
-     * caller that writes something before calling it. `Fold` applies the event through
-     * `Projector::apply()` FIRST, so by the time a self-sampled `$before` was read the projector
-     * had already written `enabled`, `context.*`, `model_label`, `selftest_failed`,
-     * `reporter_degraded` and the `calls` rows behind `subagents` — making `$before` and `$after`
-     * IDENTICAL on exactly those members. They were then invisible to both the bump decision and
-     * to § 8.3's patch. Measured on this suite's rig, before → after:
-     *
-     *   an `enabled` flip     ["link_state","render_state"]  →  ["enabled","link_state","render_state"]
-     *   a `context.sample`    NO DELTA AT ALL                →  ["context","model_label"]
-     *
-     * ⚠ THE SECOND LINE CORRECTS CARD #7827's RECORD, WHICH HAS IT AS `changed: ["badges"]`. That
-     * was measured on a fixture where a badge happened to move on the same pass and carried the
-     * version bump; with no badge moving, nothing version-bearing moved at all and the sample was
-     * never announced. The snapshot carried it correctly either way, so a page reload healed a
-     * browser and nothing else did.
-     *
-     * The fix is ONE fingerprint sampled EARLIER, never a second diff produced by the projector:
-     * a projector-returned diff would be a second implementation of § 6.5's version-bearing set,
-     * free to disagree with `SeatFacts::versionBearing()` — the "second copy free to drift" § 4.1
-     * refuses for `render_state` and this document refuses for the same reason everywhere else.
-     *
-     * REQUIRED, because only the caller knows when its unit of work began, and an optional
-     * parameter defaulting to a self-sample would leave this defect a home at every call site
-     * that forgot it. THE RULE, one line, the same at every call site: **`$before` is
-     * `SeatFacts::versionBearing()` sampled before the FIRST write of the unit of work** — which
-     * is the fingerprint the connected client is currently holding.
+     * It is ONE fingerprint sampled early and never a diff the projector returns: that would be a
+     * second implementation of § 6.5's version-bearing set, free to disagree with
+     * `SeatFacts::versionBearing()`.
      *
      * ONLY FOR AN EVENT THAT WAS APPLIED, so the cause is always `wire_event`. § 6.5's poison-event
      * rule records an event it SKIPPED, and `Fold::quarantine()` does that through `forSeat()`
-     * below: an event that raised has no columns to project here (card#11573).
+     * below: an event that raised has no columns to project here.
      *
      * @param  array<string, mixed>  $before  `SeatFacts::versionBearing($e->seatRef)`, sampled
      *                                        before the first write of this unit of work
@@ -177,13 +144,12 @@ class StateRecompute
 
     /**
      * The same recompute, for a writer that has no event — `docs/design/FLEET-STATE.md § 2.1`'s
-     * **sweeper**, the retirement act (`App\Fleet\SeatRetirement`), and the fold's own quarantine
-     * (`Fold::quarantine()`), whose event raised and so has nothing to project (card#11573).
+     * **sweeper**, the retirement act (`App\Fleet\SeatRetirement`), the room move
+     * (`App\Fleet\SeatMove`), and the fold's own quarantine (`Fold::quarantine()`), whose event
+     * raised and so has nothing to project.
      *
-     * ⛔ THE POINT IS THAT THERE IS ONE OF THESE, NOT THREE. § 6.5 states `state_version` and the
-     * delta as A PER-WRITER RULE and names all three writers — "the fold above; the SWEEPER, whose
-     * every pass recomputes `link_state` and `render_state` for every seat; and the retirement act,
-     * which states its own bump and publish". A second implementation of the bump/row bookkeeping
+     * ⛔ THE POINT IS THAT THEY SHARE THIS ONE. § 6.5 states `state_version` and the delta as A
+     * PER-WRITER RULE and names the writers. A second implementation of the bump/row bookkeeping
      * for the callers that carry no `FoldEvent` would be a second copy of the nesting property
      * `settle()` exists to hold (every transition row lands at a version bumped for it), free to
      * drift — and the first thing it would drift on is the one delta a permanently quiet desk ever
@@ -195,15 +161,11 @@ class StateRecompute
      * time-derived fact, so a sweeper pass has nothing to write there and writing anything would be
      * § 3's forbidden form: an activity column moved by something that is not activity.
      *
-     * ⛔ `$before` IS THE CALLER'S TO SAMPLE HERE FOR THE SAME REASON IT IS ON `after()` ABOVE, AND
-     * THE SWEEPER IS WHY IT IS REQUIRED RATHER THAN DEFAULTED — card #7837.
-     *
-     * A seat-scoped caller looks like it has nothing to sample before, and two of them do:
+     * ⛔ `$before` IS THE CALLER'S TO SAMPLE, BY `after()`'s RULE: before the FIRST write of the
+     * unit of work. A seat-scoped caller looks like it has nothing to sample before, and it does:
      * `Sweep::orphanCloses()` and `Sweep::quiesce()` CLOSE `calls` rows and only then settle, and
-     * `subagents` / `subagents_open` read `calls` directly — so a self-sampled `$before` already
-     * had the intern gone from both fingerprints and the patch never carried it. `RetireCommand`
-     * is the same shape against `seats.retired_at`, which is what the `retired` member reads.
-     * Same rule as above: sampled before the FIRST write of the unit of work.
+     * `subagents` / `subagents_open` read `calls` directly; the retirement act writes
+     * `seats.retired_at`, which is what the `retired` member reads.
      *
      * @param  array<string, mixed>  $before  `SeatFacts::versionBearing($seatRef)`, sampled before
      *                                        the first write of this unit of work
@@ -260,16 +222,16 @@ class StateRecompute
         $bumped = $moved || $transition;
 
         // ⛔ § 6.5's LAST LINE — `COMMIT` / "if state_version changed: ENQUEUE A DELTA (§ 8.3)"
-        // — for all three writers at once, and the ONLY place this application publishes one.
+        // — for every writer at once, and the ONLY place this application publishes one.
         //
-        // It is here rather than at the three call sites because the condition it is guarded by
+        // It is here rather than at the call sites because the condition it is guarded by
         // is precisely `$bumped`, which is computed here and nowhere else. A caller re-deriving
         // "did anything version-bearing move" to decide whether to publish would be a second copy
         // of § 6.5's subtraction, and the two would first disagree about whether an ordinary
         // `reporter.heartbeat` mints a delta — the question that subtraction exists to settle.
         //
         // The delta is ENQUEUED here, inside the writer's `Outbox::transaction()`, and inserted as
-        // that transaction's last statement (card#9300): it commits with the version it announces
+        // that transaction's last statement: it commits with the version it announces
         // or not at all — the same mechanism, for the same reason, `App\Feed\SeatRetired` uses.
         //
         // ⛔ NOTHING IS PUBLISHED FOR A SEAT THAT WAS ALREADY RETIRED (§ 4.10). Every read surface stops
@@ -319,8 +281,7 @@ class StateRecompute
         // `(seq_epoch, seq)`: a batch older than the seat's newest processed `seq` is "history, not a
         // conflict" and must not drag the mark backwards. `seq_gap` is not counted here: a gap is a
         // property of what the site RECEIVED, duplicates included, and the fold sees only stored
-        // rows — the ingest counts it once per accepted batch (`BatchWriter::receivedGap()`,
-        // card#12210).
+        // rows — the ingest counts it once per accepted batch (`BatchWriter::receivedGap()`).
         $epochChanged = $state->last_event_seq_epoch !== null && $state->last_event_seq_epoch !== $e->seqEpoch;
 
         if ($epochChanged) {
@@ -359,7 +320,7 @@ class StateRecompute
         // batch the event it is applying arrived in. An implementer who went looking for a
         // `version` member on `reporter.heartbeat`'s `data` would find none and would write a rule
         // that can never fire. The stored `reporter_version` is `NULL` where the ingest refused its
-        // format (card#11572), and the `NULL` is copied: the seat then has no reported build.
+        // format, and the `NULL` is copied: the seat then has no reported build.
         $batch = DB::table('batches')->where('id', $e->batchRef)
             ->first(['reporter_version', 'reporter_platform']);
 
@@ -369,7 +330,7 @@ class StateRecompute
         }
 
         // Through the same format check as the session row's copy (`Projector::sessionStart()`), so
-        // a label off D1 § 6.1's pattern is `null` on both and counted once (card#9346).
+        // a label off D1 § 6.1's pattern is `null` on both and counted once.
         if ($e->kind === 'session.start' && ($label = $e->conforming('harness_label', Wire::HARNESS_LABEL)) !== null) {
             $update['harness_label'] = $label;
         }
@@ -422,7 +383,7 @@ class StateRecompute
             ->orderByDesc('opened_at')->orderByDesc('id')
             ->value('id');
 
-        // § 8.2.1's `longest_open_call` (card#12113): the OLDEST call of the same open set, ordered
+        // § 8.2.1's `longest_open_call`: the OLDEST call of the same open set, ordered
         // the other way — and on a different key, on purpose. `action` orders on the seat's
         // narrative `opened_at` (what the agent most recently started); this one is subtracted from
         // the server clock (§ 3.3), so it orders on the basis that age is computed from,
@@ -456,8 +417,7 @@ class StateRecompute
         // episode". Counted here, in the one place the badge set is computed, and therefore exactly
         // once per episode however many writers recompute: the ONSET is a property of the stored
         // previous set, so whichever of the fold and the sweeper observes it first counts it and
-        // the other finds the badge already present. Counting it in the sweeper instead would have
-        // been a second writer of one fact.
+        // the other finds the badge already present.
         if (in_array('fold_lag', $badges, true)
             && ! in_array('fold_lag', json_decode((string) ($state->server_badges ?? 'null'), true) ?: [], true)) {
             Counters::seat($seatRef, 'fold_lag_alarm_entered');
@@ -479,9 +439,9 @@ class StateRecompute
             'server_badges' => json_encode($badges),
             'badge_first_seen' => json_encode(
                 // The NEW server set over the stored row — the new set on the LEFT, because `+` keeps
-                // the left operand's key: the stored set on the left judged the map one recompute
-                // late, so a server badge carried no first-seen time (and the seat no `badges_since`)
-                // until the recompute after the one that raised it (card#11818 part 2, AT-D2-30).
+                // the left operand's key. The stored set on the left would judge the map one recompute
+                // late: a server badge would carry no first-seen time (and the seat no `badges_since`)
+                // until the recompute after the one that raised it (AT-D2-30).
                 Badges::firstSeen($state->badge_first_seen, Badges::render((object) (
                     ['server_badges' => json_encode($badges)] + (array) $state
                 )), $nowSql)
@@ -531,8 +491,7 @@ class StateRecompute
     }
 
     /**
-     * § 8.2.1's `idle_since` — the SERVER-clock instant the seat entered `idle` (card#9418, the
-     * contract agreed with the bridge's idle watchdog and recorded on the card).
+     * § 8.2.1's `idle_since` — the SERVER-clock instant the seat entered `idle`.
      *
      * ⛔ AN EDGE, SO IT READS THE STORED PREVIOUS STATE, as `badge_first_seen` does for a badge's
      * onset. § 4.3's `activity_state` is a pure function of five facts and holds no memory; WHEN it
@@ -570,14 +529,14 @@ class StateRecompute
 
     /**
      * `docs/design/BOARD-TASK.md § 8.1` — the merge D2 § 4.9 specifies: tier 1 (a board card
-     * assigned to this seat) over tier 4 (the seat's own in-progress to-do, card#12447) over tier 3
+     * assigned to this seat) over tier 4 (the seat's own in-progress to-do) over tier 3
      * (the seat's own telemetry).
      *
      * ⛔ TIER 1 IS READ FROM `seat_board_task`, AN INPUT, AND NEVER WRITTEN INTO `seat_state` BY
      * ITS PRODUCER (§ 2). The poller owns that table and the rebuild does not touch it, so a
      * replay re-reads the same row and reaches the same answer — the reason AT-D2-10 needs no
      * exclusion for a board-titled seat. `task_as_of` on this branch is the row's STORED
-     * `observed_at`, never `now()` (§ 8.3, card#9214's rule applied to a second input).
+     * `observed_at`, never `now()` (§ 8.3, by `taskTier3()`'s rule).
      *
      * ⛔ PAST THE BOUND THE TITLE IS DROPPED, NOT RENDERED STALE (D2 § 4.9), and `task_degraded`
      * says so — but only when a value EXISTED, was dropped, and a lower tier answered in its place
@@ -604,7 +563,7 @@ class StateRecompute
                 return [
                     'task_title' => $row->title,
                     'task_source' => 'board_card',
-                    'task_ref' => 'card#'.$row->card_id,
+                    'task_ref' => CardLabel::of((int) $row->card_id),
                     'task_as_of' => $row->observed_at,
                     'task_degraded' => false,
                 ];
@@ -613,11 +572,10 @@ class StateRecompute
             $dropped = true;
         }
 
-        // TIER 4 (card#12447, D2 § 4.9) — the seat's own in-progress to-do, ONE slot per seat, read only
-        // from a seat whose last reported build sends the boundary `null` that ends it: a build below
-        // that never ends a slot it filled, so a downgraded seat's last title is HIDDEN rather than shown
-        // stale. `task_as_of` is the event's stored `received_at` — never `now()`, card#9214's rule on a
-        // third input — so a replay reaches the same row. `task_degraded` is ONE rule over every tier:
+        // TIER 4 (D2 § 4.9) — the seat's own in-progress to-do, ONE slot per seat, read only from a seat whose
+        // last reported build sends the boundary `null` that ends it: a build below that never ends a slot it
+        // filled, so a downgraded seat's last title is HIDDEN rather than shown stale. `task_as_of` is the
+        // event's stored `received_at`, by `taskTier3()`'s rule. `task_degraded` is ONE rule over every tier:
         // a dropped tier 1 answered by this tier is degraded; a to-do with no board title ever held is not.
         $todo = DB::table('seat_state')->where('seat_ref', $seatRef)
             ->first(['todo_title', 'todo_as_of', 'reporter_version']);
@@ -642,79 +600,31 @@ class StateRecompute
      * § 4.9's TIER 3 ONLY — "the seat's own telemetry: the newest open dispatch call's `title`,
      * else the current call's `descriptor`".
      *
-     * Tier 1 (a board card) is `task()`'s, above, and tier 2 is retired (card#9234). This method
-     * answers only from telemetry, so `task_source` is always `telemetry` here and `task_ref`
-     * always null; whether this answer stands in for a DROPPED tier-1 title — `task_degraded` — is
-     * `task()`'s to say, because only it knows whether a higher tier existed. A floor showing
-     * tier 3 everywhere is VISIBLY a floor whose board integration is dark, which is why
-     * `task.source` is on the wire at all.
+     * This method answers only from telemetry, so `task_source` is always `telemetry` here and
+     * `task_ref` always null; whether this answer stands in for a DROPPED tier-1 title —
+     * `task_degraded` — is `task()`'s to say, because only it knows whether a higher tier existed.
+     * A floor showing tier 3 everywhere is VISIBLY a floor whose board integration is dark, which
+     * is why `task.source` is on the wire at all.
      *
-     * ⛔ `task_as_of` IS READ OFF THE ANSWERING CALL AND NEVER OFF THE WALL CLOCK — card #9214,
-     * and it is the SECOND correction this line has taken. Both are stated, because the first one
-     * is what made the second one reachable and a reader who removes either re-mints the other.
+     * ⛔ `task_as_of` IS READ OFF THE ANSWERING CALL AND NEVER OFF THE WALL CLOCK: it is that
+     * call's `opened_received_at`, the server-clock receipt of the event that opened it. A `now()`
+     * here would break three things:
      *
-     * ── card #7837, the noise ──
-     * This method once wrote `'task_as_of' => now()` unconditionally while a title existed.
-     * `task` is version-bearing (§ 6.5's subtraction excludes ten bookkeeping members and this is
-     * not one of them), so a seat with ONE open call emitted a `seat.delta` on EVERY fold pass and
-     * on every sweep pass with nothing meaningful changed. MEASURED on the rig: 20 heartbeat +
-     * sweep passes over a seat with one open call produced 20 deltas, every one of them
-     * `changed: ["task"]`, and 0 after the fix. At D1 § 9.1's 60 s heartbeat that rate is
-     * 1,440/seat/day carried by heartbeats alone — § 8.3's "16 % increase in feed traffic carrying
-     * no information", which it refuses in terms. `FeedSurfaceTest::
-     * test_a_seat_with_an_open_call_is_as_quiet_as_one_without` is what holds it fixed.
+     *   the feed  `task` is version-bearing (§ 6.5), so a stamp that moved on a pass where the
+     *             title did not would publish a `seat.delta` for every pass over a seat with one
+     *             open call — § 8.3's traffic "carrying no information". `FeedSurfaceTest::
+     *             test_a_seat_with_an_open_call_is_as_quiet_as_one_without` holds it quiet
+     *   § 6.6     `now()` is not in the log, so a rebuild would stamp the title with the moment the
+     *             OPERATOR RAN IT and restart § 4.9's staleness clock. `At10RebuildEqualsFoldTest`
+     *             compares the column
+     *   § 4.9     `as_of` is when this tier's value was OBTAINED, which for telemetry is that
+     *             event's receipt, not the moment a later pass happened to look
      *
-     * ⚠ THE FIX WAS NOT AND IS NOT TO DROP `task` FROM THE FINGERPRINT. § 6.5 states the
-     * version-bearing set as a CLOSED subtraction of ten named members; adding an eleventh is a D2
-     * change, and D2 is not edited here. What was wrong is not that `task.as_of` counts — it is
-     * that it MOVED when the task did not.
+     * And it is the receipt and not `opened_at`: § 8.2.1 makes `task.as_of` a server-clock value,
+     * and `opened_at` is the seat's clock, which would put a skewed seat's own time on the wire.
      *
-     * That fix stamped `now()` at the moment the tier's ANSWER moved, and held a `$unmoved` guard
-     * comparing the stored answer to the fresh one so that a pass which only re-read it did not
-     * re-stamp. Quiet on the feed, and still a wall-clock value.
-     *
-     * ── card #9214, the defect that survived it: A WALL-CLOCK STAMP IS NOT IN THE LOG ──
-     * § 6.6 makes `seat_state` reproducible from `events` and says what a divergence means: "some
-     * fold rule is reading state that is not in the log, and that rule is a defect by
-     * construction". `now()` is precisely such a read. `mezzanine:rebuild` resets the five `task_*`
-     * columns (`RebuildCommand::reset()`), so on replay the guard above could not hold — the
-     * stored answer it compares against had just been nulled — and the seat was RE-STAMPED AT
-     * REBUILD TIME. MEASURED, fold at 12:00:03 → rebuild at 12:00:08, one column apart.
-     *
-     * The reachable harm is not the equality: it is that the documented recovery from a
-     * `derivation_error` makes the desk claim its task title was obtained when the OPERATOR RAN
-     * THE RECOVERY, and § 4.9 makes `as_of` the basis of the 30-minute drop the moment tiers 1/2
-     * exist — so a rebuild would reset the staleness clock on every seat of the fleet at once.
-     *
-     * ⇒ SO THE STAMP COMES FROM THE ANSWER'S OWN ROW: `calls.opened_received_at`, the server-clock
-     * receipt of the event that opened the call this tier is answering from. That satisfies the
-     * three constraints at once and needs no D2 change to do it:
-     *
-     *   § 8.2.1  `task.as_of` is a "server clock" value — `opened_received_at` is the receipt
-     *            clock, the same column `action.started_received_at` is rendered from, and NOT the
-     *            seat clock (`opened_at`), which would put a skewed seat's own time on the wire
-     *   § 4.9    `as_of` is when this tier's value was OBTAINED — tier 3's value is obtained from
-     *            the seat's telemetry, and its obtaining is that event's receipt, not the moment
-     *            a later derivation pass happened to look
-     *   § 6.6    it is IN THE LOG, so a replay reproduces it byte for byte, which is what let
-     *            `At10RebuildEqualsFoldTest` drop its unjustified fourth exclusion
-     *
-     * ⚠ AND THE `$unmoved` GUARD IS GONE RATHER THAN KEPT ALONGSIDE — #7837's property is now
-     * STRUCTURAL. `as_of` is a pure function of the row that answered, so a pass that re-reads the
-     * same answer cannot move it and there is nothing left for a guard to suppress. Keeping one
-     * would be a second, weaker statement of a property the expression already holds — free to
-     * drift, and drifting first on the case it was written for.
-     *
-     * Tier 1 brings its own `as_of` on the same footing — `seat_board_task.observed_at`, the poll's
-     * stored start stamp (`task()`). This method owns tier 3 only.
-     *
-     * ⛔ `task_as_of` GOES TO NULL WITH THE TITLE, and that is a fix and not tidiness — card
-     * #9214, found by the same audit. The null branch used to return three keys and leave
-     * `task_as_of` at the value the vanished title was stamped with: invisible on the wire
-     * (`SeatObject` gates the whole `task` object on `task_title === null`), and NOT reproducible,
-     * since a rebuild resets the column and no replayed event re-stamps it. A stored column whose
-     * value depends on which route the seat took to `null` is the stored-not-derived defect § 6.6
-     * exists to catch, one column down.
+     * `task_as_of` goes to null with the title, so the column never depends on which route the seat
+     * took to having no task — a rebuild resets it, and no replayed event would stamp it again.
      *
      * @return array<string, mixed>
      */
@@ -746,35 +656,21 @@ class StateRecompute
         }
 
         return [
-            // ⛔ BYTES, BY D1 § 7.4's PROCEDURE — NOT `mb_substr`, WHICH COUNTS CHARACTERS
-            // (card#9282). D2 § 8.2.1 declares `task.title` as `≤ 120 B`, and the two branches
-            // above answer from values bounded in the same unit but at DIFFERENT numbers:
-            // `calls.title` arrives at D1's 120-byte title cap, `calls.descriptor` at its
-            // 200-byte one. A character count at 120 therefore does not cut the descriptor
-            // branch AT ALL on a multibyte value short in characters — an accented path, a
-            // non-Latin repo name, an em dash — and up to 200 bytes reached a 120-byte wire
-            // member. Nothing downstream caught it: `seat_state.task_title` is `VARCHAR(120)`
-            // and MariaDB counts VARCHAR in characters too (§ 6.3), so the store is by design
-            // never the binding constraint.
-            //
-            // The procedure is cited rather than re-implemented here: `BOARD-TASK.md § 8.4`
-            // holds the tier-1 poller to the same bound through the same primitive, which is
-            // what makes "one bound, one place" true of the input row and this projection.
+            // ⛔ BYTES, BY D1 § 7.4's PROCEDURE — NOT `mb_substr`, WHICH COUNTS CHARACTERS. D2
+            // § 8.2.1 declares `task.title` as `≤ 120 B`, and the two branches above answer from
+            // values bounded at DIFFERENT numbers of bytes: `calls.title` at D1's 120-byte title
+            // cap, `calls.descriptor` at its 200-byte one. A character count at 120 would leave a
+            // multibyte descriptor of up to 200 bytes whole, and the store would not catch it:
+            // MariaDB counts `seat_state.task_title`'s `VARCHAR(120)` in characters too (§ 6.3).
             'task_title' => ByteTruncation::toBytes($title, self::TASK_TITLE_MAX_BYTES),
             'task_source' => 'telemetry',
             'task_ref' => null,
-            // NEVER null on this branch, and § 8.2.1 is why it has to be argued: `task.as_of` is
-            // NON-nullable inside a `task` object that exists, so a null here would put a hole in
-            // the wire contract rather than merely lose a stamp.
-            //
-            // Both reads above can only land on an OPEN call — the first filters
-            // `closed_at IS NULL` itself, the second reads the row `$currentCall` names and the
-            // caller selected THAT with the same filter — and every path that inserts an open
-            // `calls` row writes `opened_received_at` from the event's own receipt
-            // (`Projector::toolStart()`, and the `subagent.spawn` placeholder it mints when the
-            // `tool.start` has not landed). The rows that carry no receipt are the TOMBSTONES, a
-            // close with no open, and `Projector::toolEnd()`'s `$close` array sets `closed_at` on
-            // every one of them — so neither read can reach one.
+            // NEVER null on this branch: § 8.2.1 makes `task.as_of` NON-nullable inside a `task`
+            // object that exists. Both reads above land only on an OPEN call, and every path that
+            // inserts an open `calls` row writes `opened_received_at` from the event's own receipt
+            // (`Projector::toolStart()`, and the placeholder a `subagent.spawn` mints when its
+            // `tool.start` has not landed). The rows with no receipt are the TOMBSTONES, a close
+            // with no open, and `Projector::toolEnd()` sets `closed_at` on every one of them.
             'task_as_of' => $answer->opened_received_at,
         ];
     }
