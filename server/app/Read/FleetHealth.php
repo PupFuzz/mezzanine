@@ -51,13 +51,12 @@ use Illuminate\Support\Facades\DB;
  * three: "two fields of one object reading two populations can disagree: a `stale` seat 117 s behind
  * would set `fleet.fold` to `lagging` while `max_fold_lag_ms` read `0`".
  *
- * ⚠ REPORTED, NOT PATCHED — WHAT § 8.2.4 DOES NOT SAY. Six of the members are declared
- * non-null (`fold`, `sweep`, `stats`, `max_fold_lag_ms`, `seats_total`, `seats_live`) and all six are
- * read from the store, yet § 8.2.4 also declares `db: "down"` reachable on this very object with
- * `counters: null`. There is no honest value for the six in that posture. This class does not
- * invent one: `down()` below returns the object with only the members that ARE knowable, on a
- * `503`, so no consumer can read an invented `ok` or a clean `0`. Card #7827's PR body carries
- * the gap.
+ * ⚠ WHAT § 8.2.4 DOES NOT SAY. Six of the members are declared non-null (`fold`, `sweep`, `stats`,
+ * `max_fold_lag_ms`, `seats_total`, `seats_live`) and all six are read from the store, yet § 8.2.4
+ * also declares `db: "down"` reachable on this very object with `counters: null`. There is no honest
+ * value for the six in that posture. This class does not invent one: `down()` below returns the
+ * object with only the members that ARE knowable, so no consumer can read an invented `ok` or a clean
+ * `0`.
  */
 final class FleetHealth
 {
@@ -98,7 +97,7 @@ final class FleetHealth
         IdleHorizon::MALFORMED,
         CharacterAllocation::FLOOR_UNREAD,
         InternSpecies::SEED_FAILED,
-        // § 7.1 — the coordination route's derived counters (card#12239), every D1 § 18.8.1 row not
+        // § 7.1 — the coordination route's derived counters, every D1 § 18.8.1 row not
         // marked *specified, not derived*. `coord_delivery_received.<hook>` is the one family whose
         // members are data — one per binding — and `members()` places it ahead of these.
         CoordCounters::SIGNATURE_INVALID,
@@ -152,22 +151,20 @@ final class FleetHealth
      * The object when the store could not be read.
      *
      * `db: "down"` is § 8.2.4's "only value that can accompany a response with no seat data", and
-     * `counters: null` is its own explicit `db`-down case. The store-derived members are
-     * ABSENT rather than defaulted — see the class docblock: a `0` or an `ok` here is the clean
-     * zero § 2.2's whole read posture exists to prevent, and the response carrying this object is
-     * a `503`, so nothing can mistake it for an answer.
+     * `counters: null` is its own explicit `db`-down case. The store-derived members are ABSENT
+     * rather than defaulted — see the class docblock: a `0` or an `ok` here is the clean zero
+     * § 2.2's whole read posture exists to prevent.
      *
      * @return array<string, mixed>
      */
     public static function down(bool $withCounters = false): array
     {
-        // ⛔ `$withCounters` HERE FOR THE SAME REASON IT EXISTS ON `build()`, and getting it wrong
-        // was a real defect in this card's first draft: § 8.2.4 makes `counters` `GET
-        // /api/fleet/health`'s ALONE — "the snapshot and the feed NEVER" carry it — and it makes
-        // `null` its db-down value. Those two rules compose: on the ENDPOINT a db-down object
-        // carries `counters: null`; on the FEED it carries no `counters` member at all. A `null`
-        // on the feed would be a member § 8.2.4 says never rides that surface, published on the
-        // one path a client has no other way to interpret.
+        // ⛔ `$withCounters` HERE FOR THE SAME REASON IT EXISTS ON `build()`: § 8.2.4 makes
+        // `counters` `GET /api/fleet/health`'s ALONE — "the snapshot and the feed NEVER" carry it —
+        // and it makes `null` its db-down value. Those two rules compose: on the ENDPOINT a db-down
+        // object carries `counters: null`; on the FEED it carries no `counters` member at all. A
+        // `null` on the feed would be a member § 8.2.4 says never rides that surface, published on
+        // the one path a client has no other way to interpret.
         return ['db' => 'down'] + ($withCounters ? ['counters' => null] : []);
     }
 
@@ -184,9 +181,8 @@ final class FleetHealth
     /**
      * § 8.2.4 / § 4.10: every seat an operator has not retired — the one population.
      *
-     * ⚠ card#9078 moved the boundary from `retired_at + 14 days` to `retired_at`, so a retirement
-     * now drops `seats_total` in the same transaction that clears the desk. The two still move
-     * together, which is the property this method exists for.
+     * ⚠ The boundary is `retired_at`, so a retirement drops `seats_total` in the same transaction
+     * that clears the desk. The two move together, which is the property this method exists for.
      *
      * The predicate itself is `App\Read\RetirementFilter`'s, not this class's — see that class
      * for why one home rather than a `where()` per read site.
@@ -202,7 +198,7 @@ final class FleetHealth
 
     /**
      * Every member the endpoint owes: the constant above, then the coordination route's derived set
-     * (§ 7.1, card#12239) — whose `coord_delivery_received.<hook>` family is one member per binding
+     * (§ 7.1) — whose `coord_delivery_received.<hook>` family is one member per binding
      * `coord_hooks` holds, revoked ones included, so it is read from the store and is the one part of
      * this list that is data. Every member is present at `0` before its first increment.
      *

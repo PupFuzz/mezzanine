@@ -64,7 +64,7 @@ class FoldCommand extends Command
     }
 
     /**
-     * card#13258's deploy window, closed before the first claim: `bin/deploy.sh` migrates before it restarts the
+     * The intern species' deploy window (§ 6.13), closed before the first claim: `bin/deploy.sh` migrates before it restarts the
      * daemons, so the previous release's worker can insert open dispatch rows after the migration's backfill and
      * allocate them nothing. This worker is the only one running (`bin/supervision.sh`'s `flock -n`) and has written
      * nothing yet, so `InternSpecies::seed()` — the migration's own backfill — is the one writer of those rows here.

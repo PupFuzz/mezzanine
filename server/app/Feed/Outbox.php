@@ -28,9 +28,8 @@ use Illuminate\Support\Facades\DB;
  * rule above can place.
  *
  * WHAT THIS BUYS BEYOND THE CURSOR. A delta and the state it announces commit together or not at
- * all (§ 8.3: "a property the broadcast-after-commit shape of the previous transport could not
- * offer"): a rolled-back transaction leaves no row, and a failed INSERT — an 8 KiB `CHECK` breach
- * included — rolls back the state change with it.
+ * all (§ 8.3): a rolled-back transaction leaves no row, and a failed INSERT — an 8 KiB `CHECK`
+ * breach included — rolls back the state change with it.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * THE READ SIDE: the two statements § 8.3's handler runs — `visiblePrefixHead()` at connect and
@@ -65,7 +64,7 @@ final class Outbox
      *
      * `$attempts` is `DB::transaction()`'s own: the outermost call re-runs `$work` from a clean
      * rollback when it throws a concurrency error (`1020`/`1205`/`1213`), up to that many times in
-     * all (card#9466). A NESTED call takes no `$attempts`, because Laravel never retries below the
+     * all. A NESTED call takes no `$attempts`, because Laravel never retries below the
      * outermost transaction: at depth > 1 it rethrows a concurrency error at once as a
      * `DeadlockException` (`ManagesTransactions::handleTransactionException()`), so a count passed
      * there could only be silently inert.
@@ -96,13 +95,13 @@ final class Outbox
 
         try {
             return DB::transaction(function () use ($work) {
-                // ⛔ RESET ON EVERY ATTEMPT, NOT ONCE BEFORE THEM — card#9466. `DB::transaction()`
-                // runs THIS closure once per attempt, and an attempt that enqueued a message before
-                // it hit a concurrency error leaves that message here while its rows roll back. The
-                // next attempt would then insert it a second time beside its own. The one retrying
-                // caller reaches it: `SeatRetirement::retire()`'s recompute enqueues the seat's
-                // delta (`StateRecompute::settle()` → `Publisher::seatDelta()`) before the
-                // statements that follow it in the same attempt can still fail.
+                // ⛔ RESET ON EVERY ATTEMPT, NOT ONCE BEFORE THEM. `DB::transaction()` runs THIS
+                // closure once per attempt, and an attempt that enqueued a message before it hit a
+                // concurrency error leaves that message here while its rows roll back. The next
+                // attempt would then insert it a second time beside its own. A retrying caller
+                // reaches it: `SeatRetirement::retire()`'s recompute enqueues the seat's delta
+                // (`StateRecompute::settle()` → `Publisher::seatDelta()`) before the statements
+                // that follow it in the same attempt can still fail.
                 self::$pending = [];
 
                 $result = $work();

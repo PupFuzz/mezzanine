@@ -42,10 +42,9 @@ final class Counters
 
     /**
      * D2 § 7.2's `format_refused.<field>` family, completed by the wire field's name: a wire string
-     * off its published format, stored `null` in its place (the operator's D18, card#9346). Two planes
-     * count it, which is why the name lives here: the fold for a `data` field
-     * (`App\Fold\FoldEvent::conforming()`) and the ingest for a batch-envelope field
-     * (`BatchValidator`, card#11572).
+     * off its published format, stored `null` in its place. Two planes count it, which is why the
+     * name lives here: the fold for a `data` field (`App\Fold\FoldEvent::conforming()`) and the
+     * ingest for a batch-envelope field (`BatchValidator`).
      */
     public const FORMAT_REFUSED = 'format_refused.';
 
@@ -54,9 +53,9 @@ final class Counters
      *
      * `$at` is when the evidence for the increment was RECEIVED, on the server clock, and it moves
      * the row's `last_increased_at` — the time `Badges::serverFor()` windows a counter-derived badge
-     * against (D2 § 7.2, card#9491). It defaults to now, which is the receipt for a counter the
+     * against (D2 § 7.2). It defaults to now, which is the receipt for a counter the
      * ingest or the sweeper writes; the ingest passes its batch's `received_at` for `seq_gap`
-     * (card#12210), the same stamp the batch's other columns carry. The fold passes the event's own
+     * — the same stamp the batch's other columns carry. The fold passes the event's own
      * `received_at` for the counters that raise a badge (`seq_collision`, `seq_epoch_change`),
      * because the fold can run well after the receipt: a fold catching up after an outage that
      * stamped `now()` would date an old epoch change to the catch-up and hold its badge for a
@@ -81,7 +80,7 @@ final class Counters
 
     /**
      * Run `$replay` with every per-seat count for `$seatRef` dropped — `mezzanine:rebuild`'s
-     * replay, and nothing else (D2 § 6.6, § 7.2, card#11549).
+     * replay, and nothing else (D2 § 6.6, § 7.2).
      *
      * THE COUNTERS ARE THE RECORD OF WHAT THE LIVE PIPELINE OBSERVED, AND A REPLAY OBSERVES
      * NOTHING NEW. The rebuild runs the fold's own code over events the live fold already applied,
@@ -91,14 +90,16 @@ final class Counters
      * says the counters are never reset, so clearing the fold's rows first is no answer: a row
      * counts events the retention window has since purged, which no replay can count back, and
      * `--since` replays a part on purpose. Dropping the replay's writes leaves each row's `value`
-     * and `last_increased_at` exactly as the live pipeline left them, which also keeps card#9491's
+     * and `last_increased_at` exactly as the live pipeline left them, which also keeps the
      * windowed badges where they were.
      *
      * Suppressed HERE, in the one primitive every per-seat writer goes through, rather than at each
      * fold call site, so a per-seat counter the fold gains later is dropped on the replay without
-     * anyone remembering this. `global()` is not scoped: no fold rule writes a fleet counter today.
-     * Scoped to the one seat being replayed and restored on the way out, even when the replay
-     * throws and the transaction retries it.
+     * anyone remembering this. `global()` is not scoped. One fleet counter is reachable from a fold
+     * rule, `character_floor_unread`, when an intern's species allocation meets a stored layout its
+     * reader refuses; a replayed dispatch call finds the species stored for it and allocates
+     * nothing (`InternSpecies::ensure()`). Scoped to the one seat being replayed and restored on
+     * the way out, even when the replay throws and the transaction retries it.
      *
      * @template T
      *
@@ -162,7 +163,7 @@ final class Counters
 
     /**
      * `batches_failed.<detail>`: a request the ingest could not finish, answered `server_error`
-     * (D1 § 12.2), keyed by its fault class (card#9465).
+     * (D1 § 12.2), keyed by its fault class.
      *
      * NOT A REFUSAL, so neither `batches_refused.<error>` nor `unattributed_refusals`. The reporter
      * retries every `5xx` and counts that in its own `batches_retried`, and a retry commits once; a

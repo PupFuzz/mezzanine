@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE SEAT LOCK IS THE TRANSACTION'S FIRST STATEMENT, AND THE FOLD'S CURSOR DEPENDS ON IT
- * (`docs/design/FLEET-STATE.md § 6.5`, card#9398).
+ * (`docs/design/FLEET-STATE.md § 6.5`).
  *
  * The fold reads `events` by `id > cursor` and advances the cursor to the last id it read. That is
  * safe only if, for one seat, no row below an id the fold has read can commit afterwards — i.e. if
@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\DB;
  * What this rests on, stated so an edit that breaks it is recognisable: this is the ONLY
  * writer of `events` rows (`Tests\Unit\Ingest\EventsHaveOneWriterTest` fails on any other), and the
  * lock is held from the first statement to the COMMIT. A lock taken later — after the `batches` row,
- * or at the `seat_state` update the transaction always made — leaves the ids assigned before it
+ * or at the `seat_state` update near the transaction's end — leaves the ids assigned before it
  * unprotected; `At22LockFirstIngestTest` pins the position.
  *
  * A write for a seat whose row another transaction holds — the fold's window, an overlapping post,
@@ -50,7 +50,7 @@ use Illuminate\Support\Facades\DB;
  *                              dead, which is only true if a different process writes it
  *   `clock_skew_ms`            § 7.1 places the gauge "`batches` column, latest into `seat_state`"
  *   `updated_at`               the row's own timestamp
- *   `last_received_seq_epoch`  the RECEIVED seq mark (card#12210, § 6.4's DELIVERY block): the
+ *   `last_received_seq_epoch`  the RECEIVED seq mark (§ 6.4's DELIVERY block): the
  *   `last_received_seq`        mark D1 § 10.2's gap rule counts `seq_gap` against, over every
  *   `last_received_seq_at`     `seq` an accepted batch carried (`receivedGap()`). The stamp is
  *                              written with `last_receipt_at`'s value on every batch, and the mark
@@ -58,16 +58,14 @@ use Illuminate\Support\Facades\DB;
  *                              build that does not maintain the mark (a rollback, a revert) makes
  *                              the next batch re-set it instead of counting the interval as lost
  *
- * EVERYTHING ELSE ON `seat_state` IS CARD #7339's, INCLUDING THE ONES THAT LOOK EASY. Notably
- * `last_event_seq` / `last_event_seq_epoch` are NOT written here even though the batch envelope
- * carries both. They are the APPLIED mark — the newest `(seq_epoch, seq)` the fold has applied,
- * which `delivery.last_seq` publishes — derived by the fold over the stored rows it applies.
- * Out-of-order delivery is the ordinary case (AT-12), and advancing them here on arrival would
- * publish a position the fold has not reached. `seq_epoch_change` and `seq_collision` stay the
- * fold's for the same reason. The RECEIVED mark above is a different fact: what this site has received, written here
- * with a never-backwards guard, which is all a gap needs — the fold's gap rule it replaced was
- * already arrival-ordered (`events.id` order is this lock's commit order), and it could not see a
- * duplicate, which is the whole of card#12210.
+ * THE INGEST WRITES NOTHING ELSE ON `seat_state`, INCLUDING THE ONES THAT LOOK EASY. Notably `last_event_seq` /
+ * `last_event_seq_epoch` are NOT written here even though the batch envelope carries both. They are the APPLIED mark
+ * — the newest `(seq_epoch, seq)` the fold has applied, which `delivery.last_seq` publishes — derived by the fold
+ * over the stored rows it applies. Out-of-order delivery is the ordinary case (AT-12), and advancing them here on
+ * arrival would publish a position the fold has not reached. `seq_epoch_change` and `seq_collision` are the fold's
+ * for the same reason. The RECEIVED mark above is a different fact: what this site has received, written here with a
+ * never-backwards guard, which is all a gap needs. The fold could not count a gap as well: it reads `events`, and a
+ * batch's duplicates and unknown kinds leave no row there.
  *
  * `state_version` is likewise untouched: § 6.4 defines it as +1 per change to a version-bearing
  * field of the § 8.2.1 wire object; the delivery columns above are among the delivery/derivation
@@ -77,10 +75,8 @@ use Illuminate\Support\Facades\DB;
 final class BatchWriter
 {
     /**
-     * Rows per `events` INSERT. The figure was sized against SQLite's older 999-parameter default,
-     * which one 200-row `INSERT` would have exceeded (200 times the columns `write()` builds per
-     * row); SQLite is no longer a supported store (card#9328), and no MariaDB limit is known here to
-     * bind at a full batch. It stays as it is because nothing has measured a reason to move it.
+     * Rows per `events` INSERT. No MariaDB limit is known here to bind at a full batch in one
+     * statement, and nothing has measured a reason to choose another figure.
      */
     private const INSERT_CHUNK = 50;
 
@@ -131,7 +127,7 @@ final class BatchWriter
             $unknownFields += $event->ignoredUnknownFields;
         }
 
-        // card#12210 — every `seq` the body carried, known and unknown kinds alike: an ignored kind
+        // Every `seq` the body carried, known and unknown kinds alike: an ignored kind
         // was received and consumed a `seq` on the reporter. DISTINCT, so a `(seq_epoch, seq)`
         // collision inside the batch cannot stand in for a missing seq. Never empty — a batch with
         // no events is refused before step 11.
@@ -269,7 +265,7 @@ final class BatchWriter
                 'ignored_unknown_fields' => $unknownFields,
                 'coerced_enum_values' => $coerced,
             ] + array_fill_keys(
-                // card#11572: an envelope field `BatchValidator` stored as `null` because it was off
+                // An envelope field `BatchValidator` stored as `null` because it was off
                 // its column's format — once per accepted batch, under this transaction.
                 array_map(fn (string $field) => Counters::FORMAT_REFUSED.$field, $batch->formatRefused),
                 1,
@@ -287,7 +283,7 @@ final class BatchWriter
     }
 
     /**
-     * D1 § 10.2's gap rule, over what this site RECEIVED (card#12210). Returns the seq the mark moves
+     * D1 § 10.2's gap rule, over what this site RECEIVED. Returns the seq the mark moves
      * to under the batch's epoch — null when it does not move — and the gap to count.
      *
      * The mark is trusted only while `last_received_seq_at` equals `last_receipt_at`: both are

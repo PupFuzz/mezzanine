@@ -11,18 +11,16 @@ use Illuminate\Console\Command;
 /**
  * Issue a seat token, and with it the seat — the SHELL surface of `App\Fleet\SeatTokens::issue()`.
  *
- * ⚠ THE ACT ITSELF IS NOT HERE ANY MORE (card#12331). It moved into `App\Fleet\SeatTokens` when
- * the admin console's *Agent tokens* page became its second caller, so the page and this command
- * write the same rows; this file is argument parsing, messages and an exit code. Its output is
- * unchanged except one case the act added: a RETIRED seat is refused a token (a sentence and a
- * non-zero exit) where it used to be issued one silently. The paragraphs below describe the act and
- * still hold of it.
+ * ⚠ THE ACT ITSELF IS `App\Fleet\SeatTokens`'s, which the admin console's *Agent tokens* page calls
+ * too, so the page and this command write the same rows; this file is argument parsing, messages
+ * and an exit code. The paragraphs below describe the act. It refuses a token to a RETIRED seat,
+ * which here is a sentence and a non-zero exit.
  *
  * `docs/design/FLEET-STATE.md § 6.4`: "A seat row is created at seat-token issue time (CLI or
  * console; D1 § 3.3), which is why the row can exist before any event arrives: a provisioned-but-silent
  * seat renders `offline`/`no_data_yet` rather than being invisible."
  *
- * So the act creates three things in one transaction — the seat (in no room since card#13117), the
+ * So for a new seat the act creates three things in one transaction — the seat (in no room), the
  * seat's `seat_state` row in exactly the state that sentence describes, and the token — because a
  * seat with a token and no state row, or a state row with no token, is a half-provisioned desk and
  * there is no reason for either to exist.
@@ -69,7 +67,7 @@ class IssueIngestToken extends Command
 
         $this->newLine();
         $this->line(sprintf('  seat        %s  (seat_ref %d)', $result->seatId, $result->seatRef));
-        // card#13117: a seat id is one namespace, so issuing a live id is a re-issue for THAT seat —
+        // A seat id is one namespace, so issuing a live id is a re-issue for THAT seat —
         // said with its room and last receipt, so a typo that rotates a stranger's token is seen.
         $this->line($result->reissue
             ? sprintf('  re-issue    for the existing seat in room %s, %s', $result->installId,

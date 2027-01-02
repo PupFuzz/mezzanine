@@ -10,9 +10,9 @@ use Illuminate\Console\Command;
 /**
  * Revoke a seat token, by prefix — the SHELL surface of `App\Fleet\SeatTokens::revoke()`.
  *
- * ⚠ THE ACT MOVED INTO `App\Fleet\SeatTokens` IN card#12331, when the console's *Agent tokens*
- * page became its second caller; this file is argument parsing, messages and an exit code, and its
- * output is unchanged. `--by` (default: the OS user) is new and lands in `ingest_tokens.revoked_by`.
+ * ⚠ THE ACT ITSELF IS `App\Fleet\SeatTokens`'s, which the console's *Agent tokens* page calls too;
+ * this file is argument parsing, messages and an exit code. `--by` (default: the OS user) lands in
+ * `ingest_tokens.revoked_by`.
  *
  * BY PREFIX, NOT BY VALUE, and that is a consequence of D1 § 3.3 rather than a convenience: the
  * plaintext is not stored, so nobody operating this server has it to type — and asking for it

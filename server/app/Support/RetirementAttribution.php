@@ -7,23 +7,15 @@ namespace App\Support;
  * read by every caller and by both acts.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * WHY IT EXISTS, WHICH IS A DEFECT AND NOT A TIDY-UP. Card#9070's FIRST review round hoisted this
- * rule out of the two callers and into the two acts — `App\Fleet\SeatRetirement::retire()` and
- * `App\Admin\UserRetirement::retire()` — so that a third caller would inherit it. The callers kept
- * their own refusal messages, which are better than an exception, and `SeatRetirement`'s class
- * docblock said so: "Each still refuses first, with a message better than an exception."
- *
- * That sentence was FALSE, and the SECOND review round measured it. The act tested `trim($by)`;
- * `App\Console\Commands\RetireCommand` tested `$by === ''`. So `mezzanine:retire --by="   "` walked
- * past the caller's refusal, reached the act, and gave the operator an uncaught
- * `InvalidArgumentException` and a full stack trace at exit code 1 — where the documented answer is
- * `INVALID`, exit code 2.
- *
- * ⛔ SO THE CONSOLIDATION WAS ONE LEVEL SHORT: hoisting the ENFORCEMENT while leaving each caller
- * to re-derive the PREDICATE it enforces on is not one rule, it is two rules that agree until they
- * do not, and the disagreement surfaces only on the input nobody types in a test. What is shared
- * here is the predicate itself and the sentence that explains it; what each caller keeps is HOW it
- * refuses, which is genuinely different at a shell, in an HTTP form and inside an act.
+ * WHY THE PREDICATE IS SHARED AND NOT ONLY THE ENFORCEMENT. Both acts —
+ * `App\Fleet\SeatRetirement::retire()` and `App\Admin\UserRetirement::retire()` — enforce the rule,
+ * so a further caller inherits it, and a caller may refuse first with a message better than an
+ * exception. A caller that wrote its own emptiness test could disagree with the act's: `=== ''`
+ * passes the `" "` that `trim()` refuses, and `mezzanine:retire --by=" "` would then reach the act
+ * and give the operator an uncaught `InvalidArgumentException` where the documented answer is
+ * `INVALID`, exit code 2. So the test and the sentence that explains it are here; what each caller
+ * keeps is HOW it refuses, which is genuinely different at a shell, in an HTTP form and inside an
+ * act.
  *
  * ⚠ THE CONSOLE'S FORM VALIDATION IS DELIBERATELY NOT ROUTED THROUGH HERE.
  * `App\Http\Controllers\Admin\UserController::retire()` validates `'reason' => ['required']`, and

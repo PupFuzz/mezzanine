@@ -37,7 +37,7 @@ final class IngestPipeline
     /*
      * ─────────────────────────────────────────────────────────────────────────────────────────
      * THE BOUND ON THE WRITE'S SESSION, and `docs/design/FLEET-STATE.md § 2.2`'s ingest-write row
-     * owns the argument (card#9465). The write takes its seat's `seat_state` row lock as its
+     * owns the argument. The write takes its seat's `seat_state` row lock as its
      * transaction's first statement (§ 6.5), so a transaction the store keeps open holds that seat's
      * fold and every other post for it. Two server-side variables bound that, set on THIS request's
      * session by `boundTheWriteSession()` and on no other connection:
@@ -70,7 +70,7 @@ final class IngestPipeline
      * D1 § 3.5: the server-processing target.
      *
      * Public because `App\Fold\Fold::WINDOW_BUDGET_MS` is derived from it and from
-     * `IDLE_TRANSACTION_TIMEOUT_S` below (card#9464), so a fold window releases a seat's lock early
+     * `IDLE_TRANSACTION_TIMEOUT_S` below, so a fold window releases a seat's lock early
      * enough for a post queued behind it. A change to either constant re-flows there.
      */
     public const PROCESSING_TARGET_MS = 500;
@@ -87,7 +87,7 @@ final class IngestPipeline
      *
      * Public because the suite reads it: a test's request shares the test's connection, so
      * `Tests\TestCase::call()` puts these back after each request, as the end of a production request's
-     * own connection does (card#12530).
+     * own connection does.
      *
      * @var array<string, int>
      */

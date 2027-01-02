@@ -11,11 +11,11 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Feature\Feed\OutboxWire;
 
 /**
- * `docs/design/FLEET-STATE.md § 2.1`'s time-derived jobs, one section each — and, for job 3, which
- * card#9527 retired, the behaviour its absence must produce.
+ * `docs/design/FLEET-STATE.md § 2.1`'s time-derived jobs, one section each. Job 3's section holds
+ * the behaviour of an attention request, which has no ceiling.
  *
- * Every test here is written so that it FAILS IF ITS JOB IS REMOVED — that is the card's
- * load-bearing requirement and the reason each one asserts a write the fold provably cannot make.
+ * Every test here is written so that it FAILS IF ITS JOB IS REMOVED — which is
+ * the reason each one asserts a write the fold provably cannot make.
  * The fold's claim predicate is `fold_cursor_event_id < head_event_id` (§ 6.5), so a seat with no
  * unfolded events is never visited by it at all; every state below is reached by the passage of
  * TIME on a seat that has stopped producing events, which is exactly the population § 2.2 says only
@@ -149,15 +149,14 @@ class SweepJobsTest extends SweepTestCase
         $this->assertSame('orphan_timeout', $this->callRow()->abort_reason);
     }
 
-    // ── JOB 3: retired — an attention request has no ceiling (§ 4.4, card#9527) ─────────────────
+    // ── JOB 3: an attention request has no ceiling (§ 4.4) ───────────────────────────────────
 
     /**
-     * The card's first acceptance line: "a request open for 4 h with heartbeats flowing renders
-     * blocked with `blocked_since` 4 h ago". The seat clock moves with the server's, so "ago" is
-     * measured on one clock.
+     * A request open for 4 h with heartbeats flowing renders blocked with `blocked_since` 4 h ago.
+     * The seat clock moves with the server's, so "ago" is measured on one clock.
      *
-     * RED on the code before card#9527: the sweeper resolved the request `server_ceiling` at 60
-     * minutes and the seat rendered `idle`/`unknown` for the remaining three hours.
+     * A sweeper that resolved the request at a ceiling inside those four hours reds it: the seat
+     * would render `idle`/`unknown` with the operator still awaited.
      */
     public function test_job_3_is_retired_a_request_open_four_hours_with_heartbeats_still_renders_blocked(): void
     {
@@ -319,12 +318,12 @@ class SweepJobsTest extends SweepTestCase
     }
 
     /**
-     * The card's second acceptance line: "the seat going offline and back with no activity renders
-     * offline, then blocked again". The lid closes on a waiting prompt, the seat crosses `stale`
-     * and then `offline` — quiescence runs — and the lid opens on the same prompt.
+     * The seat going offline and back with no activity renders offline, then blocked again. The lid
+     * closes on a waiting prompt, the seat crosses `stale` and then `offline` — quiescence runs —
+     * and the lid opens on the same prompt.
      *
-     * RED on the code before card#9527: job 5 resolved the request `seat_left_live` at 300 s, so the
-     * seat came back rendering whatever its other facts said, with the wait gone.
+     * A job 5 that resolved the request when the seat left `live` reds it: the seat would come back
+     * rendering whatever its other facts say, with the wait gone.
      */
     public function test_job_5_a_seat_leaving_live_keeps_its_request_and_renders_blocked_when_it_returns(): void
     {
@@ -351,7 +350,7 @@ class SweepJobsTest extends SweepTestCase
         $this->sweep();
         $this->assertSame('blocked', $this->state()->render_state);
 
-        // The agent speaking re-opens the session quiescence closed (card#11547) and ends no wait.
+        // The agent speaking re-opens the session quiescence closed and ends no wait.
         $this->deliver([$this->event('turn.start', ['prompt_chars' => 4])]);
         $this->fold();
         $this->assertNull($this->requestRow()->resolved_at);
@@ -454,14 +453,14 @@ class SweepJobsTest extends SweepTestCase
         $this->assertSame('session_closed_turn_open', $state->unknown_reason);
         $this->assertContains('offline_quiesce', $this->causes());
 
-        // ⛔ AND EXACTLY ONE ROW FOR THE ONE PHYSICAL EVENT — added by card #7837, and it is not
+        // ⛔ AND EXACTLY ONE ROW FOR THE ONE PHYSICAL EVENT, and it is not
         // padding on the `assertContains` above: that assertion is satisfied by a pass that writes
         // the `offline_quiesce` row AND a second `staleness_sweep` row for the same
         // `working → offline` change, which is § 4.6's "one physical event, one set of values, one
         // counter" broken in a way the drill-down cannot repair — two rows, two causes, and a
         // reader left to guess which one is the real diagnosis.
         //
-        // ⚠ SEEN TO FAIL, AND THE LEVER IS THE ONE CHANGE A LATER CARD IS MOST LIKELY TO MAKE.
+        // ⚠ SEEN TO FAIL, AND THE LEVER IS THE CHANGE MOST LIKELY TO BE MADE.
         // `Sweep::seat()` samples JOB 1's version-bearing fingerprint at its own call site, below
         // JOB 6, and carries over from above JOB 5 (`leavingLive`) only the member that job moves.
         // Sampling the whole fingerprint above JOB 2 instead is WRONG: measured, that produces
@@ -469,8 +468,7 @@ class SweepJobsTest extends SweepTestCase
         //   [{"from":"working","to":"offline","cause":"offline_quiesce"},
         //    {"from":"working","to":"offline","cause":"staleness_sweep"}]
         //
-        // where this fixture must produce only the first. Every one of this suite's 68 sweeper
-        // tests passed under that mutation before this assertion existed, which is why it exists.
+        // where this fixture must produce only the first.
         $quiesceRows = array_values(array_filter(
             $this->transitions(),
             fn ($r) => $r['to'] === 'offline',
@@ -484,20 +482,16 @@ class SweepJobsTest extends SweepTestCase
     }
 
     /**
-     * ⚠ THIS TEST MEASURES ONE WRITE-SITE PER FACT, NOT AN EXECUTION ORDER, AND THE DISTINCTION WAS
-     * ESTABLISHED BY WATCHING IT FAIL TO FAIL.
-     *
-     * An earlier revision of this case was titled for § 4.6's ordering, and a mutation that SWAPPED
-     * jobs 5 and 6 left every assertion below green — so the test never measured the order and the
-     * title was a claim the assertions did not support. That is the right outcome and the wrong
-     * name: quiescence writes a set of facts DISJOINT from the leaving-live clear's, so the four
-     * ENUM members § 6.4 deleted (`stalled_cleared_by: server_offline`, `resolution: seat_offline`,
-     * `resolution_source: server_offline`) have no writer whatever the schedule. What IS asserted
+     * ⚠ THIS TEST MEASURES ONE WRITE-SITE PER FACT, NOT AN EXECUTION ORDER: swapping jobs 5 and 6
+     * leaves every assertion below green. Quiescence writes a set of facts DISJOINT from the
+     * leaving-live clear's, so the ENUM members § 6.4 does not have (`stalled_cleared_by:
+     * server_offline`, `resolution: seat_offline`, `resolution_source: server_offline`) have no
+     * writer whatever the schedule. What IS asserted
      * here is § 4.6's actual requirement — "ONE QUIET SEAT, ONE WRITE-SITE, ON THE EARLIER EDGE" —
      * on the hardest path for it: a seat silent for more than 900 s between two passes takes
      * `offline` DIRECTLY and never has a pass in which § 4.5 rule 3 matched, so the stall must
      * still be cleared, once, in the LEAVING-LIVE vocabulary. The attention request beside it is
-     * the other half since card#9527: written by NEITHER job, it is still open after the pass.
+     * the other half: written by NEITHER job, it is still open after the pass.
      *
      * The mutation that reds it is a SECOND WRITE-SITE — quiescence resolving the request itself —
      * which is exactly the alternative § 4.6 refuses: "two sweeper jobs racing to record different
@@ -530,7 +524,7 @@ class SweepJobsTest extends SweepTestCase
         $this->assertSame(1, $this->counter('left_live_cleared_stalls'));
 
         // § 7.2: there is no `offline_quiesced_attention` counter because NEITHER job resolves the
-        // request (card#9527): § 4.4's exits are all events.
+        // request: § 4.4's exits are all events.
         $this->assertNull($this->requestRow()->resolved_at);
         $this->assertSame(0, $this->counter('offline_quiesced_attention'));
     }
@@ -692,8 +686,7 @@ class SweepJobsTest extends SweepTestCase
         // elsewhere is still alarmed on. `call_closed_by_wire`'s share is decided by the ALARM pass
         // (unlike a run, which `record()` latches), so it is the predicate that can show it: the
         // FOLD's branch counts below — written with no sweep between them — fire only when a pass
-        // evaluates them. (`attention_resolved_by_wire` carried this test until card#9527 retired
-        // it with the attention ceiling.)
+        // evaluates them.
         Predicates::record($this->seatRef, 'call_closed_by_wire', true, Clock::sql(now()), 950);
         Predicates::record($this->seatRef, 'call_closed_by_wire', false, Clock::sql(now()), 50);
         $this->assertNull($this->predicate('call_closed_by_wire')->alarm_since);
@@ -721,9 +714,8 @@ class SweepJobsTest extends SweepTestCase
 
         $this->sweep();
 
-        // AT-D2-13's NEGATIVE CONTROL, and it means what it says again: card #7833 gave § 6.4 the
-        // run columns `turn_clean`'s criterion asks for, so a MIXED distribution is now evaluated
-        // and does not alarm — one `true` and one `false` is a run of 1, against a floor of 200.
+        // AT-D2-13's NEGATIVE CONTROL: a MIXED distribution does not alarm — one `true` and one
+        // `false` is a run of 1, against a floor of 200.
         // `PredicateAlarmsTest` owns the positive half and the 199/200 boundary.
         $this->assertNull($this->predicate('turn_clean')->alarm_since, 'a mixed distribution does not alarm');
         $this->assertSame(1, (int) $this->predicate('turn_clean')->run_length, 'the run broke at the `/clear`');

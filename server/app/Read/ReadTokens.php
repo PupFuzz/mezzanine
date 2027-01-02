@@ -24,9 +24,9 @@ use Illuminate\Support\Facades\Log;
  * property the section names.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * THE PREFIXES COME FROM `App\Ingest\TokenResolver`, WHICH ALREADY DECLARED BOTH.
+ * THE PREFIXES COME FROM `App\Ingest\TokenResolver`, WHICH DECLARES BOTH.
  *
- * That class has carried `INGEST_PREFIX`/`READ_PREFIX` since card #7338 and already counts
+ * That class declares `INGEST_PREFIX`/`READ_PREFIX` and counts
  * `token_wrong_surface` for the mirror case (an `mzr_` read token presented to the INGEST). This
  * is the other direction of the same rule, and it reads the same two constants rather than
  * minting a second pair — the distinction between the prefixes is precisely "what makes

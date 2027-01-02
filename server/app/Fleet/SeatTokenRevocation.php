@@ -3,7 +3,7 @@
 namespace App\Fleet;
 
 /**
- * What `App\Fleet\SeatTokens::revoke()` did — card#12331, in a form both callers branch on: the
+ * What `App\Fleet\SeatTokens::revoke()` did, in a form both callers branch on: the
  * CLI turns it into lines and an exit code, the console into a flash.
  *
  * `revoked` lists, per row this act revoked, the seat it was bound to and how many active tokens
@@ -47,7 +47,7 @@ final readonly class SeatTokenRevocation
         return new self(self::REVOKED, $prefix, $revoked);
     }
 
-    /** The dark-seat warning, verbatim from the CLI it moved out of. */
+    /** The dark-seat warning: the one sentence both callers print. */
     public static function darkSeatWarning(string $seatId): string
     {
         return sprintf(

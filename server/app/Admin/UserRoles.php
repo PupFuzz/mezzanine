@@ -7,7 +7,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * ⛔ THE ONLY WRITER OF AN EXISTING ACCOUNT'S `users.role` — card#9415. The console's edit form and
+ * ⛔ THE ONLY WRITER OF AN EXISTING ACCOUNT'S `users.role`. The console's edit form and
  * `mezzanine:user:role` both land here; `App\Admin\UserProvisioning::create()` sets the role of a NEW
  * account and nothing else writes the column.
  *
@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  * ⛔ THE LAST ACTIVE OPERATOR CANNOT BE DEMOTED, and that includes an operator demoting themselves.
  * Only an operator reaches the admin console (`routes/web.php` puts `can:operate` on its group), so an
  * install whose active accounts are all observers cannot create, promote or retire anybody from the
- * web — the same lockout card#9070's D4 refuses for retirement, reached by a different act. The
+ * web — the same lockout `UserRetirement` refuses, reached by a different act. The
  * refusal is `leavesNoOperator()`, and `App\Admin\UserRetirement` asks the same question before it
  * retires anyone, so the two acts cannot disagree about what "the last operator" means.
  *
@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\DB;
  * single-connection suite has no second session to race it, so that leg is reasoned, not executed.
  *
  * ⚠ A RETIRED ACCOUNT IS REFUSED BY THROWING, as `UserProvisioning::update()` refuses one: a retired
- * record does not change (card#9070's D2), and a caller reaching here with one skipped a check it
+ * record does not change, and a caller reaching here with one skipped a check it
  * owns the message for.
  */
 final class UserRoles

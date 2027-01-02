@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Log;
 /**
  * `docs/design/FLEET-STATE.md § 8.3`'s stream handler — `GET /api/fleet/stream`, one FPM worker, one
  * browser, one generator handed to `ResponseFactory::eventStream()`. Nothing here is a daemon and
- * nothing survives the request. card#9300, D2 Appendix B step 9.
+ * nothing survives the request.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * `messages()` IS § 8.3's LOOP AS WRITTEN, line for line, and the placements that are load-bearing
@@ -34,7 +34,7 @@ use Illuminate\Support\Facades\Log;
  *     `feed.close{reason:"unavailable"}`: the primitive wraps the generator in `catch (Throwable)`,
  *     so an uncaught exception would end the response silently — the one ending § 8.3 refuses.
  *   · `fleet.reload` IS TERMINAL and is followed by `feed.close{reason:"reload"}`, so a deploy's end is
- *     a stated server decision rather than F3's unexplained silence (operator ruling A4).
+ *     a stated server decision rather than F3's unexplained silence.
  *   · THE SESSION RE-CHECK (§ 9) runs after the pass's writes, every 15 s, and continues the stream on
  *     exactly one outcome: valid.
  *
@@ -156,10 +156,9 @@ final class FeedStream
     }
 
     /**
-     * § 9's per-subscriber filter. It admits everything — § 14 item 7, CLOSED by operator ruling
-     * 2026-09-13: fleet-read is all-or-nothing, for now, and no ACL is built. It reopens before a
-     * second organisation's install reports in; every row carries its `install_id` so that the
-     * ACL then has a key to attach to.
+     * § 9's per-subscriber filter. It admits everything (§ 14 item 7): fleet-read is
+     * all-or-nothing, and there is no ACL. A second organisation's installs reporting in would need
+     * one; a message about one room carries its `install_id`, the key an ACL would attach to.
      */
     private function admits(object $row): bool
     {

@@ -11,7 +11,7 @@ namespace App\Feed;
  * heartbeats would learn about a store outage up to 15 s late, on the one path where the client is
  * waiting to be told why there is nothing."
  *
- * BOTH HALVES ARE BUILT (card#9300), by two producers of one message:
+ * TWO PRODUCERS OF ONE MESSAGE:
  *   · ON CONNECT — `App\Feed\FeedStream`'s first frame, read from the store before the outbox is
  *     opened and `db: "down"` when that read fails (§ 2.2's stream-connect row). It is written to
  *     that one stream directly and is never an outbox row: it is news for the stream that just

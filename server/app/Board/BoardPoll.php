@@ -18,10 +18,10 @@ use Illuminate\Support\Facades\Log;
  * the board confirms the row's card. The whole boards are read only when a seat has no answer to keep.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ IT NEVER WRITES `seat_state`. That is § 2's whole conclusion and the first thing a reviewer
- * should check: the fold and the sweeper derive `task_*` from `seat_board_task` on every
- * recompute (`StateRecompute::task()`), which is what keeps a board-sourced title reproducible by
- * `mezzanine:rebuild` with no exclusion added to AT-D2-10.
+ * ⛔ IT NEVER WRITES `seat_state`. That is § 2's whole conclusion: the fold and the sweeper derive
+ * `task_*` from `seat_board_task` on every recompute (`StateRecompute::task()`), which is what
+ * keeps a board-sourced title reproducible by `mezzanine:rebuild` with no exclusion added to
+ * AT-D2-10.
  *
  * ⛔ A DEGRADED READ WRITES NOTHING AT ALL — § 7.3. Not one row, not `observed_at`, not a null-out.
  * Every request is answered before the transaction opens, and any failure on any page of any
@@ -85,7 +85,7 @@ final class BoardPoll
             $boardIds = CandidateRead::boardIds($raw);
             [$base, $token] = self::credential();
 
-            // § 4.4 (card#12447) — the link pass's PHASE 1, outside any transaction: its candidate set and,
+            // § 4.4 — the link pass's PHASE 1, outside any transaction: its candidate set and,
             // when a declaration needs checking, the members read. A degraded members read closes the PASS
             // (null, counted) and never the poll: the card read below runs either way.
             $plan = LinkPass::prepare($boardIds, $base, $token);
@@ -192,7 +192,7 @@ final class BoardPoll
 
     /**
      * § 7.2 — one transaction, one row per mapped unretired seat, and `board_poll_ok` committed
-     * with it — and, first in it, the link pass's writes (card#12447, § 4.4).
+     * with it — and, first in it, the link pass's writes (§ 4.4).
      *
      * ⚠ THE MAPPING IS READ HERE, LOCKED, AND NOT BEFORE THE BOARD READS. `mezzanine:seat-board-user`
      * and retirement each delete a seat's row in the transaction that rewrites its mapping; a poll

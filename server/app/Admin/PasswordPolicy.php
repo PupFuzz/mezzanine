@@ -8,7 +8,7 @@ use Illuminate\Validation\Rules\Password;
 /**
  * ⛔ THE ONE STATEMENT OF WHAT A PASSWORD MAY BE — read by the console's create and edit forms
  * AND by `mezzanine:user:create`, which are the only two writers of a password in this
- * application (card#9070 D1).
+ * application.
  *
  * Two copies would be free to disagree, and the direction they disagree in is the dangerous one:
  * a bootstrap command with a laxer rule than the console mints the FIRST account — the one that
@@ -22,12 +22,12 @@ final class PasswordPolicy
      * an operator would believe in entropy the store never received. Refusing it is loud; hashing
      * a prefix is not.
      *
-     * The lower bound is 12 rather than the framework default of 8: every account here is an
-     * operator account behind a public login page (`docs/PLAN.md` D-03), and there is no
-     * self-service PASSWORD-reset path to recover from a compromised one (card#9077's emailed
-     * reset removes a second factor, not a password). Composition rules
-     * (`->mixedCase()`, `->symbols()`) are deliberately absent — they lower entropy in practice
-     * by steering everyone to the same shapes, and length is the term that matters.
+     * The lower bound is 12 rather than the framework default of 8: an account can be an
+     * operator's, behind a public login page (`docs/PLAN.md` D-03), and there is no self-service
+     * PASSWORD-reset path to recover from a compromised one (the emailed reset removes a second
+     * factor, not a password). Composition rules (`->mixedCase()`, `->symbols()`) are deliberately
+     * absent — they lower entropy in practice by steering everyone to the same shapes, and length
+     * is the term that matters.
      *
      * `->uncompromised()` is deliberately absent too: it makes a live HTTP call to a third party
      * on every password write, which would turn account creation on an air-gapped or

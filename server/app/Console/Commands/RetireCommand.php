@@ -12,12 +12,11 @@ use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
 /**
  * The operator's SHELL surface for `docs/design/FLEET-STATE.md § 2.1` / § 4.10's retirement act.
  *
- * ⚠ THE ACT ITSELF IS NOT HERE ANY MORE — it is `App\Fleet\SeatRetirement`, which owns the whole
- * of § 4.10 (the three columns, the recompute, the `cause: operator` transition row, the version
- * bump and the publish, in one transaction) and owns the argument for every line of it. It moved
- * there in card#9070 when the admin console became its second caller, so that the console and this
- * command perform the SAME act rather than two copies free to diverge. Read that class; this file
- * is argument parsing, refusal messages and an exit code.
+ * ⚠ THE ACT ITSELF IS `App\Fleet\SeatRetirement`'s, which owns the whole of § 4.10 (the three
+ * columns, the recompute, the `cause: operator` transition row, the version bump and the publish,
+ * in one transaction) and owns the argument for every line of it. The admin console calls it too,
+ * so the console and this command perform the SAME act rather than two copies free to diverge. Read
+ * that class; this file is argument parsing, refusal messages and an exit code.
  *
  * What stays here, because it is the SHELL's half of the contract:
  *
@@ -49,11 +48,10 @@ class RetireCommand extends Command
             return self::INVALID;
         }
 
-        // ⛔ THE PREDICATE IS `App\Support\RetirementAttribution`'s, NOT A LOCAL `=== ''`.
-        // A local one is what this command had, and it disagreed with the act's `trim()` on
-        // whitespace: `--by="   "` passed here and threw inside `SeatRetirement`, so an operator
-        // who typed a space got a stack trace instead of this sentence. The MESSAGE stays here —
-        // a shell wants the option names — and only the test is shared.
+        // ⛔ THE PREDICATE IS `App\Support\RetirementAttribution`'s, NOT A LOCAL `=== ''`, which
+        // would disagree with the act's `trim()` on whitespace: `--by=" "` would pass here and
+        // throw inside `SeatRetirement`, a stack trace instead of this sentence. The MESSAGE stays
+        // here — a shell wants the option names — and only the test is shared.
         if (RetirementAttribution::missing($by, $reason)) {
             $this->error('--by and --reason are both required: '.RetirementAttribution::MESSAGE);
 
@@ -63,7 +61,7 @@ class RetireCommand extends Command
         try {
             $result = $retirement->retire($seat, $by, $reason);
         } catch (\Throwable $e) {
-            // card#9466: the same classified refusal the console's retire route gives — the act
+            // The same classified refusal the console's retire route gives — the act
             // rolled back whole once its bounded wait and retries were spent, so the operator gets
             // a sentence and a non-zero exit instead of a stack trace. Any other error still throws.
             if (! app(ConcurrencyErrorDetector::class)->causedByConcurrencyError($e)) {

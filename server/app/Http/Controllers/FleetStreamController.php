@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * `GET /api/fleet/stream` — `docs/design/FLEET-STATE.md § 8.3`'s SSE feed, card#9300.
+ * `GET /api/fleet/stream` — `docs/design/FLEET-STATE.md § 8.3`'s SSE feed.
  *
  * The route's own middleware (`web`, `auth`, `mfa` — `routes/fleet.php`) is the connect-time gate;
  * `App\Feed\SessionRecheck` carries the identity it admitted into the 15 s re-check (§ 9).
