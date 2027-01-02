@@ -1710,13 +1710,16 @@ Each is sent once per seat and day of the window. The second reads every call an
 alone, because a tool of any agent re-opens a turn closed for silence. As before, the script does not
 model condition 3.
 
-**What it printed in the build (2027-01-01):** @@FIGURES@@
+**What it printed in the build,** run once in each mode over that window: `newest-prompt` 88.07 % of 422.3
+open-turn hours, 27,028 turns on 14 seats, 50.4 hours without a step; `turn-opener` 91.65 % of the same
+hours, 35.3 without. The share is comment 25111's to the digit; the 0.1 hour and the 5 turns between the
+two runs fit the edge choices above and were not traced.
 
 ### 16.10 What could falsify it, and what is not defended
 
-- **The simulated 91.65 % is another script's figure for a rule described in one sentence.** It was
-  keyed on *turn already open*; whether it read an offline close as open, as this rule does, is not
-  recorded. § 16.9's reproduction is what ties the figure to this rule.
+- **The 91.65 % is a replay of the log, not an observation of desks.** The committed script printed it for
+  this rule, as comment 25111's scratch simulation had for a rule described in one sentence; neither models
+  condition 3. Only the acceptance run measures what the change does.
 - **The margin is thin.** 91.65 % against 90 % since deploy, with the harness's unanswered prompts
   (18.7 uncovered hours in 22 turns, comment 25111) still uncovered — this amendment does nothing for
   them, and a week with more of them can miss the mark again. That would be a finding about those
