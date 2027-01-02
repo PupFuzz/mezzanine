@@ -36,7 +36,7 @@ class RebuildCommand extends Command
 
     /**
      * Attempts at the whole replay transaction when it throws a concurrency error
-     * (`1020`/`1205`/`1213`) — card#9466. The count includes the first attempt.
+     * (`1020`/`1205`/`1213`). The count includes the first attempt.
      *
      * ⚠ THE RETRY IS NOT THE LOCK ORDER, AND IT IS NOT WHAT ABSORBS AN ORDINARY COLLISION. A holder
      * that releases inside the wait raises nothing: the blocked statement waits and proceeds, and
@@ -120,7 +120,7 @@ class RebuildCommand extends Command
         DB::transaction(function () use ($seatRef, $events, $oldest, $projector, $recompute, $since) {
             $this->reset($seatRef, $oldest);
 
-            // ⛔ THE REPLAY COUNTS NOTHING (card#11549). `seat_counters` is the record of what the
+            // ⛔ THE REPLAY COUNTS NOTHING. `seat_counters` is the record of what the
             // live pipeline observed and § 7.2 never resets it, so the fold's counters, run again
             // over events they already counted, would add one whole replay to every row.
             // `state_rebuilds` and `rebuild_truncated` below are this command's own observations
@@ -131,13 +131,13 @@ class RebuildCommand extends Command
                 foreach ($events->cursor() as $row) {
                     $event = FoldEvent::fromRow($row);
 
-                    // ⛔ THE FOURTH FOLD CALL SITE, AND IT TAKES CARD #7837's FIX BECAUSE § 6.6's
-                    // WHOLE CLAIM IS THAT THIS COMMAND SHARES THE FOLD'S CODE RATHER THAN COPYING
-                    // IT. A replay that sampled its fingerprint on the other side of `apply()` would
-                    // be a rebuild deriving under a rule the live fold no longer uses — and
-                    // AT-D2-10, whose entire job is asserting a rebuilt seat equals a folded one,
-                    // compares the two through this loop. `publish: false` suppresses the DELTAS,
-                    // never the comparison that decides `state_version`.
+                    // ⛔ THE FINGERPRINT IS SAMPLED BEFORE `apply()`, AS THE LIVE FOLD SAMPLES IT,
+                    // BECAUSE § 6.6's WHOLE CLAIM IS THAT THIS COMMAND SHARES THE FOLD'S CODE. A
+                    // replay that sampled it on the other side of `apply()` would be a rebuild
+                    // deriving under a rule the live fold does not use — and AT-D2-10, whose entire
+                    // job is asserting a rebuilt seat equals a folded one, compares the two through
+                    // this loop. `publish: false` suppresses the DELTAS, never the comparison that
+                    // decides `state_version`.
                     $before = SeatFacts::versionBearing($seatRef);
 
                     $projector->apply($event);
@@ -219,12 +219,11 @@ class RebuildCommand extends Command
      * `helper_returns` IS KEPT, as `seat_state_transitions` is: both record what the floor showed. A replay runs
      * no sweep, so it meets neither of the closes a helper comes back from and cannot write its absences again.
      *
-     * ⛔ THE SEAT'S `seat_state` ROW LOCK IS THE FIRST STATEMENT, BEFORE THE DELETES — card#9466,
-     * § 6.5's lock-first rule, which the ingest follows. Taken after them, the replay would already
-     * hold `attention_requests`/`calls`/`sessions` rows while it waited for `seat_state`, and a
-     * writer holding `seat_state` that then needed one of those rows would close the cycle. The
-     * lock is held for the whole replay: `reset()` runs inside the replay's transaction, which
-     * already wrote `seat_state` from here to its commit, so what moved is only WHEN it is taken.
+     * ⛔ THE SEAT'S `seat_state` ROW LOCK IS THE FIRST STATEMENT, BEFORE THE DELETES — § 6.5's
+     * lock-first rule, which the ingest follows. Taken after them, the replay would already hold
+     * `attention_requests`/`calls`/`sessions` rows while it waited for `seat_state`, and a writer
+     * holding `seat_state` that then needed one of those rows would close the cycle. The lock is
+     * held for the whole replay: `reset()` runs inside the replay's transaction.
      */
     private function reset(int $seatRef, ?string $oldest): void
     {
@@ -308,7 +307,7 @@ class RebuildCommand extends Command
             'task_ref' => null,
             'task_as_of' => null,
             'task_degraded' => false,
-            // card#12447: tier 4's slot is PROJECTION, so the replay re-derives it (D2 § 6.4) — and it must
+            // Tier 4's slot is PROJECTION, so the replay re-derives it (D2 § 6.4) — and it must
             // be nulled here or the guard on `todo_event_time` would refuse every replayed `todo.progress`.
             'todo_title' => null,
             'todo_as_of' => null,

@@ -23,8 +23,8 @@ use Illuminate\Support\Facades\DB;
  * value stands in for it — § 6.3's rule that a column meaning zero-for-missing is a read-time
  * fallback to be traced to its write site.
  *
- * ⚠ `plane_state` IS NOT IN § 6.4's DDL. The migration that creates it carries the full reasoning
- * and the PR body reports it as a D2 § 6.4 omission. The design document is not edited here.
+ * `plane_state` is declared in § 6.4, one row per name; the migration that creates it says why
+ * these facts have no other home.
  */
 final class PlaneClock
 {

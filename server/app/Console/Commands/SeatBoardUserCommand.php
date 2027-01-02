@@ -11,9 +11,10 @@ use Illuminate\Support\Facades\DB;
 /**
  * `docs/design/FLEET-STATE.md § 2.1`'s **seat→board-user** operator command — the operator's PIN on
  * `seats.board_user_id` (`docs/design/BOARD-TASK.md § 4.1`), on the model of `mezzanine:retire`: an
- * administrative fact that no timeout and no inference may set. Since card#12447 it is one of TWO writers;
- * the other is the board poll's link pass (§ 4.4), which writes what a seat declared and the board confirmed,
- * and which never overrides what this command wrote. `seats.board_user_source` says which wrote it:
+ * administrative fact that no timeout and no inference may set. The column has two other writers: the board
+ * poll's link pass (§ 4.4), which writes what a seat declared and the board confirmed and never overrides
+ * what this command wrote, and a seat's retirement, which clears it. This command writes
+ * `seats.board_user_source` with it:
  *
  *   `--board-user=<id>`  PINS — `operator`; the pass leaves the seat alone from then on, whatever it declares
  *   `--refuse`           REFUSES — `NULL` with `refused`; the pass leaves the seat alone from then on — the

@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Cache;
  * `SeatFacts::versionBearing()` fingerprints, compares them, and bumps `state_version`. This class
  * is called only when that comparison has already said yes.
  *
- * ⭐ WHERE A MESSAGE GOES (card#9300): `App\Feed\Outbox::enqueue()`, never a broadcaster. Every call
+ * ⭐ WHERE A MESSAGE GOES: `App\Feed\Outbox::enqueue()`, never a broadcaster. Every call
  * here happens inside the writer's `Outbox::transaction()`, whose last statement inserts the row.
  */
 final class Publisher

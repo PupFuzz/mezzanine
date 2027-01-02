@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  * `App\Read\ReadTokens` is what makes the write bite on the very next request, and AT-D2-19's
  * "revoke a token mid-run and issue the next request immediately" is the pair being tested.
  *
- * The same shape as `mezzanine:ingest-token:revoke` (card #7338), deliberately: an operator
+ * The same shape as `mezzanine:ingest-token:revoke`, deliberately: an operator
  * revoking a credential under pressure should not have to remember which plane spells it which
  * way. What is NOT copied is that command's per-seat "now has NO active token" warning — a read
  * token is fleet-scoped, so there is no seat to go dark and the equivalent warning would be

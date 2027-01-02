@@ -8,16 +8,14 @@ use App\Fold\Clock;
  * `docs/design/FLEET-STATE.md § 8.3`'s **envelope**, in one place — the property every message type
  * shares: `{"feed_version":4,"t":…,"server_time":"…", …}`.
  *
- * A TRAIT rather than a base class so that a message keeps whatever else it is; every class using
- * it implements `App\Feed\FeedMessage`.
+ * A TRAIT rather than a base class so that a message keeps whatever else it is. Every class using
+ * it implements `App\Feed\FeedMessage`, except `App\Feed\FeedClose`, which no outbox row may carry.
  *
- * ⭐ TRANSPORT (card#9300). § 8.3 pins the feed to native Server-Sent Events on one fleet-wide
- * `GET /api/fleet/stream`. There is no channel and no broadcast name any more: a writer serializes
- * this envelope ONCE into `feed_outbox.message` (`App\Feed\Outbox`), `type()` is the row's `t`,
- * `installId()` is the row's `install_id`, and the handler (`App\Feed\FeedStream`) writes the
- * serialized bytes as the `data:` of one `event: mezzanine` frame. The broadcast wiring this trait
- * used to carry (`broadcastOn()`, `broadcastAs()`, the `private-fleet.{install_id}` channel) is
- * retired with the transport that needed it.
+ * ⭐ TRANSPORT. § 8.3 pins the feed to native Server-Sent Events on one fleet-wide `GET
+ * /api/fleet/stream`, with no channel and no broadcast name: a writer serializes this envelope ONCE
+ * into `feed_outbox.message` (`App\Feed\Outbox`), `type()` is the row's `t`, `installId()` is the
+ * row's `install_id`, and the handler (`App\Feed\FeedStream`) writes the serialized bytes as the
+ * `data:` of one `event: mezzanine` frame.
  */
 trait FeedEnvelope
 {

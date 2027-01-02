@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 
 /**
  * `docs/design/FLEET-STATE.md § 2.1`'s **feed reload** — run by `bin/deploy.sh` immediately BEFORE the
- * deploy's opcache wait, once per deploy. card#9300.
+ * deploy's opcache wait, once per deploy.
  *
  * WHAT IT DOES: writes one `fleet.reload` row to `feed_outbox`, carrying the release's `feed_version`
  * whether or not it changed, and then WAITS — tick + margin — before returning.

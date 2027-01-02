@@ -1118,7 +1118,7 @@ class Projector
             // timeout is a statement about how long WE have waited." `compaction_open_since` is the
             // seat's own claim about when it started compacting — the narrative — and running the
             // ceiling off it would make a +10-minute skewed seat's compaction expire on arrival.
-            // § 6.4's DDL lists no receipt column here; the migration that adds it says why.
+            // § 6.4 declares the column; § 4.7 says why the ceiling is measured from it.
             'compaction_open_received_at' => $e->receivedAt,
             'updated_at' => $e->receivedAt,
         ]);

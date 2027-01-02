@@ -5,21 +5,21 @@ namespace App\Support;
 use Illuminate\Contracts\Cache\Repository;
 
 /**
- * A fixed-window counter in the cache — the one mechanism behind every request limit in this
- * application: D1 § 12.3's four ingest limits (`App\Ingest\RateLimiter`) and
- * `docs/design/FLEET-STATE.md § 9`'s two read-plane limits (`App\Http\Middleware\FleetReadGate`).
+ * A fixed-window counter in the cache — the mechanism behind the seat planes' counted limits: D1
+ * § 12.3's requests, events and failed authentications (`App\Ingest\RateLimiter`) and the read
+ * plane's requests (`docs/design/FLEET-STATE.md § 9`, `App\Http\Middleware\FleetReadGate`).
  *
  * ⚠ A TEST THAT DRIVES ONE OF THESE LIMITS TO ITS CEILING MUST PIN THE CLOCK. The window index
  * below is absolute, so a request loop that straddles a real boundary lands its last request in a
- * fresh window and the limit legitimately does not fire — a flake, not a bug (card#9223).
+ * fresh window and the limit legitimately does not fire — a flake, not a bug.
  * `Tests\Feature\Support\PinsTheRateLimitWindow` owns the rule and the reasoning and
  * `Tests\Feature\Support\FixedWindowPinCoverageTest` enforces it; this line is a pointer to
  * them, and deliberately carries no figure of its own to drift.
  *
- * ⚠ EXTRACTED AT THE SECOND CALLER. The read plane needs the identical mechanism with different
- * numbers, and the window-index trick below is subtle enough that a second hand-written copy is
- * a second chance to get it wrong in a way no test distinguishes — a limit that silently never
- * releases, or one a test can never advance.
+ * ⚠ ONE COPY FOR BOTH PLANES. They need the identical mechanism with different numbers, and the
+ * window-index trick below is subtle enough that a second hand-written copy is a second chance to
+ * get it wrong in a way no test distinguishes — a limit that silently never releases, or one a test
+ * can never advance.
  */
 final class FixedWindow
 {

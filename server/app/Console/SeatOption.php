@@ -7,12 +7,12 @@ use App\Support\Slug;
 
 /**
  * The `--seat=<seat_id>` option every seat command takes — `mezzanine:retire`, `mezzanine:rebuild` and
- * `mezzanine:seat-board-user` — checked once, here (card#13117).
+ * `mezzanine:seat-board-user` — checked once, here.
  *
- * A seat is known by its `seat_id` alone since card#13117 (`docs/design/plan-13117-seat-identity.md
- * § 3.5`), so the value is one D1 § 3.1 seat slug. The pre-13117 spelling `<install>/<seat>` is what an
- * operator's runbook or shell history still holds, and it gets its own sentence naming the new form
- * rather than a *no such seat* that would read as the seat being gone.
+ * A seat is known by its `seat_id` alone (`docs/design/plan-13117-seat-identity.md § 3.5`), so the
+ * value is one D1 § 3.1 seat slug. `<install>/<seat>`, which an operator's older runbook or shell
+ * history may hold, gets its own sentence naming the form to use rather than a *no such seat* that
+ * would read as the seat being gone.
  */
 final class SeatOption
 {

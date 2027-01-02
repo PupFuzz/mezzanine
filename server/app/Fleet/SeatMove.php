@@ -11,14 +11,14 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The console's **room move** — `docs/design/FLEET-STATE.md § 4.10`, the second operator act on a seat beside
- * retirement (card#13117, plan-13117-seat-identity.md § 4.2). The only writer of a seat's `install_ref` after the
+ * retirement (`docs/design/plan-13117-seat-identity.md § 4.2`). The only writer of a seat's `install_ref` after the
  * seat's creation.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ONE TRANSACTION AND ONE ANNOUNCEMENT. The destination room's `installs` row is locked FIRST — the lock a
  * room's retirement takes (`App\Building\Rooms::retire()`), so the room cannot retire under the move, and a move
- * cannot place a seat in a room in the act of retiring — then the seat's rows in `SeatLock`'s one order
- * (card#12461), then `install_ref` is written and the SHARED recompute runs. `install_id` is a version-bearing
+ * cannot place a seat in a room in the act of retiring — then the seat's rows in `SeatLock`'s one order,
+ * then `install_ref` is written and the SHARED recompute runs. `install_id` is a version-bearing
  * member (`SeatFacts::versionBearing()`), so the recompute bumps `state_version` and enqueues the one `seat.delta`
  * whose `changed[]` names `install_id`; nothing new rides the feed. The delta's own `install_id` — the outbox
  * row's tenancy key (§ 9) — is the new room's, from the delta that announces the move on.
@@ -77,7 +77,7 @@ final class SeatMove
 
         $warnings = $this->warnings($seatRef, $seatId, $locked->install_ref, $room);
 
-        // ⛔ SAMPLED BEFORE THE WRITE BELOW, as every caller of `forSeat()` samples it (card#7837): the
+        // ⛔ SAMPLED BEFORE THE WRITE BELOW, as every caller of `forSeat()` samples it: the
         // fingerprint reads the room, so one taken after the UPDATE would not see the member move.
         $before = SeatFacts::versionBearing($seatRef);
 

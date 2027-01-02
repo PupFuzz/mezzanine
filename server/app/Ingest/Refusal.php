@@ -17,20 +17,14 @@ use Illuminate\Http\JsonResponse;
  * the batch it quarantined (§ 11.5).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ONE DECISION THE DOCUMENT DID NOT SETTLE: there are TWO 422 codes, not one.
+ * TWO 422 CODES, NOT ONE. § 12.1 step 8 names `422 invalid_batch` for "`events` is a non-empty
+ * array of ≤ 200 elements", and steps 9–10 name `422 invalid_event`; § 12.2's table has a row for
+ * each. Their extra body keys differ: an event's carry an `index`, which a batch-level failure has
+ * no value for.
  *
- * § 12.1 step 8 names `422 invalid_batch` for "`events` is a non-empty array of ≤ 200 elements",
- * and steps 9–10 name `422 invalid_event`. § 12.2's table has a single row covering both —
- * "batch/event validation failure | 422 | invalid_event" — whose "Extra body keys" are
- * `index`, `field`, `reason`, and an `index` is meaningless for a batch-level failure. Read
- * together, § 12.2's row is a coarse summary of a two-code reality rather than a third code.
- *
- * This ingest implements both, literally as § 12.1 names them, because `error` is the field a
- * reporter branches on and collapsing them would make a malformed envelope indistinguishable
- * from a bad event 137. Nothing observable changes for the reporter either way — `classify()`
- * in `fleet-reporter.js` treats any 422 as permanent — so the cost of getting it wrong is paid
- * by a human reading the code, not by the fleet. The discrepancy is corrected in
- * `docs/design/EVENT-SCHEMA.md` § 12.2 in this same change.
+ * `error` is the field a reporter branches on, so one code for both would make a malformed envelope
+ * indistinguishable from a bad event 137. `classify()` in `fleet-reporter.js` treats both as
+ * permanent, and retries a `422` carrying any other `error`.
  */
 final class Refusal
 {
@@ -118,7 +112,7 @@ final class Refusal
     }
 
     /**
-     * The coordination receipt's D1 § 18.8 step 6 (card#12239): the payload's `repository.full_name` is
+     * The coordination receipt's D1 § 18.8 step 6: the payload's `repository.full_name` is
      * a claim, held for equality against the binding the verifying secret belongs to. § 12.2's
      * `identity_mismatch` row, the same refusal one route over: a secret issued for one repository
      * must not write another's posts onto a floor.
@@ -154,15 +148,13 @@ final class Refusal
     }
 
     /**
-     * A `data` field over the byte bound D1 § 6 publishes for it (§ 12.1 step 10; card#9283).
+     * A `data` field over the byte bound D1 § 6 publishes for it (§ 12.1 step 10).
      *
      * ⛔ THE BODY CARRIES THE BOUND AND THE MEASUREMENT, NOT JUST THE STATUS, and that is the
-     * requirement rather than a nicety. The operator's ruling on card#9283 chose refusal over
-     * truncation precisely because "a refusal is a loud, counted, attributable event" — and a
-     * refusal a reporter's operator cannot act on is none of those. card#9146 is this repo's
-     * worked case of the opposite: a bare status with its body discarded cost four diagnostic
-     * rounds chasing the wrong subsystem, because a status code alone changes the shape of the
-     * question from *"which field, and by how much?"* to *"what is wrong with the request?"*.
+     * requirement rather than a nicety: a refusal is worth more than a truncation only while it is
+     * loud, counted and attributable, and a refusal a reporter's operator cannot act on is none of
+     * those. A status code alone changes the shape of the question from *"which field, and by how
+     * much?"* to *"what is wrong with the request?"*.
      *
      * So the four facts needed to fix the producer are all present and none has to be inferred:
      * WHICH field (`data.<name>`, dotted so it cannot be read as the common field of the same
@@ -195,8 +187,8 @@ final class Refusal
     // ── any step, and step 11 above all ──────────────────────────────────────────────────────
 
     /**
-     * A request the ingest could not finish — `docs/design/FLEET-STATE.md § 2.2`'s ingest-write row
-     * (card#9465). Nothing was acknowledged, and the reporter retries it unchanged (D1 § 11.5); a batch
+     * A request the ingest could not finish — `docs/design/FLEET-STATE.md § 2.2`'s ingest-write row.
+     * Nothing was acknowledged, and the reporter retries it unchanged (D1 § 11.5); a batch
      * whose COMMIT landed before the failure is answered from its `batch_id` on that retry (§ 10.4).
      *
      * `detail` is the fault's class and never the exception's message, which carries SQL, bindings and

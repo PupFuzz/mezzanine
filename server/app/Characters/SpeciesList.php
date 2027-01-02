@@ -6,7 +6,7 @@ use App\Floor\FloorAssets;
 
 /**
  * **The species list and its draw field**, read from the character generator — `SPECIES_KEYS` and
- * `SPECIES_FIELD` in `resources/characters/creatures.js` (card#12443, `docs/design/FLEET-STATE.md § 6.13`).
+ * `SPECIES_FIELD` in `resources/characters/creatures.js` (`docs/design/FLEET-STATE.md § 6.13`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ONE SOURCE, TWO READERS — `App\Floor\FurnitureBox`'s shape. The browser imports the list; the server

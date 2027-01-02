@@ -16,16 +16,17 @@ namespace App\Support;
  * counts CHARACTERS, so on a multibyte value it returns up to 4× the bound it appears to enforce,
  * and nothing downstream notices: MariaDB counts `VARCHAR` in characters too
  * (`docs/design/FLEET-STATE.md § 6.3`), so the column the value lands in cannot catch it either.
- * That is card#9282 on the tier-3 task title and card#7582's finding on the tier-1 poller — one
- * defect, two branches, which is why the procedure is extracted here rather than written twice.
+ * So the procedure is written once, here, and every branch that bounds a title calls it: the task
+ * title the fold stores and the one the board poll stores.
  *
- * ⚠ THE INPUT IS ASSUMED VALID UTF-8, and it is, by construction rather than by trust: every
- * string this is applied to reached the store through `App\Ingest\BodyReader`'s `json_decode`,
- * which refuses a body that is not valid UTF-8 before any of it is stored.
+ * ⚠ THE INPUT IS ASSUMED VALID UTF-8, and it is, by construction rather than by trust: every string
+ * this is applied to came out of a `json_decode`, which refuses a body that is not valid UTF-8 —
+ * `App\Ingest\BodyReader`'s for what a reporter sent, `App\Board\CandidateRead`'s for a board
+ * card's name.
  *
- * ⚠ `$maxBytes` must exceed the mark's 3 bytes. Every caller passes a published wire bound
- * (120, 200), so the state is unreachable and is deliberately not defended against — a guard here
- * would be code for a case no caller can produce.
+ * ⚠ `$maxBytes` must exceed the mark's 3 bytes. Every caller passes
+ * `StateRecompute::TASK_TITLE_MAX_BYTES` (120), so the state is unreachable and is deliberately not
+ * defended against.
  */
 final class ByteTruncation
 {

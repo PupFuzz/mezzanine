@@ -12,7 +12,7 @@ use Tests\Feature\Fold\ConcurrencyError;
 use Tests\Feature\Sweep\SweepTestCase;
 
 /**
- * The console's AGENT module — card#9070's third scope item: **manage and remove only.**
+ * The console's AGENT module: **manage and remove only.**
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE ASSERTION THAT MATTERS IS THAT THE CONSOLE PERFORMS `mezzanine:retire`'s ACT AND NOT A
@@ -34,14 +34,9 @@ class SeatConsoleTest extends SweepTestCase
      * The competing retirement's `retired_at`, spelled as a `DATETIME(3)` — `Clock::FORMAT`,
      * fractional part included.
      *
-     * ⛔ THE `.000` IS LOAD-BEARING AND card#9250 MEASURED WHY. This read
-     * `'2026-01-01 00:00:00'`. SQLite hands back the literal it was given, so the round trip was
-     * exact there; MariaDB parses it into the `DATETIME(3)` that `§ 6.4` declares and hands back
-     * `2026-01-01 00:00:00.000`, and the assertion below failed on the first run of the
-     * `php-tests-mariadb` lane. Neither engine is wrong and neither is the application —
-     * `App\Fold\Clock::toMs()` already absorbs both spellings by name, and every wire value goes
-     * through `Clock::wire()`. What was wrong was a FIXTURE that was not a `DATETIME(3)` value,
-     * and writing one removes the engine from the assertion rather than weakening it.
+     * ⛔ THE `.000` IS LOAD-BEARING. The store parses a value written without it into the
+     * `DATETIME(3)` that `§ 6.4` declares and hands back `2026-01-01 00:00:00.000`, and the
+     * assertion below compares the string.
      */
     private const COMPETING_AT = '2026-01-01 00:00:00.000';
 
@@ -67,16 +62,16 @@ class SeatConsoleTest extends SweepTestCase
             ->assertSee(self::SEAT)
             ->assertSee('blocked');
 
-        // card#9446: the seat's last receipt, through the one converter.
+        // The seat's last receipt, through the one converter.
         $received = collect(Snapshot::seats())->firstWhere('seat_id', self::SEAT)?->last_activity_received_at;
         $this->assertNotNull($received, 'the fixture delivered no activity, so there is no instant to see');
         $this->assertSeesConvertedInstant($page, $received);
     }
 
     /**
-     * ⭐ card#9078 — **the desk goes at once, and the record MOVES HERE.**
+     * ⭐ **The desk goes at once, and the record is HERE.**
      *
-     * The operator ruled that a removed seat's desk goes immediately, which takes the retirement
+     * A removed seat's desk goes immediately, which takes the retirement
      * record off the floor: there is no retired desk left to carry `at` / `by` / `reason`. It does
      * not disappear with the desk — this page is its home, and that home is what makes the
      * immediate removal a REMOVAL rather than a deletion.
@@ -116,7 +111,7 @@ class SeatConsoleTest extends SweepTestCase
             ->assertSee($operator->email)
             ->assertSee('the box was decommissioned');
 
-        // card#9446: when, through the one converter.
+        // When, through the one converter.
         $this->assertSeesConvertedInstant($page, (string) $this->seatRow()->retired_at);
 
         // 2 — and the seat is no longer offerable for retirement, because it is no longer in the
@@ -133,7 +128,7 @@ class SeatConsoleTest extends SweepTestCase
 
     /**
      * A seat another writer kept busy past retirement's bounded wait and retries answers the
-     * operator on the page — card#9466 — and not with a 500.
+     * operator on the page and not with a 500.
      *
      * The act runs here at transaction level 2 (`RefreshDatabase`'s transaction, then
      * `Outbox::transaction()`'s), where Laravel rethrows a concurrency error at once as a
@@ -162,7 +157,7 @@ class SeatConsoleTest extends SweepTestCase
     }
 
     /**
-     * The busy refusal is for a concurrency error and nothing else — card#9466. Any other error the
+     * The busy refusal is for a concurrency error and nothing else. Any other error the
      * act throws is not "busy, try again": it is a defect, and the route answers it with a 500 rather
      * than telling the operator a retry would help.
      */
@@ -310,10 +305,8 @@ class SeatConsoleTest extends SweepTestCase
     /**
      * ⛔ THE ACT OWES AN AUTHOR AND A REASON, AND HOLDS THAT ITSELF (§ 4.5). Both entry points
      * refuse an empty one first, with better messages than an exception — the command with
-     * `INVALID`, the console with a validation error. Until card#9070's first review round that was
-     * ALL there was: the extraction that exists so there is one implementation of the act had left
-     * the act's own precondition duplicated in its two callers, so `card#9071`'s third caller would
-     * have inherited nothing.
+     * `INVALID`, the console with a validation error — and the act refuses it itself, so a further
+     * caller inherits the rule.
      */
     public function test_the_seat_retirement_act_refuses_an_empty_author_or_reason(): void
     {
@@ -341,15 +334,15 @@ class SeatConsoleTest extends SweepTestCase
     }
 
     /**
-     * ⛔ THE § 2.1 NO-OP IS DECIDED BY THE WRITE, NOT BY A READ TAKEN BEFORE IT — card#9070's
-     * third review round. The act used to test `retired_at` on a `first()` taken before its
-     * transaction opened and then UPDATE on `id` alone, so a retirement that committed inside that
-     * window was overwritten: its author, its reason and its timestamp replaced by the second
-     * caller's, and a second `seat.retired` telling every connected floor the seat retired twice.
+     * ⛔ THE § 2.1 NO-OP IS DECIDED BY THE WRITE, NOT BY A READ TAKEN BEFORE IT. An act that tested
+     * `retired_at` on a `first()` taken before its transaction opened, and then UPDATEd on `id`
+     * alone, would overwrite a retirement that committed inside that window: its author, its reason
+     * and its timestamp replaced by the second caller's, and a second `seat.retired` telling every
+     * connected floor the seat retired twice.
      *
      * ⚠ WHAT THIS DRIVES AND WHAT IT CANNOT. It drives the guard's PLACE: the other act is
      * committed on the connection immediately before the UPDATE is executed, so the UPDATE's
-     * predicate is the only thing that can still see it — the old code passes its guard here and
+     * predicate is the only thing that can still see it — a guard read earlier passes here and
      * writes, this one matches zero rows. It does NOT drive concurrency: the suite runs on ONE
      * connection to MariaDB, the only store it runs on — the lock is real but has no second
      * session to exclude — so two genuinely interleaved transactions are not producible here. That leg is reasoned in
@@ -365,9 +358,9 @@ class SeatConsoleTest extends SweepTestCase
         $seatRef = $this->seatRef;
         $injected = false;
 
-        // ⛔ THE TABLE IS QUOTED BY THE CONNECTED STORE'S GRAMMAR, NEVER BY HAND — card#9250.
-        // This read `update "seats"`, which is SQLite's quoting; on MariaDB it is backticks, the
-        // hook never fired, and `$injected` below is what caught it on the new lane's first run.
+        // ⛔ THE TABLE IS QUOTED BY THE CONNECTED STORE'S GRAMMAR, NEVER BY HAND: a hand-written
+        // quote the store does not use matches no query, and the hook never fires (`$injected`
+        // below catches that).
         $updateSeats = 'update '.$this->wrapTable('seats');
 
         DB::beforeExecuting(function (string $query) use (&$injected, $seatRef, $updateSeats): void {

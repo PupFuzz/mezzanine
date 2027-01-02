@@ -6,7 +6,7 @@ use App\Fold\Clock;
 use Illuminate\Support\HtmlString;
 
 /**
- * THE SERVER'S HALF OF THE ONE TIME CONVERTER (card#9446): how a server-rendered page prints an
+ * THE SERVER'S HALF OF THE ONE TIME CONVERTER: how a server-rendered page prints an
  * instant. It prints UTC, labelled, inside a machine-readable element —
  *
  *     <time datetime="2026-08-23T14:23:14.201Z" data-utc>2026-08-23 14:23:14 UTC</time>
@@ -14,8 +14,8 @@ use Illuminate\Support\HtmlString;
  * — and `public/js/local-times.js` rewrites the text to the viewer's browser zone through
  * `public/js/wire/clock.js`, the one converter. With JavaScript off the labelled UTC stays.
  *
- * ⛔ THE SERVER CONVERTS TO NO ZONE. The operator's ruling of 2026-09-14 is browser-only: no stored
- * per-user zone, no setting, and the server emits UTC. The `datetime` is the wire's own spelling
+ * ⛔ THE SERVER CONVERTS TO NO ZONE. Conversion is the browser's alone: no stored per-user zone, no
+ * setting, and the server emits UTC. The `datetime` is the wire's own spelling
  * (`App\Fold\Clock::wire()`, D2 § 8.2.1's `rfc3339_ms`), so the client reads it with the same
  * strict parse it reads the fleet wire with.
  *

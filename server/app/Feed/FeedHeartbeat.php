@@ -13,8 +13,8 @@ namespace App\Feed;
  * anything changed and whether or not any client is connected. A heartbeat suppressed when the
  * fleet is quiet stops exactly when the client most needs it.
  *
- * ONE ROW, FLEET-WIDE (card#9300): the stream is one per browser and carries every install, so the
- * heartbeat that used to go once per install channel is one `feed_outbox` row with no `install_id`.
+ * ONE ROW, FLEET-WIDE: the stream is one per browser and carries every install, so the heartbeat is
+ * one `feed_outbox` row with no `install_id`.
  *
  * The client half is D3's and is stated here because it is the other end of this contract: "a client
  * that has seen no message of any kind for 45 s (3 intervals) treats the feed as dead".

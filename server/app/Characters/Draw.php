@@ -4,7 +4,7 @@ namespace App\Characters;
 
 /**
  * The character generator's draw, ported once — `resources/characters/seed.js`'s `fnv1a32`, `mix32` and
- * `draw()` (card#12443, `docs/design/FLEET-STATE.md § 6.13`).
+ * `draw()` (`docs/design/FLEET-STATE.md § 6.13`).
  *
  * ⛔ A PORT, HELD TO ITS SOURCE. The server needs one value the browser computes: the species a key DRAWS,
  * which is the allocation's preference order. `Tests\Feature\Fleet\TheSpeciesListHasOneSourceTest` holds this

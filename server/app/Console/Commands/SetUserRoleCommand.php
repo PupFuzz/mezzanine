@@ -8,7 +8,7 @@ use App\Models\User;
 use Illuminate\Console\Command;
 
 /**
- * `mezzanine:user:role` — card#9415: make an existing account an observer or an operator from the
+ * `mezzanine:user:role` — make an existing account an observer or an operator from the
  * host's shell.
  *
  * ⛔ IT IS THE CLI HALF OF THE WAY BACK FROM A LOCKOUT, beside `mezzanine:user:create`. The console

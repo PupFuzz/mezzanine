@@ -505,7 +505,7 @@ derive_activity(seat) -> (state, unknown_reason)
     A = open attention request for this seat            (attention_requests, resolved_at IS NULL)
     S = stalled session for this seat                   (sessions.stalled_since IS NOT NULL, ended_at IS NULL)
     C = count of open calls for this seat               (calls, closed_at IS NULL)
-    T = an open turn on the seat's current session      (sessions.turn_open = 1)
+    T = an open turn in any unended session of the seat (sessions.turn_open = 1, ended_at IS NULL)
     L = the seat's last turn record, SEAT-scoped and outliving its session:
         the row of `sessions` for this seat with the greatest `last_turn_ended_at`,
         read as (last_turn_end_reason, last_turn_aborted_count, stalled_cleared_by,
@@ -2022,7 +2022,9 @@ CREATE TABLE sessions (
   api_error_type ENUM('rate_limit','overloaded','server_error','authentication_failed',
                       'billing_error','invalid_request','model_not_found','max_output_tokens',
                       'oauth_org_not_allowed','account_on_hold','unknown','unrecognised') NULL,
-  compaction_open_since DATETIME(3) NULL,
+  compaction_open_since DATETIME(3) NULL,       -- the `compaction.start`'s `event_time`: what the seat says
+  compaction_open_received_at DATETIME(3) NULL, -- its receipt, which § 4.6's 15-minute ceiling is measured
+                                    -- from (§ 4.7); set and cleared with the column above
   applied_event_time DATETIME(3) NOT NULL,   -- the LWW comparator, § 6.5
   applied_seq_epoch  CHAR(26) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   applied_seq        BIGINT UNSIGNED NOT NULL,
@@ -2342,6 +2344,17 @@ CREATE TABLE global_counters (
   updated_at DATETIME(3) NOT NULL
 ) ENGINE=InnoDB;
 
+CREATE TABLE plane_state (                     -- one timestamp per name, for facts of the whole plane
+  name VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+                                    -- § 8.2.4's `sweep_last_run_at` and `stats_last_run_at`, § 6.7's
+                                    -- `purge_last_run_at` and `stats_collected_through`, and
+                                    -- `feed_outbox_gate`, the row every outbox writer locks (§ 8.3):
+                                    -- a migration inserts it once, nothing updates it and nothing
+                                    -- reads its `at`
+  at   DATETIME(3) NOT NULL         -- a name with no row has never been stamped: that absence is
+                                    -- § 8.2.4's `null`
+) ENGINE=InnoDB;
+
 CREATE TABLE seat_predicates (
   seat_ref   INT UNSIGNED NOT NULL,          -- 0 = fleet-wide predicate
   name       VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -2394,10 +2407,7 @@ CREATE TABLE feed_tokens (
 -- (§ 8.5 refuses a replay buffer, and this is not one) — so a row nobody was connected to read is
 -- purged unread at § 6.7's retention, and the state it announced reaches that reader at its next
 -- snapshot instead. Written as the LAST statement before the writer's COMMIT, and only once the writer
--- holds the COMMIT-ORDER GATE (§ 8.3): the row `feed_outbox_gate` of `plane_state`, the table that also
--- holds § 8.2.4's `sweep_last_run_at` and `stats_last_run_at`, § 6.7's `purge_last_run_at` and
--- `stats_collected_through` (`name` its primary key, `at` its stamp,
--- which nothing reads on the gate's row). A migration inserts the row once and nothing updates it.
+-- holds the COMMIT-ORDER GATE (§ 8.3): the row `feed_outbox_gate` of `plane_state` (above).
 
 CREATE TABLE feed_outbox (
   id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
