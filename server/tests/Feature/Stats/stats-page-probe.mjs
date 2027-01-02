@@ -89,7 +89,7 @@ live.forEach((id) => page.get(id).setAttribute('aria-live', 'polite'));
 page.get('stats-body').dataset.furnitureBox = box;
 // The card holds its own parts, as the page nests them: where the keyboard is on one of them, it is on the card.
 page.get('stats-drill').append(...ids.filter((id) => id.startsWith('stats-drill-')).map((id) => page.get(id)));
-page.get('stats-plot').clientWidth = 1048;
+page.get('stats-plot').clientWidth = 1053;
 page.get('stats-strip').clientWidth = 1048;
 
 const make = (name) => new Part(name);

@@ -26,7 +26,8 @@
  *   nothing is measured until the tab is shown, opens at the entry once the size is reported — also where the context was
  *   lost and restored in between — and a view the viewer moves to afterwards is kept when the stage is resized.
  * - `brought` — a desk brought into view stands in the middle of the stage, and with a card over the stage's right or foot in
- *   the middle of the rest of it.
+ *   the middle of the rest of it — from a view at rest, and at the end of the glide where a turn, a walk or another desk's
+ *   slide under its card was still gliding.
  * - `swapped` — a work act's prop put in at its dwell's end (`docs/design/FLOOR.md` § 6.9): the drawing takes the change
  *   with no paint, puts the prop's pictures in the desk's element and draws one frame; and it takes one before its kit has
  *   answered, with nothing painted yet to put it on.
@@ -505,13 +506,43 @@ for (const { run, scene } of scenes) {
 
         point.addScaledVector(along, -point.y / along.y);
 
-        for (const [what, inset, at] of [['no card', {}, [0, 0]], ['a card on the right', { right: 440 }, [-440 / STAGE.width, 0]], ['a card at the foot', { bottom: 300 }, [0, 300 / STAGE.height]]]) {
-            bring(inset);
-
+        const INSETS = [['no card', {}, [0, 0]], ['a card on the right', { right: 440 }, [-440 / STAGE.width, 0]], ['a card at the foot', { bottom: 300 }, [0, 300 / STAGE.height]]];
+        const standsAt = (what, at) => {
             const { x, y } = point.clone().project(eye);
 
+            printed[`${what}, px off`] = [((x - at[0]) * STAGE.width) / 2, ((y - at[1]) * STAGE.height) / 2].map(Math.round);
             if (Math.abs(x - at[0]) > 0.02 || Math.abs(y - at[1]) > (at[1] === 0 ? 0.02 : 0.12)) {
-                legs.brought.push(`[${run}] ${what}: the desk stands at (${x.toFixed(3)}, ${y.toFixed(3)}) of the stage, not at (${at.map((n) => n.toFixed(3))})`);
+                legs.brought.push(`[${run}] ${what}, the desk stands at (${x.toFixed(3)}, ${y.toFixed(3)}) of the stage, not at (${at.map((n) => n.toFixed(3))})`);
+            }
+        };
+
+        for (const [what, inset, at] of INSETS) {
+            bring(inset);
+            standsAt(what, at);
+        }
+
+        const other = scene.desks.find((desk) => desk.key !== key).key;
+
+        for (const [glide, set] of [
+            ['a turn', (f) => press(f, [[200, 60]])],
+            ['a walk', (f) => press(f, [[200, 60]], { button: 2 })],
+            ['another desk\'s slide', (f) => f.view.focus(other, { right: 440 })],
+        ]) {
+            for (const [what, inset, at] of INSETS) {
+                const gliding = await floor(scene, { reduce: false });
+
+                gliding.view.keys.acts.zoomStep(8);
+                gliding.view.focus(key, {});
+                settle(gliding);
+                set(gliding);
+                gliding.frame();
+                if (settle(gliding) < 5) legs.brought.push(`CONTROL: [${run}] ${glide} did not glide on`);
+                set(gliding);
+                gliding.frame();
+                gliding.view.focus(key, inset);
+                gliding.frame();
+                settle(gliding);
+                standsAt(`${what}, brought while ${glide} glided`, at);
             }
         }
     }

@@ -158,7 +158,7 @@ class TheStatsModelTest extends TestCase
     {
         $drawn = function (?string $modules = null): array {
             $shapes = $this->probe(['chart' => ['mainChart', $this->sevenHours(), ['filtered' => false]],
-                'shapes' => ['chartShapes', ['$' => 'chart'], ['width' => 748, 'height' => 238]]], $modules)['shapes'];
+                'shapes' => ['chartShapes', ['$' => 'chart'], ['width' => 753, 'height' => 238]]], $modules)['shapes'];
             $of = fn (string $class): array => array_values(array_filter($shapes, fn (array $s): bool => ($s['attrs']['class'] ?? '') === $class));
 
             return ['sheets' => array_map(fn (array $s): array => [$s['attrs']['x'], $s['attrs']['width']], $of('stats-sheet')),
@@ -166,11 +166,11 @@ class TheStatsModelTest extends TestCase
                 'lines' => array_map(fn (array $s): string => $s['attrs']['d'], [...$of('stats-line working'), ...$of('stats-line working partial')])];
         };
 
-        // Seven bands of 100 px from x = 34, and a value axis of 200 px from 0 to 8.
+        // Seven bands of 100 px from x = 39, and a value axis of 200 px from 0 to 8.
         $this->assertSame([
-            'sheets' => [[334, 100], [634, 100]],
-            'bars' => [37, 137, 237, 537],
-            'lines' => ['M84 137 L184 162', 'M184 162 L284 112', 'M484 212 L584 112'],
+            'sheets' => [[339, 100], [639, 100]],
+            'bars' => [42, 142, 242, 542],
+            'lines' => ['M89 137 L189 162', 'M189 162 L289 112', 'M489 212 L589 112'],
         ], $drawn());
 
         $wrong = $drawn($this->mutatedModules(['stats-model.js', 'working: null, helpers: null, worked: null', 'working: 0, helpers: 0, worked: 0'], ['stats-view.js', '=> buckets[i]?.absent === null', '=> buckets[i] !== undefined']));
@@ -180,10 +180,10 @@ class TheStatsModelTest extends TestCase
     public function test_bands_too_narrow_for_bars_are_one_stepped_outline_a_run(): void
     {
         $shapes = $this->probe(['chart' => ['mainChart', $this->sevenHours(), ['filtered' => false]],
-            'shapes' => ['chartShapes', ['$' => 'chart'], ['width' => 83, 'height' => 238]]])['shapes'];
+            'shapes' => ['chartShapes', ['$' => 'chart'], ['width' => 88, 'height' => 238]]])['shapes'];
         $bars = array_column(array_column(array_filter($shapes, fn (array $s): bool => ($s['attrs']['class'] ?? '') === 'stats-worked'), 'attrs'), 'd');
 
-        $this->assertSame(['M34 212 L34 87 L39 87 L39 162 L44 162 L44 112 L49 112 L49 212Z', 'M59 212 L59 112 L64 112 L64 212Z'], $bars);
+        $this->assertSame(['M39 212 L39 87 L44 87 L44 162 L49 162 L49 112 L54 112 L54 212Z', 'M64 212 L64 112 L69 112 L69 212Z'], $bars);
     }
 
     public function test_a_view_before_the_record_says_when_counting_began_and_nothing_counted_draws_nothing(): void
@@ -387,12 +387,12 @@ class TheStatsModelTest extends TestCase
     {
         $chart = $this->chart();
         $shapes = fn (array $more, int $width): array => $this->probe(['shapes' => ['chartShapes', $more + $chart, ['width' => $width, 'height' => 238]]])['shapes'];
-        $cut = $shapes(['lead' => 0.5, 'shown' => 6, 'number' => 0], 648);
+        $cut = $shapes(['lead' => 0.5, 'shown' => 6, 'number' => 0], 653);
         [$marks] = array_values(array_filter($cut, fn (array $s): bool => $s['el'] === 'g'));
 
         $this->assertSame('url(#stats-cut)', $marks['attrs']['clip-path']);
-        // Six bands of 100 px from x = 34, the first of them half gone.
-        $this->assertSame([-13, 87, 187, 487], array_values(array_map(fn (array $s) => $s['attrs']['x'], array_filter($marks['children'], fn (array $s): bool => $s['attrs']['class'] === 'stats-worked'))));
+        // Six bands of 100 px from x = 39, the first of them half gone.
+        $this->assertSame([-8, 92, 192, 492], array_values(array_map(fn (array $s) => $s['attrs']['x'], array_filter($marks['children'], fn (array $s): bool => $s['attrs']['class'] === 'stats-worked'))));
 
         $ticks = fn (int $number): array => array_map(fn (int $i): int => $number + $i, $this->probe(['at' => ['timeTicks', array_fill(0, 12, ['minutes' => 0]), '1d', 2.6, $number]])['at']);
         $this->assertSame([[0, 3, 6, 9], [3, 6, 9, 12]], [$ticks(0), $ticks(1)]);

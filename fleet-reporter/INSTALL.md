@@ -549,7 +549,8 @@ loop, inside the same bound. Then the OS's start: cron's next minute (or a soone
 Linux, waited for up to 70 s; `launchctl kickstart -k gui/<uid>/com.pupfuzz.fleet-reporter` on macOS; the Windows
 start above. A holder that took the lock in that window running the previous build — a start that began before
 the artifact was replaced and had not written its lock when the stop looked — is stopped again; the restart ends
-with `holder`'s `PASS`, or refuses.
+with `holder`'s `PASS`, or refuses. Every refusal ends by saying that any setting changed before the restart is
+already saved: `set-descriptors`, `add-site` and the other commands that restart write the config first.
 
 **Why the order is artifact first, then the stop** (D1 § 3.1, card#12180). A hook starts a flusher whenever it
 finds no live one, and it runs the path the hook was given, so stopping first lets a hook that fires before the
