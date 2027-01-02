@@ -10,8 +10,9 @@
  * not drawn, the interns, the quiet age, § 7.4's fade, § 7.3's dimming and the bubble. Every other
  * fact — and every raw unrecognised string — is the drill-down's and the desk list's
  * (`drilldown/main.js`, `desk/desk-list.js`). `Tests\Feature\Floor\TheNewDeskKeepsEveryLeafTest` holds
- * both halves: every leaf the desk does not draw is carried by the panel AND the list, and the desk draws exactly the
- * glance set.
+ * both halves for the leaves in its recorded baseline: each one the desk does not draw is carried by the panel AND
+ * the list, and the desk draws exactly the glance set. A member outside that baseline is held to the list alone
+ * (`TheListViewRendersEveryDeskMemberTest`).
  *
  * ⛔ NO RAW UNRECOGNISED STRING IS DRAWN ON THE DESK: the chip reads the fixed word *unrecognised* for an unrecognised
  * state, the label line, currency label and monitor draw the model's non-raw forms (`desk_label`, `desk_currency`), and
@@ -930,8 +931,8 @@ export const DRAWN_MEMBERS = Object.freeze({
 
 /**
  * The members the desk model returns that no element draws, each with the reason. `TheNewDeskKeepsEveryLeafTest` checks
- * that the drill-down AND the desk list print the facts the desk leaves out, rather than taking the reason's word for
- * it.
+ * that the drill-down AND the desk list print the leaves of its recorded baseline that the desk leaves out, rather
+ * than taking the reason's word for it.
  */
 export const NOT_DRAWN_MEMBERS = Object.freeze({
     install_id: "the desk's key with `seat_id` (§ 3.1) — it positions the desk; the room is the floor's to name",

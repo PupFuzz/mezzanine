@@ -15,9 +15,11 @@
  * and *+N more* — are `floor/desk-layout.js`'s `OPEN_CALLS` and `MORE`, imported rather than re-worded,
  * as the drill-down imports them: one fact, one wording on every render.
  *
- * ⛔ THIS ROW IS A GUARANTEED HOME. The desk draws only a glance set; every fact it leaves out — every
- * raw unrecognised string among them — is printed here AND in the drill-down, which
- * `Tests\Feature\Floor\TheNewDeskKeepsEveryLeafTest` holds of every such leaf.
+ * ⛔ THIS ROW IS A GUARANTEED HOME. The desk draws only a glance set; every leaf in
+ * `Tests\Feature\Floor\TheNewDeskKeepsEveryLeafTest`'s recorded baseline that the desk leaves out —
+ * every raw unrecognised string among them — is printed here AND in the drill-down, and that test
+ * holds it. A member outside that baseline is held to this list alone, by
+ * `TheListViewRendersEveryDeskMemberTest`, except the paths `NOT_LISTED` names.
  *
  * ⛔ THE POPULATION IS THE MODEL's OUTPUT, NOT A LIST WRITTEN HERE. `NOT_LISTED` names, BY PATH, the
  * leaves of `deskModel()`'s output this row does not print, each with its reason; every other leaf is
@@ -38,8 +40,8 @@ import { MORE, OPEN_CALLS } from '../floor/desk-layout.js';
 /**
  * The words this row adds for a member that carries no string of its own. The marks the drawing
  * carries as a picture (the empty chair of a seat the client cannot confirm, the small marker on a
- * monitor showing a subagent's call) have no wording in the design documents, so the list view's is
- * chosen here.
+ * monitor showing a subagent's call) have words FLOOR § 4.3 lists as the list view's and not yet
+ * ratified; they are held here.
  */
 export const UNCONFIRMED = 'unconfirmed';
 

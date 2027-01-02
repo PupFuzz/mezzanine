@@ -173,7 +173,7 @@ function retiredLine(k, reason, at) {
  * pair: no discovery would ever run again on that connection, and the failure would be an
  * unhandled rejection nobody rendered.
  *
- * ⚠ EXPORTED AT ITS SECOND CALLER: the drill-down judges its two responses by this same rule
+ * ⚠ EXPORTED FOR ITS SECOND CALLER: the drill-down judges its two responses by this same rule
  * (`drilldown/drilldown-panel.js`), and a second copy of what a failed read IS would be free to
  * read a proxy's `200` as a timeline.
  */
