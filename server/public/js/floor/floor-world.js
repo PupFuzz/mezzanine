@@ -103,12 +103,13 @@ export const COUCH_SEAT_Y = COUCH_SCALE * COUCH.seat.y;
 export const COUCH_MARGIN = (STOOL_PITCH - STOOL_W) / 2 / UNIT;
 
 /**
- * THE DESK CHAIR, AS MEASURED OFF ITS FILE — the kit's `chairDesk.glb` (the kind map's `chair` file), in the file's own
- * units, its box's front face at `+z`: the box across (`w`), up (`h`) and deep (`d`); the seat cushion's top (`seat.y`);
+ * THE DESK CHAIR's PROPORTIONS — the built chair's (`resources/floor/models/house/models.js`), its box's front face at
+ * `+z`. `w`, `h` and `d` are the units the other figures are written in, not a size: `chairSolids()` reads each figure as
+ * a fraction of the box a chair is placed in. The box across (`w`), up (`h`) and deep (`d`); the seat cushion's top (`seat.y`);
  * each arm's thickness in from the box's side (`arm.w`), its top (`arm.y`) and how far its front stands back of the box's
  * front (`arm.front`); the back pad's foot (`back.y`) and how far its front face stands back of the box's front
- * (`back.front`). `chairSolids()` stands the chair as these four boxes, which hold every vertex of the file —
- * `seated-body-probe.mjs` re-measures the file and reds when one falls outside them.
+ * (`back.front`). `chairSolids()` stands the chair as these four boxes, which hold every vertex of the model
+ * — `seated-body-probe.mjs` stands the model and reds when one falls outside them.
  */
 export const CHAIR = Object.freeze({
     w: 0.33495,
@@ -125,14 +126,14 @@ export const CHAIR = Object.freeze({
  */
 export const SEAT_Y_U = DESK_H_U - FOOT_UNDER_SLAB / UNIT;
 
-/** The chair's scale in depth, units per file unit — and up, for a seat at `SEAT_Y_U`. */
+/** The chair's scale in depth, world units per unit of `CHAIR` — and up, for a seat at `SEAT_Y_U`. */
 export const CHAIR_SCALE = SEAT_Y_U / CHAIR.seat.y;
 
 /**
  * A desk chair fitted round a seated body (plan § 3.4's chair): its seat's top at `seat` (`SEAT_Y_U`, or raised for a
  * body whose face would sit below the desk's top — `floor3d/seat-fit.js`), centred across on `x` and as wide as puts each
  * arm's inner face `half` from it, its back pad's front face at depth `padFront`, and as deep as a chair at `SEAT_Y_U` —
- * the placement `{ at, w, h, d }` `floor3d/furniture.js` fits the kit's chair to (`at` its foot's centre).
+ * the placement `{ at, w, h, d }` `floor3d/furniture.js` fits the built chair to (`at` its foot's centre).
  */
 export function chairAt(x, padFront, half, seat = SEAT_Y_U) {
     const d = CHAIR.d * CHAIR_SCALE;
