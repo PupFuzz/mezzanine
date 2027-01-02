@@ -101,6 +101,7 @@
 //   **stats-finger** — one finger moved up the chart scrolls the page and moves no chart, and moved across it takes
 //   the chart as far as it goes, on an upright phone from the ring round a bar, and leaves the page; and the chart and the strip leave the browser the
 //   upright way alone (`touch-action: pan-y`), which a page with nothing to scroll sideways shows in no other way.
+//   **stats-click** — a mouse pressed on a bar and let go after the chart was drawn again in between opens the bar's card.
 //   **stats-stands** — on an upright phone the chart stands in one place while the words over it go from short to long, as they do when it is moved.
 //
 // SELFTEST: each check is planted in a copy of the stylesheet, of a module of the Stats page, or of a console page's markup

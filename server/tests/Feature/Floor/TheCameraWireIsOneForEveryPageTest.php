@@ -49,7 +49,8 @@ use Tests\TestCase;
  * ⚠ WHAT THIS DOES NOT HOLD: that a browser delivers these events to these listeners, honours
  * `user-select` (or its WebKit-prefixed form), or paints what is applied — card#11045 PR-B drove the pages
  * in headless Chromium by hand, and card#11045 PR-C dispatched synthetic `gesture*` events in a headless
- * browser — never a real trackpad, touch screen, Mac Safari or iPhone; nor that Safari, as WebKit's own
+ * browser, and `tools/design/floor-ride.browser.mjs`'s `finger` row, run by hand, sends Chromium's own emulated touches
+ * — never a real trackpad, touch screen, Mac Safari or iPhone; nor that Safari, as WebKit's own
  * layout test holds, sends no Ctrl+wheel after a prevented gesture event; the pages' wiring tests
  * hold that each page hands its drawing, its zoom buttons and its screen's acts to `cameraGestures()` and
  * `cameraKeys()`, and grows no copy of either beside them.
@@ -295,6 +296,18 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
             [$down(50, true, 0, 12), [], false, false, 'none'],
             [$move(52, 0, 1, 12), [], false, false, 'none'],
             [$up(12), [], false, false, ''],
+            // A browser gives a touch to the shape it lands on, and the capture takes it over from there: that shape's loss,
+            // which bubbles to the drawing, ends neither the drag nor a pinch.
+            [$down(0), [], false, false, 'none'],
+            [$move(10), [['capture' => 7], $drag(10, 0)], false, false, 'none'],
+            [$lost(7) + ['from_child' => true], [], false, false, 'none'],
+            [$move(20), [$drag(10, 0)], false, false, 'none'],
+            [$down(120, false, 0, 8), [['capture' => 8]], false, false, 'none'],
+            [$lost(8) + ['from_child' => true], [], false, false, 'none'],
+            [$move(220, 0, 1, 8), [['show' => ['act' => 'pinch', 'from' => ['x' => 60, 'y' => -20], 'to' => ['x' => 110, 'y' => -20], 'factor' => 2]]], false, false, 'none'],
+            [$up(8), [], false, false, 'none'],
+            [$up(7), [], false, false, ''],
+            [['type' => 'click'], [], true, true, ''],
             // A move with the primary button no longer held ends the drag (released outside the drawing).
             [$down(0), [], false, false, 'none'],
             [$move(20, 0, 0), [], false, false, ''],
