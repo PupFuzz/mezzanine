@@ -295,7 +295,7 @@ class TheStatsPageTest extends FeedTestCase
 
     public function test_a_drag_slides_the_chart_and_ends_as_one_entry_in_the_history(): void
     {
-        // The plot is 1000 px wide from x = 34, 24 hours across it: 250 px is six hours.
+        // The plot is 1000 px wide from x = 39, 24 hours across it: 250 px is six hours.
         $run = fn (?string $modules = null): array => $this->readings([['drag' => [300, 550]], ['back' => '?step=1h&from=2026-08-25T12:00:00.000Z&to=2026-08-26T12:00:00.000Z']], $this->everyHour(), $modules);
         [$first, $slid, $back] = $run();
 
@@ -720,7 +720,7 @@ class TheStatsPageTest extends FeedTestCase
         ], $this->everyHour(), $modules), 1));
 
         $this->assertSame(["{$on} svg", "{$on} p", "{$on} svg"], $run());
-        $this->assertNull($run($this->mutatedModules(['stats-panel-view.js', 'if (on === (next.none === null ? said : svg))', 'if (false)']))[1], 'CONTROL: a keyboard lost with its chart went unseen');
+        $this->assertNull($run($this->mutatedModules(['stats-panel-view.js', 'if (held)', 'if (false)']))[1], 'CONTROL: a keyboard lost with its chart went unseen');
 
         // Away to a range without one, and back to the bar the keyboard was on.
         $wheel = fn (int $x): array => ['wheel' => ['deltaX' => $x, 'x' => 534]];
@@ -729,7 +729,30 @@ class TheStatsPageTest extends FeedTestCase
         [$gone, $again] = $back();
         $this->assertSame([false, "{$on} p"], [$gone['panels'][$on]['drawn'], $gone['focus']]);
         $this->assertSame(['Wed 26 Aug, 10:00 – 11:00', true], [$this->told($again, $on)['when'], $this->told($again, $on)['ringed']]);
-        $this->assertSame('Wed 26 Aug, 11:00 – 12:00', $this->told($back($this->mutatedModules(['stats-panel-view.js', 'on === svg || on === said ||', 'on === svg ||']))[1], $on)['when'], 'CONTROL: a bar forgotten with its chart went unseen');
+        $this->assertSame('Wed 26 Aug, 11:00 – 12:00', $this->told($back($this->mutatedModules(['stats-panel-view.js', 'pointed = held ||', 'pointed = on === svg ||']))[1], $on)['when'], 'CONTROL: a bar forgotten with its chart went unseen');
+    }
+
+    public function test_a_read_that_fails_while_the_keyboard_is_on_the_sentence_leaves_it_on_the_retry_button_and_then_on_the_chart(): void
+    {
+        $on = 'Helpers by type';
+        $failed = ['on' => 'by=helper_type', 'status' => 500, 'body' => []];
+        $run = fn (?string $modules = null): array => array_slice($this->readings([['focus' => $on], $this->keys($on, 'ArrowLeft'),
+            ['answers' => [['body' => ['series' => []]] + $this->helpers()], 'wheel' => ['deltaX' => -400, 'x' => 534]],
+            ['answers' => [$failed], 'wheel' => ['deltaX' => 400, 'x' => 534]],
+            ['retry' => $on], ['answers' => [$this->everyHelper()], 'retry' => $on]], $this->everyHour(), $modules), 3);
+        $focus = fn (array $readings): array => array_column($readings, 'focus');
+        $readings = $run();
+
+        $this->assertSame(["{$on} p", "{$on} button", "{$on} button", "{$on} svg"], $focus($readings));
+        $this->assertSame(['Wed 26 Aug, 10:00 – 11:00', true], array_slice(array_values($this->told($readings[3], $on)), 0, 2));
+        $this->assertNull($focus($run($this->mutatedModules(['stats-panel-view.js', 'if (doc.activeElement === said)', 'if (false)'])))[1], 'CONTROL: a keyboard lost with the sentence went unseen');
+        $this->assertNull($focus($run($this->mutatedModules(['stats-panel-view.js', '[svg, said, retry].includes(on)', '[svg, said].includes(on)'])))[3], 'CONTROL: a keyboard lost with the retry button went unseen');
+
+        // From the button to a range with nothing of the kind, whose sentence then stands.
+        $this->assertSame("{$on} p", array_last($this->readings([['focus' => $on],
+            ['answers' => [['body' => ['series' => []]] + $this->helpers()]] + $this->keys($on, 'Shift+ArrowLeft'),
+            ['answers' => [$failed], 'back' => '?step=1h&from=2026-08-25T12:00:00.000Z&to=2026-08-26T12:00:00.000Z'],
+            ['answers' => [['body' => ['series' => []]] + $this->helpers()], 'retry' => $on]], $this->everyHour()))['focus']);
     }
 
     public function test_escape_from_a_card_whose_chart_has_gone_leaves_the_keyboard_on_the_sentence(): void
