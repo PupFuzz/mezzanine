@@ -49,7 +49,8 @@
         document for the space no room occupies.
     </p>
 
-    <pre>{
+    <x-table-box label="An example layout document">
+        <pre>{
     "floors": [
         { "name": "aimla", "rooms": { "aimla": { "form": "open" } } },
         { "name": "The Solos", "aliases": ["sola"],
@@ -57,6 +58,7 @@
                      "zeta": { "form": "office", "origin": { "x": 288, "y": 160 } } } }
     ]
 }</pre>
+    </x-table-box>
 
     <ul>
         <li>

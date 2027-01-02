@@ -6,7 +6,7 @@
         — {{ $activeCount }} account(s) can currently sign in.
     </p>
 
-    <div class="table-box">
+    <x-table-box label="Users">
         <table>
             <thead>
                 <tr>
@@ -54,7 +54,7 @@
                 @endforeach
             </tbody>
         </table>
-    </div>
+    </x-table-box>
 
     <p>
         Retiring an account stops it signing in and keeps its record — nothing here deletes a row.

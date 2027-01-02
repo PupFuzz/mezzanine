@@ -26,7 +26,7 @@
     @if ($revisions === [])
         <p>This room has no revisions — nobody has authored a map for it.</p>
     @else
-        <div class="table-box">
+        <x-table-box label="Revisions of the room's map">
             <table>
                 <thead>
                     <tr>
@@ -96,7 +96,7 @@
                     @endforeach
                 </tbody>
             </table>
-        </div>
+        </x-table-box>
 
         @if (count($revisions) > 1)
             <h2>Compare two revisions</h2>

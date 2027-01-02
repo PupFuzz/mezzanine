@@ -48,7 +48,7 @@
 
     <h2>Every room</h2>
 
-    <div class="table-box">
+    <x-table-box label="Every room">
         <table>
             <thead>
                 <tr><th>Key</th><th>Name</th><th>Floor</th><th>Seats</th><th>Map</th><th></th></tr>
@@ -90,7 +90,7 @@
                 @endforelse
             </tbody>
         </table>
-    </div>
+    </x-table-box>
 
     <p>
         Retiring a room is refused while a live seat is in it or a coordination binding is bound to it; it takes the

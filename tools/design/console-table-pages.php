@@ -1,12 +1,16 @@
 <?php
 
 /**
- * The console pages that hold a table, each with an invented record for `render-floor-view.php` to render it over:
- * what the page's controller hands its view, with every column filled, a long address, name and reason among them.
+ * The console pages that hold a table, a form or a document, and the recovery codes page with its table of remembered
+ * browsers, each with an invented record for `render-floor-view.php` to render it over: what the page's controller hands
+ * its view, with every column filled and a long address, name and reason among them.
  *
  * @return array<string, array{view: string, data: array<string, mixed>}> by the name `render-floor-view.php` takes
  */
 
+use App\Building\FloorSlug;
+use App\Building\RevisionDiff;
+use App\Floor\FloorThemes;
 use App\Models\User;
 use App\Support\Slug;
 
@@ -45,6 +49,25 @@ $revision = static fn (int $number, array $facts = []): array => $facts + [
     'slots' => 8, 'reserved' => 'none', 'floors' => 3, 'bytes' => 48213,
 ];
 
+$longName = 'The long named floor of ops, its night shift and its visitors';
+$themes = FloorThemes::current();
+
+$floor = static fn (string $key, string $name, array $facts = []): array => $facts + [
+    'key' => $key, 'name' => $name, 'shown' => $name, 'aliases' => [], 'theme' => null, 'planned' => false,
+    'rooms' => [['key' => 'aimla', 'name' => $longName]],
+];
+
+$browser = static fn (int $id, string $name, bool $current): object => (object) [
+    'id' => $id, 'name' => $name, 'current' => $current, 'created_at' => $at, 'expires_at' => $at,
+];
+
+$document = static fn (string $name): string => json_encode(['floors' => [[
+    'name' => $name, 'aliases' => ['the-old-address-of-the-long-named-floor-of-ops-and-its-night-shift'],
+    'rooms' => ['aimla' => ['form' => 'open']],
+]]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+
+$diff = RevisionDiff::between($document('Ops'), $document($longName));
+
 return [
     'agents' => ['view' => 'console.seats.index', 'data' => [
         'active' => 'agents',
@@ -78,7 +101,7 @@ return [
     'rooms' => ['view' => 'console.rooms.index', 'data' => [
         'active' => 'rooms',
         'rooms' => [$room('aimla'), $room('old-room', ['floor' => null, 'seats' => [], 'map_version' => null, 'retired_at' => $at])],
-        'floors' => [['key' => 'main', 'name' => 'Main']],
+        'floors' => [['key' => 'main', 'name' => 'Main'], ['key' => FloorSlug::of($longName), 'name' => $longName]],
         'unreadable' => null,
         'nameMax' => 64,
     ]],
@@ -97,5 +120,42 @@ return [
         'active' => 'layout',
         'version' => 2,
         'revisions' => [$revision(2), $revision(1)],
+    ]],
+    'building' => ['view' => 'console.building.index', 'data' => [
+        'active' => 'building',
+        'unreadable' => null,
+        'floors' => [
+            $floor('the-long-named-floor-of-ops-its-night-shift-and-its-visitors', $longName, ['aliases' => ['the-old-address-of-the-long-named-floor-of-ops'], 'planned' => true]),
+            $floor('main', 'Main'),
+        ],
+        'rooms' => [
+            ['key' => 'aimla', 'name' => $longName, 'floor' => 'the-long-named-floor-of-ops-its-night-shift-and-its-visitors'],
+            ['key' => 'new-room', 'name' => null, 'floor' => null],
+        ],
+        'themes' => $themes->themes,
+        'house' => $themes->house,
+    ]],
+    'layout' => ['view' => 'console.layout.edit', 'data' => [
+        'active' => 'layout',
+        'themes' => $themes->themes,
+        'houseTheme' => $themes->house,
+        'document' => $document($longName),
+        'version' => 2,
+        'updatedBy' => $by,
+        'updatedAt' => $at,
+    ]],
+    'layout-diff' => ['view' => 'console.layout.diff', 'data' => ['active' => 'layout', 'from' => 1, 'to' => 2, 'diff' => $diff]],
+    'map-new' => ['view' => 'console.floors.create', 'data' => ['active' => 'floors', 'installs' => ['aimla']]],
+    'map-edit' => ['view' => 'console.floors.edit', 'data' => [
+        'active' => 'floors', 'installId' => 'aimla', 'map' => $document($longName), 'version' => 3,
+    ]],
+    'map-diff' => ['view' => 'console.floors.diff', 'data' => [
+        'active' => 'floors', 'installId' => 'aimla', 'from' => 1, 'to' => 2, 'diff' => $diff,
+    ]],
+    'user-new' => ['view' => 'console.users.create', 'data' => ['active' => 'users', 'roles' => User::ROLES]],
+    'user-edit' => ['view' => 'console.users.edit', 'data' => ['active' => 'users', 'user' => $user(1, $by), 'roles' => User::ROLES]],
+    'recovery-codes' => ['view' => 'auth.two-factor-recovery-codes', 'data' => [
+        'codes' => ['FIXTUREaaa-FIXTUREbbb', 'FIXTUREccc-FIXTUREddd'],
+        'browsers' => [$browser(1, 'Samsung Internet on Android', true), $browser(2, 'Browser remembered on 23 August 2026', false)],
     ]],
 ];
