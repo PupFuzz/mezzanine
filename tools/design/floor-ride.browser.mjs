@@ -16,7 +16,8 @@
 //   …and --chrome <path> or $CHROME, as every browser tool here.
 //
 // It also carries the floor page's other real-browser rows that need its served pages and fixture runs: `starts` (the
-// CI smoke), `bird-flight` (card#12345, the coordination bird's flight across repaints) and `burst` (a finished turn's).
+// CI smoke), `finger` (a touch's drag and pinch, on the floor and in the lobby), `bird-flight` (card#12345, the coordination
+// bird's flight across repaints) and `burst` (a finished turn's).
 //
 // ⛔ THE PAGES ARE THE SERVED ONES, AND THE TOOL CARRIES NO COPY OF THE READER. Every page is rendered by
 // `render-floor-view.php`; every absolute origin the view prints (the app URL, the sandbox host included) is
@@ -243,6 +244,12 @@ const RULE = 'js/wire/ride-arrival.js';
 /** The ride's state machine (card#12113, hoisted from the floor screen) and its page half (hoisted from the floor's entry). */
 const RIDE = 'js/wire/ride.js';
 const PERFORMER = 'js/wire/ride-page.js';
+/** The one wire of a finger on the floor and in the lobby, and the page and window each is measured in. */
+const GESTURES = 'js/wire/camera-gestures.js';
+const FINGER_PAGES = [
+  { path: '/floor/aimla', prefix: 'floor', surface: '#floor-drawing', viewport: { w: 390, h: 844 } },
+  { path: '/dashboard', prefix: 'lobby', surface: '#lobby-building', viewport: { w: 1440, h: 900 } },
+];
 const row = (what, base, plant, run) => ({ what, base, plant, run });
 /**
  * The bird row's stream delay (`stream`): ms added to every `coord_portal` message, so its posts land after the page has
@@ -1759,6 +1766,71 @@ const ROWS = {
       }
       return { defects: d, facts };
     })),
+
+  // THE ROOM UNDER A FINGER, on the floor and, in a window wide enough to stand the line on its board, in the lobby. A browser
+  // gives a touch to the element it lands on, so a drag, and a pinch whose first finger has stirred, take the pointer over
+  // from a shape of the drawing: the browser's own touch has that, and a mouse or an event made by a script does not.
+  finger: row('a finger put down on a shape of the zoomed room takes it as far as the finger goes, two fingers zoom it by their spread, and a drag whose pointer is taken away stops there', {},
+    [
+      { plant: [{ file: GESTURES, from: 'event.target === element && ', to: '' }] },
+      { plant: [{ file: GESTURES, from: "element.addEventListener('lostpointercapture'", to: "element.addEventListener('no-such-event'" }] },
+    ],
+    async (chrome, c) => {
+      const d = [];
+      const facts = {};
+      for (const { path, prefix, surface, viewport } of FINGER_PAGES) {
+        await within(chrome, { ...c, viewport }, async (s) => {
+          await s.page('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+          await s.open(path);
+          const drawn = () => s.ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))');
+          // Far enough in that no drag below meets an edge of the room.
+          for (let i = 0; i < 8; i += 1) { await s.ev(`document.getElementById('${prefix}-zoom-in').click()`); await sleep(50); }
+          await s.ev(`(() => { const e = document.querySelector('${surface}'); e.scrollIntoView({ block: 'center' }); addEventListener('pointerdown', (event) => { window.pressed = { id: event.pointerId, own: event.target === e, inside: e.contains(event.target), type: event.pointerType }; }, true); })()`);
+          await drawn();
+          const room = () => s.ev(`document.querySelector('${surface} [data-key="elevator"]').getBoundingClientRect().toJSON()`);
+          const touch = (type, ...points) => s.page('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+          const { x, y } = await s.at(surface);
+          /** One finger from the middle of the drawing, `dx` and `dy` in ten steps, with `midway` between the fifth and the sixth. */
+          const slide = async (dx, dy, midway = async () => {}) => {
+            const from = await room();
+            await touch('touchStart', [x, y]);
+            const pressed = await s.ev('window.pressed');
+            if (pressed.type !== 'touch' || !pressed.inside || pressed.own) d.push(`${path}: the finger landed on no shape of the drawing: ${JSON.stringify(pressed)}`);
+            for (let i = 1; i <= 10; i += 1) {
+              await touch('touchMove', [x + dx * i / 10, y + dy * i / 10]);
+              if (i === 5) { await drawn(); await midway(); }
+            }
+            // Lifted while it moves it would be a flick.
+            await sleep(100);
+            await touch('touchEnd');
+            await drawn();
+            const to = await room();
+            return [to.x - from.x, to.y - from.y].map((v) => Math.round(v * 10) / 10);
+          };
+          const off = (moved, asked) => moved.some((v, axis) => Math.abs(v - asked[axis]) > 1);
+          const fact = facts[path] = {};
+
+          fact.drag = await slide(80, 60);
+          if (off(fact.drag, [80, 60])) d.push(`${path}: a finger moved 80 × 60 px moves the room ${fact.drag.join(' × ')} px`);
+          fact.back = await slide(-80, -60);
+          if (off(fact.back, [-80, -60])) d.push(`${path}: a finger moved back 80 × 60 px moves the room ${fact.back.join(' × ')} px`);
+          fact.taken = await slide(80, 60, () => s.ev(`document.querySelector('${surface}').releasePointerCapture(window.pressed.id)`));
+          if (off(fact.taken, [40, 30])) d.push(`${path}: a drag whose pointer was taken away at 40 × 30 px moves the room ${fact.taken.join(' × ')} px`);
+
+          const before = await room();
+          // The first finger stirs before the second lands, as a hand's does.
+          await touch('touchStart', [x - 40, y - 1]);
+          await touch('touchMove', [x - 40, y]);
+          await touch('touchStart', [x - 40, y], [x + 40, y]);
+          for (let i = 1; i <= 5; i += 1) await touch('touchMove', [x - 40 - 4 * i, y], [x + 40 + 4 * i, y]);
+          await touch('touchEnd');
+          await drawn();
+          fact.pinch = Math.round((await room()).width / before.width * 100) / 100;
+          if (Math.abs(fact.pinch - 1.5) > 0.02) d.push(`${path}: two fingers 80 px apart spread to 120 px zoom the room by ${fact.pinch}, not 1.5`);
+        });
+      }
+      return { defects: d, facts };
+    }),
 
   errors: row('no error and no unhandled rejection on either page across a ride', {},
     { plant: [{ file: PERFORMER, from: '            cab.showModal();\n', to: '            cab.showModal();\n            cab.show();\n' }] },
