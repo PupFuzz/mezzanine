@@ -9,7 +9,7 @@ namespace App\Building;
  */
 final class FloorEditReport
 {
-    /** The floor whose former address the new name took over (the plan's § 5.3, take-over). */
+    /** The floor whose former address the new name took over. */
     public ?string $tookOverFrom = null;
 
     /** The floor that went with the last room taken off it; its addresses now open nothing. */

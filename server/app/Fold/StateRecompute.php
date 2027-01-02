@@ -2,6 +2,7 @@
 
 namespace App\Fold;
 
+use App\Compose\ComposeTarget;
 use App\Feed\Publisher;
 use App\Ingest\Counters;
 use App\Ingest\SchemaVersions;
@@ -604,7 +605,7 @@ class StateRecompute
                 return [
                     'task_title' => $row->title,
                     'task_source' => 'board_card',
-                    'task_ref' => 'card#'.$row->card_id,
+                    'task_ref' => ComposeTarget::cardLabel((int) $row->card_id),
                     'task_as_of' => $row->observed_at,
                     'task_degraded' => false,
                 ];

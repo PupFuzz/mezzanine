@@ -135,8 +135,7 @@ final class TokenResolver
      * second accepted carrier is a second thing to get wrong.
      *
      * The one parse of that header: `App\Read\ReadTokens` reads the `mzr_` token through it too.
-     * The match runs to the end of the header, so a token followed by a line break is no token
-     * (card#11263).
+     * The match runs to the end of the header, so a token followed by a line break is no token.
      */
     public static function bearer(Request $request): ?string
     {

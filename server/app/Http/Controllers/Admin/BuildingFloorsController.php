@@ -5,11 +5,12 @@ namespace App\Http\Controllers\Admin;
 use App\Building\Building;
 use App\Building\FloorEditReport;
 use App\Building\FloorEdits;
+use App\Building\FloorPlan;
 use App\Building\FloorSlug;
-use App\Building\InvalidBuildingLayout;
 use App\Building\Layouts;
 use App\Building\Rooms;
 use App\Floor\FloorThemes;
+use App\Http\Controllers\Concerns\AnswersConsoleActs;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -18,18 +19,19 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The console's **Floors** module — card#13117, plan-13117-seat-identity.md § 5.5: name a floor, rename it (the old
+ * The console's **Floors** module: name a floor, rename it (the old
  * address kept as a former one, or taken over from another floor), draw it in a theme, forget a former address, create
  * a floor holding a room, and place a room on a floor. Every act is one `App\Building\FloorEdits` closure handed to
  * `Layouts::amend()`, so each is decided against the document the write replaces, under the layout's lock; this
  * controller turns their refusals and their consequences (`FloorEditReport`) into the sentence the operator reads.
  *
- * ⚠ THERE IS NO *REMOVE A FLOOR* ACT, though § 5.5 listed one *refused while it holds rooms*: the reader refuses a floor
- * of no rooms, so every floor holds one and the act could only ever refuse. A floor goes with its last room — placed on
- * another floor, or retired.
+ * ⚠ THERE IS NO *REMOVE A FLOOR* ACT: the reader refuses a floor of no rooms, so every floor holds one and the act could only ever
+ * refuse. A floor goes with its last room — placed on another floor, or retired.
  */
 class BuildingFloorsController extends Controller
 {
+    use AnswersConsoleActs;
+
     public function index(): View
     {
         // A stored layout a later rule refuses (docs/design/FLOOR.md § 9 F17) still lets this page say so: every act
@@ -45,7 +47,7 @@ class BuildingFloorsController extends Controller
             'shown' => Building::floorName($floor['name'], array_column($floor['rooms'], 'install'), $live),
             'aliases' => $floor['aliases'],
             'theme' => $floor['theme'] ?? null,
-            'planned' => isset($floor['hallway']) || array_filter($floor['rooms'], fn (array $room) => isset($room['origin'])) !== [],
+            'planned' => FloorPlan::placedRooms([$floor]) !== [],
             'rooms' => array_map(fn (array $room): array => [
                 'key' => $room['install'],
                 'name' => $live[$room['install']] ?? null,
@@ -56,10 +58,10 @@ class BuildingFloorsController extends Controller
             'active' => 'building',
             'unreadable' => $unreadable,
             'floors' => $floors,
-            // Every live room, with the address of the floor it is on (null for none) — what a form may place.
+            // Every live room, as a form offers it, with the address of the floor it is on (null for none).
             'rooms' => array_map(fn (string $key, ?string $name): array => [
                 'key' => $key,
-                'name' => $name,
+                'label' => self::choice($key, $name, $layout?->floorOf($key)),
                 'floor' => $layout?->floorOf($key),
             ], array_keys($live), $live),
             'themes' => $themes->themes,
@@ -149,20 +151,15 @@ class BuildingFloorsController extends Controller
         });
     }
 
-    /** @param  callable(): string  $act  answers the status line */
-    private function act(callable $act): RedirectResponse
+    /** A room as a form offers it, saying where it is now: placing it takes it off the floor it is on. */
+    private static function choice(string $key, ?string $name, ?string $floor): string
     {
-        try {
-            $status = $act();
-        } catch (InvalidBuildingLayout $e) {
-            return redirect()->route('admin.building.index')->withInput()->withErrors(['floor' => $e->getMessage()]);
-        }
-
-        return redirect()->route('admin.building.index')->with('status', $status);
+        return Rooms::label($key, $name, $floor === null ? 'on no floor' : 'now on /floor/'.$floor);
     }
 
-    private static function by(Request $request): string
+    /** @param  callable(): string  $act */
+    private function act(callable $act): RedirectResponse
     {
-        return (string) $request->user()->email;
+        return self::answer($act, 'admin.building.index', 'floor');
     }
 }

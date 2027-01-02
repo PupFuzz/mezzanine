@@ -28,7 +28,7 @@
     <form method="POST" action="{{ route('admin.layout.update') }}">
         @csrf
         @method('PATCH')
-        {{-- The revision this form was rendered from: a save is refused if the layout moved since (card#13117). --}}
+        {{-- The revision this form was rendered from: a save is refused if the layout moved since. --}}
         <input type="hidden" name="base_layout_version" value="{{ \App\Support\SubmittedText::old('base_layout_version', (string) $version) }}">
 
         <label for="layout">The layout document (JSON)</label>
@@ -104,8 +104,8 @@
     </ul>
 
     <p>
-        {{-- Revisions and restore: docs/design/FLEET-STATE.md § 6.11 (citation kept off-screen by
-             the operator's wording ruling, 2026-09-25, card#7341 c6585). --}}
+        {{-- Revisions and restore: docs/design/FLEET-STATE.md § 6.11 (the on-screen text
+             carries no design-doc citation). --}}
         ⚠ Every save is a <strong>revision</strong> and any of them can be restored. A save that
         changes nothing is refused rather than recorded, so a revision always records a change. A save is
         refused if the layout changed since this page was opened — by another save or a Rooms action — so

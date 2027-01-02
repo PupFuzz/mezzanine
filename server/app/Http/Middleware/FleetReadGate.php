@@ -28,7 +28,7 @@ use Symfony\Component\HttpFoundation\Response;
  *   session + MFA           the floor, the drill-down, and REST from a browser — i.e. EVERY
  *                           endpoint behind this gate. (The feed's stream is session + MFA too, but
  *                           not through this gate: § 9 refuses it to machines, so `routes/fleet.php`
- *                           gives it `auth` + `mfa` and no token branch — card#9300.)
+ *                           gives it `auth` + `mfa` and no token branch.)
  *   `mzr_` fleet_read       every endpoint behind this gate EXCEPT `SESSION_ONLY_ROUTES`.
  *                           `/timeline` is session+MFA ONLY in § 8.2's table, and that asymmetry
  *                           is preserved rather than smoothed: the timeline is D3's drill-down
@@ -190,12 +190,12 @@ class FleetReadGate
      *
      * ⚠ READ-PLANE FAILURES CANNOT DARKEN A CO-LOCATED SEAT. `TokenResolver::resolve()` reaches
      * `fail()` — the ingest's only use of this bucket — solely when no bearer was presented or the
-     * token resolves to nothing. A seat holding a VALID token never consults this limit at all, so no amount of read-side
-     * failure can darken it. What sharing costs is that a request which was going to be
-     * refused anyway is refused `429` rather than `401`, on either plane.
+     * token resolves to nothing. A seat holding a VALID token never consults this limit at all, so no
+     * amount of read-side failure can darken it. What sharing costs is that a request which was going
+     * to be refused anyway is refused `429` rather than `401`, on either plane.
      *
      * ⚠ THE READ PLANE FEEDS THIS BUCKET A NARROWER SET than the ingest does, and the asymmetry is
-     * deliberate: the ingest counts "no bearer presented" as a failure (`TokenResolver:60`),
+     * deliberate: the ingest counts "no bearer presented" as a failure (`TokenResolver::resolve()`),
      * because on that surface there is no such thing as a browser. Here there is, and the
      * no-credential case is excluded above.
      */

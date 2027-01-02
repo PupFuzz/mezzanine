@@ -2,7 +2,7 @@
 @section('title', 'Agent tokens')
 @section('console')
     {{--
-        card#12331 · `App\Http\Controllers\Admin\SeatTokenController` owns the argument. The plaintext is
+        `App\Http\Controllers\Admin\SeatTokenController` owns the argument. The plaintext is
         on this page ONLY in the issue POST's own response (`$issued`); nothing else renders it, and the
         response is `no-store`.
     --}}
@@ -10,7 +10,7 @@
         <section aria-labelledby="issued-heading">
             <h2 id="issued-heading">Token issued for {{ $issued->seatId }}</h2>
             @if ($issued->reissue)
-                {{-- card#13117: a seat id is one namespace for the whole site, so an id that is already live
+                {{-- A seat id is one namespace for the whole site, so an id that is already live
                      is a re-issue for that seat — named with its room and last receipt, so a typo that
                      rotated a stranger's token is seen. --}}
                 <p>
@@ -28,10 +28,10 @@
             <p>Prefix <code>{{ $issued->prefix }}</code></p>
             <p><code id="seat-token-plaintext" data-seat-token>{{ $issued->plaintext }}</code></p>
             @if ($tokenFileIngestUrl !== null)
-                {{-- card#12571, D6 § 4.2: `seat-token.js` builds the file in the browser from this button's
+                {{-- D6 § 4.2: `seat-token.js` builds the file in the browser from this button's
                      attributes and the token element's text; no request carries it. The button holds no
                      copy of the token, and the script removes it on a back/forward-cache restore. The file
-                     is v3 (card#13117): the seat id is the whole identity, so no room is written into it.
+                     is v3: the seat id is the whole identity, so no room is written into it.
                      The installer version named below is the ledger row that first reads v3
                      (`fleet-reporter/UPDATES.md`); `tools/design/seat-token-file.selftest.mjs` holds the two equal. --}}
                 <p>

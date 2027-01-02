@@ -663,11 +663,39 @@ class FloorConsoleTest extends TestCase
         $response = $this->actingAs($this->operator())
             ->get(route('admin.floors.export', [self::INSTALL, 1]))
             ->assertOk()
-            ->assertHeader('Content-Disposition', 'attachment; filename="aimla-r1.tmj"');
+            ->assertHeader('Content-Disposition', 'attachment; filename="aimla-r1.tmj"')
+            ->assertHeader('Content-Type', 'application/json; charset=utf-8');
 
         // § 6.11: the export is "the operator's own copy against a lost store", so it is the
         // document BYTE FOR BYTE and not a re-encoding of what this application parsed out of it.
         $this->assertSame(FloorMapFixture::valid(12), $response->getContent());
+    }
+
+    public function test_a_diff_naming_a_revision_this_room_never_had_is_a_404_and_one_naming_none_is_refused(): void
+    {
+        $this->provisionSeat('aimla-pm');
+        $this->author(self::INSTALL, FloorMapFixture::valid(12))->assertSessionHasNoErrors();
+
+        $diff = route('admin.floors.diff', self::INSTALL);
+
+        $this->actingAs($this->operator())->get($diff.'?from=1&to=9')->assertNotFound();
+        $this->actingAs($this->operator())->get($diff.'?from=9&to=1')->assertNotFound();
+        $this->actingAs($this->operator())->get($diff.'?from=1')->assertSessionHasErrors('to');
+    }
+
+    public function test_the_revisions_page_offers_the_first_revision_against_the_latest_once_there_are_two(): void
+    {
+        $this->provisionSeat('aimla-pm');
+        $page = fn (): TestResponse => $this->actingAs($this->operator())->get(route('admin.floors.revisions', self::INSTALL));
+
+        $this->author(self::INSTALL, FloorMapFixture::valid(12))->assertSessionHasNoErrors();
+        $page()->assertOk()->assertDontSee('Compare two revisions');
+
+        $this->author(self::INSTALL, FloorMapFixture::valid(8))->assertSessionHasNoErrors();
+        $this->author(self::INSTALL, FloorMapFixture::valid(12))->assertSessionHasNoErrors();
+        $page()->assertOk()
+            ->assertSee('action="'.route('admin.floors.diff', self::INSTALL).'"', false)
+            ->assertSeeInOrder(['name="from"', 'value="1"', 'name="to"', 'value="3"'], false);
     }
 
     public function test_restoring_from_the_page_writes_a_forward_revision_and_says_so(): void

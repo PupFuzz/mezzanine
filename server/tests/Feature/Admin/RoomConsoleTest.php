@@ -161,6 +161,17 @@ class RoomConsoleTest extends TestCase
     }
 
     /** The bound is the column's: a name of exactly NAME_MAX multibyte characters is stored whole. */
+    public function test_a_key_already_used_is_refused_by_name_and_the_form_keeps_what_was_typed(): void
+    {
+        Rooms::create('aimla', 'Aimla', null, 'suite');
+
+        $this->create(['key' => 'aimla', 'name' => 'Again'])
+            ->assertRedirect(route('admin.rooms.index'))
+            ->assertSessionHasErrors(['room' => 'A room keyed aimla already exists, live or retired. A room key is never '
+                .'reused: its map history is kept under it. Choose another key; nothing was created.'])
+            ->assertSessionHasInput(['key' => 'aimla', 'name' => 'Again']);
+    }
+
     public function test_a_name_at_the_bound_is_stored_whole(): void
     {
         $this->create(['key' => 'wide', 'name' => str_repeat('é', Rooms::NAME_MAX)])->assertSessionHasNoErrors();
