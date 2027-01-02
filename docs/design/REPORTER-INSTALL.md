@@ -326,7 +326,8 @@ spawns `node <artifact> flusher` **unconditionally**, through the reporter's own
 card#12471) and `COORD_CONFIG` from the
 resolver: the flusher's `acquireLock` makes a loser exit 0 at once (`fleet-reporter.js:3516`,
 `:4409`), so the installer carries **no copy of `maybeRespawnFlusher`'s lock logic** and cannot drift
-from it. It **then waits, bounded by `K.LOCK_STALE_MS` read from the artifact, for a lock naming a
+from it. Before the spawn it removes a lock that names no running flusher, as the stop does, so a killed
+flusher's lock does not turn the new one away. It **then waits, bounded by `K.LOCK_STALE_MS` read from the artifact, for a lock naming a
 live pid** before it reports `flusher started pid N` (or `flusher already running pid N`), or
 `NO FLUSHER` and exit 1. It is one start, as
 a hook's is; D1 § 2.3's Windows sentence stands. The ancestry check on Windows is today's `--upgrade`

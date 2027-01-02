@@ -60,7 +60,7 @@ const { resolver, profileOf, recordedProfile, seatDirs, configSeatId, accountSea
 const { writeConfig, listing, configSites } = require('./install/config.js');
 const { parseTokenFile, parseIssueOutput, siteKey, ingestUrlOf, readTokenFile, tokenTake, removeTokenFile,
   issueFile } = require('./install/token-file.js');
-const { readCrontab, cronReplace, launchctl, guiDomain, holder, restart, cronInputs,
+const { readCrontab, cronReplace, launchctl, guiDomain, holder, restart, cronInputs, FINISH_INSTALL,
   supervisor } = require('./install/supervisor.js');
 const { refuseOtherSeat, wireHooks, withoutReporter, checkPreserved, setTodoTools, lightSwitch, hooks, todoTools,
   statusline } = require('./install/settings.js');
@@ -502,7 +502,7 @@ function addSite(ctx) {
 function restartOtherSeats(ctx) {
   for (const other of accountSeats(ctx.A).filter((x) => x.T && x.T.config !== ctx.T.config)) {
     step('holder', 'seat ' + other.id);
-    if (holder(other.T) === 'previous') { restart(Object.assign({}, ctx, { T: other.T })); ctx.changed = true; }
+    if (holder(other.T) === 'previous') { restart(Object.assign({}, ctx, { T: other.T }), FINISH_INSTALL); ctx.changed = true; }
   }
 }
 async function install(ctx) {
@@ -542,7 +542,7 @@ async function install(ctx) {
   todoTools(ctx);
   supervisor(ctx);
   step('holder');
-  if (holder(T) === 'previous' || boardRewrote) restart(ctx);
+  if (holder(T) === 'previous' || boardRewrote) restart(ctx, FINISH_INSTALL);
   restartOtherSeats(ctx);
   if (!fresh) configCheck(ctx);
   const st = selftest(ctx);

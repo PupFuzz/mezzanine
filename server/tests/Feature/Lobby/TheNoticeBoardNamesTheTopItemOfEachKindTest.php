@@ -72,7 +72,7 @@ class TheNoticeBoardNamesTheTopItemOfEachKindTest extends TestCase
             'a note pinned over nothing' => [[$notes, '        if (seat !== null) {', "        if (seat === null) {\n            notes.push({ note, text: 'all quiet' });\n        } else {"], 'a quiet building'],
             'a count pinned over nothing' => [[$notes, 'return parts.length === 0 ? null : `since', 'return `since'], 'a quiet building'],
             'an ordinary command worded as a helper' => [[$notes, "DISPATCH_TOOLS.includes(call.tool_name) ? 'a helper out' : 'one command running'", "'a helper out'"], 'a long command'],
-            'a dispatch worded as a command' => [[$notes, "const DISPATCH_TOOLS = ['Agent', 'Task'];", 'const DISPATCH_TOOLS = [];'], 'a helper out for long'],
+            'a dispatch worded as a command' => [[$notes, 'DISPATCH_TOOLS.includes(call.tool_name)', 'false'], 'a helper out for long'],
             'an agent the page has lost' => [[$notes, '[...seats].filter(isConfirmed)', '[...seats]'], 'a waiting agent the page has lost'],
             'notes over a picture that is not current' => [[$notes, "    return countShown(picture)\n        ? headlines(", "    return true\n        ? headlines("], 'a picture that is not current'],
             'one helper made a note' => [[$notes, 'BUSY_HELPERS = 2', 'BUSY_HELPERS = 1'], 'one helper, and helpers of an idle agent'],

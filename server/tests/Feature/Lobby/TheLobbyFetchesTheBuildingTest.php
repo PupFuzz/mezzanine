@@ -182,7 +182,7 @@ class TheLobbyFetchesTheBuildingTest extends FeedTestCase
             // § 4.1 under F17: the room carries no fact, so it is drawn once the snapshot has applied — with no plaque on
             // its board, the installs listed unclaimed.
             $this->assertNotNull($record['room'], "$arm: the room was not drawn under F17 — it carries no fact and needs no layout");
-            $this->assertSame([['install_id' => 'aimla', 'href' => '/floor/aimla', 'held' => 1]], $record['lobby']['unclaimed'], $arm);
+            $this->assertSame([['install_id' => 'aimla', 'href' => '/floor/aimla']], $record['lobby']['unclaimed'], $arm);
             $this->assertSame($statement, $record['lobby']['layout_statement'], $arm);
             $this->assertNull($record['lobby']['layout_kept'], "$arm: a cold start claimed a last known layout it never had");
             // Every seat the client holds is still counted, so § 4.1's discrepancy check does not read

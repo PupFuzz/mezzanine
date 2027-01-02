@@ -30,7 +30,7 @@ REDs plant their own defect in a copy and need no outside plant; those say so wh
             the target untouched; (Windows) a planted EBUSY is retried.
   R-all-17  a config the CHECKOUT's reporter refuses is never written.
   R-all-18  add-site, remove-site, statusline, set-descriptors: refusals and success; a restart that times out says the
-            new value is saved, and what the user must still do once it succeeds (add-site, remove-site, R-all-9's rotation).
+            new value is saved, one whose flusher does not stop names `install.js restart`, and what the user must still do once it succeeds (add-site, remove-site, R-all-9's rotation).
   R-all-21  (Linux) --render-shipping spawns nothing and writes nothing; another flag beside it refuses.
   R-all-22  issue-file: the stdin route, its refusals, and (Linux, macOS) --prompt at a pseudo-terminal.
   R-all-23  arrival judges only the refusals written during the run: a REJECTED file of older lines passes, a
@@ -574,7 +574,7 @@ def planted_copy(name: str, *edits) -> Path:
     return d
 
 
-SAVED = "Any setting changed before this restart is already saved"      # how every refused restart ends
+SAVED = "Any setting changed before this restart is already saved"      # what every refused restart says
 
 PREVIOUS_RELEASE = "d0a8783d150129943df8815b09c809a477adeb7b"      # the reporter at 0.8.0
 
@@ -1471,6 +1471,47 @@ console.log(JSON.stringify(out));
         check("R-all-18", "remove-site whose restart times out: exit 1, the site out of the config, and the refusal ends with the revoke still to do",
               r.returncode == 1 and [s["name"] for s in A.config()["sites"]] == ["default", "site-b"]
               and f"{SAVED}. Once the restart succeeds, revoke the prefix of site site-c's token on that site's Agent tokens page\n" in r.stderr, tail(r))
+        # A flusher that never exits, told at once: the refusal names the command that tries the stop again, and that command works.
+        stuck = planted_copy("stuck-flusher", ("install/supervisor.js", "  const bound = stopBoundMs(T);\n", "  const bound = -1;\n"),
+                             ("install/supervisor.js", "  while (alive(pid)) {\n", "  while (true) {\n"))
+        A.wait_flusher()
+        r = A.node("restart", install=stuck / "install.js")
+        check("R-all-18", "a flusher that outlives the stop's bound: exit 1, and the refusal names `install.js restart`, then what is saved",
+              r.returncode == 1 and f"NOT STOPPED: run install.js restart to try again. {SAVED}\n" in r.stderr, tail(r))
+        r = A.node("restart")
+        check("R-all-18", "  … and that command restarts it", r.returncode == 0 and "PASS: the lock holder runs the artifact" in r.stdout, tail(r))
+        # A flusher that is killed leaves its lock, which turns new starts away while it is fresh: the restart removes it, and
+        # so does the start Windows makes, run here on every OS as the supervisor step.
+        direct = planted_copy("direct-start", ("install/supervisor.js", "  const cc = resolver(ctx, true);\n  if (T.platform === 'linux') {", "  const cc = resolver(ctx, true);\n  startFlusherWin32(ctx);\n  return;\n  if (T.platform === 'linux') {"))
+        for verb, what, install in (("restart", "a restart", None), ("supervisor", "Windows' start", direct / "install.js")):
+            killed = A.wait_flusher()
+            os.kill(killed, getattr(signal, "SIGKILL", signal.SIGTERM))
+            t0 = time.time()
+            while pid_alive(killed) and time.time() - t0 < 10:
+                time.sleep(0.1)
+            r = A.node(verb, install=install)
+            check("R-all-18", f"{what} right after a flusher was killed: its lock is removed and a new flusher takes over",
+                  r.returncode == 0 and f"removed flusher.lock naming pid {killed}" in r.stdout and A.lock_pid() not in (None, killed), tail(r))
+        # The same stop inside a plain run, which owes its later steps too: at the restart onto a new artifact, and on
+        # Linux at a rewritten crontab.
+        A.wait_flusher()
+        (stuck / "fleet-reporter.js").write_text((CO / "fleet-reporter.js").read_text(encoding="utf-8") + "// another build\n", encoding="utf-8")
+        r = A.node(install=stuck / "install.js")
+        check("R-all-18", "a plain run whose restart's stop fails: the refusal names `restart`, then the run that finishes the install",
+              r.returncode == 1 and f"NOT STOPPED: run install.js restart to try again. {SAVED}. Once the restart succeeds, run install.js again to finish the install\n" in r.stderr, tail(r))
+        A.node("restart")
+        r = A.node()
+        check("R-all-18", "  … and those two finish it", r.returncode == 0 and "INSTALLED:" in r.stdout, tail(r))
+        if IS_LIN:
+            A.wait_flusher()
+            (stuck / "fleet-reporter.js").write_bytes((CO / "fleet-reporter.js").read_bytes())
+            (A.stub / "installed").write_text(A.crontab().replace("* * * * * ", "*/2 * * * * "))
+            r = A.node(install=stuck / "install.js")
+            check("R-all-18", "a plain run whose stop fails at the supervisor step: the refusal names `restart`, then the run that finishes the install",
+                  r.returncode == 1 and "crontab: installed" in r.stdout
+                  and "NOT STOPPED: run install.js restart to try again. Once the restart succeeds, run install.js again to finish the install\n" in r.stderr, tail(r))
+            r, done = A.node("restart"), A.node()
+            check("R-all-18", "  … and those two finish it", r.returncode == 0 and done.returncode == 0 and "crontab already current" in done.stdout, tail(done))
         A.wait_flusher()
         # set-descriptors
         before = Path(A.T["config"]).read_bytes()
