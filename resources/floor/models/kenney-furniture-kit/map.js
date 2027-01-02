@@ -33,18 +33,15 @@ export const FILES = Object.freeze({
     bookcase: 'bookcaseOpen.glb',
     plant: 'pottedPlant.glb',
     'floor-lamp': 'lampRoundFloor.glb',
-    armchair: 'loungeChair.glb',
-    cushion: 'pillow.glb',
     'book-pile': 'books.glb',
     'snack-table': 'table.glb',
     'snack-table-low': 'tableCoffee.glb',
     'coat-rack': 'coatRackStanding.glb',
     monitorFrame: 'computerScreen.glb',
     deskProps: 'lampRoundTable.glb',
-    sideTable: 'loungeSofa.glb',
 });
 
-export const BUILT = Object.freeze(['desk', 'chair']);
+export const BUILT = Object.freeze(['desk', 'chair', 'sideTable', 'armchair', 'cushion']);
 
 // `restroom-door` is the room's architecture — a doorway whose leaf and plates the scene drives — and the room is
 // first-party by the same answer; the rest are office pieces the kit does not carry.
@@ -60,8 +57,8 @@ export const PAINT = Object.freeze({
     bookcase: Object.freeze({ wood: both('bookcase.shelf', 'bookcase.paint') }),
     plant: Object.freeze({ wood: both('plant.pots.0', 'plant.baskets.0'), woodDark: both('plant.pots.4', 'plant.baskets.1'), plant: both('plant.leaf', 'plant.leaves.0') }),
     'floor-lamp': Object.freeze({ metal: both('floor-lamp.metal', 'floor-lamp.wood'), lamp: both('floor-lamp.shade', 'floor-lamp.shade') }),
-    armchair: Object.freeze({ carpet: both('armchair.cover', 'armchair.cushion'), wood: both('armchair.legs', 'armchair.rattan') }),
-    cushion: Object.freeze({ carpet: both('cushion.colours.0', 'cushion.colours.0') }),
+    armchair: Object.freeze({ cover: both('armchair.cover', 'armchair.cushion'), legs: both('armchair.legs', 'armchair.rattan') }),
+    cushion: Object.freeze({ cover: both('cushion.colours.0', 'cushion.colours.0') }),
     'book-pile': Object.freeze({
         carpetDarker: both('book-pile.books.0', 'book-pile.books.0'),
         carpetWhite: both('book-pile.books.5', 'book-pile.books.5'),
@@ -75,5 +72,5 @@ export const PAINT = Object.freeze({
     chair: Object.freeze({ cushion: both('chair.colours.0', 'chair.colours.0'), frame: both('view.desk_edge', 'monitor-frame.arm') }),
     monitorFrame: Object.freeze({ metalDark: both('view.monitor', 'view.monitor'), metal: both('monitor-frame.bezel', 'monitor-frame.bezel') }),
     deskProps: Object.freeze({ metal: both('floor-lamp.metal', 'floor-lamp.wood'), lamp: both('desk-props.lamps.0', 'floor-lamp.shade') }),
-    sideTable: Object.freeze({ carpet: both('side-table.couch.0', 'side-table.cushion.0'), wood: both('side-table.wood', 'side-table.bench.0') }),
+    sideTable: Object.freeze({ cover: both('side-table.couch.0', 'side-table.cushion.0'), legs: both('side-table.wood', 'side-table.bench.0') }),
 });

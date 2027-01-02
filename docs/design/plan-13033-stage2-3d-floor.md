@@ -397,8 +397,8 @@ curve); one mesh per part (§ 6's budget).
   stretches and free ends, and is reused).
 - **Standing scenery** (the 17 standing kinds) and **the desk set** (`desk`, `chair`, `monitorFrame`, `sideTable`,
   `deskProps`) come from the Kenney kit by the slice-1 mapping where it has a piece (⭐ as built since card#15491: the
-  desk and its chair are first-party models built in code, `plan-15491-rounder-3d-furniture.md` § 3, stood and recoloured
-  as a file is) — each standing piece turned and
+  desk, its chair and its couches, the armchair and the cushion are first-party models built in code,
+  `plan-15491-rounder-3d-furniture.md` § 3, stood and recoloured as a file is) — each standing piece turned and
   stood against the wall its tile touches, its back to it, or behind its foot line in open floor (§ 15.3's rule W) —
   each `.glb` loaded once and
   **instanced** per placement — one `InstancedMesh` per **(primitive, material)** pair a file carries, so a file of
@@ -1195,6 +1195,8 @@ on the last only when the operator has read the sandbox. Every slice: its plants
    cap; its plants are the floor height, the couch as wide as the side table's rect, and a guessed seat height. § 6's
    furniture term counts the couch as one instanced mesh per primitive per couch length a floor stands — a row's places
    set the length, so at most a row's worth of lengths — and the cap floor, every couch a full row, stands one length.
+   ⭐ As built since card#15491: the couch is a first-party model built in code in the kit's sofa's place, of the same
+   proportions, so `COUCH` holds what it held; the `seating` leg measures that model and holds it to the record.
    **Amended again (2026-11-13, the operator's report that interns walked through the couch to their seats, and the
    operator's choice of option A — `FLOOR.md` § 13 row 120):** the couch is no longer the file at one scale every way.
    Each row's couch stands on the layout's footprint (`desk-layout.js`'s `COUCH_FOOTPRINT`, `couchFootprint()`): `couchesOf()`
@@ -1777,7 +1779,7 @@ leaf (one quad each way round) is lined round its border only. The kit's files w
 chosen: every file is indexed and flat-shaded where it is creased (no edge sharper than 30° keeps a shared normal);
 several carry T-junctions along flat faces — every unshared edge of the tables, the desk and the coat rack lies along
 another, as do many of the open bookcase's — and zero-area triangles, which draw nothing and are no one's neighbour, so neither draws a stray line;
-the round lamps are hexagonal (60° facets) and the sofas' arms chamfered at 45°, both lined.
+the round lamps are hexagonal (60° facets), lined.
 
 **Why this, and what was rejected.**
 - **In the faces' own draw, not an outline pass or inverted hulls.** Either draws the furniture a second time: § 6's
@@ -1808,7 +1810,7 @@ the cap floor before the edges and after them, and the floor's total calls uncha
    desk's patches Three's own source in that order. `rules`: `LOOK.edge.ink` mixes a fill as `themes/paint.js`'s
    `brushes().line()` does. Plants: every edge a line; the T-junction search dropped; a zero-area triangle counted as a
    neighbour; a kit primitive unmarked; a kit material uninked; the rim painted after the pixel is shown; the line mixed
-   a third of the way; a first-party piece's parts marked before they are merged; a couch torn by its lengthening; a couch left with its file's marks once lengthened; the
+   a third of the way; a first-party piece's parts marked before they are merged; a couch torn by its lengthening; the
    continuation dropped, and each of its two guards dropped.
 2. `tools/design/floor3d.browser.mjs`'s `ink` row, on the cap floor drawn at a pixel ratio of 2: every furniture mesh
    marked and inked, the widths at that ratio, the colours the floor theme's `RULES`. Plants: the widths at a pixel
@@ -2068,7 +2070,7 @@ Every figure below is re-printed by the snippet at the end of this subsection, f
    - **A four-seat couch does not fit the furniture box.** With its front end on the box's bottom edge and the facts raised to the box's top, the back intern's picture still starts above the plate's bottom edge: the box would have to grow in height (the snippet prints the least height at the ink pitch, `STOOL_PITCH`, and at a pitch of `STOOL_H`). The shipped default's `desks` objects are exactly the box's width and 11 px taller than it (`resources/floor/default.tmj`; the box stands on a slot's bottom-left, `scene.js`'s box anchor), so either growth re-authors every map: the default in this repository, and each authored room by hand through the console, drawn under F21's notice until it is (`App\Floor\DeskSlots`).
    - **At the ink pitch a line front to back hides state.** `STOOL_PITCH` is the least pitch at which two interns' ink clears SIDE BY SIDE. Front to back, the front intern's picture covers the bottom `STOOL_H − STOOL_PITCH` px of the one behind — the band its laptop is drawn in (`creatures.js`'s `LAPTOP_TOP … LAPTOP_BOTTOM` of the frame's 192 units, at `STOOL_W / 108` px a unit), and the laptop is how the floor says an intern is working (`FLOOR.md` § 8). So along a couch that runs in depth the seats are `STOOL_H + STOOL_ROW_GAP` apart — the rule the two rows already keep between them — never `STOOL_PITCH`.
 3. **The 2-D character art is straight-on, by a ratified rule, and there is no other.** `resources/characters/index.js` exports the standing frame, the walk (*"stand, step-left, step-right, front-facing"*), the intern's chibi frame and its laptop frames (`internFrames()`: the still and `INTERN_LOOP` sway frames), and the sleeper; `creatures.js` holds one `build()` per species (`SPECIES_KEYS`), each drawing a front view with its paint placed by hand (a mask, an inner ear, a whisker). `FLOOR.md` § 10.4 item 2 rules it: *"A character is flat — straight-on, no top — so its face stays legible"*, and item 2 of the frame contract: *"No back view is drawn"*. A walker crossing the 2-D floor sideways is drawn front-facing today, while the 3-D floor turns the same walker to its heading (`body-paint.js`: `rotation.y = Math.atan2(…)`). **No profile or three-quarter frame exists for any species, and none can be derived from the front view by a transform**: a lathe's outline would survive a turn (`shape.profiles`), but a body's hand-placed paint, its paired features and the laptop (ruled by the operator as a front view: the lid's back and its two stickers, card#12448, card#12502) would not.
-4. **The 2-D couch art is a front view only.** Each theme's `sideTable()` (`resources/floor/themes/studio/theme.js`, `…/cottage/theme.js`) draws a couch or bench along a row, its back behind the interns. No side view exists. The 3-D couch is the kit's sofa (`map.js`: `sideTable: 'loungeSofa.glb'`), lengthened between its arms (`furniture.js`'s `lengthened()`); a placement's `turn` is expected to rotate it as it does the desk's (unverified — § 15.7.4).
+4. **The 2-D couch art is a front view only.** Each theme's `sideTable()` (`resources/floor/themes/studio/theme.js`, `…/cottage/theme.js`) draws a couch or bench along a row, its back behind the interns. No side view exists. The 3-D couch is one model (`resources/floor/models/house/models.js`'s `sideTable`, built in code since card#15491; the kit's sofa before), lengthened between its arms (`furniture.js`'s `lengthened()`); a placement's `turn` is expected to rotate it as it does the desk's (unverified — § 15.7.4).
 
 ```
 node --input-type=module -e "
@@ -2119,7 +2121,7 @@ The population: `git grep -lE "stoolSlots|per_row|row_step|seat_at|couchFootprin
 - **`floor/floor-world.js`** — `couchesOf()` groups `seat_at` by `couch`, lays each box from its footprint with `turn: −Math.PI / 2` (the sign rule W gives a piece facing `−x`), `w` along the couch and `d` its depth; `seatOf()` carries the seat's `facing` and its couch's front edge on that axis; `walkerAt()`'s `step` and `lift` measured along the facing (the lift rises from 0 at the footprint's front edge to the seat's height at the foot, as now); each intern gains `turn`. Header: a new paragraph beside *WHICH WAY A DESK FACES*.
 - **`floor3d/furniture-placements.js`** — the couch's placement passes `turn`. **`floor3d/body-paint.js`** — a seated intern's and a stepping intern's `rotation.y` is its `turn`, not 0. *Unverified, for the coder to read first: that `furniture.js`'s fit of a lengthened couch honours `turn` as it does the desk's, and that an intern's 3-D laptop is a child of its body and turns with it.*
 - **Both themes' `sideTable()` and `TABLE`**, § 15.7.3. **`tools/design/verify-floor.py`** is in the population above and was not read here: read, and moved in the same change if it restates the seats.
-- **§ 6's budget, re-derived, not re-measured:** the couch's term is *one instanced mesh per primitive per couch length a floor stands*. A couch is now as long as one place or `STOOL_ROWS`, where a row's was any length to `STOOL_CAP / STOOL_ROWS` — the bound on lengths falls, the furniture term's `≤ 22 k + |DRESSED|` is unchanged, and the cap floor still stands one length. The ground shade stays one instanced call (§ 14.3 (d)); it is laid from the matrix that stands each couch, so it turns with it. The triangle total gains the couches added per desk at the cap; the kit sofa's triangle count was not read here — `tools/design/floor3d.browser.mjs` prints the total against its budget and is the reading.
+- **§ 6's budget, re-derived, not re-measured:** the couch's term is *one instanced mesh per primitive per couch length a floor stands*. A couch is now as long as one place or `STOOL_ROWS`, where a row's was any length to `STOOL_CAP / STOOL_ROWS` — the bound on lengths falls, the furniture term's `≤ 22 k + |DRESSED|` is unchanged, and the cap floor still stands one length. The ground shade stays one instanced call (§ 14.3 (d)); it is laid from the matrix that stands each couch, so it turns with it. The triangle total gains the couches added per desk at the cap; the couch's triangles are its model's (`tools/floor-models/selftest.mjs` holds them to a cap); `tools/design/floor3d.browser.mjs` prints the total against its budget and is the reading.
 - **Docs in the same change:** `FLOOR.md` § 13 row 86 (§ 15.7.7), § 10.6's *the side seating* row and item 6, § 6.2's walk note item 3 (the front is the seat's), § 8 and § 12 wherever they state the rows (`git grep -n "row of interns\|per row\|STOOL_PITCH\|front row\|back row" docs/design/FLOOR.md` is the list to read, each line judged, not replaced by pattern), AT-D3-20's and AT-D3-31's text; § 9 slice 5's 2026-11-13 paragraph here gains a pointer to this section.
 
 #### 15.7.5 The checks, each with the plant that reds it; the slices

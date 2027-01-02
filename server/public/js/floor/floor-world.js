@@ -74,26 +74,25 @@ export const DESK_H_U = DESK_H / SCALE / UNIT;
 export const MONITOR_TOP_U = MONITOR_TOP / SCALE / UNIT;
 
 /**
- * THE COUCH, AS MEASURED OFF ITS FILE — the kit's sofa (the kind map's `sideTable` file), in the file's own units: its
- * box across (`w`), up (`h`) and deep (`d`), its seat cushion's top (`seat.y`), the cushion's extent across from its
- * left (`seat.left`, `seat.right` — at the arms' inner faces, inside their bevel) and its depth back from its front
- * (`seat.back`; the front is `+z`).
- * `floor-world-probe.mjs` re-measures each off the file the kind map names and reds when one drifts from this record.
- * Every vertex of the file stands at one arm or the other, so the couch lengthens by moving its right arm out with the
- * arm keeping its thickness (`floor3d/furniture.js`), and its seat spans the arms' inner faces at every length. Its depth
- * is not the file's: the couch is as deep as the layout's footprint (`desk-layout.js`'s `COUCH_FOOTPRINT`), so an aisle
- * is left in front of each row (card#13033).
+ * THE COUCH's PROPORTIONS — the built couch's (`resources/floor/models/house/models.js`). `w`, `h` and `d` are the units
+ * the other figures are written in, not a size: its box across (`w`), up (`h`) and deep (`d`), its seat's top (`seat.y`),
+ * the seat's extent across from the box's left (`seat.left`, `seat.right` — at the arms' inner faces) and its depth back
+ * from the front to the couch's back (`seat.back`; the front is `+z`).
+ * `floor-world-probe.mjs` measures the model and reds when one of its proportions drifts from this record.
+ * Every vertex of the model stands at one arm or the other, so the couch lengthens by moving its right arm out with the
+ * arm keeping its thickness (`floor3d/furniture.js`), and its seat spans the arms' inner faces at every length. It stands
+ * as deep as the layout's footprint (`desk-layout.js`'s `COUCH_FOOTPRINT`), so an aisle is left in front of each row.
  */
 export const COUCH = Object.freeze({ w: 0.98, h: 0.46, d: 0.41, seat: Object.freeze({ y: 0.23, left: 0.0901714, right: 0.8898285, back: 0.3198286 }) });
 
 /**
- * The couch's scale, units per file unit, up and across: its back rises half an intern above its seat — to under its
+ * The couch's scale, world units per unit of `COUCH`, up and across: its back rises half an intern above its seat — to under its
  * interns' chins, as decision 86's couch does (`FLOOR.md` § 10.6), an intern's head being at least the top half of its
  * height (plan § 3.3's chibi) — so the seat's height and the arms' thickness follow from it. Its depth is the footprint's.
  */
 export const COUCH_SCALE = (STOOL_H / UNIT / 2) / (COUCH.h - COUCH.seat.y);
 
-/** An intern's seat height on its couch, in units: the file's seat at the couch's scale. */
+/** An intern's seat height on its couch, in units: the record's seat at the couch's scale. */
 export const COUCH_SEAT_Y = COUCH_SCALE * COUCH.seat.y;
 
 /**
@@ -172,7 +171,7 @@ export function turnOf(facing) {
 
 /**
  * A desk's couches (decision 86: a couch a row of its side table's seats, as long as that row's places), each as the
- * box the furniture fits the file's lengthened box to — `at` its foot's centre, `w`, `h`, `d`, in world units, turned
+ * box the furniture fits the lengthened model's box to — `at` its foot's centre, `w`, `h`, `d`, in world units, turned
  * `turn` about `y` (its desk's seat facing, `turnOf()`). The seats
  * are the side table's own (`seat_at`, offsets inside the table; a row's foot line is a seat's foot), each row's arms'
  * inner faces (`left`, `right`) `COUCH_MARGIN` outside its first and last interns' frames, and its depth and front edge
@@ -869,7 +868,7 @@ export function floorWorld(scene) {
         return foot === null ? null : Object.freeze({ foot, facing: seat.facing, front: COUCH_FOOTPRINT.front, lift: seat.lift, turn: seat.turn });
     };
     // Each desk's rug as the 2-D floor lays it — the same drawing — round the footprints of what stands on it here, its
-    // chair behind the desk's slab and its couches as long as the kit's.
+    // chair behind the desk's slab and its couches as long as they stand.
     const rugs = scene.rugs.map((r) => {
         const { slab: s, chair, parts } = desks.find((d) => d.key === r.key);
         const footprint = (p) => ({ x: p.at.x - p.w / 2, z: p.at.z - p.d / 2, w: p.w, d: p.d });

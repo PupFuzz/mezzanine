@@ -1,8 +1,8 @@
 /**
  * THE 3-D FLOOR's FURNITURE — every standing piece and every desk's furniture set the floor world places
  * (`floor/floor-world.js`'s `pieces` and each desk's `slab` and `parts`), drawn from Kenney's Furniture Kit where the kind
- * map gives a file, from the house's own models where it lists the kind as `BUILT` (the desk and its chair), and from the
- * theme's `piece3d()` part lists where it lists the kind as `PIECE3D`, and a kit piece the map lists as `DRESSED` carrying
+ * map gives a file, from the house's own models where it lists the kind as `BUILT` (the desk, its chair and its couches, the
+ * armchair and the cushion), and from the theme's `piece3d()` part lists where it lists the kind as `PIECE3D`, and a kit piece the map lists as `DRESSED` carrying
  * the theme's `dressing3d()` part list on its top (the snack tables' coffee maker, donuts and cups). Where each placement stands is `floor3d/furniture-placements.js`'s.
  * `docs/design/plan-13033-stage2-3d-floor.md` § 3.4 and § 6 (card#13033 stage 2 slice 4).
  *
@@ -11,7 +11,7 @@
  * primitives is one `InstancedMesh` holding every placement of its kind on the floor; a built model is made once from its
  * part list, one primitive a material, and stood by the same code (`builtModel()`); a theme's piece, and a
  * dressing, is one merged geometry of its parts per kind and drawn size, instanced the same way; the side table's couch
- * is its file lengthened once per couch length, instanced the same way (`shapesOf()`). So the floor's furniture costs a draw call per primitive
+ * is its model lengthened once per couch length, instanced the same way (`shapesOf()`). So the floor's furniture costs a draw call per primitive
  * of each kind it places — the couch's per length it stands, a dressed kind's one more for its dressing — whatever the
  * number of placements.
  *
@@ -88,7 +88,6 @@ import { LOOK } from './look.js';
 import { inkFigures, inked, marked } from './ink.js';
 import { lightAttribute, lightOf, treatEachInstance } from './desk-light.js';
 import { dressingOf, inputsOf, placementsOf } from './furniture-placements.js';
-import { COUCH } from '../floor/floor-world.js';
 import { furnitureAsset } from '../floor/desk-layout.js';
 
 /** Where the kit's files are served — the asset route (`FloorAssets::SERVED`'s `.glb`). */
@@ -240,13 +239,14 @@ function footprintOf(kind, box, m, p) {
 }
 
 /**
- * The couch's file lengthened by `stretch` file units between its arms: every vertex right of the middle of its seat
- * moves out by that much — the whole right arm, and the seat's and the back's right ends — so the arms keep their
- * thickness at every length (every vertex stands at one arm or the other: `COUCH`, re-measured by the world probe). Its
- * edges are marked again as it then stands: a continued line's marks are distances (`ink.js`), which the move changes.
+ * The couch's model lengthened by `stretch` of its own units between its arms: every vertex right of its middle moves out
+ * by that much — the whole right arm, and the right ends of its base, its seat and its back — so the arms and the slabs'
+ * corners keep their shape at every length (every vertex stands at one arm or the other, as the world probe's `seating`
+ * leg holds). Its edges are marked again as it then stands: a continued line's marks are distances (`ink.js`), which the
+ * move changes.
  */
 function lengthened(model, stretch) {
-    const middle = model.box.min.x + (COUCH.seat.left + COUCH.seat.right) / 2;
+    const middle = (model.box.min.x + model.box.max.x) / 2;
     const primitives = model.primitives.map(({ geometry, material }) => {
         const out = geometry.clone();
         const position = out.getAttribute('position');
@@ -332,6 +332,8 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
     const models = new Map();
     /** a `BUILT` kind → its model, made when it is first stood */
     const house = new Map();
+    /** the couch's model at each length stood so far, by the length it was stretched: kept, as a model is */
+    const couches = new Map();
     /** the files requested, each once */
     const requests = new Set();
     /** the files that could not be fetched or parsed */
@@ -438,9 +440,9 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
         }
     };
 
-    /** Every parsed file's and built model's geometries disposed of, and none held. */
+    /** Every parsed file's, built model's and lengthened couch's geometries disposed of, and none held. */
     const releaseModels = () => {
-        for (const held of [models, house]) {
+        for (const held of [models, house, couches]) {
             for (const model of held.values()) {
                 for (const p of model.primitives) {
                     p.geometry.dispose();
@@ -526,9 +528,9 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
     };
 
     /**
-     * The model each placement of a kind is fitted from, with the placements it serves: the file as loaded, or — the side
-     * table's couch — the file lengthened to each couch's length at its scale (`h` over the file's height), one shape a
-     * length, its geometries disposed with the rebuild's.
+     * The model each placement of a kind is fitted from, with the placements it serves: the kind's own, or — the side
+     * table's couch — the model lengthened to each couch's length at its scale (`h` over the model's height), one shape a
+     * length, made the first time that length is stood. A row of interns has few lengths, so few are ever kept.
      */
     const shapesOf = (kind, model, placements) => {
         if (kind !== 'sideTable') {
@@ -545,12 +547,12 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
             lengths.set(key, { stretch, same: [...(lengths.get(key)?.same ?? []), q] });
         }
 
-        return [...lengths.values()].map(({ stretch, same }) => {
-            const shape = lengthened(model, stretch);
+        return [...lengths].map(([key, { stretch, same }]) => {
+            if (!couches.has(key)) {
+                couches.set(key, lengthened(model, stretch));
+            }
 
-            built.push(...shape.primitives.map((p) => p.geometry));
-
-            return [shape, same];
+            return [couches.get(key), same];
         });
     };
 
