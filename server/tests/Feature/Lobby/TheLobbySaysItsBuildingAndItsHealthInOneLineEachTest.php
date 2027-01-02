@@ -73,12 +73,12 @@ class TheLobbySaysItsBuildingAndItsHealthInOneLineEachTest extends TestCase
         $counted = "            snapshot?.fleet ?? null,\n            nowMs,";
 
         return [
-            'the agents recounted from the seats held' => [['lobby-model.js', $counted, "            { seats_total: held, seats_live: held },\n            nowMs,"], 'a building that lists one more'],
+            'the agents recounted from the seats held' => [['lobby-model.js', $counted, "            { seats_total: snapshot.installs[0].seats.length, seats_live: 4 },\n            nowMs,"], 'a building that lists one more'],
             'an all-quiet count' => [['lobby-model.js', '!countShown(picture) || needing.length === 0', '!countShown(picture)'], 'nobody needs a person'],
             'a count over a picture that is not current' => [['lobby-model.js', '!countShown(picture) || needing.length === 0', 'needing.length === 0'], 'a minute of silence'],
             'the chips in the wire\'s words' => [['lobby-model.js', 'recognised ? glanceWord(state, seen[state])', 'recognised ? state'], 'a building read'],
             'a verb that does not agree' => [['lobby-model.js', "word.replace(/^needs /, 'need ')", 'word'], 'two need a person'],
-            'a floor claimed with no layout' => [['lobby-model.js', 'composed === null ? null : composed.length', 'rows.length'], 'no layout'],
+            'a floor claimed with no layout' => [['lobby-model.js', 'composed === null ? null : composed.length', '(composed ?? []).length'], 'no layout'],
             'a count nobody sent' => [['lobby-model.js', 'Number.isInteger(total) ? counted(total, \'agent\') : `agents: ${NOT_REPORTED}`', "counted(total ?? 0, 'agent')"], 'no counts sent'],
             'a tick that re-reads the directory alone' => [['main.js', "        lastFrame = frame;\n        paintNow(frame);\n", "        lastFrame = frame;\n"], 'a minute of silence'],
             'a health line that never hears of a disagreement' => [['main.js', 'discrepancy: frame.discrepancy,', 'discrepancy: null,'], 'a building that lists one more'],

@@ -4,8 +4,8 @@
  * `Tests\Feature\Lobby\StartsTheLobbyPage`.
  *
  * argv: the lobby's module directory (the shipped `public/js/lobby`, or a mutated copy's). stdin: JSON
- * `{ "ids": [<every id the page declares>], "hidden": [<each id it ships hidden>], "surface": { "width": n, "height": n }, "http": {<path>: <body>}, "refused": [<path>], "signed_out": [<path>], "deltas": [<a `seat.delta`'s members>], "later_ms": n, "wall": <whether the page is a wall screen>, "layout_fails_once": <whether the first read of the layout answers 503> }` —
- * `http`, which may be left out, is what each API path answers; `refused` the paths that answer 503 and `signed_out` those that answer 401; `deltas` what the stream then says, one
+ * `{ "ids": [<every id the page declares>], "hidden": [<each id it ships hidden>], "surface": { "width": n, "height": n }, "http": {<path>: <body>}, "refused": [<path>], "signed_out": [<path>], "late": [<path>], "deltas": [<a `seat.delta`'s members>], "later_ms": n, "wall": <whether the page is a wall screen>, "layout_fails_once": <whether the first read of the layout answers 503>, "layout_hangs_once": <whether it never answers>, "refreshed": <whether *Refresh* is then pressed> }` —
+ * `http`, which may be left out, is what each API path answers; `refused` the paths that answer 503 and `signed_out` those that answer 401, and `late` those of `http` that answer only once the page has drawn its first frame; `deltas` what the stream then says, one
  * after another; `later_ms`, which may be left out, puts the browser's clock, which stands still, on by that much and has the page's 1 s tick
  * run once more, with nothing arriving; under `layout_fails_once` the wait for
  * the layout's retry is run by hand; and `surface` is what
@@ -180,12 +180,31 @@ if (payload.wall === true) {
 
 /** The layout's first retry (§ 9 F17), a cadence after a read of it failed: held here, and run by hand below. */
 const retries = [];
+/** The page's renders asked for and not yet done (`wire/live-page.js` runs each on a timer of 0 ms), counted under `layout_fails_once`. */
+let renders = 0;
 let layoutFails = payload.layout_fails_once === true;
+let layoutHangs = payload.layout_hangs_once === true;
 
 if (layoutFails) {
     const arm = globalThis.setTimeout;
 
-    globalThis.setTimeout = (fire, ms, ...rest) => (ms === 10_000 ? retries.push(fire) : arm(fire, ms, ...rest));
+    const counted = (fire) => async () => {
+        try {
+            await fire();
+        } finally {
+            renders -= 1;
+        }
+    };
+
+    globalThis.setTimeout = (fire, ms, ...rest) => {
+        if (ms === 10_000) {
+            return retries.push(fire);
+        }
+
+        renders += ms === 0 ? 1 : 0;
+
+        return arm(ms === 0 ? counted(fire) : fire, ms, ...rest);
+    };
 }
 
 const listeners = {};
@@ -242,6 +261,12 @@ globalThis.fetch = (path) => {
         return Promise.resolve(new Response('{}', { status: 503 }));
     }
 
+    if (path === '/api/building' && layoutHangs) {
+        layoutHangs = false;
+
+        return new Promise(() => {});
+    }
+
     if (path === '/api/building' && layoutFails) {
         layoutFails = false;
 
@@ -252,7 +277,13 @@ globalThis.fetch = (path) => {
         return Promise.resolve(new Response('{}', { status: 401 }));
     }
 
-    return Object.hasOwn(payload.http ?? {}, path) ? Promise.resolve(new Response(JSON.stringify(payload.http[path]))) : new Promise(() => {});
+    if (!Object.hasOwn(payload.http ?? {}, path)) {
+        return new Promise(() => {});
+    }
+
+    const answer = new Response(JSON.stringify(payload.http[path]));
+
+    return (payload.late ?? []).includes(String(path)) ? new Promise((resolve) => setTimeout(() => resolve(answer), 20)) : Promise.resolve(answer);
 };
 
 /** The browser's clock stands still, so an age on the page is the snapshot's own at any speed of the host. */
@@ -288,11 +319,42 @@ if ((payload.deltas ?? []).length > 0) {
     }
 }
 
+/** Waits until `done()`, for 5 s at most; each look lets the page's own timers and answers run first. */
+async function until(done) {
+    for (let waited = 0; waited < 5000; waited += 50) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        if (done()) {
+            return;
+        }
+    }
+}
+
+// A late snapshot is applied once the page has asked for the layout, which it does over an applied snapshot alone.
+if ((payload.late ?? []).includes('/api/fleet/snapshot')) {
+    await until(() => reads.includes('/api/building'));
+}
+
+// The retry is run with no render under way, however slow the host: one still running would be followed by a second, and the
+// page would not read what the retry's own render left.
+if (payload.layout_fails_once === true) {
+    await until(() => retries.length > 0 && renders === 0);
+}
+
+if (payload.refreshed === true) {
+    byId.get('lobby-refresh').listeners.click.forEach((press) => press());
+
+    await until(() => reads.filter((path) => path === '/api/building').length > 1);
+
+    // The answer's own turn.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
 const refusedLayout = read('lobby-layout-statement');
 
 for (const retry of retries.splice(0)) {
     retry();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await until(() => renders === 0);
 }
 
 for (const step of steps.splice(0)) {
@@ -347,7 +409,7 @@ process.stdout.write(JSON.stringify({
     attention_list: (byId.get('attention-list')?.children ?? []).map(({ children: [link] }) => [link.textContent, link.getAttribute('href')]),
     feed: shown('lobby-feed'),
     totals: shown('lobby-totals'),
-    floors: (byId.get('lobby-floors')?.children ?? []).map((li) => li.textContent),
+    floors: (byId.get('lobby-floors')?.children ?? []).map((li) => li.firstElementChild?.textContent || li.textContent),
 }));
 
 process.exit(0);

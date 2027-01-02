@@ -370,7 +370,7 @@ function patchRow(old, fresh) {
 
 /**
  * The directory's list for one summary: a plaque per floor, in the model's order, or under § 9 F17 the snapshot's
- * installs unclaimed — and, with neither, the fleet's having none IN WORDS, because an empty list and a lobby that
+ * installs unclaimed — and, with neither, the layout's being awaited or the fleet's having none IN WORDS, because an empty list and a lobby that
  * failed to draw are the same pixels.
  *
  * ⛔ A RE-RENDER KEEPS THE KEYBOARD's PLACE. Where the list already holds the same rows in the same order — a plaque per
@@ -380,7 +380,7 @@ function patchRow(old, fresh) {
  *
  * @param {Document} doc the page's `document`, or the probe's stand-in
  * @param {Element} list the plaques' list, `#lobby-floors`
- * @param {{floors: Array<object>, unclaimed: Array<object>}} summary the lobby frame's `summary`
+ * @param {{floors: Array<object>, unclaimed: Array<object>, layout_pending: boolean|undefined}} summary the lobby frame's `summary`
  */
 export function renderDirectory(doc, list, summary) {
     const rows = [
@@ -389,9 +389,11 @@ export function renderDirectory(doc, list, summary) {
     ];
 
     if (rows.length === 0) {
-        const none = el(doc, 'li', 'lobby-plaque none', 'no installs are provisioned — the fleet reports none');
+        const none = el(doc, 'li', 'lobby-plaque none', summary.layout_pending
+            ? 'waiting for the building layout'
+            : 'no installs are provisioned — the fleet reports none');
 
-        none.dataset.key = 'none';
+        none.dataset.key = summary.layout_pending ? 'pending' : 'none';
         rows.push(none);
     }
 

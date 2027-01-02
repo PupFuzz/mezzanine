@@ -144,7 +144,8 @@ function removeSupervisor(ctx) {
 }
 /* The flusher stopped, then what it wrote; the artifact only when no seat of `others` is left to run it. */
 function removeFlusherAndSpool(T, cfg, others) {
-  if (exists(T.js)) stopFlusher(T); else say('no artifact installed: no flusher to stop');
+  // Its config is gone by now, so the seat has no restart for a refusal to name.
+  if (exists(T.js)) stopFlusher(T, ''); else say('no artifact installed: no flusher to stop');
   // What waits in the tray is not redacted, so it goes whether or not the seat still has light hooks.
   const tray = cfg ? reporter().inboxDir(cfg.seat_id) : null;
   if (tray !== null && exists(tray)) { fs.rmSync(tray, { recursive: true, force: true }); say('removed ' + tray); }
