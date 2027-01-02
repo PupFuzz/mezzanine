@@ -99,6 +99,9 @@ export const statsPlants = ([upright, side]) => {
     'stats-shut': ['js/stats/stats-sheet.js', "shut.addEventListener('click', close);", '', [upright]],
     'stats-finger': [css, '    touch-action: pan-y;\n    cursor: grab;', '    touch-action: none;\n    cursor: grab;', [upright, side]],
     'stats-finger auto': [css, '    touch-action: pan-y;\n    cursor: grab;', '    touch-action: auto;\n    cursor: grab;', [upright, side]],
+    'stats-finger shape': [css, '#stats-chart > * {\n    pointer-events: none;', '#stats-chart > * {\n    pointer-events: auto;', [upright, side]],
+    'stats-stands': [css, '        min-height: 2.9em;\n        margin-left: 0;', '        margin-left: 0;', [upright]],
+    'stats-stands readout': [css, '        min-height: 4.35em;\n', '', [upright]],
     'stats-one': ['js/stats/stats-sheet.js', '            if (narrow.matches) {\n                filter.open = false;\n            }\n', '', [upright]],
     'stats-keys stop': ['js/stats/stats-moves.js', 'others.timed.forEach(', 'others.timed.slice(1).forEach('],
     'stats-keys': ['js/stats/stats-moves.js', 'step: (by) => pointAt(number() + by),', 'step: (by) => on.svg === chart && pointAt(number() + by),'],
@@ -162,7 +165,6 @@ const setFilter = (b, open) => b.evaluate(`document.getElementById('stats-filter
 const filterOpen = (b) => b.evaluate(`document.getElementById('stats-filter').open`);
 const cardOpen = (b) => b.evaluate(`!document.getElementById('stats-drill').hidden`);
 const focusOn = (b, selector) => b.evaluate(`document.querySelector('${selector}').focus({ preventScroll: true })`);
-const still = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function tap(b, selector) {
   const { left, top, width, height } = await boxOf(b, selector);
@@ -260,29 +262,38 @@ async function oneSheetDefects(b) {
   return out;
 }
 
-/** One finger: up scrolls the page and leaves the chart, sideways pans the chart and leaves the page. */
+/**
+ * One finger: up scrolls the page and leaves the chart, sideways pans the chart and leaves the page. Each move is read once
+ * it has ended: a scroll, which runs on after the lift, at its `scrollend`, and a pan when it has written the address.
+ */
 async function fingerDefects(b) {
   const out = [];
-  const centre = () => b.evaluate(`document.getElementById('stats-chart').scrollIntoView({ block: 'center' })`);
+  const centre = () => b.evaluate(`document.getElementById('stats-chart').scrollIntoView({ block: 'center' })`).then(() => b.evaluate(DRAWN));
   const read = () => b.evaluate(`({ range: document.getElementById('stats-range').textContent, y: Math.round(scrollY) })`);
+  const ended = (test) => until(b, test, '').then(() => true, () => false);
 
   await centre();
   const chart = await boxOf(b, '#stats-chart');
   const middle = [chart.left + chart.width / 2, chart.top + chart.height / 2];
   const before = await read();
+  await b.evaluate(`window.scrolled = false; addEventListener('scrollend', () => { window.scrolled = true; }, { once: true })`);
   await finger(b, middle, [middle[0], middle[1] - 90]);
-  await still(300);
+  const didScroll = await ended('window.scrolled');
   const up = await read();
-  if (up.y <= before.y) out.push(['stats-finger', 'a finger moved up the chart does not scroll the page']);
+  if (!didScroll || up.y <= before.y) out.push(['stats-finger', 'a finger moved up the chart does not scroll the page']);
   if (up.range !== before.range) out.push(['stats-finger', 'a finger moved up the chart moves the chart']);
 
   await centre();
   const { y } = await read();
+  // The press lands on the ring that the one before has left there, as a finger's second on a chart does.
+  const from = `Date.parse(new URLSearchParams(location.search).get('from'))`;
+  await b.evaluate(`window.address = location.search; window.from = ${from}`);
   await finger(b, middle, [middle[0] + 120, middle[1]]);
-  await still(600);
+  const did = await ended('location.search !== window.address');
+  const { hours, band } = await b.evaluate(`({ hours: (window.from - ${from}) / ${HOUR}, band: document.querySelector('#stats-chart .stats-ring').getBBox().width })`);
+  if (!did || Math.abs(hours - 120 / band) > 1.5) out.push(['stats-finger', `a finger moved 120 px across the chart moves it ${hours} bars of ${band} px`]);
   const across = await read();
-  if (across.range === before.range) out.push(['stats-finger', 'a finger moved across the chart does not move it']);
-  if (across.y !== y) out.push(['stats-finger', 'a finger moved across the chart scrolls the page']);
+  if (across.y !== y) out.push(['stats-finger', `a finger moved across the chart scrolls the page by ${across.y - y} px`]);
 
   for (const id of ['stats-chart', 'stats-overview']) {
     const left = await b.evaluate(`getComputedStyle(document.getElementById('${id}')).touchAction`);
@@ -290,6 +301,25 @@ async function fingerDefects(b) {
   }
 
   return out;
+}
+
+/** The words over the chart that change as it is moved, each as short and as long as they are written in one zone's own offset. */
+const WORDS = {
+  'stats-range': ['Fri 1 Jan, 11:11 — Sat 2 Jan, 11:11', 'Wed 30 Sep, 00:00 — Thu 31 Dec, 00:00 · your local time'],
+  'stats-reading': ['Fri 1 Jan, 11:11 – 11:16 · not collected', 'Wed 30 Sep, 00:00 – 01:00 · 10.8 working on average · 16 worked · 10.8 helpers running · part of this period was not collected'],
+};
+
+/** The chart stands in one place on an upright phone, however long those words are: what moves it moves it under the finger. */
+async function standsDefects(b) {
+  const heights = await b.evaluate(`Object.entries(${JSON.stringify(WORDS)}).map(([id, texts]) => {
+    const line = document.getElementById(id);
+    const was = line.textContent;
+    const tops = texts.map((text) => { line.textContent = text; return document.getElementById('stats-chart').getBoundingClientRect().top + scrollY; });
+    line.textContent = was;
+    return [id, Math.round(tops[1] - tops[0])];
+  })`);
+
+  return heights.filter(([, moved]) => moved !== 0).map(([id, moved]) => ['stats-stands', `the words of #${id} put the chart ${moved} px lower at their longest`]);
 }
 
 /** The filter opened by a finger, and its two ways out by one. */
@@ -475,7 +505,7 @@ async function windowDefects(b, { w, h }, { press, narrow }) {
   const at = { w, h, press, isNarrow: w < narrow };
   const out = [...await b.evaluate(ACROSS), ...await hintDefects(b, true), ...await rowDefects(b, at), ...await cardDefects(b, at)];
 
-  if (at.isNarrow) out.push(...await oneSheetDefects(b));
+  if (at.isNarrow) out.push(...await standsDefects(b), ...await oneSheetDefects(b));
   await b.evaluate(`document.getElementById('stats-drill-shut').click()`);
   out.push(...await turnedDefects(b, at), ...await fingerDefects(b), ...await filterDefects(b, at), ...await weekDefects(b), ...await yearDefects(b));
 

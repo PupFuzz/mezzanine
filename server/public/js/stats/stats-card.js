@@ -51,7 +51,7 @@ export function chartCard(doc, window, el, card) {
         const without = () => (chart.sheets[0].words === '' ? UNREAD : LOADING);
 
         painter.mark(at === -1 ? null : at);
-        sayIn(el('readout'), bucket === undefined ? without() : readoutWords(bucket));
+        sayIn(el('reading'), bucket === undefined ? without() : readoutWords(bucket));
     }
 
     function draw() {

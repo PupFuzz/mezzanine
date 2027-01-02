@@ -8,7 +8,7 @@
 // `WheelEvent`'s members), `{"focus": <id, or a smaller chart's title>}` (with `"part"` its `retry` button, its table's `summary` or the `box` the table scrolls in; and with `"part": "tick"` an agent's name, for its box in the filter), `{"key": <a key, "Shift+" before it>, "on": <a smaller chart's title, or none for the main chart>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"tell": true, "on": <as for a key>}` (reads the chart's readout between two acts), `{"lose": true}` (the keyboard goes from its element and nothing is told), `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. A step that is also
 // `"soon"` is read, and followed by the next, while a waiting answer is still on its way, and one that is `"late"` waits for a slow one. stdout: a reading of the page
 // after its start and after each step: what each written element says while it shows, each smaller chart by its title, the addresses put in the bar,
-// the reads made, and as `spoken` each change of the words of an `aria-live` element, by the chart it is the readout of. Any other step's reads have ended by its reading, a waiting one included.
+// the reads made, and as `spoken` each change of the words of an `aria-live` element, by the chart it is the readout of. Any other step's reads have ended by its reading, but for one that waits or stands at a gate.
 import { readFileSync } from 'node:fs';
 import { Element } from '../Floor/fake-floor-page.mjs';
 
@@ -38,11 +38,13 @@ class Part extends Element {
     get textContent() { return texts.get(this) ?? ''; }
 
     set textContent(text) {
-        if (text !== this.textContent && this.attrs['aria-live'] !== undefined) {
-            spoken.push([cards().find((card) => card.contains(this))?.attrs['aria-label'] ?? 'stats-chart', text]);
-        }
+        const changed = text !== this.textContent;
 
         texts.set(this, text);
+
+        if (changed && this.nearest((node) => node.attrs['aria-live'] !== undefined) !== null) {
+            spoken.push([cards().find((card) => card.contains(this))?.attrs['aria-label'] ?? 'stats-chart', text]);
+        }
     }
 
     replaceChildren(...nodes) {
@@ -220,11 +222,12 @@ function focused() {
 function panel(card) {
     const [, said, trouble, retry, drawn] = card.children;
     const [readout, , plot, table] = drawn.children;
+    const [name, words] = readout.children;
     const [svg] = plot.children;
     const [ring] = drawnAs('stats-ring', svg);
     const shows = (node) => (node.hidden ? null : node.words());
 
-    return { said: shows(said), trouble: shows(trouble), retry: shows(retry), drawn: !drawn.hidden, dimmed: drawn.classes().has('dimmed'), saidDimmed: said.classes().has('dimmed'), readout: readout.words(), rows: table.children[1].children[0].children[1]?.children.length ?? 0,
+    return { said: shows(said), trouble: shows(trouble), retry: shows(retry), drawn: !drawn.hidden, dimmed: drawn.classes().has('dimmed'), saidDimmed: said.classes().has('dimmed'), readout: words.words(), named: [readout.attrs['aria-atomic'] === 'true', name.className, name.textContent], rows: table.children[1].children[0].children[1]?.children.length ?? 0,
         scrolls: ['tabindex', 'role', 'aria-label'].map((name) => table.children[1].attrs[name] ?? null), stop: [svg.attrs.role, svg.attrs.tabindex, svg.attrs['aria-keyshortcuts']], name: svg.attrs['aria-label'] ?? null, live: readout.attrs['aria-live'] ?? null, ringed: ring?.attrs.visibility === 'visible' };
 }
 
@@ -251,14 +254,15 @@ function partOf(title, part) {
     return { retry, summary, box }[part];
 }
 
-const said = ['problem', 'notice', 'trouble', 'offers', 'sign', 'range', 'filter-words', 'agents-trouble', 'readout', 'agents', 'table'];
+const said = ['problem', 'notice', 'trouble', 'offers', 'sign', 'range', 'filter-words', 'agents-trouble', 'agents', 'table'];
 
 function reading() {
     const el = (id) => page.get(`stats-${id}`);
-    const shown = (id) => (id === 'sign' ? !el('figure').hidden : id === 'readout' || id === 'table' ? !el('drawn').hidden : !el(id).hidden);
+    const shown = (id) => (id === 'sign' ? !el('figure').hidden : id === 'table' ? !el('drawn').hidden : !el(id).hidden);
     const [ring] = drawnAs('stats-ring', el('chart'));
     const answer = {
         ...Object.fromEntries(said.map((id) => [id, shown(id) ? el(id).words() : null])),
+        readout: el('drawn').hidden ? null : el('reading').words(),
         drawn: !el('drawn').hidden,
         dimmed: el('drawn').classes().has('dimmed'),
         rows: el('table').children.length,
@@ -360,7 +364,7 @@ const ACTS = {
     focus: (on, { part }) => (part === undefined ? target(on) : part === 'tick' ? tickOf(on) : partOf(on, part)).focus(),
     key: (key, { on = 'stats-chart' }) => target(on).fire('keydown', 0, 'mouse', { key: key.replace('Shift+', ''), shiftKey: key.startsWith('Shift+') }),
     card: (key) => page.get('stats-drill').fire('keydown', 0, 'mouse', { key }),
-    tell: (_, { on = 'stats-chart' }) => told.push(on === 'stats-chart' ? page.get('stats-readout').words() : panel(cardOf(on)).readout),
+    tell: (_, { on = 'stats-chart' }) => told.push(on === 'stats-chart' ? page.get('stats-reading').words() : panel(cardOf(on)).readout),
     lose: () => { document.activeElement = body; },
     row: (name) => click(page.get('stats-drill-agents').children.map((item) => item.children[0]).find((button) => button.children[1].textContent === name)),
     back: (query) => { window.location.search = query; listening.popstate(); },

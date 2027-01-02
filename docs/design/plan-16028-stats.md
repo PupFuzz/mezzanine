@@ -1169,7 +1169,8 @@ from the readout when it leaves the chart.
 - Under each chart is a closed `<details>`, *Show as a table*: the same buckets and values as a real
   table. It is the complete non-visual form, and it is what a screen reader is pointed at.
 - One readout is a polite live region at a time: the main chart's, and a smaller chart's in its place
-  while that chart has the keyboard (§ 10.13). The problem line is the page's one `role="alert"`.
+  while that chart has the keyboard (§ 10.13). It is read whole (`aria-atomic`) and begins with the name of its chart,
+  which only a screen reader is given: to the eye the name stands over it. The problem line is the page's one `role="alert"`.
 - Colour is never the only carrier: each series has a pattern or a marker shape as well, and the
   stacked bars' order is fixed and listed in the legend. Contrast is checked with the method
   `tools/design/state-chip-colours.py` uses, over the chart's tokens.
@@ -1344,7 +1345,9 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   turn of a wheel or key, the window comes to rest on whole buckets, and the address, the agents'
   list, the table, the tiles and § 10.10's other charts follow then, from the same held buckets. So one
   gesture is one entry in the browser's history, and the back button undoes a whole one. A move that
-  comes to rest where it began leaves the page as it was painted.
+  comes to rest where it began leaves the page as it was painted. Where another view was on its way as
+  such a move began, that view still comes, asked for again, and the history keeps the one entry of the press that
+  asked for it. A move that goes somewhere takes its place.
 - **Nothing glides**, whatever `prefers-reduced-motion` says: the chart follows the hand, and a key or
   a button moves at once.
 - **What is fetched.** At rest a whole screen is kept ready on each side, never past the present, and
@@ -1387,6 +1390,10 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   filter opens in the page. Its presses are 44 px there too; the header's are the site's own.
 - **The line under the chart** tells a finger what a finger does (slide sideways, pinch, tap a bar), on any
   screen whose main pointer is one (`pointer: coarse`), and elsewhere names the wheel and the keyboard.
+- **The chart stands still while a finger moves it.** Under 700 px the range in words and the chart's readout
+  keep room for their longest words, two lines and three, so that the page does not shift as they change.
+- **The chart is pressed, never a shape in it** (`pointer-events`): a browser gives a touch to the shape it lands on, and
+  the drag would end when the chart takes the pointer over from that shape.
 - **The tiles** are two across under 700 px and four from there on.
 - **A chart's own bars and squares are as wide as the chart leaves them**, under 44 px: a finger that
   misses one reads its neighbour in the readout and taps again.
