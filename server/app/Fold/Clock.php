@@ -5,12 +5,14 @@ namespace App\Fold;
 /**
  * `DATETIME(3)` ↔ milliseconds, in one place.
  *
- * Every timestamp this plane stores is `DATETIME(3)`, UTC, and never `TIMESTAMP` — because MySQL
+ * Every timestamp this plane stores is a UTC `DATETIME` — `DATETIME(3)` everywhere but the stats
+ * tables, whose bucket and gap bounds are whole seconds — and never `TIMESTAMP`, because MySQL
  * converts a `TIMESTAMP` by session time zone and does not convert a `DATETIME`
  * (`docs/design/FLEET-STATE.md § 6.3`). The store hands them back as `Y-m-d H:i:s.v` strings, so
  * every age arithmetic goes through here rather than through a `strtotime` at the call site, which
  * would silently pick up the process time zone. The wire's spelling of the same instant is written
- * and read here too, so the whole application has one of each.
+ * and read here too; `App\Console\UtcTimeOption` spells it once more, among the forms a command
+ * option may take.
  */
 final class Clock
 {
@@ -32,7 +34,8 @@ final class Clock
 
         $dt = \DateTimeImmutable::createFromFormat('!'.self::FORMAT, $sql, new \DateTimeZone('UTC'))
             // The one other form this value has: a whole second written without its `.000`, which the
-            // strict format above does not parse. MariaDB writes the `.000` of a `DATETIME(3)`.
+            // strict format above does not parse. MariaDB writes the `.000` of a `DATETIME(3)`; the stats
+            // tables' plain `DATETIME` bounds, which the stats series read passes here, come without it.
             ?: \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $sql, new \DateTimeZone('UTC'));
 
         if ($dt === false) {

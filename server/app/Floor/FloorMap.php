@@ -721,7 +721,7 @@ final class FloorMap
      * a seat's, and a slot that named a seat would be a stored position, where § 3.2 puts a seat at a desk by a
      * function of the seats themselves.
      *
-     * These refusals and the two reservation ones above are on-screen wording that cites no design document.
+     * These refusals and the three reservation ones above are on-screen wording that cites no design document.
      *
      * @return string|null the role this desk is reserved for, or `null` when it carries no reservation
      */
