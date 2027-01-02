@@ -1,8 +1,7 @@
 /**
  * The client protocol — `docs/design/FLOOR.md § 2.2`'s connect, snapshot and deltas, § 2.3's
  * membership, § 2.4's clock offset and § 5.5's event record, as one per-seat primitive over
- * `docs/design/FLEET-STATE.md`'s stream and REST surfaces. FLOOR Appendix B row 3, card#7341
- * step 3.
+ * `docs/design/FLEET-STATE.md`'s stream and REST surfaces. FLOOR Appendix B row 3.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ONE PER-SEAT PRIMITIVE, AND EVERY ROW GOES THROUGH IT. A delta is a delta whether it arrived
@@ -50,7 +49,7 @@
  *
  * ⚠ WHO CONSTRUCTS THIS: both pages — through `wire/live-page.js`, which the floor page
  * (`floor/main.js`, Appendix B row 8) and the lobby (`lobby/main.js`, row 9) share — and the harness.
- * § 4.1's discrepancy trigger is this module's alone since step 9: the lobby renders the words over
+ * § 4.1's discrepancy trigger is this module's alone: the lobby renders the words over
  * `discrepancyState()` and issues no fetch of its own, so one disagreement costs one request.
  */
 
@@ -91,16 +90,15 @@ const LOG_CAP = 200;
  * § 2.3 row 5: how many CONSECUTIVE failed reads of one held seat (with no intervening success)
  * before the client stops drawing a character for it and the desk renders § 7.1's empty chair.
  *
- * ⭐ **2**, ratified by the operator (card#7341, 2026-09-15). It is also the smallest value the
- * rule's own no-flicker constraint allows: the ruling is that a single failure the very next retry
- * repairs must never flip the render, which puts the threshold above 1. No existing bound derives
- * it — § 2.4's `stale`/`offline` figures and D2's heartbeat interval all classify the SERVER's
- * receipt age on a fixed period, and a per-seat read has no period of its own (it is re-issued by
- * the next gap-delta and by a discovery's release, so its rate rides the discovery cadence).
+ * ⭐ **2**, the smallest value the rule's own no-flicker constraint allows: a single failure the very
+ * next retry repairs must never flip the render, which puts the threshold above 1. No existing bound
+ * derives it — § 2.4's `stale`/`offline` figures and D2's heartbeat interval all classify the
+ * SERVER's receipt age on a fixed period, and a per-seat read has no period of its own (it is
+ * re-issued by the next gap-delta and by a discovery's release, so its rate rides the discovery
+ * cadence).
  *
- * ⛔ THIS IS THE ONLY DEFINITION OF THE COUNT. FLOOR § 2.3 row 5 and its Why cell state the figure
- * because they are quoting the operator's ratified ANSWER — a different act from defining the
- * constant the code reads. Nothing derives a second constant from this one.
+ * ⛔ THIS IS THE ONLY DEFINITION OF THE COUNT. FLOOR § 2.3 row 5 and its Why cell state the figure;
+ * the code reads this constant. Nothing derives a second constant from this one.
  */
 const MISSING_AFTER = 2;
 
@@ -119,15 +117,14 @@ export const SILENCE_MS = 45000;
 export const RELOAD_GRACE_MS = 60000;
 
 /**
- * The session keepalive's route (card#12434, `routes/web.php`): `204` and nothing else. It goes through
+ * The session keepalive's route (`routes/web.php`): `204` and nothing else. It goes through
  * the session middleware, which saves the session row and re-issues the cookie.
  */
 export const KEEPALIVE_PATH = '/api/session/keepalive';
 
 /**
  * The keepalive interval is the session lifetime divided by this figure, and only while the stream is
- * connected. The operator ruled on 2026-10-26: "As long as the browser is connected, the login should
- * not time out" (D2 § 14 item 16).
+ * connected, so a login does not time out while the browser is connected (D2 § 14 item 16).
  *
  * ⛔ WHY A SHARE OF THE LIFETIME AND NOT A FIXED FIGURE. The lifetime is `SESSION_LIFETIME`, which an
  * installer sets. The page carries it (`layouts/app.blade.php`'s `mezzanine-session-lifetime-s`), so
@@ -155,8 +152,8 @@ const MAX_TIMER_MS = 2147483647;
  * to be unreported rather than filled in. ⛔ NO OPERATOR: `by` is not on the announcement (D2 § 8.3),
  * so a name here would be a name the wire never sent (AT-D3-16's fourth RED).
  *
- * The wording is § 5.5's, ratified by the operator (card#7342, 2026-09-25): the facts in order and
- * nothing else, like every other line this record holds.
+ * The wording is § 5.5's: the facts in order and nothing else, like every other line this record
+ * holds.
  */
 function retiredLine(k, reason, at) {
     const why = typeof reason === 'string' && reason !== '' ? reason : 'not reported';
@@ -176,8 +173,8 @@ function retiredLine(k, reason, at) {
  * pair: no discovery would ever run again on that connection, and the failure would be an
  * unhandled rejection nobody rendered.
  *
- * ⚠ EXPORTED AT ITS SECOND CALLER (card#7342 step 10): the drill-down judges its two responses by this
- * same rule (`drilldown/drilldown-panel.js`), and a second copy of what a failed read IS would be free to
+ * ⚠ EXPORTED AT ITS SECOND CALLER: the drill-down judges its two responses by this same rule
+ * (`drilldown/drilldown-panel.js`), and a second copy of what a failed read IS would be free to
  * read a proxy's `200` as a timeline.
  */
 export function failed(response) {
@@ -337,7 +334,7 @@ export class FleetClient {
      * ⛔ IT IS WHAT MAKES THE TWO ANNOUNCEMENTS ONE REMOVAL (§ 2.5: "both are idempotent — the
      * second arrives about a desk that is already gone and changes nothing"). Without it the second
      * announcement would be a delta for a seat the client does not hold, which § 2.3 row 1 answers
-     * with an INSERT FETCH — re-admitting, one round trip later, the desk the operator removed. A
+     * with an INSERT FETCH — re-admitting, one round trip later, the desk an operator removed. A
      * retirement is permanent (D2 § 4.10: "a seat leaves the floor by one act and one act only", and
      * no act reverses it), so the set only grows, by one key per retirement this page witnessed.
      */
@@ -350,8 +347,7 @@ export class FleetClient {
      * ⛔ AN ABSENCE CARRIES NO VERSION, SO THE BACKSTOP ASKS A QUESTION A VERSION CANNOT: was the seat
      * already held when this snapshot was READ? A seat the client inserted after the request went out
      * — provisioned, delta'd and fetched inside the discovery's own round trip — cannot be in rows the
-     * server read before it existed, and its absence from them says nothing (card#7341 comment 5400,
-     * m4, owned by Appendix B row 10).
+     * server read before it existed, and its absence from them says nothing.
      */
     #insertedAt = new Map();
 
@@ -494,9 +490,9 @@ export class FleetClient {
      * Write one line into § 5.5's record from a surface ABOVE the protocol.
      *
      * ⚠ THE RECORD IS THIS MODULE's ARTIFACT AND THAT IS WHY THE DOOR IS HERE RATHER THAN THE
-     * STORE BEING SHARED. Appendix B row 13 owes step 7 "one event-log line written" for an applied
-     * `room.map`: `wire/building.js` RETURNS the line and does not hold a record, and the floor
-     * route is what delivers the message to that apply — so the line is composed there and written
+     * STORE BEING SHARED. An applied `room.map` writes one event-log line (Appendix B row 13):
+     * `wire/building.js` RETURNS the line and does not hold a record, and the floor screen is what
+     * delivers the message to that apply — so the line is composed there and written
      * here, through the one capped, stamped, newest-first path every other line takes.
      */
     record(text) {
@@ -519,7 +515,7 @@ export class FleetClient {
      *   · `buffered`  — held back for the connect window, a gap, or a seat fetch in flight
      *   · `discarded` — at or below the held version (§ 2.2's watermark), a row not higher, or a
      *                   `fleet{}` an older envelope carried (T40)
-     *   · `ignored`   — a message this step applies nothing for, and one arriving after a failed
+     *   · `ignored` — a message this client applies nothing for, and one arriving after a failed
      *                   first snapshot
      * An `applied` `seat.delta` also carries `changed` (D2 § 8.3.1: the patch's own keys) and the
      * held object `before` and `after` the merge.
@@ -607,12 +603,11 @@ export class FleetClient {
      * `total` — the very pair `#check()` spends — so the words and the fetch can never name two
      * different disagreements.
      *
-     * ⚠ `refreshing` IS NO LONGER WHAT THE LOBBY'S WORDS TURN ON. Neither sentence the operator
-     * ratified claims a refresh (§ 4.1, card#7341 2026-09-15), so the checked-once-unresolved case
-     * needs no second string; what stays conditional is the SILENCE once no check can ever run,
-     * which the lobby reads off `feed.applied` (a client that has applied no full snapshot has no
-     * population to compare).
-     * The field is kept as the protocol's own statement of whether its one check can still run.
+     * ⚠ THE LOBBY'S WORDS DO NOT TURN ON `refreshing`. Neither of § 4.1's sentences claims a refresh,
+     * so the checked-once-unresolved case needs no second string; what is conditional is the SILENCE
+     * once no check can ever run, which the lobby reads off `feed.applied` (a client that has applied
+     * no full snapshot has no population to compare).
+     * The field is the protocol's own statement of whether its one check can still run.
      *
      * ⛔ `refreshing` ANSWERS "CAN A CHECK FOR THIS PAIR STILL RUN", NOT "HAS ONE RUN YET". Once
      * the budget has spent the pair and no discovery is in flight for it, the one check this pair
@@ -925,8 +920,8 @@ export class FleetClient {
      *
      * ⛔ A WARM RE-RUN BUFFERS NOTHING, FOR ADMIT's OWN REASON (§ 2.2). Every row and every delta
      * carries its seat's `state_version`, so the re-read's rows and the new stream's deltas order
-     * themselves under the version rule whichever lands first — exactly the argument that retired
-     * the second discovery read — and a held seat is never blanked while the read is out ("blanking
+     * themselves under the version rule whichever lands first — as a discovery's rows do with no
+     * second read — and a held seat is never blanked while the read is out ("blanking
      * the floor while reconnecting" is F3's Never).
      */
     #read() {
@@ -1062,8 +1057,8 @@ export class FleetClient {
     }
 
     /**
-     * card#12434: keep the session alive while the browser is connected. A healthy stream makes no
-     * other request, and its own response saved the session and set the cookie only at connect.
+     * Keep the session alive while the browser is connected. A healthy stream makes no
+     * other request, and its own response saves the session and sets the cookie only at connect.
      *
      * ⛔ IT IS SENT ONLY WHILE THE STREAM IS CONNECTED. A tab whose stream is down keeps its timer and
      * sends no keepalive. Its recovery's polls and re-opens are requests of their own, and they refresh
@@ -1119,9 +1114,8 @@ export class FleetClient {
 
             // § 5.3 / § 9 F5: a `fleet{}` saying `db: "down"` is the store statement wherever it
             // arrives — D2 § 8.2.4 declares the value reachable on the snapshot's own object — and
-            // not only on the stream's `fleet.health`. Until card#7341 step 9 only the lobby's own
-            // model rendered it off a snapshot body; the lobby now renders `failureRender()` over
-            // this client like the floor, so the protocol is where the fact has to be held.
+            // not only on the stream's `fleet.health`. The lobby and the floor both render
+            // `failureRender()` over this client, so the protocol is where the fact has to be held.
             this.#store = res.body.fleet?.db === 'down' ? { server_time: res.body.server_time ?? null } : null;
 
             return;
@@ -1271,8 +1265,8 @@ export class FleetClient {
      * § 2.3 row 4 — "A seat the client holds is ABSENT from a fresh snapshot: remove it — but only on a
      * FULL snapshot apply, never on a delta, a poll, or a seat fetch's one object".
      *
-     * ⛔ THIS IS THE BACKSTOP AND NOT THE REMOVAL PATH (§ 3.5, card#9078). A retired seat's desk goes on
-     * the ANNOUNCEMENT (`#retire`); the only client this still serves is one that was not connected
+     * ⛔ THIS IS THE BACKSTOP AND NOT THE REMOVAL PATH (§ 3.5). A retired seat's desk goes on
+     * the ANNOUNCEMENT (`#retire`); the only client this serves is one that was not connected
      * when the announcement went out, "and for that client nothing else would ever say the seat had
      * gone". Its caller is `#applySnapshot` and nothing else, which is the whole of the *full snapshot
      * only* half: a seat fetch, a resync and a delta never reach it.
@@ -1360,9 +1354,9 @@ export class FleetClient {
      * `t` is the sole discriminator (D2 § 8.4).
      *
      * ⚠ EVERY OTHER `t` IS IGNORED, BY DESIGN AND NOT BY OVERSIGHT: `room.map` and
-     * `building.layout` are journalled and applied by the floor screen (step 7) through
-     * `wire/building.js`, because an authored document is FETCHED by version and no message carries
-     * one; and an unrecognised `t` is D2's own forward compatibility rule — ignore it and count it
+     * `building.layout` are journalled and applied by the floor screen through `wire/building.js`,
+     * because an authored document is FETCHED by version and no message carries one; and an
+     * unrecognised `t` is D2's own forward compatibility rule — ignore it and count it
      * (`feed.unknown_messages`). § 5.5 publishes no narration line for that count, so the strip draws
      * none. `seat.retired` is applied — it is the removal (§ 3.5, Appendix B step 10, `#retire`).
      */
@@ -1424,11 +1418,11 @@ export class FleetClient {
             case 'fleet.reload':
                 // A `feed_version` this client knows — F8 was decided in `#receive` — so the deploy
                 // moved nothing this client reads, and the `feed.close{reload}` that follows is what
-                // is acted on (operator ruling A4).
+                // is acted on.
                 this.#note(envelope.t, 'applied', { server_time: envelope.server_time, feed_version: envelope.feed_version });
                 break;
             case 'coord.round':
-                // ⛔ APPLIED, NOT HELD (card#12239; D2 § 8.3.3, FLOOR.md § 5.7). The floor holds no
+                // ⛔ APPLIED, NOT HELD (D2 § 8.3.3, FLOOR.md § 5.7). The floor holds no
                 // coordination state: a post is an EDGE fired on arrival, so the journal carries the
                 // round itself and the renderer draws it from there, once. Nothing here keeps it, and a
                 // page that connects later draws nothing for it (§ 6.5). `coord.thread` is not published
@@ -1559,10 +1553,9 @@ export class FleetClient {
     /**
      * § 2.2's `+1` shallow merge, in the ONE place both paths that perform it reach it.
      *
-     * ⚠ HOISTED HERE AT CARD#7341 STEP 6, AT ITS SECOND REAL CALLER. `#applyDelta` and
-     * `#fetchSeat`'s failure drain each carried their own copy of these three lines; a journal line
-     * written into one of them would have left the other applying deltas the renderer never hears
-     * about — the animation a viewer sees and the log the honesty tests read parting company on
+     * ⚠ ONE MERGE FOR BOTH CALLERS, `#applyDelta` and `#fetchSeat`'s failure drain: a journal line
+     * written into a copy in one of them would leave the other applying deltas the renderer never
+     * hears about — the animation a viewer sees and the log the honesty tests read parting company on
      * exactly the path a failed seat fetch takes.
      */
     #merge(k, held, d) {
@@ -1627,13 +1620,12 @@ export class FleetClient {
             // § 2.3 row 5: ONE rule for every failed read, and an in-flight discovery is not an
             // exception to it. The count above already carries the whole anti-flicker property —
             // one failure leaves the streak at 1, below the threshold, and any good read clears it
-            // — so excusing a failure that lands under a discovery only ever changed behaviour at
-            // the SECOND consecutive failure, which is the one that matters: a seat re-read once
-            // per discovery generation never HAS a second failure inside one, so the excuse
-            // applied forever and the desk drew a stale character indefinitely. The operator ruled
-            // that the floor may say a seat is missing while a discovery that might still repair
-            // it is running; a discovery that lands ends it the ordinary way, by repairing the
-            // seat.
+            // — so excusing a failure that lands under a discovery would only change the SECOND
+            // consecutive failure, which is the one that matters: a seat re-read once per discovery
+            // generation never HAS a second failure inside one, so the excuse would apply forever and
+            // the desk would draw a stale character indefinitely. The floor may say a seat is missing
+            // while a discovery that might still repair it is running; a discovery that lands ends it
+            // the ordinary way, by repairing the seat.
             //
             // Only a key the client currently HOLDS counts: a failed INSERT fetch for a key never
             // held is the lobby-level disagreement, not a desk this client can name.
@@ -1692,7 +1684,7 @@ export class FleetClient {
      * ⛔ THE REST ENVELOPE NEVER ENTERS THE HELD MAP (see `#fetchSeat`), and neither does `detail`, which
      * is the drill-down's alone (§ 8.2.3: "deliberately not in the fleet snapshot").
      *
-     * ⚠ HOISTED AT ITS SECOND CALLER (card#7342 step 10): the drill-down's detail read (`readSeatDetail`)
+     * ⚠ ONE COPY: the drill-down's detail read (`readSeatDetail`)
      * takes the same object the insert and resync fetches take, and two copies of how a seat body
      * becomes a held row is two places for the envelope to leak back in.
      */
@@ -1714,14 +1706,13 @@ export class FleetClient {
      * ⛔ THE MEMBERSHIP CHANGES ARE NARRATED HERE, BECAUSE THIS IS THE ONE INSERT (§ 5.5's record,
      * Appendix B row 9). A seat or a room arrives through a seat fetch (§ 2.3 rows 1–2) or through a
      * full snapshot after the first — a discovery (row 3), a recovery poll, a Refresh — and every one
-     * of them inserts through this method. The line was written in `#fetchSeat` alone until
-     * card#7341 step 9, so a seat or a whole install a DISCOVERY added reached the floor with no
-     * written cause, which is what § 4.1's event-log row exists to prevent. The connect snapshot's
-     * rows narrate nothing: they are the population, not a change to it (`#applied` is false until
-     * the first full snapshot has applied).
+     * of them inserts through this method. So a seat or a whole install a DISCOVERY adds reaches the
+     * floor with its cause written, which is what § 4.1's event-log row is for. The connect
+     * snapshot's rows narrate nothing: they are the population, not a change to it (`#applied` is
+     * false until the first full snapshot has applied).
      *
-     * The wording is § 5.5's, ratified by the operator (card#7341, 2026-09-25): the facts in the
-     * office's nouns (§ 4.6: a room is an install) and nothing else.
+     * The wording is § 5.5's: the facts in the office's nouns (§ 4.6: a room is an install) and
+     * nothing else.
      */
     #replaceIfHigher(row, source, serverTime, read = this.#snapshotReads) {
         const k = keyOf(row);
@@ -1926,9 +1917,9 @@ export class FleetClient {
     /**
      * § 5.5's record: newest first, capped, text only.
      *
-     * ⚠ Two wordings are ratified — the membership lines `#replaceIfHigher` writes (§ 5.5; card#7341,
-     * 2026-09-25) — and their tests pin them. Every other line is written from the facts § 5.5 names
-     * and nothing else, and its tests assert content and identity, never a pinned sentence.
+     * ⚠ A line whose wording FLOOR publishes says so where it is written (`#replaceIfHigher`'s
+     * membership lines, `retiredLine()`'s removal). Every other line is written from the facts § 5.5
+     * names and nothing else, and its tests assert content and identity, never a pinned sentence.
      */
     #line(text) {
         this.#log.unshift(`${this.#clock.now()} ${text}`);

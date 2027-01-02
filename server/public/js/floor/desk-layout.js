@@ -1,39 +1,36 @@
 /**
  * ONE DESK, LAID OUT INSIDE ITS FURNITURE BOX — `docs/design/FLOOR.md` Appendix B row 14 and
- * § 10.3's `desks` row: the RULED GLANCE SET (§ 5.1's *the glance set*, the operator's ruling of
- * 2026-10-02, card#11058 Q0 (a) + Q1 (B)), placed at the rects `deskRects()` derives from the box,
- * together with the scene's ONE TRUNCATION PRIMITIVE, `fit()`.
+ * § 10.3's `desks` row: the GLANCE SET (§ 5.1's *the glance set*), placed at the rects `deskRects()` derives from the
+ * box, together with the scene's ONE TRUNCATION PRIMITIVE, `fit()`.
  *
- * ⛔ THE DESK DRAWS EXACTLY THE RULED SET AND NOTHING ELSE: the character (or the chair), the desk,
+ * ⛔ THE DESK DRAWS EXACTLY THE GLANCE SET AND NOTHING ELSE: the character (or the chair), the desk,
  * the monitor and its text, the nameplate on its plate, the state chip, the label line, the currency
  * label, the lag line, the context bar and its %, a badge row of two (the treatment badges, then
  * `PINNED_BADGES`, then recognised badges in the wire's order), ONE flag `⚠ +N` for every unusual item whose raw form is
  * not drawn, the interns, the quiet age, § 7.4's fade, § 7.3's dimming and the bubble. Every other
  * fact — and every raw unrecognised string — is the drill-down's and the desk list's
  * (`drilldown/main.js`, `desk/desk-list.js`). `Tests\Feature\Floor\TheNewDeskKeepsEveryLeafTest` holds
- * both halves: every leaf the desk drew before card#11058 is carried by the panel AND the list, and
- * the desk draws exactly the ruled set.
+ * both halves: every leaf the desk does not draw is carried by the panel AND the list, and the desk draws exactly the
+ * glance set.
  *
- * ⛔ NO RAW UNRECOGNISED STRING IS DRAWN ON THE DESK (Q0, read literally): the chip reads the fixed
- * word *unrecognised* for an unrecognised state, the label line, currency label and monitor draw the
- * model's non-raw forms (`desk_label`, `desk_currency`), and an unrecognised badge is never a chip —
- * it is counted into the flag.
+ * ⛔ NO RAW UNRECOGNISED STRING IS DRAWN ON THE DESK: the chip reads the fixed word *unrecognised* for an unrecognised
+ * state, the label line, currency label and monitor draw the model's non-raw forms (`desk_label`, `desk_currency`), and
+ * an unrecognised badge is never a chip — it is counted into the flag.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ EVERYTHING DRAWN FOR A DESK AT REST, EXCEPT THE BUBBLE, LIES INSIDE THE BOX — by construction,
  * at the worst case § 10.3 names: § 8's cap of interns with the *+N more* tag, the badge row of two
  * with the flag, and every string cut to the width it is given. The rects are a table derived from
- * the box (`deskRects()`), never a number of their own. That is what makes card#7341's
- * ruling true of a floor: § 3.2 gives distinct seats distinct slots, the map's slots are disjoint,
- * and a desk drawn inside its own slot cannot reach a neighbour's whatever the seat beside it
- * carries. `Tests\Feature\Floor\SeatFurnitureNeverOverlapsTest` (AT-D3-20) reads the rects this
- * returns.
+ * the box (`deskRects()`), never a number of their own. That is what keeps desks apart on a floor: § 3.2 gives distinct
+ * seats distinct slots, the map's slots are disjoint, and a desk drawn inside its own slot cannot reach a neighbour's
+ * whatever the seat beside it carries. `Tests\Feature\Floor\SeatFurnitureNeverOverlapsTest` (AT-D3-20) reads the rects
+ * this returns.
  *
  * ⛔ EVERY STRING GOES THROUGH `fit()` AND NO DRAWING SITE CUTS ONE ITSELF (§ 10.3). A string the
  * fixtures never stretch — the currency label, the lag line, the gauge's % — is cut by the same code
  * as the ones they do, which is the only reason AT-D3-20's second RED,
- * planted in `fit()`, can speak for them. The monitor's text, the one string laid on more than one line
- * (card#12446), goes through `wrap()`, which breaks the lines and leaves the cut on the last to `fit()`.
+ * planted in `fit()`, can speak for them. The monitor's text, the one string laid on more than one line, goes through
+ * `wrap()`, which breaks the lines and leaves the cut on the last to `fit()`.
  *
  * ⛔ THE STRINGS ARE THE DESK MODEL's (`desk/desk-render.js`), each as that model decided it. What
  * this module adds is WHERE: which column, which row, how wide. Three strings the model leaves as
@@ -63,8 +60,7 @@ export const LINE = 12;
 export const FONT = '10px sans-serif';
 
 /**
- * The NAME role (§ 5.1's nameplate, the operator's ruling of 2026-10-02 on card#11058 Q2: "the
- * nameplate at 13 px bold — a second measured type role"): the one string the desk draws in it is the
+ * The NAME role (§ 5.1's nameplate, 13 px bold): the one string the desk draws in it is the
  * nameplate, measured and drawn in this font, on this line.
  */
 export const FONT_NAME = 'bold 13px sans-serif';
@@ -72,18 +68,16 @@ export const FONT_NAME = 'bold 13px sans-serif';
 export const LINE_NAME = 16;
 
 /**
- * The SCREEN role (FLOOR.md § 10.6's *The desk, re-laid*, card#11046 — the operator's "The monitor screen
- * text can be smaller so that more letters can fit"): the one string the desk draws in it is the monitor's
- * text, measured and drawn at 7 px on an 8 px line, wrapped to as many lines as the screen's text rect holds
- * (§ 12's *Screen type size* row). It was 8 px on the facts' 12 px line, one line, until card#12446 — the
- * operator's "Reduce monitor font size by 1 point and allow text to wrap lines to fill the entire screen".
+ * The SCREEN role (FLOOR.md § 10.6's *The desk, re-laid*), smaller than the facts so that more letters fit: the one
+ * string the desk draws in it is the monitor's text, measured and drawn at 7 px on an 8 px line, wrapped to as many
+ * lines as the screen's text rect holds (§ 12's *Screen type size* row).
  */
 export const FONT_SCREEN = '7px sans-serif';
 
 export const LINE_SCREEN = 8;
 
 /**
- * THE DESK's THREE TYPE ROLES — the facts, the nameplate (Q2) and the monitor's screen (card#11046) — the
+ * THE DESK's THREE TYPE ROLES — the facts, the nameplate and the monitor's screen — the
  * font each is measured and drawn in, its line, and the baseline's offset from the line's top. `fit()`
  * measures in a role, the page's measurer answers in a role
  * (`painter.js`'s `measurer()`), and the painter draws a text at its role's baseline; a role not in
@@ -101,19 +95,17 @@ export const SCREEN_INSET = 3;
 /**
  * The bubble's inner padding — the text's inset from the bubble's rect. The padding holds the cloud's puffs (`CLOUD_PUFF`): the cloud is drawn INSIDE the rect, its
  * scallops reaching the rect's edge and its valleys `CLOUD_PUFF` in from it, so the text clears every valley and
- * the rect AT-D3-20 *(b)* reads is the cloud's own extent (card#11468).
+ * the rect AT-D3-20 *(b)* reads is the cloud's own extent.
  */
 export const BUBBLE_PAD = 6;
 
-/** The cloud's puff radius: each scallop of the bubble's outline is a half-circle of at most this radius (§ 5.1, card#11468). */
+/** The cloud's puff radius: each scallop of the bubble's outline is a half-circle of at most this radius (§ 5.1). */
 export const CLOUD_PUFF = 4;
 
 /**
- * The thought trail (§ 5.1, card#11468; card#12446): the radii of its circles, from the one just above the creature's
- * head to the one nearest the cloud — each larger than the last, so the trail reads as a thought rising — and the least
- * gap between two. The trail is ALWAYS these circles and no more (the operator's ruling of 2026-10-28, *"There should be
- * fewer small bubbles from the character's head to the actual thought bubble. Instead, each one should grow progressively
- * in size"*): a longer trail spaces them further apart rather than drawing more (`trailCircles()`).
+ * The thought trail (§ 5.1): the radii of its circles, from the one just above the creature's head to the one nearest the
+ * cloud — each larger than the last, so the trail reads as a thought rising — and the least gap between two. The trail is
+ * ALWAYS these circles and no more: a longer trail spaces them further apart rather than drawing more (`trailCircles()`).
  */
 export const TRAIL_RADII = Object.freeze([2, 3, 4]);
 
@@ -127,9 +119,9 @@ export const TRAIL_GAP = 1;
 export const TRAIL_REACH = TRAIL_RADII.reduce((h, r) => h + 2 * r + TRAIL_GAP, TRAIL_GAP);
 
 /**
- * THE BUBBLE's TITLE LINES (§ 5.1, card#12446 — the operator's *"allow the text in the thought bubble to wrap to 3
- * lines"*): the headline wraps at word boundaries on at most this many lines through the scene's one wrap (`wrap()`), the
- * last cut with the mark, and on fewer where the lines under it leave fewer slots (`headlineLines()`).
+ * THE BUBBLE's TITLE LINES (§ 5.1): the headline wraps at word boundaries on at most this many lines through the scene's
+ * one wrap (`wrap()`), the last cut with the mark, and on fewer where the lines under it leave fewer slots
+ * (`headlineLines()`).
  */
 export const BUBBLE_TITLE_LINES = 3;
 
@@ -145,17 +137,16 @@ export const BUBBLE_BAND = BUBBLE_LINES * LINE + 2 * BUBBLE_PAD;
 export const BUBBLE_GAP = 1;
 
 /**
- * THE BUBBLE's WIDEST (card#12446, the operator's ruling (B) of 2026-10-28): the art column's width, so a bubble set on
- * its character — centred on the character's line, kept inside the box — never reaches the facts plate, whose left edge
- * is the art column's (`FACTS_PLATE_PAD`), and its title wraps rather than widening.
+ * THE BUBBLE's WIDEST: the art column's width, so a bubble set on its character — centred on the character's line, kept
+ * inside the box — never reaches the facts plate, whose left edge is the art column's (`FACTS_PLATE_PAD`), and its title
+ * wraps rather than widening.
  */
 export const BUBBLE_MAX_W = ART_W;
 
 /**
- * § 7.4's FOLD-LAG FADE (card#12346, the operator's ruling of 2026-10-25 — FLOOR.md § 12's *Fold-lag fade*
- * row): the opacity a `fold_lag` desk's art pass — the chair, the character, the desk, the monitor's frame, the
- * desk props and the side table, or § 9 F14's placeholder standing in for the furniture — is drawn at. Every fact stays
- * at full opacity, the nameplate and the lag line among them.
+ * § 7.4's FOLD-LAG FADE (FLOOR.md § 12's *Fold-lag fade* row): the opacity a `fold_lag` desk's art pass — the chair, the
+ * character, the desk, the monitor's frame, the desk props and the side table, or § 9 F14's placeholder standing in for
+ * the furniture — is drawn at. Every fact stays at full opacity, the nameplate and the lag line among them.
  */
 export const FOLD_LAG_OPACITY = 0.5;
 
@@ -163,9 +154,8 @@ export const FOLD_LAG_OPACITY = 0.5;
 export const GUTTER = 4;
 
 /**
- * THE FACTS PLATE (§ 10.6's *The desk, re-laid*, card#11468 — the operator's "A is fine", 2026-10-07): the
- * facts column's one soft rounded backdrop. Its padding across is 4, so its left edge is the art column's edge
- * (`ART_W`); 6 down; its corners `FACTS_PLATE_RX`.
+ * THE FACTS PLATE (§ 10.6's *The desk, re-laid*): the facts column's one soft rounded backdrop. Its padding across is 4,
+ * so its left edge is the art column's edge (`ART_W`); 6 down; its corners `FACTS_PLATE_RX`.
  */
 export const FACTS_PLATE_PAD = 4;
 
@@ -176,7 +166,7 @@ export const FACTS_PLATE_RX = 8;
 /**
  * The facts column's rows, top first — the order they stack in. A row the desk does not carry takes no place:
  * the stack is bottom-anchored just above the side table and as tall as the rows it holds, and the plate is its
- * size (card#11468). `gauge` is one row holding the bar and its %.
+ * size. `gauge` is one row holding the bar and its %.
  */
 export const FACT_ROWS = Object.freeze(['label', 'currency', 'lag', 'gauge', 'badge', 'flag', 'quiet-age']);
 
@@ -185,10 +175,8 @@ export const PLATED_KINDS = Object.freeze(['label', 'currency', 'lag', 'gauge-ba
 
 /**
  * The character rect over the tree's footprint unit `SCENE_W × SCENE_H` (`resources/characters/index.js`): the
- * rect is this many times that (§ 12's *Character rect* row, Chosen). Sized by card#11058 at 3 for the pixel
- * tree and kept when the vector creatures replaced it (card#11046): they have no native size, so the unit is
- * the rect's aspect and this its scale. The operator's ask of 2026-10-26 (card#12444, *"The character sizes are
- * good"*) made the characters 25 % taller: 3.75, the rect growing UPWARD from a foot line that does not move
+ * rect is this many times that (§ 12's *Character rect* row, Chosen). The vector creatures have no native size, so the
+ * unit is the rect's aspect and this its scale. The rect stands on the desk's foot line and grows UPWARD from it
  * (`deskRects()`), and the furniture box is the least that holds the desk (`leastBoxHeight()`).
  */
 export const CHARACTER_SCALE = 3.75;
@@ -209,12 +197,12 @@ export const SIDE_TABLE_SEATS = 4;
 /** A seat's height on the side table, along its foot line (§ 10.6; row 20's flat shape). */
 const SEAT_H = 6;
 
-/** The badges drawn on the desk — Q1 (B): "up to two badges (treatment first)" (§ 12, Chosen). */
+/** The badges drawn on the desk: "up to two badges (treatment first)" (§ 12, Chosen). */
 export const BADGES_SHOWN = 2;
 
 /**
  * One badge chip's width, and the pitch the row lays them at (§ 12, Chosen): two chips and their gap are the
- * facts column's width inside the plate's padding (card#11468; 108 / 112 before the plate).
+ * facts column's width inside the plate's padding.
  */
 export const BADGE_W = 104;
 
@@ -224,24 +212,21 @@ const BADGE_PITCH = 108;
 const BADGE_PAD = 3;
 
 /**
- * One intern's sprite rect (§ 8, § 10.4's art contract): 1.75 times card#11058's 20 × 32, the operator's ruling of
- * 2026-10-27 on card#12444 (*"Instead of twice today's size, try 1.75x today's size"*, superseding option D's 2×), its
- * aspect kept so the chibi frame's height in units is unchanged (`CHIBI_VIEWBOX`, 108 units over the rect's width). The
- * tree states the same rect for its chibi frame (`resources/characters/creatures.js`'s `CHIBI_STOOL`), held equal to this
- * one by `tools/characters/selftest.mjs` § 7b.
+ * One intern's sprite rect (§ 8, § 10.4's art contract). Its aspect sets the chibi frame's height in units
+ * (`CHIBI_VIEWBOX`, 108 units over the rect's width). The tree states the same rect for its chibi frame
+ * (`resources/characters/creatures.js`'s `CHIBI_STOOL`), held equal to this one by `tools/characters/selftest.mjs` § 7b.
  */
 export const STOOL_W = 35;
 
 export const STOOL_H = 56;
 
 /**
- * THE INTERNS' ROWS (the same rulings): `STOOL_CAP` interns in `STOOL_ROWS` rows of `STOOL_CAP / STOOL_ROWS`, the front row
+ * THE INTERNS' ROWS: `STOOL_CAP` interns in `STOOL_ROWS` rows of `STOOL_CAP / STOOL_ROWS`, the front row
  * on the desk's foot line, each row behind it `STOOL_H + STOOL_ROW_GAP` higher and each intern `STOOL_PITCH` right of the
- * last (`stoolSlots()`). The spacing is the LEAST the INK allows (the operator's *"Spacing between subagents can still be
- * reduced further"*, 2026-10-27): two neighbours' FRAMES may overlap, and no two interns' INK may touch.
- * `tools/characters/selftest.mjs` § 8b derives each on every run, from the chibi ink it measures over every species at the
- * widest girth and size — the plain chibi and the intern at its laptop, still and at both extremes of its fixed sway
- * (card#12448) — and reds when one is not that least, so a wider chibi or a larger sway re-derives them:
+ * last (`stoolSlots()`). The spacing is the LEAST the INK allows: two neighbours' FRAMES may overlap, and no two interns'
+ * INK may touch. `tools/characters/selftest.mjs` § 8b derives each on every run, from the chibi ink it measures over every
+ * species at the widest girth and size — the plain chibi and the intern at its laptop, still and at both extremes of its
+ * fixed sway — and reds when one is not that least, so a wider chibi or a larger sway re-derives them:
  * - `STOOL_PITCH`, the fewest whole pixels at which the rightmost ink any intern draws stays clear of the leftmost ink any
  *   neighbour draws one pitch over;
  * - `STOOL_FRAME`, the intern's FRAME across (`internOverdraw()`): the fewest whole pixels, centred on the rect, that hold
@@ -260,7 +245,7 @@ export const STOOL_FRAME = 41;
 
 export const STOOL_ROW_GAP = 0;
 
-/** Where the stool rows start, left of the facts column by this much: the side table's own inset (card#12444). */
+/** Where the stool rows start, left of the facts column by this much: the side table's own inset. */
 const STOOL_INSET = 4;
 
 /**
@@ -282,27 +267,24 @@ export const PLATE_TEXT_W = 148;
 export const TREATMENT_BADGES = Object.freeze(['config_invalid', 'fold_lag']);
 
 /**
- * The badges drawn after the treatment badges and ahead of every other — `FLOOR.md § 13` row 75 (the
- * operator's ruling (C) of 2026-10-25, amending row 44's order): `update_required`, so the mark the
- * operator's rule asks for is folded into the flag only when both treatment badges are present. NOT a
- * treatment: the desk is not treated as not-current for it (§ 7.2). Row 75 lists what reversing the
- * ruling to the wire's order would cost; in this module it empties this list and moves nothing else.
+ * The badges drawn after the treatment badges and ahead of every other — `FLOOR.md § 13` row 75: `update_required`, so
+ * its mark is folded into the flag only when both treatment badges are present. NOT a treatment: the desk is not treated
+ * as not-current for it (§ 7.2). With this list empty the badge would take its place in the wire's order.
  */
 export const PINNED_BADGES = Object.freeze(['update_required']);
 
 /**
  * § 5.1's open-call count, which the model carries as a number.
  *
- * § 5.1: the count renders "when it exceeds 1", in the wording the operator ratified (card#7342,
- * 2026-09-25) — the number and the member it counts, nothing else. The DRILL-DOWN and the LIST draw
- * it (§ 5.1's row, card#11058); the desk does not.
+ * § 5.1: the count renders "when it exceeds 1" — the number and the member it counts, nothing else. The DRILL-DOWN and
+ * the LIST draw it (§ 5.1's row); the desk does not.
  */
 export const OPEN_CALLS = (n) => `${n} open calls`;
 
 /** § 8's and § 10.3's *+N more*, the document's own words, for the interns past the cap. */
 export const MORE = (n) => `+${n} more`;
 
-/** The flag's glyph — ⚠ NOT RATIFIED, a display form (design § 7's *unratified display forms*). */
+/** The flag's glyph, a display form chosen here. */
 export const FLAG = '⚠';
 
 /** The flag's text: the glyph and the count N (`flagCount()`). */
@@ -352,7 +334,7 @@ export function fit(text, width, measure, role = 'fact') {
 }
 
 /**
- * THE SCENE's ONE WRAP (card#12446): `text` laid on at most `maxLines` lines of `width`, measured in `role` by the
+ * THE SCENE's ONE WRAP: `text` laid on at most `maxLines` lines of `width`, measured in `role` by the
  * page's measurer as `fit()` is. A line breaks at a word boundary — a space, which the break drops — and where one
  * word is wider than a whole line (a path, a URL) inside the word, by code point, so no line is drawn past the
  * width. The last line is `fit()`'s: whatever does not fit on it is cut there with the mark, so a wrapped string is
@@ -464,20 +446,19 @@ export function deskRects(box, character) {
     const mid = ART_W / 2;
     const cw = character.w * CHARACTER_SCALE;
     const ch = character.h * CHARACTER_SCALE;
-    // § 10.6: the creature's centre stands at a third of the desk's width (the operator's ruling of 2026-10-06,
-    // card#11046); the chair follows it.
+    // § 10.6: the creature's centre stands at a third of the desk's width; the chair follows it.
     const sitter = desk.x + desk.w / 3 - cw / 2;
     // The monitor's frame (`monitorFrame()`: 96 × 46, its right edge the desk's, standing on the desk's top); the screen
     // inset 4 px inside it and 31 px tall; the text `SCREEN_INSET` inside the screen on every side, so its
-    // rect's height is what decides how many lines the screen holds (§ 12's monitor row, card#12446).
+    // rect's height is what decides how many lines the screen holds (§ 12's monitor row).
     const frame = monitorFrame(desk);
     const screen = { x: frame.x + 4, y: frame.y + 4, w: 88, h: 31 };
-    // § 10.6 (card#11468): the side table stands on the desk's own foot line, its interns in front of it and the
+    // § 10.6: the side table stands on the desk's own foot line, its interns in front of it and the
     // *+N more* tag under it; the facts stack upward from just above it, inside the plate's padding. These row
     // rects are the stack AT THE CAP — every row present — and `deskLayout()` lays the rows a desk carries
     // bottom-up from the same foot (`stackRows()`).
     const foot = desk.y + desk.h;
-    // The interns' rows (ruling D, card#12444): the front row on the foot line, the rest behind it; the facts stack up
+    // The interns' rows: the front row on the foot line, the rest behind it; the facts stack up
     // from just above the back row, and the side table runs from the back row's foot line down to the desk's, so every
     // intern stands at a seat of it.
     const perRow = STOOL_CAP / STOOL_ROWS;
@@ -524,7 +505,7 @@ export function deskRects(box, character) {
         stool: { x: stoolX, y: foot - STOOL_H, w: STOOL_W, h: STOOL_H, per_row: perRow, row_step: rowStep },
         'stool-rows': rows,
         // § 10.6: drawn at every desk with art, under the facts and over the *+N more* row; its foot line (its
-        // bottom edge) is the desk's and the front row's, and its seats stand under every row (ruling D).
+        // bottom edge) is the desk's and the front row's, and its seats stand under every row.
         'side-table': table,
         'stool-more': { x: colB, y: foot + 2, w: widthB, h: LINE },
         plate: { x: mid - 80, y: H - 36, w: 160, h: 18 },
@@ -553,13 +534,11 @@ export function trailFoot(box, character) {
 }
 
 /**
- * THE THOUGHT TRAIL (§ 5.1, card#11468 — the operator's "starting with a small bubble and increasing in size
- * until reaching the top card status bubble"; card#12446 — the operator's ruling of 2026-10-28, *"There should be fewer
- * small bubbles from the character's head to the actual thought bubble. Instead, each one should grow progressively in
- * size"*): the circles from a character's head `top` up to its bubble's bottom `bottom`, on the line `x`, smallest first
- * — always `TRAIL_RADII`, each larger than the one under it, and a longer trail spaced further apart rather than drawn
- * with more: the gap's slack is shared evenly under each circle and above the last, so the last circle stands as far
- * under the cloud as the first stands over the creature. Their sizes say nothing about the seat (§ 5.1 rule 2).
+ * THE THOUGHT TRAIL (§ 5.1): the circles from a character's head `top` up to its bubble's bottom `bottom`, on the line
+ * `x`, smallest first — always `TRAIL_RADII`, each larger than the one under it, and a longer trail spaced further apart
+ * rather than drawn with more: the gap's slack is shared evenly under each circle and above the last, so the last circle
+ * stands as far under the cloud as the first stands over the creature. Their sizes say nothing about the seat (§ 5.1
+ * rule 2).
  *
  * @param {number} x the trail's line @param {number} top the character's drawn head, or the line `bubbleSeat()` starts it at
  * @param {number} bottom the bubble's bottom, at least `TRAIL_REACH` above `top`
@@ -610,16 +589,15 @@ export function deskTopShare(box, character) {
 export const FRAME_UNITS_PER_PX = 1.6;
 
 /**
- * THE CHARACTER's OVERDRAW AND ITS CLEAR RECTS (FLOOR.md § 10.4's frame contract, § 12's *Character frame*;
- * card#12187 for the sleeper, card#12259 for every pose). Every seat document is drawn in the OVERDRAW — the
- * character's rect widened by half its width each side and raised to the top of the thought trail at its normal reach,
- * a pixel under where its bubble sits (`TRAIL_REACH`) — while the character element's own rect, which every overlap rule reads, is unchanged. The sleeper's
- * z's stand above and beside its head, past the rect; a standing or walking body's tilt and lean carry its widest parts
- * past the rect's side, which the painter's viewport would clip (§ 14 item 33(6)). Beside it the CLEAR rects: the
- * floor's furniture the z's keep out of — the monitor's frame, the desk's props, the desk and the thought trail's
- * column — in the tree's frame units from the character rect's top-left, so no figure of the desk is copied into the
- * tree. One function, read by the layout, the tree's caller and the measuring tool alike
- * (`tools/design/sleeper-zs.browser.mjs`).
+ * THE CHARACTER's OVERDRAW AND ITS CLEAR RECTS (FLOOR.md § 10.4's frame contract, § 12's *Character frame*). Every seat
+ * document is drawn in the OVERDRAW — the character's rect widened by half its width each side and raised to the top of
+ * the thought trail at its normal reach, a pixel under where its bubble sits (`TRAIL_REACH`) — while the character
+ * element's own rect, which every overlap rule reads, is unchanged. The sleeper's z's stand above and beside its head,
+ * past the rect; a standing or walking body's tilt and lean carry its widest parts past the rect's side, which the
+ * painter's viewport would clip. Beside it the CLEAR rects: the floor's furniture the z's keep out of
+ * — the monitor's frame, the desk's props, the desk and the thought trail's column — in the tree's frame units from the
+ * character rect's top-left, so no figure of the desk is copied into the tree. One function, read by the layout, the
+ * tree's caller and the measuring tool alike (`tools/design/sleeper-zs.browser.mjs`).
  *
  * @returns {{overdraw: {x: number, y: number, w: number, h: number}, clear: list<{name: string, x: number, y: number, w: number, h: number}>}}
  *          the overdraw box-relative in px, the clear rects in frame units
@@ -641,7 +619,7 @@ export function characterOverdraw(box, character) {
 }
 
 /**
- * THE INTERN's OVERDRAW (FLOOR.md § 8, § 10.4's frame contract item 3; card#12259): the intern's chibi frame is drawn
+ * THE INTERN's OVERDRAW (FLOOR.md § 8, § 10.4's frame contract item 3): the intern's chibi frame is drawn
  * in its stool's rect widened to `STOOL_FRAME`, centred — `(STOOL_FRAME − STOOL_W) / 2` px each side, what holds every
  * chibi's ink — and a neighbour's frame may overlap it (the pitch is the ink's, `STOOL_PITCH`), while the stool element's
  * own rect, which the dashed edge of an untitled intern and every overlap rule read, is unchanged. The tree's
@@ -658,10 +636,10 @@ export function internOverdraw(stool) {
 }
 
 /**
- * THE INTERNS' SLOTS (ruling D, card#12444) — the `STOOL_CAP` places a desk lays interns at, as an ORDERED list, row-major:
- * the front row left to right, then the row behind it, so a stable slot index (card#12450's per-call slot) is a place
- * on the table. Each slot is the intern's rect, box-relative, with `row`, `col`, `index`, the `pitch` (`STOOL_PITCH`, the
- * least the ink allows) and its `overdraw` (`internOverdraw()`).
+ * THE INTERNS' SLOTS — the `STOOL_CAP` places a desk lays interns at, as an ORDERED list, row-major:
+ * the front row left to right, then the row behind it, so a stable slot index (an intern's kept slot,
+ * `desk/intern-slots.js`) is a place on the table. Each slot is the intern's rect, box-relative, with `row`, `col`,
+ * `index`, the `pitch` (`STOOL_PITCH`, the least the ink allows) and its `overdraw` (`internOverdraw()`).
  *
  * @returns {list<{x: number, y: number, w: number, h: number, index: number, row: number, col: number, pitch: number,
  *          overdraw: object}>}
@@ -681,10 +659,9 @@ export function stoolSlots(box, character) {
 }
 
 /**
- * WHERE A BUBBLE IS SET ON ITS CHARACTER (§ 5.1; card#12444's *"anchor the bubble to the character"*, and card#12446 —
- * the operator's ruling of 2026-10-28, *"The bubble can also be lowered"*, with the seat's bounds: never over the eyes,
- * the mouth or the facts plate, and the trail still leading to the head), box-relative: `{ bottom, foot }`, the base
- * rect's bottom and the line the thought trail starts at. `head` is the character tree's `headClear()` for the seat in
+ * WHERE A BUBBLE IS SET ON ITS CHARACTER (§ 5.1: as low as it goes without covering the eyes, the mouth or the facts
+ * plate, with the trail still leading to the head), box-relative: `{ bottom, foot }`, the base rect's bottom and the
+ * line the thought trail starts at. `head` is the character tree's `headClear()` for the seat in
  * its pose — `face`, the topmost ink of its eyes, brows and mouth, and `mark`, the top of what the pose draws over the
  * head (the sleeper's z's, the `?` or the `!`), or `null` where it draws none — in frame units under the rect's top;
  * `crest` is its drawn head (`crestTop()`), in the same units.
@@ -710,11 +687,10 @@ export function bubbleSeat(box, character, head, crest) {
 }
 
 /**
- * THE LEAST FURNITURE BOX for a width (ruling D, card#12444: *"the desk area grows taller again to hold the second
- * row"*, by what the layout needs and no more): the smallest whole-pixel height at which the tallest bubble
+ * THE LEAST FURNITURE BOX for a width: the smallest whole-pixel height at which the tallest bubble
  * (`BUBBLE_BAND`) stays inside the box set as high as `bubbleSeat()` ever sets one — `BUBBLE_GAP` above the character's
  * frame — and the facts plate at the cap does too. A bubble is never wider than the art column (`BUBBLE_MAX_W`), so it
- * never reaches the plate and is never held above it (card#12446). `resources/furniture-box.js`'s height is held equal to
+ * never reaches the plate and is never held above it. `resources/furniture-box.js`'s height is held equal to
  * it for its width by `tools/characters/selftest.mjs` § 7b, so the box is derived, never guessed.
  *
  * @returns {number}
@@ -733,11 +709,11 @@ export function leastBoxHeight(width, character) {
 }
 
 /**
- * THE CLOUD (§ 5.1, card#11468 — "drawn like a cloud"): the bubble's outline, a scalloped edge of half-circle
- * puffs laid round the rect inset by `CLOUD_PUFF`, each bulging outward. An edge of length L takes
- * ⌈L ÷ 2·CLOUD_PUFF⌉ puffs of equal width, so a puff's radius is at most `CLOUD_PUFF` and its crown at most the
- * rect's edge: the cloud lies INSIDE the rect, which is what AT-D3-20 *(b)* and § 5.1 rule 5 read as the
- * bubble. Traced clockwise from the inset rect's top-left corner, as one closed SVG path.
+ * THE CLOUD (§ 5.1): the bubble's outline, a scalloped edge of half-circle puffs laid round the rect inset by
+ * `CLOUD_PUFF`, each bulging outward. An edge of length L takes ⌈L ÷ 2·CLOUD_PUFF⌉ puffs of equal width, so a puff's
+ * radius is at most `CLOUD_PUFF` and its crown at most the rect's edge: the cloud lies INSIDE the rect, which is what
+ * AT-D3-20 *(b)* and § 5.1 rule 5 read as the bubble. Traced clockwise from the inset rect's top-left corner, as one
+ * closed SVG path.
  *
  * @param {{x: number, y: number, w: number, h: number}} rect the bubble's measured rect
  * @returns {{puffs: list<{x: number, y: number, r: number, side: string}>, d: string}} each puff's centre (on the
@@ -778,7 +754,7 @@ export function cloudOutline(rect) {
 }
 
 /**
- * THE FACTS STACK (card#11468): each row in `rows` (a subsequence of `FACT_ROWS`, in its order) its top y, the
+ * THE FACTS STACK: each row in `rows` (a subsequence of `FACT_ROWS`, in its order) its top y, the
  * last row ending `2 + FACTS_PLATE_PAD_Y` above the side table — so the plate, which pads the rows by
  * `FACTS_PLATE_PAD_Y`, ends 2 px above the table and no text row meets the table (§ 10.6's rule 3).
  *
@@ -802,10 +778,10 @@ export function characterCentre(box, character) {
 }
 
 /**
- * WHERE A THREAD, AN ENVELOPE, A RING OR A WALK MEETS THE DESK (§ 5.7, § 10.6) — box-relative: the character's
- * centre line, at the desk's own mid-height. The height is the desk's rather than the box's (card#11468): every
- * facts plate ends above the side table, whose top is below the desk's top, so a line between two desks of one
- * row runs at a height no plate of either reaches, and meets each desk under its art.
+ * WHERE AN ENVELOPE, A RING OR A WALK MEETS THE DESK (§ 5.7, § 10.6) — box-relative: the character's
+ * centre line, at the desk's own mid-height. The height is the desk's rather than the box's: every
+ * facts plate ends above the side table, whose top is below the desk's top, so a flight between two desks of one row
+ * starts and ends at a height no plate of either reaches, and meets each desk under its art.
  */
 export function deskAnchor(box, character) {
     const d = deskRects(box, character)['desk-sprite'];
@@ -814,7 +790,7 @@ export function deskAnchor(box, character) {
 }
 
 /**
- * WHAT THE DESK's OWN SEAT KEEPS ITS FEET OFF (§ 6.2's walk note item 3, card#12513) — box-relative: the side table and
+ * WHAT THE DESK's OWN SEAT KEEPS ITS FEET OFF (§ 6.2's walk note item 3) — box-relative: the side table and
  * the interns' rows on it. Both reach the box's right edge, so the seat leaves and reaches its chair on the art column's
  * side of them — sideways at its seated depth, or from behind the chair, whose column the box gives to nothing but the
  * chair and the bubble — and crosses its couch only where its desk is walled in on every other side (`route.js`'s
@@ -829,7 +805,7 @@ export function seatSolid(box, character) {
 }
 
 /**
- * THE COUCH's FOOTPRINT ON THE FLOOR (§ 6.2's walk note item 3, card#13033) — the plan rect a row's couch stands on,
+ * THE COUCH's FOOTPRINT ON THE FLOOR (§ 6.2's walk note item 3) — the plan rect a row's couch stands on,
  * which the router keeps every walker off and the 3-D floor fits its couch to (`floor-world.js`'s `couchesOf()`); the
  * 2-D theme's couch is a picture standing on the same row's foot line (`stoolSlots()`). In px:
  * - `depth`, the couch's depth in plan, chosen as the house theme's drawn couch is deep: it leaves an AISLE of
@@ -868,7 +844,7 @@ export function couchFootprint(places) {
 }
 
 /**
- * EVERY COUCH's FOOTPRINT AT A DESK (card#13033) — box-relative, one a row of `stoolSlots()` at the cap, whatever the
+ * EVERY COUCH's FOOTPRINT AT A DESK — box-relative, one a row of `stoolSlots()` at the cap, whatever the
  * desk seats now, so a walk is routed alike whichever stools are held. Read from the layout, never from what was drawn.
  *
  * @returns {list<{x: number, y: number, w: number, h: number}>} front row first
@@ -884,7 +860,7 @@ export function couchFootprints(box, character) {
 }
 
 /**
- * WHAT A DESK's INTERN KEEPS ITS FEET OFF (§ 6.2's walk note item 3, card#13033) — box-relative: every couch's footprint
+ * WHAT A DESK's INTERN KEEPS ITS FEET OFF (§ 6.2's walk note item 3) — box-relative: every couch's footprint
  * (`couchFootprints()`), its own included, and the art column's pieces — the character, its chair, the desk, the monitor
  * and the props. The rest of its desk is open to it, so it walks the aisle in front of a row of couches and reaches its
  * seat by the router's step from its front cell (`route.js`'s `route()`).
@@ -935,10 +911,10 @@ export const DRAWN_MEMBERS = Object.freeze({
     side_table: ['side-table', 'stool', 'stool-more'],
     bubble: ['bubble'],
     held: ['character'],
-    // card#12443: the delivered body the character is drawn in. An intern's body is its stool's own `species`, a member of
-    // `side_table.stools[]` (card#13258), which `side_table` covers.
+    // The delivered body the character is drawn in. An intern's body is its stool's own `species`, a member of
+    // `side_table.stools[]`, which `side_table` covers.
     species: ['character'],
-    // § 6.2 A23 (card#12448): the interns' held render, drawn as each intern's laptop still or typing loop.
+    // § 6.2 A23: the interns' held render, drawn as each intern's laptop still or typing loop.
     interns_held: ['stool'],
     // Drawn on the chip's hollow dashed form; the desk's dimming is the group's lighting class (FLOOR.md decision 63).
     unconfirmed: ['chip'],
@@ -953,10 +929,9 @@ export const DRAWN_MEMBERS = Object.freeze({
 });
 
 /**
- * The members the desk model returns that no element draws, each with the reason. Every one the
- * ruling of 2026-10-02 moved off the desk is printed by the drill-down AND the desk list — which
- * `TheNewDeskKeepsEveryLeafTest` checks of every leaf the desk drew before, rather than taking the
- * reason's word for it.
+ * The members the desk model returns that no element draws, each with the reason. `TheNewDeskKeepsEveryLeafTest` checks
+ * that the drill-down AND the desk list print the facts the desk leaves out, rather than taking the reason's word for
+ * it.
  */
 export const NOT_DRAWN_MEMBERS = Object.freeze({
     install_id: "the desk's key with `seat_id` (§ 3.1) — it positions the desk; the room is the floor's to name",
@@ -976,13 +951,13 @@ export const NOT_DRAWN_MEMBERS = Object.freeze({
     last_event_time: 'the drill-down\'s and the desk list\'s (Q1 B)',
     model_label: 'the drill-down\'s and the desk list\'s (Q1 B)',
     oldest_badge_since: 'the drill-down\'s and the desk list\'s (Q1 B); the desk draws the badge row and the flag',
-    // § 6.2 A25 (card#12749): the snack trip is drawn on the FLOOR, as a walker, never on the desk.
+    // § 6.2 A25: the snack trip is drawn on the FLOOR, as a walker, never on the desk.
     snack_held: "the seat's snack trip (§ 6.2 A25) — drawn by the scene as the trip's walker on the floor (`floor/trips.js`'s "
         + "`snackCorner()`'s `plan()`), never as a desk element; the desk it leaves draws its empty chair and no task bubble, "
         + "every other fact kept (`in-flight.js`'s `awayDesk()`)",
     snack_interns_held: "the interns' snack trips (§ 6.2 A25) — drawn by the scene as each intern's walker on the floor, never "
         + 'as a desk element; the stool it leaves draws empty',
-    // § 6.2 A26 (card#12786): the restroom break is drawn on the FLOOR, as a walker and the door, never on the desk.
+    // § 6.2 A26: the restroom break is drawn on the FLOOR, as a walker and the door, never on the desk.
     restroom_held: "the seat's restroom break (§ 6.2 A26) — drawn by the scene as the break's walker on the floor and the "
         + "restroom door's leaf and sign (`floor/trips.js`'s `restroomDoor()`), never as a desk element; the desk it leaves draws "
         + "its empty chair and no task bubble, every other fact kept (`in-flight.js`'s `awayDesk()`)",
@@ -1009,9 +984,9 @@ export function deskLayout(desk, ctx) {
     const slots = stoolSlots(ctx.box, ctx.character);
     const elements = [];
 
-    // card#11468: the facts column STACKED — the rows this desk carries, in `FACT_ROWS`' order, bottom-up from
-    // just above the interns' back row (ruling D, card#12444), with no empty row for one it does not carry. Same facts, same widths; only
-    // their y is the stack's. A row is carried exactly when its element is emitted below.
+    // The facts column STACKED — the rows this desk carries, in `FACT_ROWS`' order, bottom-up from
+    // just above the interns' back row, with no empty row for one it does not carry. Same facts, same widths;
+    // only their y is the stack's. A row is carried exactly when its element is emitted below.
     const badgeRow = clusterOrder(desk).slice(0, BADGES_SHOWN);
     const carried = {
         label: present(desk.desk_label),
@@ -1043,7 +1018,7 @@ export function deskLayout(desk, ctx) {
             return null;
         }
 
-        // A rect taller than one line of its role holds as many lines as fit in it (the screen's, card#12446),
+        // A rect taller than one line of its role holds as many lines as fit in it (the screen's),
         // wrapped; every other text is one line, cut.
         const role = extra.role ?? 'fact';
         const rows = Math.floor(r.h / TYPE_ROLES[role].line);
@@ -1059,7 +1034,7 @@ export function deskLayout(desk, ctx) {
         return e;
     };
 
-    // § 8 / Q1 (B): the interns drawn, up to the cap and none hidden; a skewed wire past the cap is
+    // § 8: the interns drawn, up to the cap and none hidden; a skewed wire past the cap is
     // counted into the tag, never dropped.
     const stools = desk.side_table.stools;
     const shown = stools.slice(0, STOOL_CAP);
@@ -1073,19 +1048,19 @@ export function deskLayout(desk, ctx) {
         if (desk.character) {
             rect('character', 'character', R.character, {
                 asset: characterAsset(desk),
-                // card#12443: the delivered body (`character.species`), which the painter hands the tree.
+                // The delivered body (`character.species`), which the painter hands the tree.
                 species: desk.species,
                 pose: desk.pose,
-                // § 7.1's glyph reaches the tree with the pose (card#12444): `present` with `question` draws the question's
+                // § 7.1's glyph reaches the tree with the pose: `present` with `question` draws the question's
                 // face and its `?` marker, which one pose cannot say alone.
                 glyph: desk.glyph,
                 // § 6.9: what it is seen doing — the 3-D floor moves its body by it
                 act: desk.act,
                 animation: desk.held,
                 desk_top: deskTopShare(ctx.box, ctx.character),
-                // § 10.4's frame contract (card#12187, card#12259): every character image is drawn in its overdraw,
-                // past the element's rect — a sleeper's z's and a standing or walking body's tilted parts both
-                // reach past it — and a sleeper's z's keep out of the clear rects the tree is handed.
+                // § 10.4's frame contract: every character image is drawn in its overdraw, past the element's rect — a
+                // sleeper's z's and a standing or walking body's tilted parts both reach past it — and a sleeper's z's
+                // keep out of the clear rects the tree is handed.
                 ...characterOverdraw(ctx.box, ctx.character),
             });
         }
@@ -1118,8 +1093,8 @@ export function deskLayout(desk, ctx) {
         // more per intern drawn past them, so its width says nothing the row of interns does not. The theme
         // is handed the seat count and nothing else about the seat; it lays each seat under an intern's
         // place, which `seat_at` states as offsets inside the table (the interns stand at `stoolSlots()`).
-        // card#12450: the highest HELD slot plus one (`desk/desk-render.js`'s `seats`), so a hole a departure left is an
-        // empty seat between interns rather than a row that closes up under the seated.
+        // The seat count is the highest HELD slot plus one (`desk/desk-render.js`'s `seats`), so a hole a departure left
+        // is an empty seat between interns rather than a row that closes up under the seated.
         const seats = Math.max(SIDE_TABLE_SEATS, desk.side_table.seats);
 
         rect('side-table', 'side_table', R['side-table'], {
@@ -1164,12 +1139,12 @@ export function deskLayout(desk, ctx) {
         rect('prop', 'in_tray', R['in-tray'], { prop, asset: propAsset(prop), animation: null });
     }
 
-    // card#11468: the facts plate goes HERE — after every art element (§ 10.6's rule 2: it is a fact element, the
+    // The facts plate goes HERE — after every art element (§ 10.6's rule 2: it is a fact element, the
     // facts' backdrop) and before every fact it is drawn behind. It is as wide as the widest fact it holds, which is
     // known once the facts are cut, so it is spliced in at this index after them.
     const plateAt = elements.length;
 
-    // § 7.4's fade (card#12346): on a `fold_lag` desk every element of the art pass above — and only those — is drawn
+    // § 7.4's fade: on a `fold_lag` desk every element of the art pass above — and only those — is drawn
     // at `FOLD_LAG_OPACITY`; the facts below, the lag line and the nameplate among them, keep full opacity.
     if (desk.lag !== null) {
         for (const e of elements) {
@@ -1177,7 +1152,7 @@ export function deskLayout(desk, ctx) {
         }
     }
 
-    // The monitor is a fact (its light, Q1 B's task text), drawn on the placeholder too.
+    // The monitor is a fact (its light, its task text), drawn on the placeholder too.
     rect('monitor', 'monitor', R.monitor, { lit: desk.monitor.lit });
 
     if (desk.monitor.lit !== 'off') {
@@ -1218,7 +1193,7 @@ export function deskLayout(desk, ctx) {
         text('gauge-pct', 'gauge', gauge.pct, R['gauge-pct']);
     }
 
-    // Q1 (B), row 75: the badge row — the treatment badges, the pinned ones, then the wire's order.
+    // § 13 row 75: the badge row — the treatment badges, the pinned ones, then the wire's order.
     const row = badgeRow;
 
     row.forEach((badge, i) => {
@@ -1240,7 +1215,7 @@ export function deskLayout(desk, ctx) {
         });
     });
 
-    // Q0: ONE flag for every unusual item whose raw form is not drawn.
+    // ONE flag for every unusual item whose raw form is not drawn.
     const n = flagCount(desk, row);
 
     if (n > 0) {
@@ -1264,12 +1239,12 @@ export function deskLayout(desk, ctx) {
 
     // § 8: one sprite per intern, in front of the side table (emitted in the art pass above), in PAINT ORDER — the back row
     // before the front, each row left to right — so where two interns' frames overlap each is drawn whole (`STOOL_PITCH`).
-    // card#12450: each at its intern's KEPT slot (`stool.slot`, § 6.2's *Interns ride the elevator too* item 13), never its
+    // Each stands at its intern's KEPT slot (`stool.slot`, § 6.2's *Interns ride the elevator too* item 13), never its
     // index in the newest-first array, so a gain or a loss moves no seated intern.
     shown.map((stool) => [stool, stool.slot]).sort(([, a], [, b]) => slots[b].row - slots[a].row || a - b).forEach(([stool, i]) => {
         const asset = internAsset(desk, stool.call_id);
 
-        // Q3: the sprite is keyed by the intern's call, never by its place in the row; § 9 F14: an
+        // The sprite is keyed by the intern's call, never by its place in the row; § 9 F14: an
         // intern whose art failed falls back to the glyph, that stool alone.
         const { x, y, w, h } = slots[i];
         const at = { x, y, w, h };
@@ -1278,22 +1253,22 @@ export function deskLayout(desk, ctx) {
             call_id: stool.call_id,
             untitled: stool.untitled,
             index: i,
-            // § 10.4's frame contract item 3 (card#12259): the sprite is drawn in the stool's overdraw, the rect widened
+            // § 10.4's frame contract item 3: the sprite is drawn in the stool's overdraw, the rect widened
             // to the row's pitch, so a chibi frame's widest head is not clipped at the rect's side.
             overdraw: slots[i].overdraw,
             // What the character tree is handed — the install and the intern key in the seat's place —
             // from the same model the asset id is, so the two can never name different interns.
             install_id: desk.install_id,
             key: internKey(desk.seat_id, stool.call_id),
-            // card#13258: the intern's own body — its DELIVERED `subagents[].species`, never its key's draw or its seat's.
+            // The intern's own body — its DELIVERED `subagents[].species`, never its key's draw or its seat's.
             species: stool.species,
             asset,
             art: !ctx.failed.has(asset),
-            // § 6.2 A23 (card#12448): the interns' held rendering, which the desk model derives — whether the
-            // interns type, § 6.4's form, and the interval their sway steps at. It is held once for the side table, while
+            // § 6.2 A23: the interns' held rendering, which the desk model derives — whether the interns type, § 6.4's
+            // form, and the interval their sway steps at. It is held once for the side table, while
             // any intern at it works, so an idle intern's stool carries none: it sits still (FLOOR.md § 8).
             animation: stool.activity === 'idle' ? null : desk.interns_held,
-            // card#12451: the intern's own state — `working` draws its laptop, `idle` none (FLOOR.md § 8).
+            // The intern's own state — `working` draws its laptop, `idle` none (FLOOR.md § 8).
             activity: stool.activity,
         });
     });
@@ -1302,7 +1277,7 @@ export function deskLayout(desk, ctx) {
         text('stool-more', 'side_table', MORE(more), R['stool-more']);
     }
 
-    // Q5 (b): *last activity N ago* stays on the desk.
+    // *last activity N ago* stays on the desk.
     text('quiet-age', 'quiet_age', desk.quiet_age, R['quiet-age']);
 
     // The plate: behind every row the stack holds, padded `FACTS_PLATE_PAD` across and `FACTS_PLATE_PAD_Y` down,
@@ -1327,7 +1302,7 @@ export function deskLayout(desk, ctx) {
     // ── Layer 5: the plate and the nameplate ────────────────────────────────────────────────────
     rect('plate', 'nameplate', R.plate);
 
-    // Q2: the nameplate is the one string in the name role — measured, cut and centred in it.
+    // The nameplate is the one string in the name role — measured, cut and centred in it.
     const name = fit(desk.nameplate, PLATE_TEXT_W, measure, 'name');
 
     elements.push({
@@ -1346,10 +1321,9 @@ export function deskLayout(desk, ctx) {
 }
 
 /**
- * The badge row's order (§ 10.3's cut order, amended by the ruling of 2026-10-02 and by § 13 row 75):
- * the badges a § 7 treatment reads first, then `PINNED_BADGES`, then the other RECOGNISED badges in the
- * wire's own order. An unrecognised badge is
- * never in it — its raw id is not drawn on the desk (Q0); it is counted into the flag through its
+ * The badge row's order (§ 10.3's cut order, with § 13 row 75's pinned badges): the badges a § 7 treatment reads first,
+ * then `PINNED_BADGES`, then the other RECOGNISED badges in the wire's own order. An unrecognised badge is
+ * never in it — its raw id is not drawn on the desk; it is counted into the flag through its
  * `badges: <id>` line.
  *
  * @returns {list<string>} badge ids
@@ -1391,11 +1365,10 @@ export function characterAsset(desk) {
 }
 
 /**
- * THE INTERN KEY — `seat~<call_id>` (§ 10.4; the operator's ruling of 2026-10-02 on card#11058 Q3: "intern
- * sprites keyed by call_id"). The character tree is handed it in the seat's place beside the intern's delivered
- * species, so an intern's look is a pure function of `(seat_id, call_id)` and that body: it keeps its sprite when
- * `subagents[]` reorders or a sibling leaves, and two siblings never share one. `~` is outside the `seat_id` alphabet
- * (`App\Support\Slug::SEAT_ID`), so no intern key is ever a seat's.
+ * THE INTERN KEY — `seat~<call_id>` (§ 10.4). The character tree is handed it in the seat's place beside the intern's
+ * delivered species, so an intern's look is a pure function of `(seat_id, call_id)` and that body: it keeps its sprite
+ * when `subagents[]` reorders or a sibling leaves, and two siblings never share one. `~` is outside the `seat_id`
+ * alphabet (`App\Support\Slug::SEAT_ID`), so no intern key is ever a seat's.
  */
 export function internKey(seatId, callId) {
     return `${seatId}~${callId}`;
@@ -1404,8 +1377,8 @@ export function internKey(seatId, callId) {
 /**
  * WHO A WALKER IS — what the character tree is handed for the body a walk effect draws, which the 2-D painter and the
  * 3-D world both read, so a walker is one character in both views: an intern's (A10, and an intern's A25 or A26) is its
- * intern key, a seat's its `seat_id`, each beside its own delivered species (`fx.species` — card#12443's
- * `character.species`, card#13258's `subagents[].species`). `asset` is the id § 9 F14 reports it under.
+ * intern key, a seat's its `seat_id`, each beside its own delivered species (`fx.species` — `character.species` or
+ * `subagents[].species`). `asset` is the id § 9 F14 reports it under.
  *
  * @returns {{key: string, species: string|null, intern: boolean, asset: string}}
  */

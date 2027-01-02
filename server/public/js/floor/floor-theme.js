@@ -2,11 +2,11 @@
  * WHICH THEME A FLOOR IS DRAWN IN — FLOOR.md § 10.6 item 5, and § 9 F23's notice when the layout names a theme the
  * build does not ship. Pure, DOM-free and importing nothing, so a page that loads none of the floor's scene machinery
  * (the lobby's) can resolve a floor's theme by the one rule the floor page draws by. `floor/scene.js` re-exports both
- * names, so a reader of the scene finds them where they were.
+ * names, so a reader of the scene finds them there.
  */
 
 /**
- * § 9 F23's notice, in § 5.5's words (card#11046, FLOOR.md § 10.6 item 5): the theme as the layout names
+ * § 9 F23's notice, in § 5.5's words (FLOOR.md § 10.6 item 5): the theme as the layout names
  * it, and the floor by its name — the `name` § 4.6's layout entry carries.
  */
 export function unshippedThemeNotice(name, floorName) {

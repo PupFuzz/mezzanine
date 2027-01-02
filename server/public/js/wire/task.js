@@ -3,11 +3,10 @@
  * into a render decision, shared by every surface that draws it.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⚠ HOISTED AT ITS SECOND CALLER (card#7897), not at its Nth — the same move `wire/clock.js`
- * records for itself. `drilldown/drilldown-model.js` wrote this for card#7342's panel; the
- * DESK's thought bubble (`desk/task-bubble.js`, `docs/design/FLOOR.md § 5.1`) renders the same
- * members, and D3 is explicit that the two surfaces are ONE fact at two fidelities rather than
- * two facts: "The drill-down still carries `task` and that is not a second form: it is the same
+ * ⚠ ONE COPY FOR TWO SURFACES. The panel (`drilldown/drilldown-model.js`) and the DESK's thought
+ * bubble (`desk/task-bubble.js`, `docs/design/FLOOR.md § 5.1`) render the same members, and D3 is
+ * explicit that the two surfaces are ONE fact at two fidelities rather than two facts: "The
+ * drill-down still carries `task` and that is not a second form: it is the same
  * fact at full fidelity on a surface the viewer opened." A second implementation of the merge's
  * null case, its reference rule or its degraded wording would be free to disagree with the
  * first, and the desk is exactly where a disagreement would be least visible.
@@ -17,11 +16,9 @@
  * facts a given element renders, and in what form, is that surface's section of D3 and stays in
  * that surface's module — § 5.2's row for the panel, § 5.1's bubble rules for the desk.
  *
- * ⛔ THE REFERENCE IS PLAIN TEXT AND NEVER A LINK (§ 5.2; operator ruling 2026-09-13, § 14 item 3):
- * "no link base URL is configured, because the board is private. A guessed URL is a link that goes
- * somewhere wrong, which is worse than no link." This module resolved a `card#N` or `<repo>#N` into
- * a URL under a configured base until card#7342 step 10 removed it — nothing configured one, the
- * ruling means nothing will, and `<repo>#N` was tier 2's shape, retired with it on card#9234.
+ * ⛔ THE REFERENCE IS PLAIN TEXT AND NEVER A LINK (§ 5.2, § 14 item 3): "no link base URL is
+ * configured, because the board is private. A guessed URL is a link that goes somewhere wrong,
+ * which is worse than no link."
  */
 
 import { clockTime } from './clock.js';
@@ -46,10 +43,10 @@ export const STALE_TITLE_DROPPED = 'stale title dropped';
  *
  * ⚠ `task.ref` IS NULL ON EVERY SEAT A TIER-3 ANSWER SERVES: D2 § 4.9's tier 3 (telemetry) carries
  * `ref = null`, and the one tier that mints a non-null `ref` is tier 1 — the board-poll producer
- * `docs/design/BOARD-TASK.md` designs (card#7582); tier 2 was retired outright (card#9234). That is
- * why `task.source` is carried beside the title: the desk picks its headline by it and the panel
- * renders it — "a floor showing tier 3 everywhere is visibly a floor whose board integration is
- * dark" (D2 § 4.9, D3 § 14 item 4).
+ * `docs/design/BOARD-TASK.md` designs; no tier 2 exists. That is why `task.source` is
+ * carried beside the title: the desk picks its headline by it and the panel renders it — "a floor
+ * showing tier 3 everywhere is visibly a floor whose board integration is dark" (D2 § 4.9, D3 § 14
+ * item 4).
  */
 export function taskFacts(task) {
     if ((task ?? null) === null) {

@@ -1,5 +1,5 @@
 /**
- * THE PATH PRIMITIVE — `docs/design/FLOOR.md § 6.2`'s walk note items 3 and 9 (card#12194): where a walking
+ * THE PATH PRIMITIVE — `docs/design/FLOOR.md § 6.2`'s walk note items 3 and 9: where a walking
  * character may put its FEET, the route it takes between two points, where it is at any instant of its walk, and
  * the order the floor stacks walkers among the desks.
  *
@@ -14,13 +14,13 @@
  * resolves no kind, so its cells are open until it arrives — and the lattice key (`walks.js`'s `latticeKey()`)
  * cancels every walk routed without it then. Other walkers are never obstacles.
  *
- * ⛔ A DESK's SEAT LEAVES ITS CHAIR SIDEWAYS ON ITS ANCHOR's ROW OR FROM BEHIND IT (walk note item 3, card#12513). A
+ * ⛔ A DESK's SEAT LEAVES ITS CHAIR SIDEWAYS ON ITS ANCHOR's ROW OR FROM BEHIND IT (walk note item 3). A
  * desk declares its seat — the chair, its anchor — and the furniture the seat keeps off, the side table and the interns'
  * rows (`desk-layout.js`'s `seatSolid()`). The seat's walk may take the chair's column behind the anchor, where the desk
  * lays out nothing but that chair, and keeps its feet off that furniture; it is routed across it only where no tier
  * connects without (`route()`'s `furniture`), a desk walled in on every side but its side table's.
  *
- * ⛔ AN INTERN GETS ON AND OFF ITS COUCH FROM THE FRONT, AND THE FRONT IS THE SEAT's (walk note item 3, card#13033). A
+ * ⛔ AN INTERN GETS ON AND OFF ITS COUCH FROM THE FRONT, AND THE FRONT IS THE SEAT's (walk note item 3). A
  * desk declares its interns' seats — each stool's foot, its anchor, with the footprint of its row's couch and the way the
  * seat faces (`facing`, the unit step from the seat to the floor in front of it, one of the lattice's four straight
  * steps: `desk-layout.js`'s `SEAT_FACING`) — and
@@ -31,24 +31,24 @@
  * cell, along the facing) runs to or from the front cell, and its `points` step straight between the seat and the front
  * cell (`route()`). No intern's route crosses another seat, a couch's arm or its own couch anywhere but that step.
  *
- * ⛔ A WALKER KEEPS CLEAR LIKE A PERSON IN A BUILDING (walk note item 3, card#12442). The feet rule alone lets a path
- * hug an obstacle one cell away while the body — the character's drawn rect, centred on the feet — is painted over
- * it. So every obstacle and every OTHER desk is inflated by the body round the feet: a cell is blocked when its
- * centre lies within half the drawn body's width plus `CLEARANCE.margin` of the rect sideways AND within
- * `CLEARANCE.depth` of its depth span. Another desk keeps the bare body without the margins: it is drawn in the
- * floor's depth order with the walker (walk note item 9), where a wall tile and a standing tile are not. A rect wholly above the feet on screen — behind the walker in the
- * three-quarter view — is drawn behind it and does not count; one beside the feet or in front of them does. The
- * width is the scene's drawn character rect (`body.w`), never a constant here, so a taller or wider character moves
- * the inflation with it. Paths prefer the middle of a walkway: a cell near a blocked one costs extra (`CENTRING`).
+ * ⛔ A WALKER KEEPS CLEAR LIKE A PERSON IN A BUILDING (walk note item 3). The feet rule alone lets a path hug an obstacle
+ * one cell away while the body — the character's drawn rect, centred on the feet — is painted over it. So every obstacle
+ * and every OTHER desk is inflated by the body round the feet: a cell is blocked when its centre lies within half the
+ * drawn body's width plus `CLEARANCE.margin` of the rect sideways AND within `CLEARANCE.depth` of its depth span.
+ * Another desk keeps the bare body without the margins: it is drawn in the floor's depth order with the walker (walk
+ * note item 9), where a wall tile and a standing tile are not. A rect wholly above the feet on screen — behind the
+ * walker in the three-quarter view — is drawn behind it and does not count; one beside the feet or in front of them
+ * does. The width is the scene's drawn character rect (`body.w`), never a constant here, so a taller or wider character
+ * moves the inflation with it. Paths prefer the middle of a walkway: a cell near a blocked one costs extra (`CENTRING`).
  *
  * ⛔ THREE TIERS, TRIED IN ORDER, PER WALK (`CLEARANCE_TIERS`): `clear` (the body plus both margins), `snug` (the
- * bare body, no margin), `feet` (the feet rule alone — the lattice before card#12442). Each tier's blocked set holds
- * the next one's, so a route found at one tier is legal at every tier after it. `route()` answers the first tier
- * that connects the two points and names it, so a map too tight for a body still walks, on the best route that fits.
+ * bare body, no margin), `feet` (the feet rule alone). Each tier's blocked set holds the next one's, so a route found at
+ * one tier is legal at every tier after it. `route()` answers the first tier that connects the two points and names it,
+ * so a map too tight for a body still walks, on the best route that fits.
  *
  * ⛔ NOTHING HERE KNOWS ABOUT ELEVATORS. A1 and A2 hand `route()` a desk's anchor and the elevator's threshold; a
  * later destination hands it another point. `spotsNear()` answers where several walkers can stand apart near one point —
- * the scene asks it about the threshold, for the queue there (walk note item 9, card#12705) — over the same step rule
+ * the scene asks it about the threshold, for the queue there (walk note item 9) — over the same step rule
  * and the same blocked sets `route()` searches.
  */
 
@@ -56,14 +56,14 @@
 export const STEP_COST = Object.freeze({ straight: 10, diagonal: 14 });
 
 /**
- * § 12's *Walker clearance* row (card#12442): the px a walker's drawn body keeps from an obstacle beside it
+ * § 12's *Walker clearance* row: the px a walker's drawn body keeps from an obstacle beside it
  * (`margin`, past half the body's width), and the px its feet keep from an obstacle's depth span (`depth`) — the
  * `clear` tier's; `snug` keeps neither.
  */
 export const CLEARANCE = Object.freeze({ margin: 8, depth: 4 });
 
 /**
- * § 12's *Walkway centring* row (card#12442): a cell whose Chebyshev distance to the nearest blocked cell (or the
+ * § 12's *Walkway centring* row: a cell whose Chebyshev distance to the nearest blocked cell (or the
  * lattice's edge) is `d` cells costs `weight × max(0, ⌈reach ÷ cell⌉ − d)` on entry, on top of its step — so a path
  * keeps to the middle of a walkway up to `reach` px from its edges. Integers, as the step costs are.
  */
@@ -204,7 +204,7 @@ export function lattice({ extent, cell, obstacles, desks, body }) {
         cols,
         rows,
         // Each desk's own cells by the feet rule, what its OWN walkers may enter of them (`blockedFor()`): its SEAT's
-        // chair cell and the cells of the furniture the seat keeps its feet off (card#12513), and its INTERNS' seats —
+        // chair cell and the cells of the furniture the seat keeps its feet off, and its INTERNS' seats —
         // each stool's foot, the way it faces and its front cell — with the cells of the furniture an intern keeps off.
         desks: Object.freeze(desks.map((d) => Object.freeze({
             key: d.key,
@@ -271,7 +271,7 @@ export function cellCentre(grid, [x, y]) {
 const samePoint = (a, b) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;
 
 /**
- * The walker's desk when the walker is that desk's SEAT (card#12513) — its anchor's cell is the chair's the desk
+ * The walker's desk when the walker is that desk's SEAT — its anchor's cell is the chair's the desk
  * declares — or `null`: an intern's walk, a walker whose desk declares no seat, or a point nobody's desk holds.
  */
 function seatDesk(grid, walker) {
@@ -283,7 +283,7 @@ function seatDesk(grid, walker) {
 }
 
 /**
- * The walker's seat when the walker is one of its desk's INTERNS (card#13033) — its anchor is a stool's foot the desk
+ * The walker's seat when the walker is one of its desk's INTERNS — its anchor is a stool's foot the desk
  * declares — as `{anchor, facing, front}`, the foot, the way the seat faces and its front cell; or `null` for any other
  * walker.
  */
@@ -295,13 +295,13 @@ function internSeat(grid, walker) {
 
 /**
  * The cells blocked for ONE walker at one tier: the tier's obstacles, every other desk whole as the tier inflates it,
- * and its own desk (by the feet rule) where it is not open to that walker (walk note item 3). Its desk's SEAT
- * (card#12513) has its anchor's row — so it leaves and reaches its chair sideways, at its seated depth — and the
- * chair's column behind the anchor, where the desk lays out nothing but that chair, and with `furniture` `kept` never
- * sets foot on what its desk declares solid to it (the side table and the interns' rows) — so it walks round the back
- * of its desk rather than across its couch. Its desk's INTERN (card#13033) has the whole desk but the furniture its
- * desk declares solid to an intern — every couch's footprint, its own seat's included, and the art column's pieces — so
- * it walks the aisles in front of the couches, and its seat is reached only by `route()`'s step from the front cell.
+ * and its own desk (by the feet rule) where it is not open to that walker (walk note item 3). Its desk's SEAT has its
+ * anchor's row — so it leaves and reaches its chair sideways, at its seated depth — and the chair's column behind the
+ * anchor, where the desk lays out nothing but that chair, and with `furniture` `kept` never sets foot on what its desk
+ * declares solid to it (the side table and the interns' rows) — so it walks round the back of its desk rather than
+ * across its couch. Its desk's INTERN has the whole desk but the furniture its desk declares solid to an
+ * intern — every couch's footprint, its own seat's included, and the art column's pieces — so it walks the aisles in
+ * front of the couches, and its seat is reached only by `route()`'s step from the front cell.
  * Any other walker has none of its own desk.
  *
  * @param {object} grid `lattice()`'s
@@ -539,10 +539,10 @@ function search(grid, start, goal, blocked, extra) {
 
 /**
  * THE ROUTE between two points for one walker: the first of `CLEARANCE_TIERS` whose blocked set connects them, and
- * that tier's A* path. A desk's SEAT (card#12513) is routed with its desk's solid furniture kept off first, at every
+ * that tier's A* path. A desk's SEAT is routed with its desk's solid furniture kept off first, at every
  * tier, and across it only where no tier connects without — a desk walled in on every side but its side table's. An
  * INTERN's end on its seat's step — its stool's foot, or a point from it along the seat's facing no further than its front
- * cell's centre — is routed from or to the FRONT CELL (card#13033), and its `points` step straight between that end and
+ * cell's centre — is routed from or to the FRONT CELL, and its `points` step straight between that end and
  * the front cell's centre line across the facing, so it gets on and off its couch from the front; both ends on the step
  * are one straight step.
  *
@@ -603,19 +603,19 @@ export function route(grid, from, to, walker) {
 }
 
 /**
- * SPACED SPOTS NEAR A POINT (walk note item 9, card#12705): where several walkers can stand near one point and never on
+ * SPACED SPOTS NEAR A POINT (walk note item 9): where several walkers can stand near one point and never on
  * one another — spot 0 the point itself, each later spot the cheapest open cell, by the route cost FROM the point (`STEP_COST`
  * plus the tier's centring, no corner cut), whose centre is at least `spacing` px from every earlier spot and from every
- * point of `clear` (where something else stands — the scene's call-plate points, card#12747); ties by `(y, x)`. Open means
+ * point of `clear` (where something else stands — the scene's call-plate points); ties by `(y, x)`. Open means
  * open for NOBODY's walk: every desk blocked as another walker meets it, at the strictest tier the point's own cell is
  * open at. Each spot carries its path back to the point — the cell centres from the spot's down the cost tree to the
  * point's cell, then the point — so a walker standing there walks to the point over open floor.
  *
- * card#12793 — `avoid`, where a caller passes one (the elevator queue: § 12's *Elevator lane*; card#12841, the restroom
- * door: *Restroom lane*), is a predicate over a point that no spot may stand on: the search SKIPS every cell whose centre
- * it holds as it runs, the point itself included, so no spacing is spent on a cell nobody may stand on and spot 0 is the
- * first cell past it. A skipped cell is still walked through — a spot's path back may cross it. With none (the snack
- * corner), spot 0 is the point and the spots are what they were.
+ * `avoid`, where a caller passes one (the elevator queue: § 12's *Elevator lane*; the restroom door: *Restroom lane*), is
+ * a predicate over a point that no spot may stand on: the search SKIPS every cell whose centre it holds as it runs, the
+ * point itself included, so no spacing is spent on a cell nobody may stand on and spot 0 is the first cell past it. A
+ * skipped cell is still walked through — a spot's path back may cross it. With none (the snack corner), spot 0 is the
+ * point.
  *
  * @param {object} grid `lattice()`'s
  * @param {{x: number, y: number}} point
@@ -726,7 +726,7 @@ function along(points, s) {
 }
 
 /**
- * A `cab` leg's STEP INSIDE THE CAB (card#12744, walk note item 10): `{from, to, start, frames}` in the walk's frames —
+ * A `cab` leg's STEP INSIDE THE CAB (walk note item 10): `{from, to, start, frames}` in the walk's frames —
  * a boarder's step from the threshold to its rider spot over the leg's first frames (`enter`), or an arrival's from its
  * spot to the threshold over its last (`leave`) — or `null` for a rider that stands at its `at` the whole leg. The one
  * reading of the leg's step: `pointAt()` and the painter's cab glide both take it from here.
@@ -763,10 +763,9 @@ export function cabSpan(effect) {
  * WHERE A WALKER IS — a pure function of time (walk note item 5): the feet's point and where they are drawn
  * (`floor`, or `cab` inside the band's cab), `t_ms` after the walk's start. Inside a `walk` leg, the point at arc
  * length `length × (t − start) ÷ duration` along its polyline — uniform speed; inside a `stand` leg, its `at`; inside
- * a `cab` leg, its `at`, or along its step (`cabStep()`, card#12744) at uniform speed while it steps; inside an `inside`
- * leg (card#12786), its `at`, in the restroom door's recess; before the first
- * leg, the first leg's start; past the last leg, the last leg's end. The painter's glide and
- * its depth reconcile both read this one function from one time origin.
+ * a `cab` leg, its `at`, or along its step (`cabStep()`) at uniform speed while it steps; inside an `inside`
+ * leg, its `at`, in the restroom door's recess; before the first leg, the first leg's start; past the last leg, the last
+ * leg's end. The painter's glide and its depth reconcile both read this one function from one time origin.
  *
  * @param {object} effect an A1 or A2 effect with `legs` and `frame_interval_ms`
  * @param {number} tMs milliseconds since the walk's start
@@ -788,7 +787,7 @@ export function pointAt(effect, tMs) {
     }
 
     const leg = legs[k];
-    // card#12786: an `inside` leg stands in the restroom door's recess, under its leaf (§ 6.7 item 4).
+    // An `inside` leg stands in the restroom door's recess, under its leaf (§ 6.7 item 4).
     const where = leg.kind === 'cab' ? 'cab' : leg.kind === 'inside' ? 'inside' : 'floor';
 
     const step = leg.kind === 'cab' ? cabStep(leg) : null;
@@ -806,7 +805,7 @@ export function pointAt(effect, tMs) {
     const fraction = Math.min(1, Math.max(0, (tMs - leg.start * I) / (leg.frames * I)));
     // A finished leg is at its end exactly: `along()` re-sums the segments, and over a path with diagonals that sum can
     // come out a rounding error over `length`, so the last segment is interpolated just short of its end and the walker
-    // stands a hair off its anchor — a second viewer then derives a different trip from it (card#12513).
+    // stands a hair off its anchor — a second viewer then derives a different trip from it.
     const p = fraction === 1 ? leg.points[leg.points.length - 1] : along(leg.points, leg.length * fraction);
 
     return { x: p.x, y: p.y, where, leg: k };

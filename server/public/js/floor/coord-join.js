@@ -1,23 +1,21 @@
 /**
  * THE JOIN — D2 § 8.3.3 rule 1's two ARMS, built from the seat population this client already holds:
- * the INSTALL arm, one room's `protocol_agent_name` → `keyOf()` key map (`buildJoin()`), and since card#12239
- * the FLEET arm, every install's `roundtable_agent_name` → `keyOf()` key map (`buildFleetJoin()`),
- * selected by a coordination object's `scope`. Both are one primitive (`joinArm()`) with a different
- * declaration, resolving set and key. `docs/design/FLEET-STATE.md § 8.3.3` rules 1 and 2, and
- * `docs/design/FLOOR.md § 5.7` property 1's render. Appendix B row 7, card#7341 step 7.
+ * the INSTALL arm, one room's `protocol_agent_name` → `keyOf()` key map (`buildJoin()`), and the FLEET arm,
+ * every install's `roundtable_agent_name` → `keyOf()` key map (`buildFleetJoin()`), selected by a
+ * coordination object's `scope`. Both are one primitive (`joinArm()`) with a different declaration, resolving
+ * set and key. `docs/design/FLEET-STATE.md § 8.3.3` rules 1 and 2, and `docs/design/FLOOR.md § 5.7` property
+ * 1's render. Appendix B row 7.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THIS IS THE MAP `coord/coord-model.js` HAS TAKEN AS A PARAMETER SINCE card#8300 AND NOTHING
- * BUILT. That module's header names the builder's obligations and this file is the builder; the
- * resolution itself is still `resolve()`'s, which stays one name to one `seat_id` or to none. No
- * rule moved here — what moved is that somebody now hands it a map.
+ * ⛔ THIS BUILDS THE MAP `coord/coord-model.js` TAKES AS A PARAMETER. That module's header names the
+ * builder's obligations; the resolution itself is `resolve()`'s, one name to one `seat_id` or to none.
  *
- * ⛔ THE TWO ARMS ARE DECIDED IN D2's ORDER, AND THE ORDER IS THE WHOLE DEFECT. The duplicate arm
+ * ⛔ THE TWO ARMS ARE DECIDED IN D2's ORDER, AND THE ORDER MATTERS. The duplicate arm
  * runs FIRST, over every seat of the install that DECLARES the name — `checked`, `unchecked` and
  * `disagreed` alike, only `undeclared` left out — and rule 2's `checked`/`unchecked` filter is
  * applied ONLY to a name exactly one seat declares. A builder that filters first sees one resolving
  * seat beside a `disagreed` one and draws to it: "the pick arriving through the order of two
- * correct rules", which D2 § 8.3.3 rule 1 forbids by name and D2 § 13 row 50 is the ruling on.
+ * correct rules", which D2 § 8.3.3 rule 1 forbids by name.
  *
  * ⛔ AND IT IS NEVER AN ASSIGNMENT OVER THE POPULATION. `map[name] = seat_id` in a loop is
  * last-writer-wins over an unordered seat set — "a pick wearing a map's clothes, whose answer
@@ -41,7 +39,7 @@ import { keyOf } from '../wire/seat-key.js';
 const RESOLVING_CHECKS = Object.freeze(['checked', 'unchecked']);
 
 /**
- * The check state that resolves on the FLEET arm (D2 § 8.3.3 rule 1, card#12239 r4 MINOR-6): `checked`
+ * The check state that resolves on the FLEET arm (D2 § 8.3.3 rule 1): `checked`
  * alone. An `unchecked` roundtable name is a string any seat of any install could type with no roster
  * on its box to refuse it, so resolving it would let one install claim another's identity; it still
  * COUNTS for the duplicate arm.
@@ -144,7 +142,7 @@ export function buildJoin(seats) {
 }
 
 /**
- * Build the building's FLEET-arm join (D2 § 8.3.3 rule 1, `fleet`-scope objects, card#12239): every
+ * Build the building's FLEET-arm join (D2 § 8.3.3 rule 1, `fleet`-scope objects): every
  * seat of EVERY install the client holds, keyed by its declared `roundtable_agent_name`, resolving
  * `checked` alone, with duplicates counted across installs. A resolved name maps to the seat's
  * `keyOf()` key, as the install arm's does — the key names a seat in any room.

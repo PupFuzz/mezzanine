@@ -15,8 +15,8 @@
  * import-graph test follows. The floor's painter (`floor/painter.js`) draws the scene, the desks and the band, and loads the
  * floor's whole scene machinery to do it; the lobby page draws a room and a cab and no desk, so it loads this file and
  * not the painter — which is what keeps the lobby page's import graph on its one path to the animation set
- * (`Tests\Feature\Floor\TheBuildingCameraMovesTheViewerAndNeverTheFleetTest`). The painter imports this file and
- * re-exports what it always exported from here, so a floor reader finds each name where it was.
+ * (`Tests\Feature\Floor\TheBuildingCameraMovesTheViewerAndNeverTheFleetTest`). The painter imports this file and re-exports
+ * its names, so a floor reader finds each one there.
  *
  * ⛔ THIS FILE DECIDES NOTHING ABOUT THE RIDE. Which phase the leaves are in, how far into it and which view stands
  * behind the doors (`beyond`) are the ride frame's (`wire/ride.js`'s `sceneRide()`), and the floor behind them (`view`)
@@ -60,7 +60,7 @@ export async function loadCharacters() {
  * IMPORTS ON THE LOBBY PAGE: the asset route's registry, and the theme modules it names — the two the lobby's
  * import-graph bound follows into `resources/floor/themes/` by name, every `THEMES` entry
  * (`TheBuildingCameraMovesTheViewerAndNeverTheFleetTest`). The lobby loads the house theme's for its cab's palette
- * (`loadHousePalette()`) and every theme for the view behind the cab's doors (card#12987, `floor/door-view.js`).
+ * (`loadHousePalette()`) and every theme for the view behind the cab's doors (`floor/door-view.js`).
  *
  * @param {function(object): list<string>} [pick] which of the registry's themes to load — every one by default
  * @returns {Promise<{asset: string, registry: {names: list<string>, house: string, kinds: list<string>}, modules: Object<string, object|null>}|null>}
@@ -173,14 +173,14 @@ export function onPress(el, act) {
 }
 
 /**
- * EVERY RULE THAT MIXES ITS COLOUR (card#12051's cab, card#12113's lobby view, card#12987's floor view and its bare room), and the ONLY place `STYLE` may write
- * `color-mix()`. ⛔ A BROWSER WITHOUT `color-mix()` MUST NOT SEE THESE AS NOTHING: a declaration holding `var()` is
- * accepted when it is parsed and fails only when its value is computed, so a plain colour declared before it in the
- * same rule would be thrown away and the surface left unpainted (black). The fallback is therefore a RULE OF ITS OWN,
- * outside a `@supports` block that holds these: `unmixed()` derives it from this text — each mix replaced by its larger
- * share's token — so there is one copy to edit and the two cannot drift. `TheElevatorIsAControlOnTheDrawingTest` holds
- * every `color-mix()` in `STYLE` inside the block and every rule in it to a fallback before it that sets the same property
- * to one of the mix's own colours (`HoldsEveryColourMixToAFallback`, the check `mezzanine.css` is held to too: card#12070).
+ * EVERY RULE THAT MIXES ITS COLOUR (the cab, the lobby view, the floor view and its bare room), and the ONLY place `STYLE`
+ * may write `color-mix()`. ⛔ A BROWSER WITHOUT `color-mix()` MUST NOT SEE THESE AS NOTHING: a declaration holding `var()`
+ * is accepted when it is parsed and fails only when its value is computed, so a plain colour declared before it in the same
+ * rule would be thrown away and the surface left unpainted (black). The fallback is therefore a RULE OF ITS OWN, outside a
+ * `@supports` block that holds these: `unmixed()` derives it from this text — each mix replaced by its larger share's token
+ * — so there is one copy to edit and the two cannot drift. `TheElevatorIsAControlOnTheDrawingTest` holds every
+ * `color-mix()` in `STYLE` inside the block and every rule in it to a fallback before it that sets the same property to one
+ * of the mix's own colours (`HoldsEveryColourMixToAFallback`, the check `mezzanine.css` is held to too).
  */
 const MIXED = `.cab-back{fill:color-mix(in srgb,var(--cab-frame) 78%,var(--door))}.cab-side{fill:color-mix(in srgb,var(--cab-frame) 88%,var(--door))}.cab-ceiling{fill:color-mix(in srgb,var(--cab-frame) 50%,var(--door))}.cab-floor{fill:color-mix(in srgb,var(--cab-frame) 55%,var(--scene-ink))}
 .cab-tile{stroke:color-mix(in srgb,var(--cab-frame) 45%,var(--door-edge));stroke-width:.8;stroke-opacity:.45}.cab-seam{stroke:color-mix(in srgb,var(--cab-frame) 45%,var(--scene-ink));stroke-width:1;stroke-opacity:.6}
@@ -237,7 +237,7 @@ ${unmixed(MIXED)}@supports (fill:color-mix(in srgb,currentColor 50%,transparent)
 `;
 
 /**
- * ⛔ THE RIDE's DOORS MOVE CONTINUOUSLY — NEVER `steps()` (§ 12's *Ride door motion*, card#12038). The ride's leaf
+ * ⛔ THE RIDE's DOORS MOVE CONTINUOUSLY — NEVER `steps()` (§ 12's *Ride door motion*). The ride's leaf
  * motion is § 6.3's exception for the viewer's own ride, which is not claim-bearing, so no loop rate binds it; the
  * walks' leaves (`leafAnimation()`) are claim-bearing and stay quantised to the loop rate. How long each motion
  * takes is the phase's (`wire/ride.js`'s `RIDE_DOOR_MS`, through `ridePhase()`), never this file's.
@@ -376,19 +376,19 @@ export function cabLeaves(ride) {
 }
 
 /**
- * THE CAB's ROOM (§ 4.5's *cab's look*, card#12051; wider, and seen from closer, card#12071; § 12's *Cab interior*), in
- * centimetres: a real passenger cab's width, depth and height, the door on the wall the rider faces, and the RIDER's eye —
- * its height over the floor (`eye`), its distance from the doors' wall (`back`), and the distance from it at which the
- * drawing's frame cuts the room (`view`, the lens: the frame spans the room's whole width and height there, so the doors'
- * wall is drawn at `view / back` of the frame's size). The interior is a ONE-POINT PERSPECTIVE of that room — the side
- * walls, the ceiling and the floor receding from the frame to the doors' wall at the eye's point — so the room is a box
- * taller than it is wide, never the window's shape. The cab dialog's drawing is the frame, one unit a centimetre
- * (`paintCab()`'s viewBox). `back` is also the eye every view through the doors is seen from (`OFFICE.view`).
+ * THE CAB's ROOM (§ 4.5's *cab's look*; § 12's *Cab interior*), in centimetres: a real passenger cab's width, depth and
+ * height, the door on the wall the rider faces, and the RIDER's eye — its height over the floor (`eye`), its distance from
+ * the doors' wall (`back`), and the distance from it at which the drawing's frame cuts the room (`view`, the lens: the
+ * frame spans the room's whole width and height there, so the doors' wall is drawn at `view / back` of the frame's size).
+ * The interior is a ONE-POINT PERSPECTIVE of that room — the side walls, the ceiling and the floor receding from the frame
+ * to the doors' wall at the eye's point — so the room is a box taller than it is wide, never the window's shape. The cab
+ * dialog's drawing is the frame, one unit a centimetre (`paintCab()`'s viewBox). `back` is also the eye every view through
+ * the doors is seen from (`OFFICE.view`).
  */
 export const CAB = Object.freeze({ w: 200, d: 140, h: 230, eye: 155, back: 120, view: 94, door: Object.freeze({ w: 110, h: 200 }) });
 
 /**
- * THE CAB SEEN FROM THE LANDING (card#12052's band cab; § 12's *Cab interior*): the eye `view` cm in front of the cab's open
+ * THE CAB SEEN FROM THE LANDING (the band's cab; § 12's *Cab interior*): the eye `view` cm in front of the cab's open
  * front, at `CAB.eye`'s height, the frame that open front and the far wall the cab's rear one, `CAB.d` behind it — the lens
  * `drawCabInterior()` is handed for the room seen behind the floor's leaves. `rear` marks that far wall as the cab's rear
  * wall, which carries the back handrail; the rider's lens (`CAB`) faces the doors' wall, which carries none.
@@ -558,12 +558,12 @@ export function clippedTo(parent, defs, box, id) {
 }
 
 /**
- * THE CALL PLATE BESIDE THE CAB's DOORS (card#12071; § 4.5's *cab's look*): a DECORATIVE button plate on the doors' wall,
+ * THE CALL PLATE BESIDE THE CAB's DOORS (§ 4.5's *cab's look*): a DECORATIVE button plate on the doors' wall,
  * between the door's frame (whose right edge is `frameRight`, in the drawing's units) and the right side wall — a brushed
  * plate in the elevator palette, a small dark indicator window, round buttons and a keyhole — drawn into `parent` on `back`,
  * the doors' wall as `drawCabInterior()` answered it, at its own size in the room (centimetres, scaled as that wall is).
  *
- * ⛔ IT IS SCENERY, NOT THE CAB's BUTTON PANEL (§ 6.3, card#12071): the real panel is the popup (`floor/cab-panel.js`),
+ * ⛔ IT IS SCENERY, NOT THE CAB's BUTTON PANEL (§ 6.3): the real panel is the popup (`floor/cab-panel.js`),
  * the only place a stop is named, chosen or lit. This plate draws no word, number or floor, no lit button and no lit
  * window, carries no datum attribute, role, tab stop or handler, takes no pointer (`aria-hidden`, `.cab-plate`'s
  * `pointer-events:none`), reads nothing — its only inputs are the wall and the frame's edge — and never moves. It is
@@ -594,11 +594,11 @@ function drawCallPlate(parent, back, frameRight) {
 }
 
 /**
- * THE BARE ROOM BEHIND THE CAB's DOORS (§ 4.5's *cab's look*, card#12052; § 12's *Office view*), in centimetres: the room's
+ * THE BARE ROOM BEHIND THE CAB's DOORS (§ 4.5's *cab's look*; § 12's *Office view*), in centimetres: the room's
  * width, its depth beyond the doorway, its height, how far its left wall stands from the door's centre line, and the eye's
- * distance from the doorway — the rider's own eye in the cab (`CAB.back`, card#12071), so the room through the doors and
+ * distance from the doorway — the rider's own eye in the cab (`CAB.back`), so the room through the doors and
  * the cab around them are one view from one point. Its height is *Door-view scale*'s room height (the band's 160 px at
- * 200 / 144 cm per px), so a floor that arrives behind the doors replaces it under the same ceiling (card#12987).
+ * 200 / 144 cm per px), so a floor that arrives behind the doors replaces it under the same ceiling.
  */
 export const OFFICE = Object.freeze({ w: 520, d: 900, h: 222, left: 220, view: CAB.back });
 
@@ -701,7 +701,7 @@ export function drawOfficeView(parent, box, id = 'office') {
 }
 
 /**
- * The ceiling's lights in a view behind the cab's doors (card#12052's office's, kept by the floor view, plan-12987 § 3.3): a
+ * The ceiling's lights in a view behind the cab's doors (the bare room's and the floor view's, plan-12987 § 3.3): a
  * panel `w` × `d` cm on the door's centre line every `pitch` cm from `first`, each wholly short of the depth `D` (`at(D)`).
  */
 const VIEW_LIGHTS = Object.freeze({
@@ -722,9 +722,8 @@ const VIEW_LIGHTS = Object.freeze({
  * the model answers it. A body whose projection lies wholly outside the doorway is culled; of a body's faces only those that
  * face the eye are drawn — its near face, its top where it is lower than the eye, its underside where it stands clear of
  * the floor higher than the eye, its end where it lies wholly to one side of the door's centre line. A standing piece is
- * its theme's own document, an `<image>` on its foot line (§ 10.6 item 2's asset shape), facing the rider (§ 14 item
- * 48's ruling 1). A bare model — or none — is the bare room (`drawOfficeView()`), in the stop's palette where the model
- * names one.
+ * its theme's own document, an `<image>` on its foot line (§ 10.6 item 2's asset shape), facing the rider. A bare model —
+ * or none — is the bare room (`drawOfficeView()`), in the stop's palette where the model names one.
  *
  * ⛔ IT DECIDES NOTHING AND IS SCENERY (§ 6.3): no word, no seat, no character, no fact and no motion; no window and no
  * daylight (§ 10.6 item 3). ITS COLOURS ARE THE THEME's CARRIERS: the root group's `style` holds the model's palette as
@@ -848,7 +847,7 @@ function drawBody(room, at, pts, b) {
 }
 
 /**
- * THE LOBBY THE CAB's DOORS OPEN ONTO (§ 4.5's *Through the open doors at the LOBBY is the lobby*, card#12113; § 12's
+ * THE LOBBY THE CAB's DOORS OPEN ONTO (§ 4.5's *Through the open doors at the LOBBY is the lobby*; § 12's
  * *Lobby view*), in centimetres: the room's width, its depth beyond the doorway, its height; the building's front doors
  * on its far wall, centred on the cab's door line; the window either side of them; the eye's distance from the
  * doorway — the rider's own eye in the cab (`CAB.back`), so the lobby and the cab are one view from one point, as the
@@ -922,9 +921,9 @@ export function drawLobbyView(parent, box, id = 'lobby') {
     }
     face('lobby-view-skirting', pts(at(l, 10, D), at(r, 10, D), at(r, 0, D), at(l, 0, D)));
 
-    // The ceiling's recessed panels (the operator's request of 2026-10-20): an even grid, `panel.across` centres across
-    // the room's width and `panel.deep` centres in depth, each `panel.w` across and `panel.d` deep, drawn in the view's
-    // perspective — the doorway's clip leaves the rows above its head, and the columns past its jambs, out of view.
+    // The ceiling's recessed panels: an even grid, `panel.across` centres across the room's width and `panel.deep` centres
+    // in depth, each `panel.w` across and `panel.d` deep, drawn in the view's perspective — the doorway's clip leaves the
+    // rows above its head, and the columns past its jambs, out of view.
     const { w: pw, d: pd, across, deep } = V.panel;
     for (let X = l + across / 2; X < r; X += across) {
         for (let Z = deep / 2; Z < D; Z += deep) {
@@ -973,14 +972,14 @@ export function drawLobbyView(parent, box, id = 'lobby') {
 }
 
 /**
- * THE CAB's COLOURS (§ 4.5, card#12039) onto `el`, the cab dialog: the house theme's elevator palette — its
- * `PALETTE.elevator` frame and lamp, handed in as data (`{frame, lamp}`, or `null` when that theme did not load) — as
- * `--cab-frame` and `--cab-lamp`, which the cab's drawing (`paintCab()`) and its button popup (the sheet's `.floor-cab*`
+ * THE CAB's COLOURS (§ 4.5) onto `el`, the cab dialog: the house theme's elevator palette — its `PALETTE.elevator` frame
+ * and lamp, handed in as data (`{frame, lamp}`, or `null` when that theme did not load) — as `--cab-frame` and
+ * `--cab-lamp`, which the cab's drawing (`paintCab()`) and its button popup (the sheet's `.floor-cab*`
  * rules) both read. The palette's one home stays the theme module; these properties carry it, and are not a copy.
  * `data-themed` marks the dialog as carrying it, which is what makes the popup's body the frame and its words the room's
- * ink (card#12047). No palette removes all three, and the sheet's own defaults on `.floor-cab` answer instead: the door
+ * ink. No palette removes all three, and the sheet's own defaults on `.floor-cab` answer instead: the door
  * frame's and the lamp's tokens for the drawing, and the page's own panel and ink for the popup, so its words stay
- * legible. A module function (card#12113), so a page that constructs no painter — the lobby, which has no desk to
+ * legible. A module function, so a page that constructs no painter — the lobby, which has no desk to
  * paint — calls it with the palette it loaded; the painter's own `cabTheme(el)` hands it the palette it holds.
  *
  * @param {HTMLElement} el
@@ -1007,18 +1006,18 @@ export function cabTheme(el, palette) {
 const BEYOND = Object.freeze({ office: drawFloorView, lobby: drawLobbyView });
 
 /**
- * THE CAB's INTERIOR (§ 4.5, card#11795; in depth, card#12051) into `host`, the cab dialog's own drawing element:
- * the room `drawCabInterior()` draws from the rider's eye (card#12071) — one cab, the frame its lens cuts the drawing's
- * whole space — and on its back wall the door: its frame in the house theme's elevator palette (`--cab-frame`,
- * `cabTheme()`'s, set on the dialog), a plain dial and its lamp (`--cab-lamp`) — no numeral and no arrow — the dark
- * doorway, the layer behind the leaves (`.cab-beyond`: what the open doors look out on — the ride's `beyond`, read here
- * and never inferred from the page this runs on: `drawFloorView()`'s projection of the ride's `view` for a floor's stop,
- * card#12987, and `drawLobbyView()`'s lobby for the lobby's, card#12113), and the two leaves in the building's door colours, moving as
- * `cabLeaves()` says, the seam between them being their own edges; beside the door's frame, under the layer behind the
- * leaves, the decorative call plate (`drawCallPlate()`, card#12071). The cab's space is fitted WHOLE into `host`
- * (`meet`, card#12039) and nothing is drawn past it (`overflow: hidden`, card#12051): the room is a box taller than it
+ * THE CAB's INTERIOR (§ 4.5) into `host`, the cab dialog's own drawing element:
+ * the room `drawCabInterior()` draws from the rider's eye — one cab, the frame its lens cuts the drawing's whole space —
+ * and on its back wall the door: its frame in the house theme's elevator palette (`--cab-frame`, `cabTheme()`'s, set on the
+ * dialog), a plain dial and its lamp (`--cab-lamp`) — no numeral and no arrow — the dark doorway, the layer behind the
+ * leaves (`.cab-beyond`: what the open doors look out on — the ride's `beyond`, read here and never inferred from the page
+ * this runs on: `drawFloorView()`'s projection of the ride's `view` for a floor's stop, and `drawLobbyView()`'s
+ * lobby for the lobby's), and the two leaves in the building's door colours, moving as `cabLeaves()` says, the
+ * seam between them being their own edges; beside the door's frame, under the layer behind the leaves, the decorative call
+ * plate (`drawCallPlate()`). The cab's space is fitted WHOLE into `host`
+ * (`meet`) and nothing is drawn past it (`overflow: hidden`): the room is a box taller than it
  * is wide in the dialog's dark, its door's head and lamp in view at any window shape. No `<text>`: every word in the
- * cab is the panel's. Painted once per phase entry; `null` empties it. A module function (card#12113): both pages'
+ * cab is the panel's. Painted once per phase entry; `null` empties it. A module function: both pages'
  * cabs are this one, and the painter hands its own on.
  *
  * @param {Element} host
@@ -1058,8 +1057,7 @@ export function paintCab(host, ride) {
     node('rect', { x: L.x - 10 * f, y: foot - f, width: L.w + 20 * f, height: 2 * f, rx: f, class: 'cab-sill' }, cab);
     drawCallPlate(cab, back, L.x + L.w + 8 * f);
     // ⛔ THE LAYER BEHIND THE LEAVES: the doorway's own group, under the leaves and over the dark recess — what the
-    // open doors look out on, the stop the ride's `beyond` names (card#12052, card#12113), clipped to the doorway and
-    // still: the leaves reveal it.
+    // open doors look out on, the stop the ride's `beyond` names, clipped to the doorway and still: the leaves reveal it.
     BEYOND[ride.beyond](node('g', { class: 'cab-beyond' }, cab), L, `cab-${ride.beyond}`, ride.view);
 
     const style = cabLeaves(ride);

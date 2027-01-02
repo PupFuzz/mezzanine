@@ -1,5 +1,5 @@
 /**
- * The FLOOR LAYOUT — `docs/design/FLOOR.md` Appendix B row 7, card#7341 step 7: where every desk
+ * The FLOOR LAYOUT — `docs/design/FLOOR.md` Appendix B row 7: where every desk
  * stands, which seats have no slot, and how N rooms compose onto one floor. Pure geometry over
  * documents the client already holds; it reads no store, opens no request and touches no DOM.
  *
@@ -19,7 +19,7 @@
  * ⛔ A SEAT IS NEVER DROPPED (§ 3.2's overflow rule). Seats past `S` are the floor's overflow row,
  * with the same desk and the same drill-down, under § 5.5's *floor map is short N desks* — suffixed
  * with the room's `install_id` on a floor of several rooms, because *which map is short* is the
- * question the notice exists to answer (card#9292). A silent drop is a seat that exists and is
+ * question the notice exists to answer. A silent drop is a seat that exists and is
  * invisible.
  *
  * ⛔ EXTENT LIVES IN THE ROOM AND POSITION ON THE FLOOR (§ 4.6 rule 1). A room's footprint is its
@@ -43,7 +43,7 @@
  * runtimes are held to one checked-in case file
  * (`server/tests/fixtures/building/footprint-cases.json`).
  *
- * ⛔ THE WALL CLOCK AND THE WINDOWS ARE THE FLOOR'S, DRAWN ONCE (§ 4.2, card#9267), on a back-wall
+ * ⛔ THE WALL CLOCK AND THE WINDOWS ARE THE FLOOR'S, DRAWN ONCE (§ 4.2), on a back-wall
  * band spanning the floor's whole extent above the composed slab — inside no room's map and inside
  * no hallway's. A floor of five offices has one clock over all five. What they READ is the
  * viewer's own clock at minute resolution (§ 5.5's wall-clock row); WHEN they are re-evaluated is
@@ -97,14 +97,13 @@ export function hashSeat(seat) {
  * rather than probing an empty ring, which is the same answer as a map one desk short taken to its
  * limit.
  *
- * ⛔ THE RESERVED DESK IS A SLOT TAKEN BEFORE THE LOOP, HELD OR NOT (§ 3.2, card#11144). Its holder is
+ * ⛔ THE RESERVED DESK IS A SLOT TAKEN BEFORE THE LOOP, HELD OR NOT (§ 3.2). Its holder is
  * the room's ONE seat whose relayed `protocol_agent_role` equals the desk's `reserved_for`, compared
  * as strings and as nothing else: a `null`, or any value that is not a string, matches no desk. With
- * no such seat the desk stays empty (the operator's ruling Q3 A), and with two or more NONE of them
- * is seated there (Q4 A) — each hashes as an ordinary seat and the floor says so (§ 9 F22). Either
- * way the loop below never hands the desk out: a hash landing on it probes on, exactly as one
- * landing on a held desk does, so the ring stays `S` desks wide and every other seat's hash is
- * unchanged by the reservation.
+ * no such seat the desk stays empty, and with two or more NONE of them is seated there — each hashes
+ * as an ordinary seat and the floor says so (§ 9 F22). Either way the loop below never hands the desk
+ * out: a hash landing on it probes on, exactly as one landing on a held desk does, so the ring stays
+ * `S` desks wide and every other seat's hash is unchanged by the reservation.
  *
  * @param {Iterable<{seat_id: string, protocol_agent_role?: string|null}>} seats this room's rendered seat set
  * @param {number} slotCount the room's `S` — the count of its map's `desks` objects (§ 10.3)
@@ -238,8 +237,8 @@ export function mapGrid(map) {
  *
  * ⛔ THE ONE WALK OF A MAP'S LAYER TREE ON THIS CLIENT. The tiles (`floor/map-tiles.js`'s `mapTiles()`)
  * and the desk slots (`mapDesks()` below) both read it; a reader that looked at `map.layers` itself
- * would see the top level only, which is how a map the console accepted with its `desks` inside a
- * group was drawn with `S = 0` and every seat in the overflow row (card#11187).
+ * would see the top level only, and a map the console accepts with its `desks` inside a group would be
+ * drawn with `S = 0` and every seat in the overflow row.
  *
  * @returns {list<{layer: object, offset: {x: number, y: number}, visible: boolean}>}
  */
@@ -278,19 +277,19 @@ export function mapLayers(map) {
  * ⛔ THE LAYER IS FOUND AT ANY DEPTH, through `mapLayers()`: a `desks` layer inside a `group` is the
  * one the server counted `S` from when it accepted the map, so it is the one this client seats.
  *
- * ⛔ AND A SLOT SITS WHERE TILED SHOWS IT (card#11252, operator ruling 2026-10-04): the object's own
- * `x`/`y` plus the offset `mapLayers()` summed for the layer — its own `offsetx`/`offsety` and every
- * enclosing group's, the same sum the tiles are drawn at — so a group an author drags carries its
- * desks with its furniture. It is the position the server's `App\Floor\FloorMap` judged at the
- * write, *wholly inside the grid* included. A layer's or a group's `visible` still hides no desk,
- * because the server counts `S` from the layer whatever its visibility.
+ * ⛔ AND A SLOT SITS WHERE TILED SHOWS IT: the object's own `x`/`y` plus the offset `mapLayers()`
+ * summed for the layer — its own `offsetx`/`offsety` and every enclosing group's, the same sum the
+ * tiles are drawn at — so a group an author drags carries its desks with its furniture. It is the
+ * position the server's `App\Floor\FloorMap` judged at the write, *wholly inside the grid* included. A
+ * layer's or a group's `visible` still hides no desk, because the server counts `S` from the layer
+ * whatever its visibility.
  *
  * ⛔ THE LAYER NAME IS § 10.3's AND THE ORDER IS ITS `id` ORDER, not the document's array order:
  * Tiled writes objects in insertion order and an author who deletes and re-adds one can hand this
  * an array whose order is not the ids'. Sorting is what makes `S` and slot *i* properties of the
  * document rather than of the editing session that produced it.
  *
- * ⛔ EACH DESK CARRIES ITS RESERVATION (card#11144): `reserved_for`, the role the map reserves that
+ * ⛔ EACH DESK CARRIES ITS RESERVATION: `reserved_for`, the role the map reserves that
  * desk for, or `null`. § 10.3 names a reserved desk by its Tiled `id` and the console holds that id
  * unique, so the desk's INDEX here — its position after the `id` sort, the slot function's own
  * number — is resolved by this sort and by nothing else. It is read as the server's
@@ -466,9 +465,8 @@ export function backWallBand(extent) {
 
 /**
  * The back-wall band's height (§ 4.2) — "its height is a drawing layer's" (`backWallBand()` above): a wall
- * about 2.2 m tall at the floor's scale (card#11045, the operator's 2026-10-01 ruling: tall office
- * windows, not a jail's). FLOOR.md § 12's *Back-wall band height* row is its other home, and
- * `Tests\Feature\Floor\TheFloorDrawsItsFrameTest` holds the two equal.
+ * about 2.2 m tall at the floor's scale (tall office windows). FLOOR.md § 12's *Back-wall band height*
+ * row is its other home, and `Tests\Feature\Floor\TheFloorDrawsItsFrameTest` holds the two equal.
  */
 export const BAND_H = 160;
 
@@ -496,7 +494,7 @@ export function thresholdOf(extent) {
  * § 4.2 and § 5.5: what the wall clock's hands and the windows' sky READ — the **viewer's own**
  * clock, never the server's and never § 2.4's corrected one.
  *
- * ⛔ MINUTE RESOLUTION, AND NO SECOND HAND (card#7341's option-C ruling, § 12's heartbeat row).
+ * ⛔ MINUTE RESOLUTION, AND NO SECOND HAND (§ 12's heartbeat row).
  * A17 steps this on each `feed.heartbeat`, 15 s apart, so a second hand would advance in 15 s
  * jumps — which *looks broken*, and *looks broken* is what a later maintainer repairs with a
  * `setInterval`, reintroducing a second unconditional mover and costing AT-D3-6 its instrument.
@@ -534,8 +532,7 @@ export function roomTick(localMs, readLocal = civilTime) {
 /**
  * § 6.2 A17's DRIVER — the one place `roomTick()` is ever evaluated, held by every surface that draws
  * A17's value: the floor's room render (`floor/floor-screen.js`) and the lobby's sky behind the building
- * (`lobby/lobby-screen.js`, card#7343: *"On the lobby it is this row or nothing"*). Hoisted here at its
- * second caller so the two surfaces cannot disagree on WHEN the value is set.
+ * (`lobby/lobby-screen.js`). One class, so the two surfaces cannot disagree on WHEN the value is set.
  *
  * ⛔ § 6.5's PROPERTY, AND NOT A LIST OF RENDERS: the value is set by a render that establishes or
  * re-establishes a LIVE feed, and by nothing else. A `feed.heartbeat` is what A17 FIRES on (§ 6.2);
@@ -614,8 +611,8 @@ export function skyPhase(hours) {
 }
 
 /**
- * Each phase `skyPhase()` decides, as PAINT — the one phase→paint table every sky on either page reads
- * (card#7343 r1): the floor's windows (`floor/painter.js`), the lobby's plate windows and the lobby's dim
+ * Each phase `skyPhase()` decides, as PAINT — the one phase→paint table every sky on either page reads:
+ * the floor's windows (`floor/painter.js`), the lobby's plate windows and the lobby's dim
  * backdrop behind the building (`lobby/building-scene.js`). It is the reference's own phase record
  * (`docs/design/floor-preview/floor-preview.html`'s `SKY`), member for member: the window gradient's
  * `top` and `bot`, whether the phase shows `stars`, a `moon` or a `sun` (at `sun_y`, a fraction of the

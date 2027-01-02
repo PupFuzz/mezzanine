@@ -1,7 +1,7 @@
 /**
  * THE 3-D FLOOR's LABELS — every label the floor world carries (`floor/floor-world.js`'s `labels`: per desk its name,
  * status, chip, facts and bubble, and what stands on it), as an HTML element `CSS2DRenderer` positions over the canvas at its anchor.
- * `docs/design/plan-13033-stage2-3d-floor.md` § 3.9 (card#13033 stage 2 slice 4).
+ * `docs/design/plan-13033-stage2-3d-floor.md` § 3.9.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ DOCUMENT ORDER IS READING ORDER, ON EVERY RENDER: the desks in `readingOrder()` (`floor3d/label-cull.js`, the
@@ -12,10 +12,9 @@
  * camera shows; the floor page's list view below the stage carries every desk besides (plan § 10: a label behind the
  * eye is `display: none`).
  *
- * ⛔ EVERY STRING IS THE WORLD's, which are the scene's (the status the screen's strings, the operator's Q4 answer): this
- * file writes them and decides none. The name is a link to the desk's drill-down, and a plain click opens the panel in
- * place, as the 2-D floor's desks do; the keyboard's focus on it is handed to the renderer, which moves the camera's
- * target to it, and a press's is not.
+ * ⛔ EVERY STRING IS THE WORLD's, which are the scene's (the status the screen's strings): this file writes them and decides
+ * none. The name is a link to the desk's drill-down, and a plain click opens the panel in place, as the 2-D floor's desks
+ * do; the keyboard's focus on it is handed to the renderer, which moves the camera's target to it, and a press's is not.
  *
  * ⛔ THE STATUS AND THE BUBBLE STAND BESIDE THEIR SITTER, ON THE VIEWER's RIGHT: each anchor carries a reach
  * (`floor-world.js`'s `anchorPoint()`), its point is moved that far along the camera's right on every frame (`place()`),
@@ -28,7 +27,7 @@
  * pennant over its desk. A label is one size on the screen at every distance, so from in front and from behind it is the
  * points that part them, at any zoom; seen from the desk's side they meet, and the cull hides the facts.
  *
- * ⛔ LABELS THAT WOULD OVERLAP ARE CULLED, NEVER REMOVED (plan § 3.7: stage 1's `cullOverlaps()`, reused): after each
+ * ⛔ LABELS THAT WOULD OVERLAP ARE CULLED, NEVER REMOVED (plan § 3.7: `cullOverlaps()`): after each
  * render the drawn labels' boxes are read off the stage and the cull keeps every waiting desk's pennant, then, in
  * `PRIORITY`'s order and the desks' reading order within it, each label that overlaps none already kept; a culled label
  * is made transparent and lets the pointer through, but stays in its place in the document, so the accessibility tree is

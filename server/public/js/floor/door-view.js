@@ -1,6 +1,6 @@
 /**
  * THE FLOOR BEHIND THE CAB's OPEN DOORS, AS A MODEL — `docs/design/FLOOR.md` § 4.5's *Through the open doors at a FLOOR is
- * that floor* (card#12987; the derivation and the build plan are `docs/design/plan-12987-cab-door-view.md` §§ 3–5). One
+ * that floor* (the derivation and the build plan are `docs/design/plan-12987-cab-door-view.md` §§ 3–5). One
  * function, `doorView()`, projects a stop's own floor — its rooms composed as the floor page composes them, its maps'
  * `wall` and `accent` cells, its desks and its standing pieces, its theme — into the rider's frame in centimetres, and
  * answers every body the cab's painter draws in the one order it draws them. Pure and DOM-free, driven under `node`

@@ -1,8 +1,8 @@
 /**
  * THE FLOOR PAGE's WIRING, ITS RENDERER A PARAMETER — `docs/design/FLOOR.md` Appendix B row 8, § 4.4's `/floor/{floor}`;
- * hoisted out of `floor/main.js` (`docs/design/plan-13033-stage2-3d-floor.md` § 4, M6 and round 3's M2; card#13033 stage 2
- * slice 2) so the 2-D page and the 3-D floor (`/floor/{floor}/3d`, slice 4) are one page over two renderers, never two
- * copies of this wiring. `floor/main.js` calls it with `floor/painter-renderer.js` and `route: '2d'`.
+ * the 2-D page and the 3-D floor (`/floor/{floor}/3d`) are one page over two renderers, never two copies of this wiring
+ * (`docs/design/plan-13033-stage2-3d-floor.md` § 4). `floor/main.js` calls it with `floor/painter-renderer.js` and `route:
+ * '2d'`.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE RENDERER CONTRACT. `renderer` answers two things, and the page touches no camera module itself:
@@ -12,7 +12,7 @@
  *    the drawing leaves of it (`inset`, CSS px) and that card gone, what the drawing's `ResizeObserver` calls, the pointer's
  *    wiring on the stage, and the acts `wire/camera-keys.js` is handed with the shortcuts `offerKeys()` names (its own
  *    default where a renderer gives none). Bound before the art answers because the page wires its surface, gestures,
- *    keys and *Fit* at load, as it did inline: a resize before the art answers still reaches the screen. It calls
+ *    keys and *Fit* at load: a resize before the art answers still reaches the screen. It calls
  *    `moved(camera, led)` with every camera it shows itself, `null` where the view is no scene rect at a zoom; `led` is
  *    whether the view went to where the keyboard's focus did, and not where the viewer moved it.
  *  · `create(art, hooks)`, called once the art modules have answered (`loadArt()`) — the drawing, `{ paint(scene,
@@ -25,22 +25,22 @@
  * floor's, the seat's follows it; `floor/floor-screen.js`'s `floorRoute()` states it), and the kind of the routes the
  * cab's stops lead to — a ride arrives on the route kind it began on (§ 4.5).
  *
- * ⛔ THIS FILE DECIDES NO WORD AND NO ORDER. The floor, its desks, the room render, the coordination line and the failure
- * renders are `floor/floor-screen.js`'s frame; the health line is `floor/status-strip.js`'s, written by `floor/health-paint.js`; who needs a person — the
- * tab's title, the header's list, the roster's first rows — is `floor/attention.js`'s over the page's `FleetClient`; and
- * the roster's cards and its dock are `desk/roster.js`'s. Every one of those is exercised headlessly under `node`. What IS
- * checked of this file is that every element id it addresses exists on `resources/views/floor.blade.php` and the reverse
- * (`FloorPageWiringTest`). If a rule appears below that is not in one of those modules, it is in the wrong file.
+ * ⛔ THIS FILE DECIDES NO WORD AND NO ORDER. The floor, its desks, the room render, the coordination edges and the failure
+ * renders are `floor/floor-screen.js`'s frame; the health line is `floor/status-strip.js`'s, written by
+ * `floor/health-paint.js`; who needs a person — the tab's title, the header's list, the roster's first rows — is
+ * `floor/attention.js`'s over the page's `FleetClient`; and the roster's cards and its dock are `desk/roster.js`'s. Every
+ * one of those is exercised headlessly under `node`. What IS checked of this file is that every element id it addresses
+ * exists on `resources/views/floor.blade.php` and the reverse (`FloorPageWiringTest`). If a rule appears below that is not
+ * in one of those modules, it is in the wrong file.
  *
  * ⛔ THE CLIENT PROTOCOL IS CONSTRUCTED WITH ITS SCHEDULER, AND ONLY WITH IT (Appendix B row 8's ⛔) — by
- * `wire/live-page.js`, which the lobby shares since card#7341 step 9. A real `EventSource` held without the stream
- * recovery inherits the browser's own reconnect, which re-runs none of § 2.2's steps 1–5; the wiring test reds if this
- * page stops constructing it there.
+ * `wire/live-page.js`, which the lobby shares. A real `EventSource` held without the stream recovery inherits the browser's
+ * own reconnect, which re-runs none of § 2.2's steps 1–5; the wiring test reds if this page stops constructing it there.
  *
  * ⛔ THE BOUND A PAGE NEEDS AND THE HARNESS MUST NOT HAVE IS APPLIED FOR IT: the animation log is `wire/live-page.js`'s,
  * constructed with § 12's retention (`ANIMATION_LOG_RETENTION`, § 14 item 26). The floor screen's `post_ref` memory is
- * bounded by § 12's *Remembered coordination post identities* inside the screen itself (`coord/post-memory.js`,
- * card#12239), so a harness run carries it too.
+ * bounded by § 12's *Remembered coordination post identities* inside the screen itself (`coord/post-memory.js`), so a
+ * harness run carries it too.
  *
  * ⛔ A RENDER FOLLOWS EVERY THING THAT CAN CHANGE WHAT THE PROTOCOL HOLDS, coalesced into one `screen.render()` at a time
  * (`wire/live-page.js` says why). The 1 s age tick re-draws the desks' ages from the last frame and drains nothing (§ 2.5).
@@ -49,15 +49,15 @@
  * (`loadArt()`, the asset route's URLs), hands the screen the scene's inputs once they answer, and paints each frame's
  * scene; the renderer reports every asset it could not draw back to the screen, which is § 9 F14's placeholder and the
  * strip's `art` line on the next render. Below the drawing each desk is also its row of the LIST VIEW (Appendix B row
- * 15, slice A), the desks as text beside the drawing at every size: `desk/desk-list.js`'s `deskListRow()` decides every
+ * 15), the desks as text beside the drawing at every size: `desk/desk-list.js`'s `deskListRow()` decides every
  * line from the desk model and this file paints them.
  *
  * ⛔ THE CAMERA IS THE RENDERER's (Appendix B row 15, § 4.5); this file supplies the drawing surface's size — the drawing
  * element's own box, re-read whenever it changes — wires the keyboard and the zoom buttons (through
  * `wire/camera-keys.js`, which the lobby shares) to the renderer's acts and *Fit the floor* to its fit, and offers them
  * from each frame's camera. The drawing is shown at every window size — there is no minimum and no substitute view
- * (§ 4.5, the operator's ruling of 2026-10-01 on card#7341): a window smaller than the room is one the viewer pans and
- * zooms across, and the desk list — `paintDesks()`, over `deskListRow()` — is painted below it at every size too.
+ * (§ 4.5): a window smaller than the room is one the viewer pans and zooms across, and the desk list — `paintDesks()`, over
+ * `deskListRow()` — is painted below it at every size too.
  *
  * ⛔ THE DRILL-DOWN IS OPENED FROM A DESK AND CLOSED TO THE FLOOR WITHOUT LEAVING THE PAGE (§ 4, § 4.3; Appendix B row
  * 10). Selecting a desk pushes the seat's URL (§ 4.4) into the browser's history and asks the screen to open the panel;
@@ -67,13 +67,13 @@
  * The keyboard follows it: `drilldown/panel-focus.js` moves focus in and hands it back, and Escape closes the panel as
  * its button does — except in the cab, whose dialog has an Escape of its own.
  *
- * ⛔ THE ELEVATOR RIDES, AND THE PAGE PERFORMS THE RIDE THE SCREEN DECIDES (§ 4.5, card#11795). The drawn elevator is the
+ * ⛔ THE ELEVATOR RIDES, AND THE PAGE PERFORMS THE RIDE THE SCREEN DECIDES (§ 4.5). The drawn elevator is the
  * renderer's control, and its press is the screen's `ride()`; everything after it — each phase's entry, the ride's one
  * timer, the cab dialog (`#floor-cab`, `partials/ride-cab.blade.php` under the `floor` prefix), a stop's press, the
- * cab's Escape, and the departing page's one `pageswap` rule — is `wire/ride-page.js`'s, which the lobby wires with its
- * own dialog (card#12113: one ride, one cab). This file hands it the screen, its paint, the renderer's `paintCab()`, the
+ * cab's Escape, and the departing page's one `pageswap` rule — is `wire/ride-page.js`'s, which the lobby wires with its own
+ * dialog (one ride, one cab). This file hands it the screen, its paint, the renderer's `paintCab()`, the
  * drawn elevator and the last painted frame's ride, and calls its `perform()` last in every paint; a press's fetches for
- * the floor behind the cab's doors (card#12987) each ask for a render as they land, so the cab repaints on the floor's
+ * the floor behind the cab's doors each ask for a render as they land, so the cab repaints on the floor's
  * arrival. The arrival is the layout head script's (`wire/ride-arrival.js` says how the halves meet): the screen is told
  * before its first render, and the hold ends on the first frame that drew a scene — `revealed()` is called there and
  * nowhere else.
@@ -141,8 +141,7 @@ export function startFloorPage(document, window, { renderer, route }) {
 
     /**
      * The drawing's zoom buttons — handed to `wire/camera-keys.js` to wire — its framing control, *Fit the floor*, and
-     * the gesture hint under the drawing (card#11045): all four offered by `offerKeys()` on every render (card#7343
-     * comment 7692).
+     * the gesture hint under the drawing: all four offered by `offerKeys()` on every render.
      */
     const zoomButtons = { zoomIn: el('floor-zoom-in'), zoomOut: el('floor-zoom-out'), fit: el('floor-fit'), hint: el('floor-hint') };
 
@@ -169,7 +168,7 @@ export function startFloorPage(document, window, { renderer, route }) {
      * chrome sheet's (`public/css/mezzanine.css`: the room takes the viewport height the chrome above it leaves, which
      * changes whenever a banner, a statement or a notice is shown), so it is read off the element and never off the
      * window — a surface the drawing is not is one the camera fits wrongly, and the painter's `viewBox` then letterboxes
-     * the room off every pointer position (card#11045, design review r3 MAJOR-A).
+     * the room off every pointer position.
      */
     function surface() {
         const box = el('floor-drawing');
@@ -424,7 +423,7 @@ export function startFloorPage(document, window, { renderer, route }) {
     }
 
     /**
-     * BOARD-TASK § 15.10's compose block (card#9417) — present on an OPERATOR's page only (`@can('operate')`), so on an
+     * BOARD-TASK § 15.10's compose block — present on an OPERATOR's page only (`@can('operate')`), so on an
      * observer's this is `null` and nothing below touches it. The server's render-time refusal (§ 15.5) and the form's
      * CSRF token are read off the block, once.
      */
@@ -522,7 +521,7 @@ export function startFloorPage(document, window, { renderer, route }) {
         }
 
         // The seat segment follows the screen's: a panel a retirement closed takes it off the URL. The floor segment is
-        // the drawn floor's key (§ 4.4, card#13117), so `/floor/The-Nook` reads `/floor/the-nook` once it is drawn.
+        // the drawn floor's key (§ 4.4), so `/floor/The-Nook` reads `/floor/the-nook` once it is drawn.
         const route = routeOf(floorSegment(), frame.seat);
 
         if (window.location.pathname !== route) {
@@ -571,15 +570,15 @@ export function startFloorPage(document, window, { renderer, route }) {
         list('floor-notices', [...frame.notices]);
         list('floor-rooms', frame.composed ? [] : frame.rooms.map((r) => `${r.install_id} — no floor claimed`));
         list('floor-overflow', [...(frame.overflow ?? [])]);
-        // card#12239: no coordination list — nothing coordination-related is held on this page (FLOOR.md § 5.7); each
+        // No coordination list — nothing coordination-related is held on this page (FLOOR.md § 5.7); each
         // post is an edge drawn on arrival, and an end it could not draw is a line of the log.
 
         // § 9 F6/F7: the floor beneath the sign-in prompt is dimmed, never blanked — the drawing as the list.
         el('floor-drawing').dataset.dimmed = String(frame.failure.sign_in !== null);
         el('floor-camera').hidden = frame.scene === null;
-        // The camera is offered only while it frames the floor (card#7343 r4b, comment 7692): with nothing framed its
-        // controls do nothing, so the zoom buttons and *Fit the floor* are hidden and the drawing is no tab stop and
-        // names no keys. Whether a floor is framed is the screen's (`frame.camera`), whichever renderer draws it.
+        // The camera is offered only while it frames the floor: with nothing framed its controls do nothing, so the zoom
+        // buttons and *Fit the floor* are hidden and the drawing is no tab stop and names no keys. Whether a floor is
+        // framed is the screen's (`frame.camera`), whichever renderer draws it.
         offerKeys(el('floor-drawing'), zoomButtons, frame.camera, view.keys.shortcuts);
 
         placeRoster();
@@ -620,8 +619,8 @@ export function startFloorPage(document, window, { renderer, route }) {
     }
 
     /**
-     * THE ELEVATOR's CAB (§ 4.5, card#11795) — the page's `#floor-cab` dialog, wired to the screen's ride by the module
-     * both pages share (card#12113). The drawing is the renderer's `paintCab()`, from the frame's `scene.ride`, once the
+     * THE ELEVATOR's CAB (§ 4.5) — the page's `#floor-cab` dialog, wired to the screen's ride by the module
+     * both pages share. The drawing is the renderer's `paintCab()`, from the frame's `scene.ride`, once the
      * art has answered.
      */
     const cab = ridePage({
@@ -647,7 +646,7 @@ export function startFloorPage(document, window, { renderer, route }) {
         timers,
         // § 6.9: a work act's prop at the end of its dwell — into the drawing as it stands, and never a paint.
         swapProps: (changes) => drawing.swapProps(changes),
-        // card#12987: a ride's press-time fetch for the view behind the cab's doors asks for a render as it lands.
+        // A ride's press-time fetch for the view behind the cab's doors asks for a render as it lands.
         wake: requestRender,
     });
 
@@ -703,7 +702,7 @@ export function startFloorPage(document, window, { renderer, route }) {
             clock,
         });
         pictures = agentPictures({ characters, chair: themes[registry?.HOUSE_THEME]?.chair ?? null, box: furnitureBox });
-        // § 4.5 (card#12039): the cab's drawing and its button popup in the house theme's elevator palette.
+        // § 4.5: the cab's drawing and its button popup in the house theme's elevator palette.
         drawing.cabTheme(cab.dialog);
 
         screen.sceneInputs(artInputs({ box: furnitureBox, characters, registry, themes }, measurer()));
@@ -733,10 +732,9 @@ export function startFloorPage(document, window, { renderer, route }) {
         }
     });
 
-    // Appendix B row 15: the viewer's camera (§ 4.5, the operator's ruling of 2026-10-01 on card#11045). The pointer is
-    // the renderer's to wire (`gestures`); the keyboard and the zoom buttons are `wire/camera-keys.js`'s — the lobby's
-    // too — over the renderer's acts. None renders — each shows the camera an act hands back, and each leaves its event
-    // to the browser while the camera frames nothing (card#7343 r4b).
+    // Appendix B row 15: the viewer's camera (§ 4.5). The pointer is the renderer's to wire (`gestures`); the keyboard and
+    // the zoom buttons are `wire/camera-keys.js`'s — the lobby's too — over the renderer's acts. None renders — each shows
+    // the camera an act hands back, and each leaves its event to the browser while the camera frames nothing.
     view.gestures(stage);
     cameraKeys(stage, zoomButtons, view.keys.acts, view.show);
     el('floor-fit').addEventListener('click', () => {
@@ -744,7 +742,7 @@ export function startFloorPage(document, window, { renderer, route }) {
     });
     // A resize of the DRAWING reaches the renderer's camera at once, before the render it asks for. The drawing's box,
     // not the window's: the chrome above it grows and shrinks with what the page has to say (a banner, a statement, a
-    // notice), and each of those resizes the drawing with no window resize at all (card#11045, design review r3 MAJOR-A).
+    // notice), and each of those resizes the drawing with no window resize at all.
     new ResizeObserver(() => {
         view.resize(surface());
 
