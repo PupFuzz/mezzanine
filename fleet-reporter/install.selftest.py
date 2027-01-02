@@ -30,7 +30,7 @@ REDs plant their own defect in a copy and need no outside plant; those say so wh
             the target untouched; (Windows) a planted EBUSY is retried.
   R-all-17  a config the CHECKOUT's reporter refuses is never written.
   R-all-18  add-site, remove-site, statusline, set-descriptors: refusals and success; a restart that times out says the
-            new value is saved.
+            new value is saved, and what the user must still do once it succeeds (add-site, remove-site, R-all-9's rotation).
   R-all-21  (Linux) --render-shipping spawns nothing and writes nothing; another flag beside it refuses.
   R-all-22  issue-file: the stdin route, its refusals, and (Linux, macOS) --prompt at a pseudo-terminal.
   R-all-23  arrival judges only the refusals written during the run: a REJECTED file of older lines passes, a
@@ -1445,6 +1445,33 @@ console.log(JSON.stringify(out));
         check("R-all-18", "remove-site of a name the config does not carry: refused, naming the sites", r.returncode == 1 and "default, site-b" in r.stderr, tail(r))
         r = A.node("remove-site")
         check("R-all-18", "remove-site with no name: refused by name, no TypeError", r.returncode == 1 and "needs the site's name" in r.stderr and "TypeError" not in r.stderr, tail(r))
+        # A restart whose wait is over at once and never sees the new flusher: the timeout, on every OS.
+        late = planted_copy("restart-timeout",
+                            ("install/supervisor.js", "  const waitS = T.platform === 'linux' ? RESTART_WAIT_S : Math.ceil(reporter().K.LOCK_STALE_MS / 1000);\n", "  const waitS = 0;\n"),
+                            ("install/supervisor.js", "    if (h.live && l.pid !== old) {\n", "    if (false) {\n"))
+        # What the user must still do reaches them in that refusal, since the verb's closing line is never printed.
+        td = token()
+        INGEST3.accepted.add(td)
+        fd = write_token_file(A.root / "carry" / "late-add", td, INGEST3.url, "seat-a")
+        A.wait_flusher()
+        r = A.node("add-site", "--token-file", str(fd), "--ca-file", str(INGEST3.crt), "--site-name", "site-c", install=late / "install.js")
+        check("R-all-18", "add-site whose restart times out: exit 1, the site in the config, and the refusal ends with the check still to run",
+              r.returncode == 1 and [s["name"] for s in A.config()["sites"]] == ["default", "site-b", "site-c"]
+              and f"{SAVED}. Once the restart succeeds, run install.js to check that site site-c accepts a batch\n" in r.stderr, tail(r))
+        te = token()
+        INGEST3.accepted.add(te)
+        fe = write_token_file(A.root / "carry" / "late-rotate", te, INGEST3.url, "seat-a")
+        A.wait_flusher()
+        r = A.node("--token-file", str(fe), install=late / "install.js")
+        check("R-all-9", "a rotation whose restart times out: exit 1, the new token in the config, and the refusal ends with the revoke still to do",
+              r.returncode == 1 and A.config()["sites"][2]["token"] == te
+              and f"{SAVED}. Once the restart succeeds, revoke the old token's prefix on site site-c's Agent tokens page\n" in r.stderr, tail(r))
+        A.wait_flusher()
+        r = A.node("remove-site", "site-c", install=late / "install.js")
+        check("R-all-18", "remove-site whose restart times out: exit 1, the site out of the config, and the refusal ends with the revoke still to do",
+              r.returncode == 1 and [s["name"] for s in A.config()["sites"]] == ["default", "site-b"]
+              and f"{SAVED}. Once the restart succeeds, revoke the prefix of site site-c's token on that site's Agent tokens page\n" in r.stderr, tail(r))
+        A.wait_flusher()
         # set-descriptors
         before = Path(A.T["config"]).read_bytes()
         r = A.node("set-descriptors", "most")
@@ -1456,14 +1483,10 @@ console.log(JSON.stringify(out));
               r.returncode == 0 and A.config()["descriptors"] == "paths" and "PASS: the lock holder runs the artifact" in r.stdout
               and None not in (old, new) and new != old and not pid_alive(old)
               and (IS_WIN or oct(Path(A.T["config"]).stat().st_mode & 0o777) == "0o600"), tail(r))
-        # A restart whose wait is over at once and never sees the new flusher: the timeout, on every OS.
-        late = planted_copy("restart-timeout",
-                            ("install/supervisor.js", "  const waitS = T.platform === 'linux' ? RESTART_WAIT_S : Math.ceil(reporter().K.LOCK_STALE_MS / 1000);\n", "  const waitS = 0;\n"),
-                            ("install/supervisor.js", "    if (h.live && l.pid !== old) {\n", "    if (false) {\n"))
         r = A.node("set-descriptors", "none", install=late / "install.js")
         check("R-all-18", "set-descriptors whose restart times out: exit 1, the new value in the config, and the message says it is saved",
               r.returncode == 1 and A.config()["descriptors"] == "none" and "no flusher on the installed build holds the lock 0 s after the stop" in r.stderr
-              and SAVED in r.stderr and "the hooks and the flusher use it from now on" not in r.stdout, tail(r))
+              and SAVED + "\n" in r.stderr and "the hooks and the flusher use it from now on" not in r.stdout, tail(r))
         A.wait_flusher()
         A.node("set-descriptors", "full")
         # statusline

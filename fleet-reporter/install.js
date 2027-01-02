@@ -457,7 +457,7 @@ function rotate(ctx) {
   writeConfig({ mode: 'set-token', config: T.config, siteName: name, token: readTokenFile(T, named).token, platform: T.platform });
   configCheck(ctx);
   removeTokenFile(named);
-  restart(ctx);
+  restart(ctx, `revoke the old token's prefix on site ${name}'s Agent tokens page`);
   say(`install.js: the token of site ${name} is replaced. Revoke the old token's prefix on that site's Agent tokens page now.`);
   return 0;
 }
@@ -490,7 +490,7 @@ function addSite(ctx) {
   writeConfig({ mode: 'add-site', config: T.config, siteName: name, url, token: readTokenFile(T, named).token, caFile: ca, platform: T.platform });
   configCheck(ctx);
   removeTokenFile(named);
-  restart(ctx);
+  restart(ctx, `run install.js to check that site ${name} accepts a batch`);
   say(`install.js: site ${name} added; run install.js to check that it accepts a batch`);
   return 0;
 }
@@ -611,7 +611,7 @@ const STEPS = {
     if (!name) refuse('remove-site needs the site\'s name: NOTHING WRITTEN');
     step('remove-site');
     writeConfig({ mode: 'remove-site', config: c.T.config, siteName: name, platform: c.T.platform });
-    restart(c);
+    restart(c, `revoke the prefix of site ${name}'s token on that site's Agent tokens page`);
     say(`install.js: site ${name} removed. Revoke its token's prefix on that site's Agent tokens page.`);
     return 0;
   },
