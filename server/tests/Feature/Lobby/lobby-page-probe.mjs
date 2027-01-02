@@ -180,13 +180,31 @@ if (payload.wall === true) {
 
 /** The layout's first retry (§ 9 F17), a cadence after a read of it failed: held here, and run by hand below. */
 const retries = [];
+/** The page's renders asked for and not yet done (`wire/live-page.js` runs each on a timer of 0 ms), counted under `layout_fails_once`. */
+let renders = 0;
 let layoutFails = payload.layout_fails_once === true;
 let layoutHangs = payload.layout_hangs_once === true;
 
 if (layoutFails) {
     const arm = globalThis.setTimeout;
 
-    globalThis.setTimeout = (fire, ms, ...rest) => (ms === 10_000 ? retries.push(fire) : arm(fire, ms, ...rest));
+    const counted = (fire) => async () => {
+        try {
+            await fire();
+        } finally {
+            renders -= 1;
+        }
+    };
+
+    globalThis.setTimeout = (fire, ms, ...rest) => {
+        if (ms === 10_000) {
+            return retries.push(fire);
+        }
+
+        renders += ms === 0 ? 1 : 0;
+
+        return arm(ms === 0 ? counted(fire) : fire, ms, ...rest);
+    };
 }
 
 const listeners = {};
@@ -301,17 +319,32 @@ if ((payload.deltas ?? []).length > 0) {
     }
 }
 
-// The layout's retry is asked for inside a render, which a busy host may run late.
-for (let waited = 0; payload.layout_fails_once === true && retries.length === 0 && waited < 5000; waited += 50) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
+/** Waits until `done()`, for 5 s at most; each look lets the page's own timers and answers run first. */
+async function until(done) {
+    for (let waited = 0; waited < 5000; waited += 50) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        if (done()) {
+            return;
+        }
+    }
+}
+
+// A late snapshot is applied once the page has asked for the layout, which it does over an applied snapshot alone.
+if ((payload.late ?? []).includes('/api/fleet/snapshot')) {
+    await until(() => reads.includes('/api/building'));
+}
+
+// The retry is run with no render under way, however slow the host: one still running would be followed by a second, and the
+// page would not read what the retry's own render left.
+if (payload.layout_fails_once === true) {
+    await until(() => retries.length > 0 && renders === 0);
 }
 
 if (payload.refreshed === true) {
     byId.get('lobby-refresh').listeners.click.forEach((press) => press());
 
-    for (let waited = 0; reads.filter((path) => path === '/api/building').length < 2 && waited < 5000; waited += 50) {
-        await new Promise((resolve) => setTimeout(resolve, 50));
-    }
+    await until(() => reads.filter((path) => path === '/api/building').length > 1);
 
     // The answer's own turn.
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -321,7 +354,7 @@ const refusedLayout = read('lobby-layout-statement');
 
 for (const retry of retries.splice(0)) {
     retry();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await until(() => renders === 0);
 }
 
 for (const step of steps.splice(0)) {
