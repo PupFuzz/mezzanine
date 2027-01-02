@@ -33,7 +33,7 @@
         <p role="alert">Warning: {{ $warning }}</p>
     @endforeach
 
-    <div class="table-box">
+    <x-table-box label="Agents">
         <table>
             <thead>
                 <tr>
@@ -92,7 +92,7 @@
                 @endforelse
             </tbody>
         </table>
-    </div>
+    </x-table-box>
 
     <p>
         Retiring a seat is not a deletion. The floor is
@@ -109,7 +109,7 @@
     --}}
     <h2>Retired seats</h2>
 
-    <div class="table-box">
+    <x-table-box label="Retired seats">
         <table>
             <thead>
                 <tr>
@@ -131,7 +131,7 @@
                 @endforelse
             </tbody>
         </table>
-    </div>
+    </x-table-box>
 
     <p>
         The row, its author and its reason are kept for good, and the seat's events stay queryable

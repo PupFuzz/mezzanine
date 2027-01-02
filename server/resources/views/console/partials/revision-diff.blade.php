@@ -42,5 +42,7 @@
 @endif
 
 <h3>Line diff</h3>
+<x-table-box label="Line diff">
 <pre>@foreach ($diff['lines'] as $line){{ $line['op'] }} {{ $line['text'] }}
 @endforeach</pre>
+</x-table-box>

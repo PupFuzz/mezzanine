@@ -9,7 +9,7 @@ use Tests\TestCase;
  * takes no stage size while the context is lost, when the page has withdrawn the stage to a line
  * (`docs/design/plan-13033-stage2-3d-floor.md` § 7), and it takes its entry pose off a size the page reported, never off a
  * stage not yet measured (§ 3.6). A stage resized, or a floor that changes its own size, is fitted again while the viewer
- * has not moved the view, and leaves a view they have; *Fit the floor* ends a glide (`FLOOR.md` § 4.5).
+ * has not moved the view, and leaves a view they have; *Fit the floor* and a desk brought into view end a glide (`FLOOR.md` § 4.5).
  * `context-restore-probe.mjs` drives the renderer through each over the floor screen's scene and reads the camera each frame is drawn with; its header names what it does not see.
  */
 class TheThreeDFloorKeepsItsCameraAcrossAContextLossTest extends TestCase
@@ -41,7 +41,10 @@ class TheThreeDFloorKeepsItsCameraAcrossAContextLossTest extends TestCase
             'a slip taken for a move' => [$paint, $heard, '        fitted = fitted && !steering;', 'followed', ['after a click that slipped', 'after a tap that slipped and glided on']],
             'a glide taken for a move' => [$paint, $heard, '        fitted = fitted && steering && tapping();', 'followed', ['after a tap that slipped and glided on']],
             'Fit not putting the view back at the fit' => [$paint, "        acts.fit();\n        fitted = true;", '        acts.fit();', 'followed', ['after Fit']],
-            'a glide going on past Fit' => ['../floor3d/camera-acts.js', "            controls.enableDamping = false;\n", '', 'glided', ['Fit pressed while a turn glided', 'Fit pressed while a walk glided']],
+            'a glide going on past Fit' => ['../floor3d/camera-acts.js', "        controls.enableDamping = false;\n", '', 'glided', ['Fit pressed while a turn glided', 'Fit pressed while a walk glided']],
+            'a glide going on past a desk brought into view' => ['../floor3d/camera-acts.js', "            endGlide();\n            position.set(", '            position.set(', 'brought',
+                ['a card on the right, brought while a turn glided', 'no card, brought while a walk glided', "no card, brought while another desk's slide glided"]],
+            "a desk slid under its card along the glide's end" => ['../floor3d/camera-acts.js', "            controls.object.updateMatrix();\n", '', 'brought', ['a card on the right, brought while a turn glided', 'a card at the foot, brought while a turn glided']],
             "the pointer's moves not heard" => [$paint, $heard, '', 'moved', ['a drag', 'a right-drag', 'a wheel', 'a touch pinch']],
             'a second finger leaving the first a tap' => ['camera-gestures.js', 'from = event.isPrimary ? { x: event.clientX, y: event.clientY } : null;', 'from ??= { x: event.clientX, y: event.clientY };', 'moved', ['a touch pinch']],
             'a slip measured from the last step' => ['camera-gestures.js', "            end();\n        }\n", "            end();\n        } else if (from !== null) {\n            from = { x: event.clientX, y: event.clientY };\n        }\n", 'moved', ['a drag begun in steps of a slip']],

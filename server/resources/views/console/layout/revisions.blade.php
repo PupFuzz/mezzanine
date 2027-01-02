@@ -16,7 +16,7 @@
             <a href="{{ route('admin.layout.edit') }}">compose the first one</a>.
         </p>
     @else
-        <div class="table-box">
+        <x-table-box label="Revisions of the building layout">
             <table>
                 <thead>
                     <tr><th>Revision</th><th>What it records</th><th>Floors</th><th>Authored</th><th></th></tr>
@@ -61,7 +61,7 @@
                     @endforeach
                 </tbody>
             </table>
-        </div>
+        </x-table-box>
 
         @if (count($revisions) > 1)
             <h2>Compare two revisions</h2>

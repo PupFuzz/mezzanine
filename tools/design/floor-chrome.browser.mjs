@@ -7,7 +7,7 @@
 //   node tools/design/floor-chrome.browser.mjs              # judge the shipped view and stylesheet
 //   node tools/design/floor-chrome.browser.mjs --selftest   # …and see each check red on its own planted defect
 //   node tools/design/floor-chrome.browser.mjs --stats      # the Stats page's rows alone, with or without --selftest
-//   node tools/design/floor-chrome.browser.mjs --tables     # the console's tables alone, with or without --selftest
+//   node tools/design/floor-chrome.browser.mjs --tables     # the console's pages alone, with or without --selftest
 //   node tools/design/floor-chrome.browser.mjs --chrome <path>   # or $CHROME
 //
 // ⛔ THE PAGE IS THE SERVED MARKUP: `render-floor-view.php` renders `floor.blade.php` through the layout
@@ -69,9 +69,11 @@
 //   `TheCameraMovesTheViewerAndNeverTheFleetTest`'s `camera_page` run, so a chrome change that moves the drawing's
 //   height reds here until the row, the run and the fit are re-measured.
 //
-// ⛔ THE CONSOLE's TABLES — every page `console-table-pages.php` holds, over its invented record, at a phone's height and
-// every width of `MENU_WIDTHS`, 390 px among them:
-//   **tables** — the page gains no sideways scroll, and each of its tables has a row.
+// ⛔ THE CONSOLE's PAGES — every page `console-table-pages.php` holds and the page an issued token is shown on, each over an
+// invented record, at a phone's height and every width of `MENU_WIDTHS`, 390 px among them:
+//   **tables** — the page gains no sideways scroll, each of its tables has a row, and a page with no table has a form or a
+//   document.
+//   **keyboard** — every box of the page that scrolls sideways takes the keyboard (`tabindex="0"`) and has a role and a name.
 //
 // ⛔ THE STATS PAGE's ROWS (`docs/design/plan-16028-stats.md` § 10.5) are `stats-page.mjs`'s: `/stats` as it is served, with its
 // own scripts over an invented record, in both windows of `PHONES` and at every width of `MENU_WIDTHS`:
@@ -94,8 +96,8 @@
 //   the chart and the strip leave the browser the upright way alone (`touch-action: pan-y`), which a page with nothing to
 //   scroll sideways shows in no other way.
 //
-// SELFTEST: each check is planted in a copy of the stylesheet, or of a module of the Stats page (never in the shipped file),
-// and must red; the shipped files must be green under the same runs.
+// SELFTEST: each check is planted in a copy of the stylesheet, of a module of the Stats page, or of a console page's markup
+// (never in the shipped file), and must red; the shipped files must be green under the same runs.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -215,8 +217,13 @@ const PLANTS = {
   surface: ['.floor-hint-row {\n    flex: 0 0 24px;', '.floor-hint-row {\n    flex: 0 0 24px;\n    margin-bottom: 8px;'],
 };
 
-/** The console tables' plant. */
-const TABLES_PLANT = ['.table-box {\n    overflow-x: auto;', '.table-box {\n    overflow-x: visible;', [PHONES[0]]];
+/** The console pages' plants, as `PLANTS`; one of a page's markup names the page where the others name the sheet. */
+const TABLES_PLANTS = {
+  tables: ['css/mezzanine.css', '.table-box {\n    overflow-x: auto;', '.table-box {\n    overflow-x: visible;', [PHONES[0]]],
+  'tables controls': ['css/mezzanine.css', 'textarea {\n    max-width: 100%;', 'textarea {\n    max-width: none;', [PHONES[0]]],
+  'tables code': ['css/mezzanine.css', 'code {\n    overflow-wrap: break-word;', 'code {\n    overflow-wrap: normal;', [PHONES[0]]],
+  keyboard: ['users', ' tabindex="0"', '', [PHONES[0]]],
+};
 
 /** The windows a wall screen is measured in: two televisions, a monitor on its end, a tablet and a phone. */
 const WALL_WINDOWS = [[1920, 1080], [3840, 2160], [1080, 1920], [1024, 768], [390, 844]].map(([w, h]) => ({ w, h }));
@@ -440,7 +447,7 @@ async function problemDefects(chrome, url) {
   });
 }
 
-/** The console's pages that hold a table, at each width of the sweep. */
+/** The console's pages, at each width of the sweep. */
 async function tableDefects(chrome, url, paths) {
   const out = [];
 
@@ -452,13 +459,18 @@ async function tableDefects(chrome, url, paths) {
 
       for (const width of MENU_WIDTHS) {
         await b.page('Emulation.setDeviceMetricsOverride', { width, height: PHONES[0].h, deviceScaleFactor: 1, mobile: false });
-        const { needs, rows } = await b.evaluate(`({
+        const { needs, rows, holds, mute } = await b.evaluate(`({
           needs: document.documentElement.scrollWidth,
           rows: [...document.querySelectorAll('table')].map((table) => table.querySelectorAll('tbody > tr > td:not([colspan])').length),
+          holds: document.querySelectorAll('table, form label, pre').length,
+          mute: [...document.querySelectorAll('main *')]
+            .filter((box) => box.scrollWidth > box.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(box).overflowX) && !box.matches('input, select, textarea'))
+            .filter((box) => box.tabIndex !== 0 || !box.hasAttribute('role') || !box.getAttribute('aria-label')).length,
         })`);
 
         if (needs > width) out.push(['tables', `${width}x${PHONES[0].h} ${path}: the page is ${needs} px wide in a ${width} px window`]);
-        if (rows.length === 0 || rows.includes(0)) out.push(['tables', `${width}x${PHONES[0].h} ${path}: a table with no row, or no table, was measured`]);
+        if (holds === 0 || rows.includes(0)) out.push(['tables', `${width}x${PHONES[0].h} ${path}: a table with no row, or a page with no table, form or document, was measured`]);
+        if (mute > 0) out.push(['keyboard', `${width}x${PHONES[0].h} ${path}: ${mute} of its boxes scroll sideways and take no keyboard, or have no role or name`]);
       }
     } finally {
       b.close();
@@ -682,7 +694,7 @@ async function judgeStats(chrome, sheet, planted) {
   }
 }
 
-/** The console tables' defects, under `sheet`. */
+/** The console pages' defects, under `sheet`. */
 async function judgeTables(chrome, pages, sheet) {
   const server = await serve(pages, sheet);
 
@@ -720,13 +732,13 @@ let failed = shippedDefects.length > 0;
 /** Every check's plant: its file, its anchor there, what takes the anchor's place, the windows it must red at, and what judges it. */
 const plants = [
   ...judged('chrome') ? Object.entries(PLANTS).map(([check, plant]) => [check, ['css/mezzanine.css', ...plant], (sheet) => judge(chrome, pages, sheet)]) : [],
-  ...judged('tables') ? [['tables', ['css/mezzanine.css', ...TABLES_PLANT], (sheet) => judgeTables(chrome, tables, sheet)]] : [],
+  ...judged('tables') ? Object.entries(TABLES_PLANTS).map(([check, plant]) => [check, plant, (sheet, planted) => judgeTables(chrome, { ...tables, ...planted }, sheet)]) : [],
   ...judged('stats') ? Object.entries(statsPlants(PHONES)).map(([check, plant]) => [check, plant, (sheet, planted) => judgeStats(chrome, sheet, planted)]) : [],
 ];
 
 if (process.argv.includes('--selftest')) {
   for (const [check, [file, anchor, replacement, windows = []], judgeWith] of plants) {
-    const text = readFileSync(join(PUBLIC, file), 'utf8');
+    const text = tables[`/${file}`] ?? readFileSync(join(PUBLIC, file), 'utf8');
 
     if (text.split(anchor).length !== 2) {
       console.log(`SELFTEST ${check}: the plant's anchor is not in ${file} exactly once — it would plant nothing`);
@@ -745,7 +757,7 @@ if (process.argv.includes('--selftest')) {
 
 const passed = [
   ...judged('chrome') ? [`${RUNS.length} runs, the account menu for ${MENU_VIEWERS.length} viewers, the health line for ${HEALTH_VIEWERS.length} and the count of who needs a person, the bell and the nav for ${ATTENTION.viewers.length} at ${MENU_WIDTHS.length} widths, the wall screen in ${WALL_WINDOWS.length} windows`] : [],
-  ...judged('tables') ? [`${Object.keys(tables).length} console pages with a table at ${MENU_WIDTHS.length} widths`] : [],
+  ...judged('tables') ? [`${Object.keys(tables).length} console pages at ${MENU_WIDTHS.length} widths`] : [],
   ...judged('stats') ? [`the Stats page in ${PHONES.length} windows and at ${MENU_WIDTHS.length} widths`] : [],
   ...process.argv.includes('--selftest') ? [`${plants.length} plants caught`] : [],
 ];

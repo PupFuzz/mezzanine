@@ -88,7 +88,7 @@
     </form>
 
     <h2>Tokens</h2>
-    <div class="table-box">
+    <x-table-box label="Tokens">
         <table>
             <thead>
                 <tr>
@@ -137,7 +137,7 @@
                 <tbody><tr><td colspan="7">No token has been issued on this install yet.</td></tr></tbody>
             @endforelse
         </table>
-    </div>
+    </x-table-box>
 
     <p>
         Revoking is permanent and takes effect on the seat's next request: its reporter is refused
