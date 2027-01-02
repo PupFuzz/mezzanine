@@ -99,7 +99,7 @@ export const statsPlants = ([upright, side]) => {
     'stats-shut': ['js/stats/stats-sheet.js', "shut.addEventListener('click', close);", '', [upright]],
     'stats-finger': [css, '    touch-action: pan-y;\n    cursor: grab;', '    touch-action: none;\n    cursor: grab;', [upright, side]],
     'stats-finger auto': [css, '    touch-action: pan-y;\n    cursor: grab;', '    touch-action: auto;\n    cursor: grab;', [upright, side]],
-    'stats-finger shape': [css, '#stats-chart > * {\n    pointer-events: none;', '#stats-chart > * {\n    pointer-events: auto;', [upright, side]],
+    'stats-finger ring': [css, '#stats-chart > * {\n    pointer-events: none;', '#stats-chart > * {\n    pointer-events: auto;', [upright]],
     'stats-stands': [css, '        min-height: 2.9em;\n        margin-left: 0;', '        margin-left: 0;', [upright]],
     'stats-stands readout': [css, '        min-height: 4.35em;\n', '', [upright]],
     'stats-one': ['js/stats/stats-sheet.js', '            if (narrow.matches) {\n                filter.open = false;\n            }\n', '', [upright]],
@@ -286,7 +286,7 @@ async function fingerDefects(b) {
 
   await centre();
   const { y } = await read();
-  // The press lands on the ring that the one before has left there, as a finger's second on a chart does.
+  // On an upright phone the press lands on the ring the one before has left there, as a finger's second on a chart does.
   const from = `Date.parse(new URLSearchParams(location.search).get('from'))`;
   await b.evaluate(`window.address = location.search; window.from = ${from}`);
   // Lifted while it moves it would be a flick, and the browser makes no click of a tap that comes soon after one.

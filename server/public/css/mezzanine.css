@@ -3845,7 +3845,7 @@ html:has(> .page-wall) {
     cursor: grab;
 }
 
-/* A finger put down on a bar or the ring is the chart's own from the start: taken over from a shape of it, a drag would end after its first step. */
+/* A finger put down on the ring round a bar is the chart's own from the start: taken over from the ring, a drag would end after its first step. */
 #stats-chart > * {
     pointer-events: none;
 }

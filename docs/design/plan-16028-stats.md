@@ -1394,7 +1394,7 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   keep room for two lines and three, so that the page does not shift as their words change. A busy bar that was collected
   only in part can take a fourth.
 - **The chart is pressed, never a shape in it** (`pointer-events`): a browser gives a touch to the shape it lands on, and
-  the drag would end when the chart takes the pointer over from that shape.
+  a drag begun on the ring round a bar would end when the chart takes the pointer over from it.
 - **The tiles** are two across under 700 px and four from there on.
 - **A chart's own bars and squares are as wide as the chart leaves them**, under 44 px: a finger that
   misses one reads its neighbour in the readout and taps again.
