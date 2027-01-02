@@ -329,6 +329,16 @@ const STEPS = {
     'another desk is opened from the drawing': async () => { desk(other).focus(); desk(other).press(); await sleep(100); },
     'a message is being typed': () => { slot('[data-panel-compose-text]').focus(); slot('[data-panel-compose-text]').value = 'half a sen'; },
     'the reader goes to the message box': () => slot('[data-panel-compose-text]').focus(),
+    // The answer never comes: what the page shows is what stands while the post is out.
+    'Post is pressed and the answer is out': async () => {
+        const post = slot('[data-panel-compose-post]');
+        const answered = globalThis.fetch;
+
+        globalThis.fetch = (path, options) => (options?.method === 'POST' ? new Promise(() => {}) : answered(path, options));
+        post.focus();
+        click(post);
+        await until(() => post.disabled);
+    },
     "the desk's card ends": async () => {
         const held = heldSeat(seat);
 

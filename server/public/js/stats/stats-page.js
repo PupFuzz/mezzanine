@@ -171,7 +171,12 @@ function agentFilter(doc, el, go, box) {
 function controls(doc, window, el, go) {
     let view = null;
     const pressed = {
-        step: choices(doc, el('steps'), STEPS, (key) => go(stepView(view, key, window.Date.now()))),
+        step: choices(doc, el('steps'), STEPS, (key) => {
+            // The step in use asks for nothing: `stepView()` would stretch a range of fewer than `FEWEST` buckets.
+            if (key !== view.step) {
+                go(stepView(view, key, window.Date.now()));
+            }
+        }),
         range: choices(doc, el('ranges'), RANGES, (key) => go(rangeView(view, key, window.Date.now()))),
     };
 
@@ -185,7 +190,7 @@ function controls(doc, window, el, go) {
             view = next;
             pressed.step.use(view.step);
             pressed.range.use(rangeOf(view, now));
-            // The step in use, and not *earlier*: pressed again by a key that is held down, it leaves the page at the present.
+            // The step in use, and not *earlier*: pressed again by a key that is held down, it does nothing.
             keepKeyboard(doc, () => {
                 el('later').disabled = view.to >= presentEnd(view.step, now);
             }, () => pressed.step.button(view.step));
