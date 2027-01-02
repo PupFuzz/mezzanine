@@ -14,8 +14,16 @@ import { WAITING } from './stats-held.js';
 import { countWords, tableRows } from './stats-model.js';
 import { chartScale, timeTicks, valueTicks } from './stats-scale.js';
 
-/** The room round the plot, in CSS pixels: the value labels, the topmost one's half, the end labels', and the time labels. */
-const ROOM = { left: 34, top: 12, right: 14, bottom: 26 };
+/** The most room one character of a value label takes, in CSS pixels, a little over a digit's in DejaVu Sans, and the room from the label to the plot. */
+const FIGURE = 7.7;
+const FIGURE_GAP = 8;
+
+/**
+ * The room round the plot, in CSS pixels: the value labels, the topmost one's half, the end labels', and the time labels.
+ * The left is for the longest label there is, `countWords()` writing a round number in four characters at most (`1000`,
+ * `150k`), and not for a chart's own: the bands of charts one over another stand in line, and keep still while one is moved.
+ */
+const ROOM = { left: Math.ceil(FIGURE_GAP + 4 * FIGURE), top: 12, right: 14, bottom: 26 };
 
 /**
  * The least room from one time label to the next: a month's has a year in it. Each leaves the label beside the drawing's
@@ -179,7 +187,7 @@ export function axisShapes(chart, ticks, scale, area, words = countWords) {
     return [
         ...ticks.flatMap((value) => [
             { el: 'line', attrs: { class: 'stats-rule', x1: area.left, x2: area.left + area.width, y1: f(scale.y(value)), y2: f(scale.y(value)) } },
-            { el: 'text', attrs: { x: area.left - 8, y: f(scale.y(value) + 4), 'text-anchor': 'end' }, text: words(value) },
+            { el: 'text', attrs: { x: area.left - FIGURE_GAP, y: f(scale.y(value) + 4), 'text-anchor': 'end' }, text: words(value) },
         ]),
         ...timeShapes(chart, scale, area.top + area.height),
     ];

@@ -286,9 +286,10 @@ export function chartPanel(box, window, title, { draw, table, places, told: told
         /** What its answer makes of it. It stays dimmed where that is `gone`: the page has asked for another view since, which did not come. */
         paint(next, gone = false) {
             const on = doc.activeElement;
+            const held = [svg, said, retry].includes(on);
 
             chart = next;
-            pointed = on === svg || on === said || pointed === kept() ? pointed : null;
+            pointed = held || pointed === kept() ? pointed : null;
             lost = gone;
             canvas.forget();
             sayIn(said, next.none ?? next.said);
@@ -303,7 +304,8 @@ export function chartPanel(box, window, title, { draw, table, places, told: told
                 redraw();
             }
 
-            if (on === (next.none === null ? said : svg)) {
+            // What had the keyboard may be hidden now. Focus on what has it already changes nothing.
+            if (held) {
                 (next.none === null ? svg : said).focus({ preventScroll: true });
             }
         },
@@ -321,6 +323,11 @@ export function chartPanel(box, window, title, { draw, table, places, told: told
             retry.hidden = false;
 
             if (drawn.hidden) {
+                // The sentence gives way to the button: so does the keyboard on it.
+                if (doc.activeElement === said) {
+                    retry.focus({ preventScroll: true });
+                }
+
                 sayIn(said, null);
             }
         },

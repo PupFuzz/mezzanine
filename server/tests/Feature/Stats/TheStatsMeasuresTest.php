@@ -81,14 +81,14 @@ class TheStatsMeasuresTest extends TestCase
         $answer = $this->answer([
             ['2026-12-28T14:00:00.000Z', $h, $h, $h / 2, 0, 1, $h], ['2026-12-28T15:00:00.000Z', $h, 0, null, null, null, null], ['2026-12-28T16:00:00.000Z', $h, $h / 2, $h, 0, 2, $h],
         ]);
-        $shapes = $this->probe($this->calls($answer) + ['stack' => ['stackDrawing', ['$' => 'charts', 'at' => 'states'], 348]])['stack']['shapes'];
+        $shapes = $this->probe($this->calls($answer) + ['stack' => ['stackDrawing', ['$' => 'charts', 'at' => 'states'], 353]])['stack']['shapes'];
         $bars = array_values(array_filter($shapes, fn (array $s): bool => str_starts_with($s['attrs']['class'] ?? '', 'stats-stack')));
 
-        // Bands of 100 px from x = 34, and a value axis of 172 px from 0 to 2: half an agent working and half unsure; then two working.
+        // Bands of 100 px from x = 39, and a value axis of 172 px from 0 to 2: half an agent working and half unsure; then two working.
         $this->assertSame([
-            ['stats-stack', 37, 141, 43, 'url(#stats-state-working)'],
-            ['stats-stack', 37, 98, 43, 'url(#stats-state-unsure)'],
-            ['stats-stack partial', 237, 12, 172, 'url(#stats-state-working)'],
+            ['stats-stack', 42, 141, 43, 'url(#stats-state-working)'],
+            ['stats-stack', 42, 98, 43, 'url(#stats-state-unsure)'],
+            ['stats-stack partial', 242, 12, 172, 'url(#stats-state-working)'],
         ], array_map(fn (array $s): array => [$s['attrs']['class'], $s['attrs']['x'], $s['attrs']['y'], $s['attrs']['height'], $s['attrs']['fill']], $bars));
         $this->assertCount(1, array_filter($shapes, fn (array $s): bool => ($s['attrs']['class'] ?? '') === 'stats-sheet'));
     }
@@ -149,6 +149,25 @@ class TheStatsMeasuresTest extends TestCase
         $this->assertSame(['lanes: 24 Dec'], $cutOrMet($week, 342, $centred), 'CONTROL: a label cut at the left edge went unseen');
         $this->assertContains('main: Dec 2017', $cutOrMet($months(19), 342, $centred), 'CONTROL: a label cut at the right edge went unseen');
         $this->assertNotSame([], $cutOrMet($months(119), 342, $this->mutatedModules(['stats-view.js', 'MONTH_WIDTH = 80', 'MONTH_WIDTH = 64'])), 'CONTROL: two labels that meet went unseen');
+    }
+
+    public function test_a_value_figure_is_whole_in_its_drawing_and_every_charts_bands_begin_at_one_place(): void
+    {
+        $chart = fn (int $most): array => ['step' => '1d', 'number' => 0, 'most' => $most, 'unit' => 'agents', 'sheets' => [], 'name' => '', 'buckets' => [], 'lanes' => []];
+        $drawn = fn (?string $modules = null): array => $this->probe(array_merge(...array_map(fn (int $most): array => [
+            "main {$most}" => ['chartShapes', $chart($most), ['width' => 342, 'height' => 280]], "stack {$most}" => ['stackDrawing', $chart($most), 342],
+        ], [3, 1000, 8000, 120_000])), $modules);
+        $shapesOf = fn (array $drawing): array => $drawing['shapes'] ?? $drawing;
+        // 7.64 px is a digit at 12 px in DejaVu Sans, a wide face the browser may fall back to; its "k" is narrower.
+        $long = fn (string $text): float => strlen($text) * 7.64;
+        $cut = fn (array $drawings): array => array_values(array_unique(array_merge(...array_map(fn (array $d): array => array_column(array_filter($shapesOf($d),
+            fn (array $s): bool => ($s['attrs']['text-anchor'] ?? '') === 'end' && $s['attrs']['x'] < $long($s['text'])), 'text'), array_values($drawings)))));
+        $shipped = $drawn();
+
+        $this->assertContains('150k', array_column($shapesOf($shipped['main 120000']), 'text'));
+        $this->assertSame([], $cut($shipped));
+        $this->assertCount(1, array_unique(array_merge(...array_map(fn (array $d): array => array_column(array_column(array_filter($shapesOf($d), fn (array $s): bool => ($s['attrs']['class'] ?? '') === 'stats-rule'), 'attrs'), 'x1'), array_values($shipped)))));
+        $this->assertContains('1000', $cut($drawn($this->mutatedModules(['stats-view.js', 'left: Math.ceil(FIGURE_GAP + 4 * FIGURE)', 'left: 34']))), 'CONTROL: a figure cut at the edge went unseen');
     }
 
     public function test_a_dust_sheet_says_its_short_words_where_its_long_ones_would_run_over_its_neighbour(): void
