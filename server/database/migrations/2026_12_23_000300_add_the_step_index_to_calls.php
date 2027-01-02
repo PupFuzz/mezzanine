@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
  * (`docs/design/FLEET-STATE.md § 4.11`, § 6.4).
  *
  * That read runs on every fold of a seat and for every seat on every sweeper pass. The index bounds it
- * to the calls since the seat's newest prompt and hands them over newest first; no other index orders a
+ * to the calls since the seat's newest turn opened and hands them over newest first; no other index orders a
  * seat's calls by `opened_at`, so without it the read sorts the seat's whole history.
  *
  * `ALGORITHM=INPLACE, LOCK=NONE` is in the SQL (§ 6.9 rule 1: `INPLACE` for a secondary index): the
