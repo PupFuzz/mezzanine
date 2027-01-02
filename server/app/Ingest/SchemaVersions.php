@@ -94,7 +94,7 @@ final class SchemaVersions
 
     /**
      * Whether a seat's last reported build is at least `$floor` — the read-time gate of a feature only a
-     * build from `$floor` on can END (card#12447): D2 § 4.9 reads tier 4 only from `0.5.0`, because a
+     * build from `$floor` on can END: D2 § 4.9 reads tier 4 only from `0.5.0`, because a
      * build below it sends no boundary `null` and a slot such a seat last filled would stand for good, and
      * `BOARD-TASK.md § 4.4` step 2 clears a `declared` mapping on a heartbeat's `null` only from the build
      * that sends the members on every heartbeat.
@@ -114,7 +114,7 @@ final class SchemaVersions
     }
 
     /**
-     * The first build that sends `todo.progress` and the board-declaration heartbeat members (card#12447).
+     * The first build that sends `todo.progress` and the board-declaration heartbeat members.
      * One constant for both readers, because one build shipped both.
      */
     public const TODO_AND_BOARD_DECLARATION_FROM = '0.5.0';

@@ -1,5 +1,5 @@
 /**
- * A floor's web address — the slug of its name (`docs/design/FLOOR.md § 4.6`, card#13117): NFKD with every combining
+ * A floor's web address — the slug of its name (`docs/design/FLOOR.md § 4.6`): NFKD with every combining
  * mark dropped, A–Z lowered, every maximal run outside `[a-z0-9]` one `-`, a leading and a trailing `-` stripped.
  *
  * ⚠ SELF-CONTAINED COPY, KEPT IN LOCKSTEP BY A TEST. `App\Building\FloorSlug` is the server's copy and the one the

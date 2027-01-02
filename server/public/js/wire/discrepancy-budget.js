@@ -1,13 +1,11 @@
 /**
  * `docs/design/FLOOR.md § 4.1`'s one-fetch-per-distinct-`(N, M)` budget, and the predicate that
- * decides whether two counts disagree at all. card#7341 Appendix B step 3.
+ * decides whether two counts disagree at all.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ IT LIVES IN `wire/` BECAUSE THE CLIENT PROTOCOL IS WHAT SPENDS IT. The budget was
- * `lobby/lobby-model.js`'s while the lobby's own § 4.1 trigger was the only thing that spent it;
- * the client protocol (`wire/fleet-client.js`) took the same trigger at card#7341 step 3, and since
- * step 9 it is the ONLY spender — the lobby renders the protocol's pair and issues no fetch of its
- * own, so there is one memory of what has been spent, not two free to disagree.
+ * ⛔ IT LIVES IN `wire/` BECAUSE THE CLIENT PROTOCOL IS WHAT SPENDS IT. The client protocol
+ * (`wire/fleet-client.js`) is the ONLY spender — the lobby renders the protocol's pair and issues
+ * no fetch of its own, so there is one memory of what has been spent, not two free to disagree.
  *
  * ⛔ `disagrees` IS HERE, BESIDE THE BUDGET, AND NOT IN THE LOBBY. Whether two counts differ is the
  * protocol's question before it is a matter of wording. It is one predicate with two readers (this
@@ -15,10 +13,10 @@
  * once, here, and the notice asks it too.
  *
  * ⚠ `refund` EXISTS BECAUSE A FETCH CAN FAIL, AND A PAIR THE FAILED FETCH NEVER ANSWERED IS NOT
- * SPENT (§ 2.3 as card#7341 step 3 leaves it; the protocol's S11). The budget bounds a
- * disagreement to ONE ANSWER, not to one attempt: a discovery that returned `503` answered
- * nothing, so the next `fleet{}` carrying the same `(held, total)` must be able to try again.
- * Without it a single refusal costs that pair its only check for the life of the connection.
+ * SPENT (§ 2.3). The budget bounds a disagreement to ONE ANSWER, not to one attempt: a discovery
+ * that returned `503` answered nothing, so the next `fleet{}` carrying the same `(held, total)`
+ * must be able to try again. Without it a single refusal costs that pair its only check for the
+ * life of the connection.
  */
 
 /**
@@ -76,8 +74,8 @@ export class DiscrepancyBudget {
      *
      * ⛔ ASKING MUST NOT SPEND. The lobby's notice needs to tell "the one check this pair gets is
      * still to come" from "it has run and the disagreement survived it" in order to stop claiming
-     * a refresh that is not running (§ 4.1 as card#7341 step 3 leaves it). Answering that with
-     * `admits()` would consume the very check it is asking about.
+     * a refresh that is not running (§ 4.1). Answering that with `admits()` would consume the very
+     * check it is asking about.
      */
     hasSpent(held, total) {
         return this.#spent.has(`${held}/${total}`);

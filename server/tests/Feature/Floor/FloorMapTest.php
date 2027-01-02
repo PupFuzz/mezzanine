@@ -15,17 +15,16 @@ use Tests\TestCase;
 
 /**
  * `App\Floor\FloorMap` against `docs/design/FLOOR.md § 10.3`'s member table — the refusals the
- * console owes at the WRITE, and the two the table gained with card#9292 and card#9208's reversal:
- * a room's **grid** (its footprint on a planned floor), a desk object **wholly inside** it, a desk
- * object carrying **no property but `reserved_for`** (card#11144) on at most one desk, and a
- * `tilesets[]` entry naming a tileset **the repository ships**.
+ * console owes at the WRITE: among them a room's **grid** (its footprint on a planned floor), a
+ * desk object **wholly inside** it, a desk object carrying **no property but `reserved_for`** on at
+ * most one desk, and a `tilesets[]` entry naming a tileset **the repository ships**.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ EVERY ARM IS ONE MUTATION AWAY FROM THE SAME VALID MAP (`FloorMapFixture`), which is what
  * makes a refusal here evidence about the clause it names rather than about a hand-written
  * document that was broken in several ways at once.
  *
- * ⚠ WHY THIS FILE EXISTS BESIDE `Tests\Feature\Admin\FloorConsoleTest`, which already drives these
+ * ⚠ WHY THIS FILE EXISTS BESIDE `Tests\Feature\Admin\FloorMapSaveConsoleTest`, which already drives these
  * refusals through the form: that suite needs a database and a session, and the rules below are a
  * pure function of a document. Both are worth having — the console one proves the refusal REACHES
  * the operator, this one proves the refusal is the one the document earns — and this one is the
@@ -73,15 +72,14 @@ class FloorMapTest extends TestCase
         $this->assertSame((float) (5 * $box->width), $map->desks[5]['x']);
     }
 
-    // ── card#9295's defect shape, HERE (card#9208 comment 4794) ─────────────────────────────
+    // ── a document that is not a map is refused for what it is ───────────────────────────────
 
     public function test_an_empty_document_is_refused_as_a_map_and_never_as_not_being_an_object(): void
     {
-        // ⛔ Decoded associatively, `{}` and `[]` were the SAME PHP value, and `array_is_list()` is
-        // true of it — so a map pasted as `{}` earned *"This is not a JSON object (No error)"*: a
-        // false sentence about a document that IS a JSON object, with a parenthetical saying the
-        // decode succeeded. Both spellings are still refused; since card#9322's object-mode decode
-        // each refusal says what is true of its own spelling.
+        // ⛔ An associative decode gives `{}` and `[]` the SAME PHP value, and `array_is_list()` is
+        // true of it — so a map pasted as `{}` would earn *"This is not a JSON object (No error)"*:
+        // a false sentence about a document that IS a JSON object. In object mode each refusal says
+        // what is true of its own spelling.
         $this->refuses('{}', 'its `type` must be "map"');
         $this->refuses('[]', 'This is a JSON array, and a Tiled map is a JSON object');
     }
@@ -106,7 +104,7 @@ class FloorMapTest extends TestCase
         }
     }
 
-    // ── § 10.3's GRID row (card#9292 made it load-bearing twice) ─────────────────────────────
+    // ── § 10.3's GRID row: the pixel size, and the footprint on a planned floor ──────────────
 
     public function test_a_map_with_no_tilewidth_is_refused_because_it_has_no_footprint(): void
     {
@@ -139,27 +137,27 @@ class FloorMapTest extends TestCase
         $this->refuses(FloorMapFixture::isometric(), 'declares the orientation `isometric`');
     }
 
-    // ── § 10.3's `desks` row: the two rulings it carries ─────────────────────────────────────
+    // ── § 10.3's `desks` row: inside the grid, and no seat named ─────────────────────────────
 
     public function test_a_desk_object_outside_the_grid_is_refused_naming_the_span_and_the_grid(): void
     {
-        // card#9292: "a desk drawn past it would overhang a neighbour that the footprint check had
+        // § 10.3: "a desk drawn past it would overhang a neighbour that the footprint check had
         // passed, silently" — which is the whole reason the grid is the footprint.
         $this->refuses(FloorMapFixture::deskOutsideTheGrid(), 'is not wholly inside this room\'s grid');
     }
 
     public function test_a_desk_object_carrying_a_property_other_than_reserved_for_is_refused_naming_it(): void
     {
-        // ⛔ card#9071's operator ruling (2026-09-12): the console may not pin a seat to a desk.
-        // § 10.3's allowlist is ONE property since card#11144 — `reserved_for`, a role and never a
-        // seat — so the property an author reaches for, a seat's name, is still refused by name.
+        // ⛔ The console may not pin a seat to a desk. § 10.3's allowlist is ONE property —
+        // `reserved_for`, a role and never a seat — so the property an author reaches for, a seat's
+        // name, is refused by name.
         $this->refuses(
             FloorMapFixture::deskWithProperties(),
             'Desk slot id 1 carries property `seat_id`; a desk slot may carry only `reserved_for`.',
         );
     }
 
-    // ── card#11144: `reserved_for` — one desk reserved for a role ────────────────────────────
+    // ── `reserved_for` — one desk reserved for a role ────────────────────────────────────────
 
     public function test_a_desk_reserved_for_a_role_is_accepted_and_the_reservation_is_read_by_its_id(): void
     {
@@ -273,7 +271,7 @@ class FloorMapTest extends TestCase
 
     public function test_a_desks_properties_that_are_not_a_list_are_refused_naming_what_they_are(): void
     {
-        // card#9322's shape: Tiled writes `properties` as a JSON ARRAY of `{name, type, value}`,
+        // Tiled writes `properties` as a JSON ARRAY of `{name, type, value}`,
         // and a `{}` in its place is read as the object it is rather than as an empty list.
         $map = FloorMapFixture::decoded();
         $map['layers'][1]['objects'][0]['properties'] = ['reserved_for' => 'pm'];
@@ -291,15 +289,15 @@ class FloorMapTest extends TestCase
 
     public function test_the_shipped_default_reserves_id_3_for_pm(): void
     {
-        // card#11144, operator ruling Q1 B (2026-10-03): the shipped six-desk default reserves the
-        // back-row right corner, Tiled `id 3`, for `pm` — read through the one parser every reader uses.
+        // The shipped six-desk default reserves the back-row right corner, Tiled `id 3`, for `pm` — read
+        // through the one parser every reader uses.
         $map = ShippedDefaultMap::map();
 
         $this->assertNotNull($map);
         $this->assertSame(['name' => 'id 3', 'role' => 'pm'], $map->reserved);
     }
 
-    // ── § 10.3's `tilesets[]` row: the residue card#9208's reversal closed ───────────────────
+    // ── § 10.3's `tilesets[]` row: only what the repository ships ────────────────────────────
 
     public function test_a_tileset_the_repository_does_not_ship_is_refused_by_name(): void
     {
@@ -339,12 +337,13 @@ class FloorMapTest extends TestCase
         $this->assertNull(FloorAssets::resolve('tiles/nobody-vendored-this.tsx'));
     }
 
-    // ── card#9322: object-mode decode — a list spelled `{}` is refused naming what it is ─────
+    // ── object-mode decode — a list spelled `{}` is refused naming what it is ────────────────
 
     public function test_a_tile_layers_data_or_the_desks_objects_as_a_json_object_is_refused_naming_it(): void
     {
-        // Decoded associatively, `{}` arrived as an empty array and a keyed object as an array too,
-        // so both read as lists. Each map below is the valid control with one member re-spelled.
+        // An associative decode would read `{}` as an empty array and a keyed object as an array
+        // too, so both would pass as lists. Each map below is the valid control with one member
+        // re-spelled.
         $data = FloorMapFixture::decoded();
         $data['layers'][0]['data'] = new \stdClass;
         $this->refuses(FloorMapFixture::encode($data), 'stores its `data` as a JSON object rather than as the array');
@@ -414,7 +413,7 @@ class FloorMapTest extends TestCase
         }
     }
 
-    // ── card#9292's HALLWAY: § 10.3's table with one row inverted ────────────────────────────
+    // ── a HALLWAY: § 10.3's table with one row inverted ──────────────────────────────────────
 
     public function test_a_hallway_is_accepted_without_a_desks_layer_and_refused_with_one(): void
     {

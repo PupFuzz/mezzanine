@@ -7,7 +7,7 @@ use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
 /**
  * What failed when the ingest could not finish a request it had accepted for processing — D1 § 12.2's
  * `server_error` row, whose `detail` carries "no internals". The case's value IS that `detail`, so the
- * vocabulary is closed and a caller cannot hand an exception's message to the body (card#9465).
+ * vocabulary is closed and a caller cannot hand an exception's message to the body.
  */
 enum ServerFault: string
 {

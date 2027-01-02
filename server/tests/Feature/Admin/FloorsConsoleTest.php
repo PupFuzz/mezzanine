@@ -14,11 +14,11 @@ use Tests\Feature\Feed\FeedTestCase;
 use Tests\Feature\Feed\OutboxWire;
 
 /**
- * The console's **Floors** module — card#13117, plan-13117-seat-identity.md § 5.5, and T13's console half (§ 5.3): a
+ * The console's **Floors** module (`docs/design/plan-13117-seat-identity.md` § 5.3, § 5.5): a
  * floor renamed, created and given rooms from the console's forms, each act one `Layouts::amend()` revision decided
  * against the document it replaces. The addresses are asserted where a viewer meets them (`ResolvesFloorRoutes`).
  *
- * ⚠ The races are driven in sequence, as `RoomConsoleTest`'s are: the suite holds one connection (card#7523).
+ * ⚠ The races are driven in sequence, as `RoomConsoleTest`'s are: the suite holds one connection.
  */
 class FloorsConsoleTest extends FeedTestCase
 {

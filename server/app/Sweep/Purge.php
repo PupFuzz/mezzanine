@@ -52,7 +52,7 @@ final class Purge
     public const DEDUP_WINDOW_DAYS = 10;
 
     /**
-     * § 6.7's coordination digest chain (card#12239): GitHub's documented redelivery reach — the oldest
+     * § 6.7's coordination digest chain: GitHub's documented redelivery reach — the oldest
      * delivery an operator can still redeliver — is the floor under `coord_deliveries`' retention,
      * because D1 § 18.8 step 7's absorption IS that table's unique key, and a digest purged before
      * GitHub stops redelivering re-derives one real post as two. DOCS-CITED (COORD-STORE.md § 2.3).
@@ -73,7 +73,7 @@ final class Purge
      * § 6.7: `feed_outbox` is retained **60 s** after `created_at` — "the stall bound (45 s) plus one
      * heartbeat interval (15 s): a stream that resumes at the edge of its bound finds every row it may
      * still deliver". DERIVED from the two constants rather than typed, because it is a sum of two
-     * numbers that live elsewhere and a literal here would not move when either did (card#9300).
+     * numbers that live elsewhere and a literal here would not move when either did.
      */
     public const FEED_OUTBOX_RETENTION_S = FeedStream::STALL_BOUND_S + FeedHeartbeat::INTERVAL_S;
 
@@ -81,8 +81,8 @@ final class Purge
     public const STATS_5M_RETENTION_DAYS = 90;
 
     /**
-     * Every plan table whose rows come from `events`, are replayed with them or record what they did, held back together until the
-     * stats job has collected them (`deletable()`).
+     * Every plan table whose rows come from `events`, are replayed with them or record what they did. They
+     * are held back together until the stats job has collected them (`deletable()`).
      */
     private const EVENT_DERIVED = [
         'events', 'intern_species', 'batches', 'sessions', 'calls', 'attention_requests', 'seat_state_transitions',
@@ -90,7 +90,7 @@ final class Purge
     ];
 
     /**
-     * The purge plan, one row per purgeable table, in § 6.7's own order and with its own predicate. The
+     * The purge plan, one row per purgeable table, with § 6.7's predicate for it. The
      * framework's `cache` table is drained after it, on terms of its own (`expiredCache()`).
      *
      * `sessions`, `calls` and `attention_requests` are retained "**14 days** AFTER THE ROW CLOSED;
@@ -100,26 +100,25 @@ final class Purge
      * defect." A `WHERE closed_at < ?` is null-safe in SQL, so an open row is excluded by the
      * comparison itself rather than by a second clause.
      *
-     * `intern_species` (card#13258) is purged on `allocated_at` against the event retention, never on its `calls`
+     * `intern_species` is purged on `allocated_at` against the event retention, never on its `calls`
      * row: a durable input a rebuild re-reads (§ 6.6), it should outlast the events that can replay its call, and
      * § 6.7's row says how closely `allocated_at` bounds that.
      *
-     * ⛔ WHAT IS DELIBERATELY ABSENT. `seat_state`, `seat_counters`, `global_counters`,
-     * `seat_predicates`, `installs`, `seats`, `feed_tokens` and the hourly stats are retained
-     * **for ever** (§ 6.7).
+     * ⛔ WHAT IS DELIBERATELY ABSENT. § 6.7 keeps some tables **for ever**, among them `seat_state`,
+     * `seat_counters`, `global_counters`, `seat_predicates`, `installs`, `seats`, `feed_tokens` and the
+     * hourly stats.
      * "A seat row outlives its events deliberately: a provisioned seat that has never reported must
      * render, not vanish. A RETIRED SEAT IS LIKEWISE NEVER PURGED; it drops out of the read
-     * surfaces at `retired_at` by a QUERY FILTER, not by a deletion (§ 4.10, as reversed by
-     * card#9078's operator ruling), so an operator question about why it went can still be
-     * answered." That filter is `App\Read\RetirementFilter`'s; this class's contribution to it
-     * is refusing to make the row unavailable — and it is what the console's retired-seat list
-     * reads, which is the record's home now that the desk goes at once.
+     * surfaces at `retired_at` by a QUERY FILTER, not by a deletion (§ 4.10), so an operator question
+     * about why it went can still be answered." That filter is `App\Read\RetirementFilter`'s; this
+     * class's contribution to it is refusing to make the row unavailable — and it is what the
+     * console's retired-seat list reads, which is the record's home because the desk goes at once.
      *
      * @var array<string, string> table => the column its retention is measured on
      */
     private const PLAN = [
         'events' => 'received_at',
-        // card#13258's durable input (§ 6.6), on the event retention, AFTER `events` so a pass that runs out of
+        // A rebuild's durable input (§ 6.6), on the event retention, AFTER `events` so a pass that runs out of
         // budget has drained the log before the table that outlives it. On `allocated_at` and never on the `calls`
         // row: a `--since` rebuild drops calls whose events remain, and a later full rebuild must still find them.
         'intern_species' => 'allocated_at',
@@ -134,11 +133,11 @@ final class Purge
         'seat_state_transitions' => 'at',
         // The Stats' record of a helper's absences. After the transitions, which bound the same helpers.
         'helper_returns' => 'returned_at',
-        // § 6.7's one transient table, on its own boundary — `boundaryFor()` (card#9300). Nothing
+        // § 6.7's one transient table, on its own boundary — `boundaryFor()`. Nothing
         // reads a row behind a stream's cursor, so a row that lingers until the next hourly pass
         // costs disk and nothing else (§ 6.7: ~7.5 MB at the 50-seat ceiling).
         'feed_outbox' => 'created_at',
-        // § 6.12's digest store, on the event retention (card#12239): 14 days against GitHub's 3-day
+        // § 6.12's digest store, on the event retention: 14 days against GitHub's 3-day
         // redelivery reach, which `guard()` holds as the floor.
         'coord_deliveries' => 'received_at',
         // On a boundary of their own. `stats_coverage_5m` is not here: the hourly charts read it for good.
@@ -265,8 +264,8 @@ final class Purge
 
     /**
      * Whether the application's cache is the framework's database store. That store drops an expired row
-     * only when the row's own key is read again, and it has no prune of its own. `App\Support\FixedWindow` puts the window index in the
-     * key, so a finished window's key is never read again.
+     * only when the row's own key is read again, and it has no prune of its own. `App\Support\FixedWindow`
+     * puts the window index in the key, so a finished window's key is never read again.
      */
     private function cacheIsInTheDatabase(): bool
     {
@@ -319,17 +318,15 @@ final class Purge
      * middle of a seat's history is a rebuild that produces a different answer for a reason nobody
      * can see.
      *
-     * ⛔ THE ORDER IS THE RETENTION INDEX'S OWN KEY, NOT `id` — card#9466. The `WHERE` is a range on
+     * ⛔ THE ORDER IS THE RETENTION INDEX'S OWN KEY, NOT `id`. The `WHERE` is a range on
      * the index that leads with the retention column, and ordering by that index's full key (its
      * columns, then `id`, which InnoDB carries at the end of every secondary index entry) lets the
      * engine read each batch off the index in order and stop at the `LIMIT`. `ORDER BY id` over the
-     * same range does not match the index's order, so the engine either read every expired row and
-     * sorted them for each 5,000-row batch or walked `PRIMARY` from the start of the table — which one
-     * depending on the rows present — and that per-batch cost grew with the backlog, on exactly the
-     * pass § 6.7 says falls behind visibly rather than holding a long transaction. Measured on
-     * MariaDB 11.8.6 at 200,000 rows with half expired, on every plan table: `ORDER BY id` planned a
-     * range over the retention index plus a filesort of the whole expired range; this order planned
-     * the same range with no filesort, estimated at 5,000 rows (§ 6.7 carries the timings). `id`
+     * same range does not match the index's order, so the engine would either read every expired row
+     * and sort them for each 5,000-row batch or walk `PRIMARY` from the start of the table — which one
+     * depends on the rows present — and that per-batch cost grows with the backlog, on exactly the
+     * pass § 6.7 says falls behind visibly rather than holding a long transaction (§ 6.7 carries the
+     * plans and the timings). `id`
      * last also makes the order total, so a batch boundary between rows with an equal retention value
      * is deterministic.
      *

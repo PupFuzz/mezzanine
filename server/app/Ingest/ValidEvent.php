@@ -16,7 +16,7 @@ final class ValidEvent
     private function __construct(
         public readonly bool $known,
         public readonly string $kind,
-        /** Every event carries one, an ignored unknown kind included (card#12210). */
+        /** Every event carries one, an ignored unknown kind included. */
         public readonly int $seq,
         public readonly ?string $eventId = null,
         public readonly ?\DateTimeImmutable $eventTime = null,
@@ -24,7 +24,7 @@ final class ValidEvent
         public readonly bool $oversize = false,
         /**
          * The event's `data` as the WIRE spelled it — a JSON object, so a `stdClass` and not an
-         * array (card#9295). An associative decode maps `{}` and `[]` onto the same PHP value,
+         * array. An associative decode maps `{}` and `[]` onto the same PHP value,
          * and this field is what `BatchWriter` serializes into `events.data`, so an array here
          * would write `[]` for an object the producer sent as `{}` — against D2 § 6.4's
          * "verbatim".
@@ -36,7 +36,7 @@ final class ValidEvent
 
     /**
      * `$seq` is carried because the event was RECEIVED: it consumed a `seq` on the reporter, and the
-     * ingest's gap rule (card#12210) counts it among the seqs the batch carried, or every
+     * ingest's gap rule counts it among the seqs the batch carried, or every
      * `reporter_ahead` would mint a false `seq_gap` beside it. Step 9 has range-checked it already.
      */
     public static function ignoredUnknownKind(string $kind, int $seq): self

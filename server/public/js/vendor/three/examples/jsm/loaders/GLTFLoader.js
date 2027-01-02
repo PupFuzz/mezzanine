@@ -1,7 +1,8 @@
 // ── VENDORED — DO NOT EDIT ANYTHING BELOW THIS HEADER ─────────────────────────────────────────
 //
-// GLTFLoader.js — a Three.js addon, the glTF loader: reads a `.glb` model file (the 3-D floor's furniture, Kenney's Furniture Kit) into a scene graph. It imports `../utils/BufferGeometryUtils.js` and `../utils/SkeletonUtils.js`, vendored beside it (card#13033 stage 2;
-// docs/design/plan-13033-stage2-3d-floor.md § 2.1 and § 5).
+// GLTFLoader.js — a Three.js addon, the glTF loader: reads a `.glb` model file (the 3-D floor's furniture, Kenney's
+// Furniture Kit) into a scene graph. It imports `../utils/BufferGeometryUtils.js` and `../utils/SkeletonUtils.js`,
+// vendored beside it (docs/design/plan-13033-stage2-3d-floor.md § 2.1 and § 5).
 // Vendored at the upstream path under `vendor/three/`, so its relative imports resolve unchanged. Its
 // `from 'three'` is a BARE specifier and is NOT rewritten: the page's import map resolves `three` to the
 // versioned URL of `../../../three.module.js` (`App\Support\PublicAsset::BARE_MODULES`).

@@ -16,11 +16,9 @@ use Illuminate\Support\Collection;
  * ⛔ § 4.10's DISAPPEARANCE IS A READ FILTER AND NOT A DELETION, AND `seats()` BELOW IS THAT
  * FILTER — the whole of it, in one place.
  *
- * "Does a retired seat appear in the snapshot? **No** — it leaves at `retired_at`, on the
- * announcement" (card#9078's operator ruling; the 14-day window it replaced is recorded in
- * `App\Read\RetirementFilter`). "Is it purged? **No.** `seats` is retained forever; the filter is
- * a READ FILTER, not a deletion, so an operator query — and the console's retired list, which is
- * `retiredSeats()` below — can still find the row and its reason."
+ * A retired seat is not in the snapshot: it leaves at `retired_at`, on the announcement. It is not
+ * purged either: `seats` is retained forever, so an operator query — and the console's retired
+ * list, which is `retiredSeats()` below — can still find the row and its reason.
  *
  * AT-D2-23's PRIMARY RED — a retired seat that is STILL in the snapshot, or a seat removed for any
  * reason other than the announcement — is a mutation of the predicate in `RetirementFilter` and of
@@ -83,11 +81,11 @@ final class Snapshot
     /**
      * The complement of `seats()`: every seat an operator has retired, newest retirement first.
      *
-     * ⛔ THE RETIREMENT RECORD DOES NOT DISAPPEAR — IT MOVES, and this is where it moved to
-     * (card#9078). The desk goes at `retired_at`; `retired_at` / `retired_by` / `retired_reason`
-     * stay in the store forever (§ 6.7) and the admin console's agent module renders them from
-     * here. That is a better home than a ghost desk: it is queryable, it is not bounded by 14
-     * days, and it does not consume a slot on a floor whose slot count is finite.
+     * ⛔ THE RETIREMENT RECORD DOES NOT LEAVE WITH THE DESK. The desk goes at `retired_at`;
+     * `retired_at` / `retired_by` / `retired_reason` stay in the store forever (§ 6.7) and the
+     * admin console's agent module renders them from here. That is a better home than a ghost desk:
+     * it is queryable, it has no time limit, and it does not consume a slot on a floor whose slot
+     * count is finite.
      *
      * ⚠ SAME JOIN, SAME COLUMNS, OPPOSITE PREDICATE — `self::query()` and `self::columns()` are
      * shared with `seats()` above rather than written a second time. The two lists are one list
@@ -110,7 +108,7 @@ final class Snapshot
      * no `seat_state` row cannot appear on either list — there is no such seat (§ 6.4 writes the row
      * at token-issue time), and this is the shape that keeps it true rather than a guard for it.
      *
-     * ⭐ THE SEAT'S GROUP IS ITS ROOM, `unassigned` FOR A SEAT IN NONE (card#13117): `SeatIdentity`'s
+     * ⭐ THE SEAT'S GROUP IS ITS ROOM, `unassigned` FOR A SEAT IN NONE: `SeatIdentity`'s
      * left join, so a seat the console has not placed is in the snapshot as a member of the virtual
      * install `unassigned` — a group like any other to a reader (`docs/design/plan-13117-seat-identity.md
      * § 4.4`).

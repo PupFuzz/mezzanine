@@ -26,43 +26,36 @@ use Illuminate\Support\Facades\DB;
  *      suite's.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ EVERY CRITERION IS EVALUATED FROM § 6.4's COLUMNS, AND THAT IS A CHANGE (card #7833).
- *
- * An earlier revision of this file could evaluate only three of the then-seven and returned a named
- * `cannot_evaluate` for the other four, because § 6.4's `seat_predicates` carried CUMULATIVE
- * `true_count` / `false_count` and two last-seen timestamps and nothing else, from which no
- * windowed count is derivable. That refusal was honest and it was INERT: § 5's four headline
- * criteria did not alarm at all. Card #7833 ruled the fix — EXTEND THE STORE, do not restate the
- * criteria — and § 6.4 now carries the two pieces of evidence the criteria actually ask for:
+ * ⛔ EVERY CRITERION IS EVALUATED FROM § 6.4's COLUMNS. Cumulative branch counts and two last-seen
+ * timestamps cannot answer one: no windowed count is derivable from them. So `seat_predicates` also
+ * carries the two pieces of evidence the criteria ask for:
  *
  *   run_length / run_started_at   the CONSTANCY evidence: how many evaluations the current
  *                                 unbroken same-branch run holds, and when it began. The run's
  *                                 BRANCH is NOT stored — it is derived from `last_true_at` /
- *                                 `last_false_at` by `priorBranch()`, which already owned that
- *                                 fact, and a second copy would be free to disagree with it.
+ *                                 `last_false_at` by `priorBranch()`, and a second copy would be
+ *                                 free to disagree with it.
  *   window_* / prev_*             the SHARE evidence: a TUMBLING 24 h window of branch counts,
  *                                 and the last COMPLETED one.
  *
  * WHY THOSE TWO SHAPES AND NOT A BUCKET TABLE. A per-evaluation bucket row would put a second
- * row-write on the fold's hot path. Columns on this row add NO new statement:
- * `record()` is already a `SELECT` plus one whole-row upsert, and every value below is computed in
- * PHP from the row it had already read.
+ * row-write on the fold's hot path. Columns on this row add NO statement: `record()` is a `SELECT`
+ * plus one whole-row upsert, and every value below is computed in PHP from the row it read.
  *
- * ⚠ THE APPROXIMATION THAT CAME BEFORE THE REFUSAL IS RECORDED HERE RATHER THAN DELETED, because
- * the argument is exactly the one a later implementer will re-invent — and both of its failures are
+ * ⚠ A CUMULATIVE COUNT IS NOT A WINDOWED ONE, and two tempting approximations over-fire — both are
  * regression tests in `PredicateAlarmsTest`:
  *
- *   The CONSTANT kinds conjoined a CUMULATIVE count with a WALL-CLOCK run length and called the
- *   pair a windowed count. It is one only while the sweeper is evaluating AT cadence, and § 2.2
- *   devotes a whole row to a dead sweep worker. After a sweeper outage the wall clock has advanced
- *   and the evaluation count has not: a seat with an ordinary historical `false_count` FIRED ON ITS
- *   FIRST EVALUATION against a criterion demanding 5,760 of them. A stored RUN cannot do that — a
- *   lifetime `false_count` of 5,760 broken by a single `true` is a run of whatever followed it.
+ *   A CUMULATIVE count conjoined with a WALL-CLOCK run length is a windowed count only while the
+ *   sweeper is evaluating AT cadence, and § 2.2 devotes a whole row to a dead sweep worker. After a
+ *   sweeper outage the wall clock has advanced and the evaluation count has not, so a seat with an
+ *   ordinary historical `false_count` would fire on its first evaluation against a criterion
+ *   demanding 5,760 of them. A stored RUN cannot do that — a lifetime `false_count` of 5,760 broken
+ *   by a single `true` is a run of whatever followed it.
  *
- *   The RATIO and FALSE_SHARE kinds computed the share from CUMULATIVE counts and bounded it only
- *   with "some evaluation happened inside the window". A months-old incident therefore stayed
- *   latched FOR EVER. A tumbling window cannot do that either: forty days with no close rolls the
- *   completed window to EMPTY, and an empty window is below the 1,000 floor.
+ *   A SHARE computed from CUMULATIVE counts and bounded only with "some evaluation happened inside
+ *   the window" keeps a months-old incident latched FOR EVER. A tumbling window cannot do that
+ *   either: forty days with no close rolls the completed window to EMPTY, and an empty window is
+ *   below the 1,000 floor.
  *
  * WHY OVER-FIRING IS THE DIRECTION THAT MATTERS. § 5's own recorded trade is that "an alarm that
  * fires on the healthy case is worse than no alarm, because it is the one that gets trained away".
@@ -73,12 +66,12 @@ use Illuminate\Support\Facades\DB;
  * WHAT SHIPS, PER KIND. Two outcomes, not three: `FIRES` and `CLEAR`.
  *
  *   RUN (`seat_live`, `activity_recent`, `turn_clean`, `ingest_receiving`, `fold_current`) — ONE
- *   rule at five settings of `(direction, n, window_s)`, and not five rules. § 5 states every one
- *   of them as constancy: "constant-`false` across ≥ 5,760 evaluations in a rolling 7 days",
- *   "constant … in either direction", "0 % or 100 % across ≥ 200 evaluations in a rolling 24 h"
- *   (0 % and 100 % ARE constancy), "constant-`false` for 2 consecutive passes". Constancy across N
- *   evaluations inside a window W is exactly: an unbroken run of ≥ N evaluations that began no more
- *   than W ago. Both terms are now stored, so the criterion is read and not approximated.
+ *   rule set by `(direction, n, window_s)`, and not a rule each. § 5 states every one of them as
+ *   constancy: "constant-`false` across ≥ 5,760 evaluations in a rolling 7 days", "constant … in
+ *   either direction", "0 % or 100 % across ≥ 200 evaluations in a rolling 24 h" (0 % and 100 %
+ *   ARE constancy), "constant-`false` for 2 consecutive passes". Constancy across
+ *   N evaluations inside a window W is exactly: an unbroken run of ≥ N evaluations that began no
+ *   more than W ago. Both terms are stored, so the criterion is read and not approximated.
  *
  *     ⛔ DECIDED AT `record()` AND LATCHED IN `alarm_since`, NEVER RECOMPUTED COLD. The latch is
  *     load-bearing rather than an optimisation: a run that crossed N *inside* the window and then
@@ -91,8 +84,8 @@ use Illuminate\Support\Facades\DB;
  *     measured from the START of the run, so a run that began before W and only reached N
  *     afterwards does not fire, even though its last N evaluations all fall inside W. Reaching
  *     that case needs the timestamp of the (run_length − N + 1)-th evaluation, which is a bucket
- *     table and is what card #7833 ruled against. The error is in the UNDER-firing direction — the
- *     one § 5 says degrades the feature rather than inverting it — and it is unreachable at a
+ *     table, a second row-write on the fold's hot path. The error is in the UNDER-firing direction
+ *     — the one § 5 says degrades the feature rather than inverting it — and it is unreachable at a
  *     steady evaluation rate, which is the property § 5 requires of every threshold anyway.
  *
  *   SHARE (`call_closed_by_wire`) — NOT constancy. § 5 states it as a share and says so in terms:
@@ -101,16 +94,10 @@ use Illuminate\Support\Facades\DB;
  *   that is a health signal rather than a discrimination meta-monitor. Evaluated over the last
  *   COMPLETED 24 h window — exact over a tumbling window.
  *
- *     ⚠ ROLLING → TUMBLING IS AN ACCEPTED COST, NOT AN IMPLEMENTATION DETAIL (card #7833; § 5
- *     records it too). The alarm can only arrive at a window ROLL, so worst-case detection of a
+ *     ⚠ ROLLING → TUMBLING IS AN ACCEPTED COST, NOT AN IMPLEMENTATION DETAIL (§ 5 records
+ *     it too). The alarm can only arrive at a window ROLL, so worst-case detection of a
  *     reap outage stretches by up to one window; and a burst that straddles a boundary can leave
  *     both halves under the 1,000 floor and alarm on neither. Both are under-firing.
- *
- *   ANY_FALSE — RETIRED with its one predicate, `attention_resolved_by_wire` (card#9527). Its false
- *   branch was the sweeper's 60-minute attention ceiling, and the operator's ruling of 2026-09-14
- *   removed the ceiling: with no server resolution left to count against the wire's, the predicate
- *   could answer only `true`, which is a check that cannot fail. The kind went with it rather than
- *   staying as an arm no criterion selects.
  */
 final class Predicates
 {
@@ -159,16 +146,13 @@ final class Predicates
         // `share()` cross-multiplies in integers so the boundary the criterion states — 50 server
         // closes in 1,000 — is met by construction at every total rather than by rounding.
         //
-        // ⚠ AND THE OBVIOUS REASON FOR THAT IS NOT THE REAL ONE, so it is corrected here rather
-        // than left as a plausible story: `0.05 * 1000` is EXACTLY 50.0 in IEEE-754 — MEASURED,
-        // after this comment first claimed otherwise from memory — and `prev_false >= 0.05 * total`
-        // diverges from the integer form at NO total in the reachable range (scanned 1,000 to
-        // 200,000, zero divergences; `fl(0.05)`'s relative error is below half an ulp, so the
-        // product never rounds above `total / 20`). This is therefore a ROBUSTNESS choice with no
-        // failing case behind it, and it has no arm in the suite: mutating `share()` to the float
-        // form leaves every test green, deliberately. What the boundary arm in
-        // `PredicateAlarmsTest` does hold is the THRESHOLD — that 50 in 1,000 fires and 49 does
-        // not — which is § 5's claim and not this comment's.
+        // ⚠ THIS IS A ROBUSTNESS CHOICE WITH NO FAILING CASE BEHIND IT. `0.05 * 1000` is EXACTLY
+        // 50.0 in IEEE-754, and `prev_false >= 0.05 * total` diverges from the integer form at NO
+        // total in the reachable range (scanned 1,000 to 200,000, zero divergences; `fl(0.05)`'s
+        // relative error is below half an ulp, so the product never rounds above `total / 20`). So
+        // it has no arm in the suite: mutating `share()` to the float form leaves every test green,
+        // deliberately. What the boundary arm in `PredicateAlarmsTest` does hold is the THRESHOLD —
+        // that 50 in 1,000 fires and 49 does not — which is § 5's claim.
         'call_closed_by_wire' => ['kind' => 'share', 'share_pct' => 5, 'n' => 1000, 'window_s' => 86400],
 
         // The predicate that separates "every seat died" from "our pipe is broken" — without it a
@@ -197,8 +181,7 @@ final class Predicates
      * There is deliberately no early return and no "unknown" branch. A predicate that declines to
      * answer records nothing, and a row that stops moving is indistinguishable from a predicate
      * nobody evaluates — which is the 30-day-dark shape in miniature.
-     */
-    /**
+     *
      * @param  int  $times  how many evaluations of this branch to record in one write. Always 1 for
      *                      a per-pass predicate; more only where ONE physical event is N evaluations
      *                      — a `session.end` closing N orphaned calls is N closes of
@@ -253,7 +236,7 @@ final class Predicates
             'run_length' => $runLength,
             'run_started_at' => $runStartedAt,
             // Carried unchanged for every kind but `share`, the only criterion whose evidence is a
-            // windowed COUNT. Maintaining a tumbling window for the other six would be stored state
+            // windowed COUNT. Maintaining a tumbling window for the other five would be stored state
             // nothing reads.
             'window_start' => $prior->window_start ?? null,
             'window_true' => (int) ($prior->window_true ?? 0),
@@ -358,7 +341,7 @@ final class Predicates
      * rather than rolling anything back. It is reachable — the fold stamps an event's RECEIPT time
      * and can apply a backlog after a sweep pass has already stamped a later one — and the
      * alternative is re-opening a window that has already been reported on, which a tumbling store
-     * cannot express and a rolling one is what card #7833 ruled against.
+     * cannot express.
      *
      * @return array{start: int, true: int, false: int, prev_start: ?int, prev_true: int, prev_false: int}
      */
@@ -406,15 +389,11 @@ final class Predicates
      * criterion is left alone rather than defaulted — a criterion nobody chose is a threshold
      * nobody can defend.
      *
-     * ⛔ THE RETURN IS A REPORT, AND SINCE CARD #7833 IT IS ALSO REDUNDANT — WHICH IS THE POINT.
-     * `Sweep::pass()` is the only caller and it discards the value. That used to LOSE information:
-     * a `cannot_evaluate` row and a healthy row both carried a null `alarm_since`, so the one
-     * per-seat surface an operator reads — § 8.2.3's `detail.predicates`, which publishes this
-     * row's own columns — rendered a predicate NOBODY WAS CHECKING exactly like a predicate that
-     * was fine. There is now no third outcome: every criterion answers, and after this pass
-     * `alarm_since !== null` holds if and only if the outcome was `FIRES`, on every row visited.
-     * The stored column therefore carries the whole verdict and the discarded return loses nothing
-     * — asserted in `PredicateAlarmsTest`, not argued here.
+     * ⛔ THE RETURN IS A REPORT, AND IT IS REDUNDANT. `Sweep::pass()` is the only caller and it
+     * discards the value. Every criterion answers `FIRES` or `CLEAR`, and after this pass
+     * `alarm_since !== null` holds if and only if the outcome was `FIRES`, on every row visited. So
+     * the stored column — which § 8.2.3's `detail.predicates`, the one per-seat surface an operator
+     * reads, publishes — carries the whole verdict, asserted in `PredicateAlarmsTest`.
      *
      * @return list<array{seat_ref: int, name: string, outcome: string}>
      */

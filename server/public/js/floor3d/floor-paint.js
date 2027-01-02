@@ -2,7 +2,7 @@
  * THE 3-D FLOOR's RENDERER — the floor world (`floor/floor-world.js`) drawn with Three.js over `#floor3d-canvas`, behind
  * the renderer contract the floor page is written against (`floor/floor-page.js`'s header). The one module of the 3-D
  * floor that constructs the WebGL renderer, `OrbitControls` and `CSS2DRenderer`. `docs/design/plan-13033-stage2-3d-floor.md` §§ 3.4–3.9
- * and § 4 (card#13033 stage 2 slice 4).
+ * and § 4.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT DECIDES NOTHING ABOUT THE FLOOR, AND IT IS THE COMPOSER. What stands where is the world's (a projection of the
@@ -17,17 +17,17 @@
  * frame queue `floor3d/frame-loop.js`'s. This file holds the camera and its controls, builds the parts, and draws a
  * frame: each part says when it next needs one, and the soonest is the frame's answer.
  *
- * ⛔ THE CAMERA IS `OrbitControls`, READING THE POINTER ITSELF (the operator's Q2 answer; `FLOOR.md` § 4.5): left-drag or
- * one finger turns, right-drag or two fingers pan ALONG THE FLOOR, the wheel and a pinch dolly, within `limits()` as
- * `view-limits.js`'s `configureControls()` sets them — recomputed on a resize and on a change of the floor's own
- * size, each of which fits the floor again while nothing the viewer did has moved the view since it was last fitted; the
- * slip of a click or a tap, less than a drag (`DRAG_SLOP_PX`), is no such move. An Alt + left-drag is taken from the
- * controls before they see it (`stage-gestures.js`): its vertical movement raises or lowers the eye
- * (`camera-acts.js`'s `rise()`). After every update the camera is held in the office by `view-limits.js`'s
- * `confineControls()` — the one clamp, which the keys' acts, the rise and a label's focus reach through the same
- * controls, and after which nothing updates the controls before the frame is drawn. A wheel that would
- * dolly past a limit is the page's: it scrolls the page. The controls' own key listener is never connected; the keys
- * are the house wire's, over `camera-acts.js`. Under `prefers-reduced-motion` damping is off, so every move is a cut.
+ * ⛔ THE CAMERA IS `OrbitControls`, READING THE POINTER ITSELF (`FLOOR.md` § 4.5): left-drag or one finger turns, right-drag
+ * or two fingers pan ALONG THE FLOOR, the wheel and a pinch dolly, within `limits()` as `view-limits.js`'s
+ * `configureControls()` sets them — recomputed on a resize and on a change of the floor's own size, each of which fits the
+ * floor again while nothing the viewer did has moved the view since it was last fitted; the slip of a click or a tap, less
+ * than a drag (`DRAG_SLOP_PX`), is no such move. An Alt + left-drag is taken from the controls before they see it
+ * (`stage-gestures.js`): its vertical movement raises or lowers the eye (`camera-acts.js`'s `rise()`). After every update
+ * the camera is held in the office by `view-limits.js`'s `confineControls()` — the one clamp, which the keys' acts, the
+ * rise and a label's focus reach through the same controls, and after which nothing updates the controls before the frame
+ * is drawn. A wheel that would dolly past a limit is the page's: it scrolls the page. The controls' own key listener is
+ * never connected; the keys are the house wire's, over `camera-acts.js`. Under `prefers-reduced-motion` damping is off, so
+ * every move is a cut.
  *
  * ⛔ THE FRAME LOOP RUNS ONLY WHILE SOMETHING MOVES (plan § 3.5): a walker or a bird in flight, a screen cross-fading,
  * the camera settling under damping, or a cut-away lowering or rising — a frame each display refresh and never more, since one frame is pending at a time
@@ -634,7 +634,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                 /** The ride's cab drawing (§ 4.5): the 2-D floor's, one cab for every page. */
                 paintCab,
 
-                /** The page's cab dialog in the house theme's elevator palette, as the 2-D floor's (card#12039). */
+                /** The page's cab dialog in the house theme's elevator palette, as the 2-D floor's. */
                 cabTheme: (dialog) => cabTheme(dialog, cabPalette()),
 
                 /** What the browser leg reads, as the floor stands at the call (`floor-inspect.js`). */

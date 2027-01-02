@@ -3,12 +3,11 @@
  * written once.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⚠ HOISTED AT THE DESK, THE THIRD CALLER (card#7341 step 5). `lobby/lobby-model.js` and
- * `drilldown/drilldown-model.js` each wrote their own `NOT_REPORTED`, and the desk render needs
- * the same word for the same fact — a gauge with no sample, numerals with no tokens. § 5.6 states
- * one default for every surface ("where the element's own space is drawn unconditionally, it reads
- * ***not reported***"), so three spellings of it are three chances for one of them to drift into
- * *n/a* or *—* while the other two stay right. Every caller imports the word from here.
+ * ⚠ ONE COPY. The lobby, the drill-down and the desk render need the same word for the same fact —
+ * a gauge with no sample, numerals with no tokens. § 5.6 states one default for every surface
+ * ("where the element's own space is drawn unconditionally, it reads ***not reported***"), so three
+ * spellings of it are three chances for one of them to drift into *n/a* or *—* while the other two
+ * stay right. Every caller imports the word from here.
  *
  * ⛔ AN ABSENCE IS NEVER A ZERO (§ 7.5's "Zeroed" bullet, AT-D3-14). Nothing in this file is a
  * number, and no caller may substitute one for these words.

@@ -21,14 +21,14 @@ import { gidOf, readEmbedded, tilesetUrl } from './tileset.js';
 export const PLANE_KINDS = Object.freeze(['wall', 'accent']);
 
 /**
- * card#12786 — § 12's *Restroom door* (§ 6.7 item 2): the one standing kind of the restroom, and its tile's size — a door
+ * § 12's *Restroom door* (§ 6.7 item 2): the one standing kind of the restroom, and its tile's size — a door
  * frame taller than the *Character rect*'s character with its sign plate above. The tile's rect is the obstacle the
  * lattice blocks, read off the map like every standing tile's.
  */
 export const RESTROOM_DOOR = Object.freeze({ kind: 'restroom-door', w: 64, h: 144 });
 
 /**
- * card#12786, card#13033 — § 12's *Restroom plates* (§ 6.7 item 2): the rects the scene hands the theme with the door, where
+ * § 12's *Restroom plates* (§ 6.7 item 2): the rects the scene hands the theme with the door, where
  * the painter draws the vacant / occupied field (`sign`) and its leaf, and the theme the rims, the pictogram's plate
  * (`plate`) and, for a side door, the doorway in plan — whatever the theme, as the elevator's surround is handed its call
  * plates. `back`, in the tile's px from its top-left (a door drawn face-on); `side`, in the 2-D drawing box's px
@@ -50,13 +50,13 @@ export const RESTROOM_PLATES = Object.freeze({
 });
 
 /**
- * card#13033 — a side door's 2-D drawing box (§ 12's *Restroom door*): the wall strip over the doorway and the flag sign
+ * A side door's 2-D drawing box (§ 12's *Restroom door*): the wall strip over the doorway and the flag sign
  * standing over its near jamb, `{ x: x_w − 40, y: foot − 146 }` from the wall face `x_w` and the tile's foot for `right`.
  */
 export const SIDE_DOOR_BOX = Object.freeze({ w: 48, h: 150, face: 40, rise: 146 });
 
 /**
- * card#13033 — a side door's plates AS THE FLOOR PAGE's PLAN DRAWS THEM (§ 12's *Restroom plates*, its plan drop): the flag
+ * A side door's plates AS THE FLOOR PAGE's PLAN DRAWS THEM (§ 12's *Restroom plates*, its plan drop): the flag
  * `plate` and its `sign` lowered until the plate's foot meets the doorway's head, the rest as handed. The `side` rects
  * stand the flag at its heights over the foot line, where the 3-D floor and the cab's door view stand it; the plan draws
  * the doorway as a strip along the wall rather than upright, so at those heights its flag would hang clear of the door.
@@ -84,7 +84,7 @@ export const DOOR_VIEWS = Object.freeze(['plan', 'flag']);
  * hands the theme's `scenery()` this one shape. The pet's bed is asked for with the pet at rest (`pet.js`), which the
  * scene alone changes.
  *
- * card#13033: a door's input follows its geometry (`floor-walls.js`'s `restroomDoorGeometry()`; `null`, a door no wall
+ * A door's input follows its geometry (`floor-walls.js`'s `restroomDoorGeometry()`; `null`, a door no wall
  * stands against, reads as `back`). A `back` door's is the face-on picture's, whatever the view. A side door's carries its
  * `facing` and the `view` it is drawn for — `plan`, the floor page's, in the drawing box (`SIDE_DOOR_BOX`) with every
  * `side` plate mirrored for its facing and the flag lowered onto the doorway (`planPlates()`); `flag`, the door view's
@@ -123,7 +123,7 @@ export function sceneryInput(cell, seed, geometry = null, view = 'plan') {
 /**
  * THE WALKABLE MODEL's OBSTACLES (§ 6.2's walk note item 3) — the ONE statement of the rule, read by the scene and by the
  * tests' probe: every `wall` cell and every standing kind's tile, at the rect the floor would draw it, whether or not the
- * theme draws it — less a restroom door set into a side wall (card#13033, § 6.7 item 2), whose wall cells already block
+ * theme draws it — less a restroom door set into a side wall (§ 6.7 item 2), whose wall cells already block
  * its doorway's line, so its tile returns to the floor. `tools/design/verify-floor.py`'s G-scenery leg 4 is the one copy
  * that cannot import this (Python), held to it by `tools/design/restroom-door-drift.py`.
  *

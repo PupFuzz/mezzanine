@@ -2,9 +2,6 @@
 
 namespace App\Floor;
 
-use App\Support\Anchored;
-use App\Support\Slug;
-
 /**
  * A room's Tiled map, read for the facts the rest of the system needs from it: **`S`, the number of desk slots it
  * declares**, and **its GRID, which is the room's footprint on a planned floor** (`docs/design/FLOOR.md § 4.6`, § 10.3).
@@ -44,15 +41,6 @@ final class FloorMap
      * `docs/design/FLEET-STATE.md § 6.11` — so `App\Building\BuildingLayout` measures the layout against THIS constant.
      */
     public const MAX_BYTES = 512 * 1024;
-
-    /** § 10.3's object layer: "an object layer named `desks` whose objects are the slots". */
-    public const SLOT_LAYER = 'desks';
-
-    /**
-     * § 10.3's allowlist for a `desks` object's `properties`: ONE name. A desk may be reserved for a ROLE; it may
-     * never name a seat.
-     */
-    public const RESERVED_FOR = 'reserved_for';
 
     /** § 10.3's grid members — the room's pixel size, and the whole of what states it. */
     private const GRID_MEMBERS = ['width', 'height', 'tilewidth', 'tileheight'];
@@ -167,7 +155,7 @@ final class FloorMap
 
         $grid = self::structure($decoded, 'This map');
 
-        [$desks, $reserved] = self::readSlots($decoded->layers, $grid);
+        [$desks, $reserved] = DeskLayer::read($decoded->layers, $grid);
 
         return new self($document, count($desks), $grid, $desks, $reserved);
     }
@@ -187,7 +175,7 @@ final class FloorMap
     {
         self::structure($decoded, "This floor's hallway");
 
-        $desks = self::deskLayers($decoded->layers);
+        $desks = DeskLayer::all($decoded->layers);
 
         if ($desks !== []) {
             throw new InvalidFloorMap(sprintf(
@@ -196,7 +184,7 @@ final class FloorMap
                 .'own `S`, so a slot outside every room would be a desk no install owns '
                 .'(§ 4.6, § 10.3). Draw the corridor\'s tiles here and the desks in the rooms\' '
                 .'own maps.',
-                self::SLOT_LAYER,
+                DeskLayer::NAME,
             ));
         }
     }
@@ -312,7 +300,7 @@ final class FloorMap
                 throw new InvalidFloorMap(sprintf(
                     '%s declares `%s` as %s. docs/design/FLOOR.md § 10.3: the grid is `width`, '
                     .'`height`, `tilewidth` and `tileheight`, each a positive integer — it is the '
-                    .'room\'s pixel size, and since card#9292 it is also the room\'s FOOTPRINT on '
+                    .'room\'s pixel size, and it is also the room\'s FOOTPRINT on '
                     .'a planned floor (§ 4.6), which is why a map that does not state it is '
                     .'refused rather than stored.',
                     $what,
@@ -465,434 +453,77 @@ final class FloorMap
             $name = is_scalar($layer->name ?? null) ? (string) $layer->name : '(unnamed)';
 
             if ($type === 'group') {
-                // ⛔ A GROUP's `layers` IS A LIST, and a JSON object in its place is refused by name: read as an empty
-                // group, a keyed `{"k": …}` would hide every layer in it from the checks below.
-                $children = $layer->layers ?? [];
-
-                if (! is_array($children)) {
-                    throw new InvalidFloorMap(sprintf(
-                        'Group layer "%s" stores its `layers` as %s rather than as the list of layers '
-                        .'a group carries. docs/design/FLOOR.md § 10.3 reads `layers` as a JSON array '
-                        .'at every level Tiled nests it, so a layer inside a group is held to every '
-                        .'rule a top-level one is.',
-                        $name,
-                        self::jsonShape($children),
-                    ));
-                }
-
-                self::refuseUnreadableLayerData($children);
-
-                continue;
-            }
-
-            if ($type !== 'tilelayer') {
-                continue;
-            }
-
-            $compression = is_scalar($layer->compression ?? null) ? (string) $layer->compression : '';
-
-            if ($compression !== '') {
-                throw new InvalidFloorMap(sprintf(
-                    'Tile layer "%s" declares compression "%s". A floor map stores its tile data '
-                    .'plainly, as CSV (docs/design/FLOOR.md § 10.1 clause 3): in Tiled, Map → Map '
-                    .'Properties → Tile Layer Format → CSV.',
-                    $name,
-                    $compression,
-                ));
-            }
-
-            $encoding = is_scalar($layer->encoding ?? null) ? (string) $layer->encoding : 'csv';
-
-            if ($encoding !== 'csv') {
-                throw new InvalidFloorMap(sprintf(
-                    'Tile layer "%s" declares encoding "%s". A floor map stores its tile data '
-                    .'plainly, as CSV (docs/design/FLOOR.md § 10.1 clause 3): in Tiled, Map → Map '
-                    .'Properties → Tile Layer Format → CSV.',
-                    $name,
-                    $encoding,
-                ));
-            }
-
-            $data = $layer->data ?? null;
-
-            if (! is_array($data)) {
-                // The sentence names what the layer DOES carry: a string is the base64 or compressed form under
-                // another name.
-                throw new InvalidFloorMap(sprintf(
-                    'Tile layer "%s" stores its `data` as %s rather than as the array a CSV '
-                    .'layer carries%s. docs/design/FLOOR.md § 10.1 clause 3 admits one layer form '
-                    .'per format, and for JSON that form is the array.',
-                    $name,
-                    self::jsonShape($data),
-                    is_string($data) ? ' — a base64 or compressed layer under another name' : '',
-                ));
+                self::refuseUnreadableLayerData(self::groupLayers($layer, $name));
+            } elseif ($type === 'tilelayer') {
+                self::refuseUnreadableTileData($layer, $name);
             }
         }
     }
 
     /**
-     * § 3.2's `S` and the one reservation, refusing every way a `desks` layer can fail to state them. Objects are
-     * judged in the order the layer lists them, and each is judged whole before the next; that the reserved desk's
-     * `id` is its alone is asked last, because it is a question about all of them.
+     * ⛔ A GROUP's `layers` IS A LIST, and a JSON object in its place is refused by name: read as an empty group, a
+     * keyed `{"k": …}` would hide every layer in it from the checks a top-level one meets.
      *
-     * @param  array<mixed>  $layers
-     * @param  array{width: int, height: int, tilewidth: int, tileheight: int}  $grid
-     * @return array{0: list<array{name: string, x: float, y: float, w: float, h: float}>, 1: array{name: string, role: string}|null}
+     * @return array<mixed>
      */
-    private static function readSlots(array $layers, array $grid): array
+    private static function groupLayers(\stdClass $group, string $name): array
     {
-        $deskLayer = self::theDeskLayer($layers);
-        $objects = self::deskObjects($deskLayer['layer']);
-        $offset = self::offset($deskLayer);
+        $children = $group->layers ?? [];
 
-        $slots = [];
-        $ids = [];
-        $reserved = null;
-        $reservedId = null;
-
-        foreach ($objects as $index => $object) {
-            $id = self::deskId($object);
-            $named = $id !== null ? 'id '.$id : 'object #'.($index + 1).' (it declares no `id`)';
-
-            if (! $object instanceof \stdClass) {
-                throw new InvalidFloorMap(sprintf('The `%s` layer carries %s, which is not an object.', self::SLOT_LAYER, $named));
-            }
-
-            $role = self::reservedFor($object, $named);
-
-            if ($role !== null) {
-                self::refuseReservation($reserved, $id, $named);
-
-                $reserved = ['name' => $named, 'role' => $role];
-                $reservedId = $id;
-            }
-
-            if ($id !== null) {
-                $ids[] = $id;
-            }
-
-            $slots[] = self::slot($object, $named, $offset, $grid);
-        }
-
-        if ($reserved !== null && count(array_keys($ids, $reservedId, true)) > 1) {
+        if (! is_array($children)) {
             throw new InvalidFloorMap(sprintf(
-                'Desk slot %s is reserved, and another desk slot declares `id` %s too; a reserved '
-                .'desk is found by its Tiled id, so it must be the only one. Give each desk slot its '
-                .'own id and save again.',
-                $reserved['name'],
-                $reservedId,
+                'Group layer "%s" stores its `layers` as %s rather than as the list of layers '
+                .'a group carries. docs/design/FLOOR.md § 10.3 reads `layers` as a JSON array '
+                .'at every level Tiled nests it, so a layer inside a group is held to every '
+                .'rule a top-level one is.',
+                $name,
+                InvalidFloorMap::shapeOf($children),
             ));
         }
 
-        return [$slots, $reserved];
+        return $children;
     }
 
-    /**
-     * The map's one `desks` layer: none is a room with no slots, and two are two answers to `S`.
-     *
-     * @param  array<mixed>  $layers
-     * @return array{layer: \stdClass, groups: list<\stdClass>}
-     */
-    private static function theDeskLayer(array $layers): array
+    /** One tile layer's `compression`, then its `encoding`, then the shape of its `data`. */
+    private static function refuseUnreadableTileData(\stdClass $layer, string $name): void
     {
-        $found = self::deskLayers($layers);
+        $compression = is_scalar($layer->compression ?? null) ? (string) $layer->compression : '';
 
-        if ($found === []) {
+        if ($compression !== '') {
             throw new InvalidFloorMap(sprintf(
-                'This map declares no object layer named `%s`, so it declares no desk slots. '
-                .'docs/design/FLOOR.md § 10.3: "The map declares an object layer named `desks` '
-                .'whose objects are the slots of § 3.2".',
-                self::SLOT_LAYER,
+                'Tile layer "%s" declares compression "%s". A floor map stores its tile data '
+                .'plainly, as CSV (docs/design/FLOOR.md § 10.1 clause 3): in Tiled, Map → Map '
+                .'Properties → Tile Layer Format → CSV.',
+                $name,
+                $compression,
             ));
         }
 
-        if (count($found) > 1) {
+        $encoding = is_scalar($layer->encoding ?? null) ? (string) $layer->encoding : 'csv';
+
+        if ($encoding !== 'csv') {
             throw new InvalidFloorMap(sprintf(
-                'This map declares %d object layers named `%s`. `S` — the number of desk slots the '
-                .'floor has — would have %d answers, and the seat-to-slot function of '
-                .'docs/design/FLOOR.md § 3.2 takes exactly one.',
-                count($found),
-                self::SLOT_LAYER,
-                count($found),
+                'Tile layer "%s" declares encoding "%s". A floor map stores its tile data '
+                .'plainly, as CSV (docs/design/FLOOR.md § 10.1 clause 3): in Tiled, Map → Map '
+                .'Properties → Tile Layer Format → CSV.',
+                $name,
+                $encoding,
             ));
         }
 
-        return $found[0];
-    }
+        $data = $layer->data ?? null;
 
-    /** @return non-empty-list<mixed> the `desks` layer's objects, in the order it lists them, each still to be judged */
-    private static function deskObjects(\stdClass $layer): array
-    {
-        $objects = $layer->objects ?? null;
-
-        if ($objects !== null && ! is_array($objects)) {
+        if (! is_array($data)) {
+            // The sentence names what the layer DOES carry: a string is the base64 or compressed form under
+            // another name.
             throw new InvalidFloorMap(sprintf(
-                'The `%s` layer stores its `objects` as %s rather than as the list of slots '
-                .'docs/design/FLOOR.md § 10.3 counts.',
-                self::SLOT_LAYER,
-                self::jsonShape($objects),
+                'Tile layer "%s" stores its `data` as %s rather than as the array a CSV '
+                .'layer carries%s. docs/design/FLOOR.md § 10.1 clause 3 admits one layer form '
+                .'per format, and for JSON that form is the array.',
+                $name,
+                InvalidFloorMap::shapeOf($data),
+                is_string($data) ? ' — a base64 or compressed layer under another name' : '',
             ));
         }
-
-        if ($objects === null || $objects === []) {
-            throw new InvalidFloorMap(sprintf(
-                'The `%s` layer declares no objects, so this floor has no desk slots at all and '
-                .'every seat on it would be in § 3.2\'s overflow row.',
-                self::SLOT_LAYER,
-            ));
-        }
-
-        return $objects;
-    }
-
-    /** A desk object's Tiled `id` in its string form, or `null` when it declares none that can be written down. */
-    private static function deskId(mixed $object): ?string
-    {
-        return $object instanceof \stdClass && isset($object->id) && is_scalar($object->id)
-            ? (string) $object->id
-            : null;
-    }
-
-    /**
-     * A room has ONE reserved desk, and it declares an `id`: the client resolves the reservation by it.
-     *
-     * @param  array{name: string, role: string}|null  $already  the reservation an earlier object made
-     */
-    private static function refuseReservation(?array $already, ?string $id, string $named): void
-    {
-        if ($already !== null) {
-            throw new InvalidFloorMap(sprintf(
-                'Desk slots %s and %s are both reserved; a room has one reserved desk. '
-                .'Unreserve one and save again.',
-                $already['name'],
-                $named,
-            ));
-        }
-
-        if ($id === null) {
-            throw new InvalidFloorMap(sprintf(
-                'Desk slot %s is reserved and declares no `id`; a reserved desk is found by '
-                .'its Tiled id. Give it one and save again.',
-                $named,
-            ));
-        }
-    }
-
-    /**
-     * One desk where Tiled SHOWS it — its own `x`/`y` plus `offset()`'s sum — refused when any of it lies outside the
-     * grid: the grid is the room's footprint (§ 4.6), and a desk drawn past it would overhang a neighbour the
-     * footprint check had passed.
-     *
-     * @param  array{x: float, y: float}  $offset
-     * @param  array{width: int, height: int, tilewidth: int, tileheight: int}  $grid
-     * @return array{name: string, x: float, y: float, w: float, h: float}
-     */
-    private static function slot(\stdClass $object, string $named, array $offset, array $grid): array
-    {
-        $x = $offset['x'] + self::objectNumber($object, 'x', $named);
-        $y = $offset['y'] + self::objectNumber($object, 'y', $named);
-        $width = self::objectNumber($object, 'width', $named);
-        $height = self::objectNumber($object, 'height', $named);
-
-        $pixelWidth = $grid['width'] * $grid['tilewidth'];
-        $pixelHeight = $grid['height'] * $grid['tileheight'];
-
-        if ($x < 0 || $y < 0 || $x + $width > $pixelWidth || $y + $height > $pixelHeight) {
-            throw new InvalidFloorMap(sprintf(
-                'Desk slot %s is not wholly inside this room\'s grid: it spans %g–%g × %g–%g '
-                .'and the grid is %d × %d pixels (%d × %d tiles of %d × %d). '
-                .'docs/design/FLOOR.md § 10.3 refuses it by name since card#9292, because the '
-                .'grid is the room\'s FOOTPRINT on a planned floor (§ 4.6) and a desk drawn '
-                .'past it would overhang a neighbour the footprint check had passed, silently.',
-                $named,
-                $x, $x + $width, $y, $y + $height,
-                $pixelWidth, $pixelHeight,
-                $grid['width'], $grid['height'], $grid['tilewidth'], $grid['tileheight'],
-            ));
-        }
-
-        return ['name' => $named, 'x' => $x, 'y' => $y, 'w' => $width, 'h' => $height];
-    }
-
-    /**
-     * ⛔ § 10.3's ALLOWLIST OF ONE for a desk object's `properties`: a desk may be reserved for a ROLE, by the one
-     * property `reserved_for`, a Tiled `string` holding a role name of the protocol agent name's shape
-     * (`App\Support\Slug::AGENT_NAME`). Every other property is refused by its name — the one an author reaches for is
-     * a seat's, and a slot that named a seat would be a stored position, where § 3.2 puts a seat at a desk by a
-     * function of the seats themselves.
-     *
-     * These refusals and the three reservation ones above are on-screen wording that cites no design document.
-     *
-     * @return string|null the role this desk is reserved for, or `null` when it carries no reservation
-     */
-    private static function reservedFor(\stdClass $object, string $named): ?string
-    {
-        if (! property_exists($object, 'properties')) {
-            return null;
-        }
-
-        // Tiled writes `properties` as a JSON ARRAY of `{name, type, value}` objects.
-        if (! is_array($object->properties)) {
-            throw new InvalidFloorMap(sprintf(
-                'Desk slot %s stores its `properties` as %s rather than as the list of '
-                .'properties Tiled writes.',
-                $named,
-                self::jsonShape($object->properties),
-            ));
-        }
-
-        $role = null;
-
-        foreach ($object->properties as $property) {
-            $name = $property instanceof \stdClass ? ($property->name ?? null) : null;
-
-            if ($name !== self::RESERVED_FOR) {
-                throw new InvalidFloorMap(sprintf(
-                    'Desk slot %s carries property %s; a desk slot may carry only `%s`.',
-                    $named,
-                    is_string($name) ? '`'.$name.'`' : 'with no name',
-                    self::RESERVED_FOR,
-                ));
-            }
-
-            if ($role !== null) {
-                throw new InvalidFloorMap(sprintf(
-                    'Desk slot %s carries `%s` twice; a desk is reserved for one role.',
-                    $named,
-                    self::RESERVED_FOR,
-                ));
-            }
-
-            // Tiled's JSON map format documents `type` as `string (default)`: absent is a string.
-            $type = property_exists($property, 'type') ? $property->type : 'string';
-            $value = $property->value ?? null;
-
-            if ($type !== 'string') {
-                throw new InvalidFloorMap(sprintf(
-                    'Desk slot %s\'s `%s` is a Tiled %s property; it must be a role name such as `pm`.',
-                    $named,
-                    self::RESERVED_FOR,
-                    is_string($type) ? '`'.$type.'`' : 'untyped',
-                ));
-            }
-
-            if (! is_string($value) || preg_match(Anchored::pattern(Slug::AGENT_NAME), $value) !== 1) {
-                throw new InvalidFloorMap(sprintf(
-                    'Desk slot %s\'s `%s` is %s; it must be a role name such as `pm`.',
-                    $named,
-                    self::RESERVED_FOR,
-                    is_string($value) ? '`'.$value.'`' : self::jsonShape($value),
-                ));
-            }
-
-            $role = $value;
-        }
-
-        return $role;
-    }
-
-    /**
-     * A Tiled object's geometry member. Tiled writes them as JSON numbers and a hand-edited map
-     * may carry an integer, so both are read; anything else is a map this store cannot place a
-     * desk from, which is a refusal rather than a zero.
-     */
-    private static function objectNumber(\stdClass $object, string $member, string $named): float
-    {
-        $value = $object->$member ?? 0;
-
-        if (! is_int($value) && ! is_float($value)) {
-            throw new InvalidFloorMap(sprintf(
-                'Desk slot %s declares `%s` as %s rather than a number, so where it is drawn '
-                .'cannot be read (docs/design/FLOOR.md § 10.3).',
-                $named,
-                $member,
-                is_scalar($value) ? '`'.$value.'`' : get_debug_type($value),
-            ));
-        }
-
-        return (float) $value;
-    }
-
-    /** What a decoded value IS, in JSON's own words, for a refusal to name. */
-    private static function jsonShape(mixed $value): string
-    {
-        return match (true) {
-            $value instanceof \stdClass => 'a JSON object',
-            is_array($value) => 'a JSON array',
-            is_string($value) => 'a string',
-            $value === null => 'null',
-            default => 'a JSON '.get_debug_type($value),
-        };
-    }
-
-    /**
-     * Every object layer named `desks`, at any depth, each with the `group` layers it sits inside,
-     * outermost first — what `offset()` sums into where Tiled draws it.
-     *
-     * @param  array<mixed>  $layers
-     * @param  list<\stdClass>  $groups  the groups enclosing `$layers`, outermost first
-     * @return list<array{layer: \stdClass, groups: list<\stdClass>}>
-     */
-    private static function deskLayers(array $layers, array $groups = []): array
-    {
-        $found = [];
-
-        foreach ($layers as $layer) {
-            if (! $layer instanceof \stdClass) {
-                continue;
-            }
-
-            if (($layer->type ?? null) === 'group') {
-                // `structure()` has already refused a group whose `layers` is not a list.
-                $found = array_merge($found, self::deskLayers($layer->layers ?? [], [...$groups, $layer]));
-
-                continue;
-            }
-
-            if (($layer->type ?? null) === 'objectgroup' && ($layer->name ?? null) === self::SLOT_LAYER) {
-                $found[] = ['layer' => $layer, 'groups' => $groups];
-            }
-        }
-
-        return $found;
-    }
-
-    /**
-     * Where Tiled draws a `desks` layer's objects relative to their own `x`/`y`: the summed `offsetx`/`offsety` of the
-     * layer and of every `group` above it. An absent member is Tiled's default, `0`; one that is not a number is
-     * refused by name, because a desk whose position cannot be read cannot be checked against the grid. Only the
-     * layers a desk's position reads are judged — a group elsewhere in the tree is not the desks' to refuse.
-     *
-     * ⛔ THE SERVER'S FORM OF THE CLIENT'S `mapLayers()` SUM (`floor/floor-layout.js`), which adds the same members down
-     * the same tree for the tiles and the desks alike — so the position the console judges at the write is the one the
-     * floor draws.
-     *
-     * @param  array{layer: \stdClass, groups: list<\stdClass>}  $found  one `deskLayers()` entry
-     * @return array{x: float, y: float}
-     */
-    private static function offset(array $found): array
-    {
-        $offset = ['x' => 0.0, 'y' => 0.0];
-
-        foreach ([...$found['groups'], $found['layer']] as $layer) {
-            foreach (['x' => 'offsetx', 'y' => 'offsety'] as $axis => $member) {
-                $value = $layer->$member ?? 0;
-
-                if (! is_int($value) && ! is_float($value)) {
-                    throw new InvalidFloorMap(sprintf(
-                        'Layer %s declares `%s` as %s rather than a number, so where the `%s` '
-                        .'inside it are drawn cannot be read (docs/design/FLOOR.md § 10.3).',
-                        isset($layer->name) && is_string($layer->name) ? '`'.$layer->name.'`' : 'with no name',
-                        $member,
-                        is_scalar($value) ? '`'.$value.'`' : self::jsonShape($value),
-                        self::SLOT_LAYER,
-                    ));
-                }
-
-                $offset[$axis] += (float) $value;
-            }
-        }
-
-        return $offset;
     }
 }

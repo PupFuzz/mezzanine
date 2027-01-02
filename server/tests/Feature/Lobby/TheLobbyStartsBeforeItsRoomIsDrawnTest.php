@@ -79,7 +79,7 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
 
         // CONTROLS — a client that retries nothing, and a page that hands it no timers.
         $this->assertSame([[$refused, $refused], []], $toured($this->mutatedModules(['../wire/building.js', '                this.#armRetry();', ''])));
-        $this->assertSame([[$refused, $refused], []], $toured($this->mutatedModules(['main.js', "        timers,\n        // card#12987", '        // card#12987'])));
+        $this->assertSame([[$refused, $refused], []], $toured($this->mutatedModules(['main.js', "        timers,\n        // A ride's press-time", "        // A ride's press-time"])));
     }
 
     /** @return array<string, array<string, mixed>> the fleet, a layout holding its floor, and that floor's page */

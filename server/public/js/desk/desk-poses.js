@@ -1,9 +1,9 @@
 /**
  * § 7.1's *Desk* column, as data — which pose, glyph, lighting and monitor each recognised
  * `render_state` draws (`docs/design/FLOOR.md § 7.1`). It lives in a module of its own, with no
- * imports, so that `wire/animation-set.js` can read the column's empty chair (§ 6.2's walk note item 1,
- * card#9566) without importing `desk/desk-render.js`, which imports the animation set: the lobby loads
- * the set on one path only, and a cycle through the desk render would put the set on a second one.
+ * imports, so that `wire/animation-set.js` can read the column's empty chair (§ 6.2's walk note item 1) without importing
+ * `desk/desk-render.js`, which imports the animation set: the lobby loads the set on one path only, and a cycle through
+ * the desk render would put the set on a second one.
  */
 
 /**

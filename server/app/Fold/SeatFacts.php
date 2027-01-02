@@ -11,13 +11,12 @@ use Illuminate\Support\Facades\DB;
  * inside the fold's own transaction.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * WHY `T` IS READ SEAT-WIDE AND NOT "THE CURRENT SESSION", WHICH IS A DEVIATION FROM § 4.3's
- * LITERAL TEXT AND IS FLAGGED IN THE PR BODY.
+ * WHY `T` IS READ SEAT-WIDE AND NOT FROM THE CURRENT SESSION ALONE (§ 4.3).
  *
- * § 4.3 defines `T` as "an open turn on the seat's **current** session". Taken literally, a seat
- * running two terminals mints a FALSE IDLE: session X has an open turn (the model is generating,
- * no call open), session Y's clean `turn.end` is the newest turn record on the seat, so `L` is
- * clean, `C == 0`, `T` is false under the literal reading — and rule 4 fires. The desk renders
+ * § 4.3 defines `T` as "an open turn in any unended session of the seat". Read from the current
+ * session alone, a seat running two terminals would mint a FALSE IDLE: session X has an open turn
+ * (the model is generating, no call open), session Y's clean `turn.end` is the newest turn record
+ * on the seat, so `L` is clean, `C == 0`, `T` would be false — and rule 4 fires. The desk renders
  * `idle` while it is working, which is the one defect this whole document exists to prevent.
  *
  * § 4.4 already treats the sibling fact `S` seat-wide for exactly this reason: "`stalled` is per
@@ -25,15 +24,15 @@ use Illuminate\Support\Facades\DB;
  * the seat is stalled — because a rate-limited fleet is a thing an operator acts on and hiding it
  * behind a second healthy session would be the same collapse D1 refuses". The same argument
  * applies with more force to `T`, where the collapse produces a false idle rather than a hidden
- * one. So `T` is "any unended session of this seat has `turn_open = 1`", and the divergence is
- * recorded here rather than resolved silently.
+ * one. So `T` is "any unended session of this seat has `turn_open = 1`".
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * `L` IS SEAT-SCOPED AND OUTLIVES ITS SESSION, which is § 4.3's stated decision and not an
  * accident of this query: it is the row of `sessions` for this seat with the greatest
  * `last_turn_ended_at`, whichever session produced it. A seat that finished a turn cleanly and
  * then exited stays `idle`, because the `session.end` changes no fact rule 4 reads — except
- * `L.background_tasks_open`, which it clears, and that asymmetry is the whole of card #7337.
+ * `L.background_tasks_open`, which it clears: no session boundary can straddle that count
+ * (`Projector::sessionEnd()`).
  */
 final class SeatFacts
 {
@@ -129,9 +128,9 @@ final class SeatFacts
      * `COALESCE` for it in terms: "the fallback would have read HEALTHY on the one state the
      * instrument is for". A loud raise on an unreachable state beats a zero that lies.
      *
-     * ⚠ SEAM. § 8.2.1's `derivation.fold_lag_ms` wire member and § 8.2.4's `max_fold_lag_ms`
-     * aggregate are Part B's; this is the one home of the arithmetic, and Part B composes on it
-     * rather than re-deriving it.
+     * ⚠ THIS IS THE ONE HOME OF THE ARITHMETIC. § 8.2.1's `derivation.fold_lag_ms` wire member
+     * (`App\Read\SeatObject`), § 8.2.4's `max_fold_lag_ms` aggregate (`App\Read\FleetHealth`) and the
+     * `fold_lag` badge (`Badges`) compose on it rather than re-deriving it.
      *
      * @param  object  $state  a `seat_state` row
      */
@@ -177,17 +176,16 @@ final class SeatFacts
      * alternative would freeze the quiet age on every connected client between deltas, which is
      * the false-idle class this document exists to prevent.
      *
-     * ⚠ THIS METHOD IS THE ONE HOME OF THE SUBTRACTION. Part B builds § 8.2.1's wire object and
-     * must compose on top of this rather than re-deriving the set — two copies of a subtraction
-     * are two copies free to disagree, and the first thing they would disagree about is whether a
-     * heartbeat mints a delta.
+     * ⚠ THIS METHOD IS THE ONE HOME OF THE SUBTRACTION. Two copies of a subtraction are two copies
+     * free to disagree, and the first thing they would disagree about is whether a heartbeat mints
+     * a delta.
      *
      * @return array<string, mixed>
      */
     public static function versionBearing(int $seatRef): array
     {
         $s = DB::table('seat_state')->where('seat_ref', $seatRef)->first();
-        // Through the one seat-identity read (card#13117): it answers the seat's ROOM beside its columns,
+        // Through the one seat-identity read: it answers the seat's ROOM beside its columns,
         // `unassigned` for none, which an inner join here would drop the roomless seat for.
         $seat = SeatIdentity::byRef($seatRef);
 
@@ -210,13 +208,13 @@ final class SeatFacts
             // subtraction is what decides that, not this list. So the hand going up and the hand
             // coming down are both delivered, on the delta `activity_state` already emits.
             'blocked_since' => $blockedSince,
-            // card#9418: § 8.2.1's `idle_since` is version-bearing by the same subtraction, and it
+            // § 8.2.1's `idle_since` is version-bearing by the same subtraction, and it
             // moves on the `activity_state` edge that already emits. Its sibling
             // `idle_nudge_after_s` is NOT here: § 6.5 names it as configuration rather than state —
             // no writer moves it, and a delta's shallow merge cannot carry a member's absence.
             'idle_since' => $s->idle_since,
             'action' => $action === null ? null : (array) $action,
-            // card#12113: version-bearing by § 6.5's subtraction — not one of the ten. It moves only
+            // Version-bearing by § 6.5's subtraction — not one of the ten. It moves only
             // on a call opening or closing, an edge `open_calls` already emits a delta on.
             'longest_open_call' => $longest === null ? null : (array) $longest,
             // Version-bearing by § 6.5's subtraction, and in the wire's own shape: two calls that read
@@ -258,18 +256,18 @@ final class SeatFacts
             // it, is delivered on the heartbeat that carries the edge — and on no other.
             'protocol_agent_name' => $s->protocol_agent_name,
             'protocol_agent_name_check' => $s->protocol_agent_name_check,
-            // card#11144: the relayed role is version-bearing on the same subtraction (§ 6.5's table).
+            // The relayed role is version-bearing on the same subtraction (§ 6.5's table).
             'protocol_agent_role' => $s->protocol_agent_role,
-            // card#12239: the roundtable declaration pair is version-bearing on the same subtraction.
+            // The roundtable declaration pair is version-bearing on the same subtraction.
             'roundtable_agent_name' => $s->roundtable_agent_name,
             'roundtable_agent_name_check' => $s->roundtable_agent_name_check,
             'reporter_version' => $s->reporter_version,
             'reporter_platform' => $s->reporter_platform,
             'selftest_failed' => $s->selftest_failed,
-            // card#12443 (§ 6.13): version-bearing by the subtraction — not one of the ten. No runtime writer
+            // § 6.13: version-bearing by the subtraction — not one of the ten. No runtime writer
             // moves it: it is written once, at the seat's creation, and a deploy's migration is the one thing that can.
             'species' => $seat->species,
-            // card#13117: the ROOM the seat is drawn in is version-bearing by the subtraction — not one of the
+            // The ROOM the seat is drawn in is version-bearing by the subtraction — not one of the
             // ten. One runtime writer moves it, the console's room move (`App\Fleet\SeatMove`), and a desk drawn
             // in another room is a different rendering, so the move is a delta like any other state change.
             'install_id' => $seat->install_id,
@@ -281,11 +279,11 @@ final class SeatFacts
 
     // ── the reads the FINGERPRINT above and § 8.2.1's WIRE OBJECT both need ───────────────────
     //
-    // ⚠ EXTRACTED AT THE SECOND CALLER, NOT THE Nth. `App\Read\SeatObject` (card #7827) serializes
-    // the same facts onto the wire. Two copies of "which session's `api_error_type` counts",
-    // or of "which call is the action", are two copies free to disagree — and a fingerprint that
-    // disagreed with the object it is the fingerprint OF would emit deltas for changes the wire
-    // does not carry, or withhold them for changes it does. One home each, here.
+    // ⚠ `App\Read\SeatObject` serializes the same facts onto the wire. Two copies of "which
+    // session's `api_error_type` counts", or of "which call is the action", are two copies free to
+    // disagree — and a fingerprint that disagreed with the object it is the fingerprint OF would
+    // emit deltas for changes the wire does not carry, or withhold them for changes it does. One
+    // home each, here.
 
     /** § 8.2.1's `action` — the seat's current open call, or null. */
     public static function action(object $state): ?object
@@ -297,7 +295,7 @@ final class SeatFacts
     }
 
     /**
-     * § 8.2.1's `longest_open_call` — the seat's OLDEST open call, or null (card#12113). The row
+     * § 8.2.1's `longest_open_call` — the seat's OLDEST open call, or null. The row
      * `StateRecompute` picked into `longest_call_ref`; three members and no more, so the fingerprint
      * moves exactly when the wire member does.
      */
@@ -397,8 +395,8 @@ final class SeatFacts
      * § 4.4 makes that exactly the condition *a request is open*. Those agree while one pass writes
      * both columns — which is what `StateRecompute` does — and a `blocked_since` read off
      * `open_attention_ref` alone would be a claim about a WAIT that outlives any pass ordering the
-     * two apart. A stale one is not a cosmetic error: § 8.2.1 promoted this member precisely
-     * because nothing else on the object dates the wait, so a desk has nothing to contradict it.
+     * two apart. A stale one is not a cosmetic error: nothing else on the object dates the wait,
+     * so a desk has nothing to contradict it.
      * `stall()` above gates on its own state for the same reason and this is not a second
      * decision.
      *
@@ -438,7 +436,7 @@ final class SeatFacts
      * a change in the ninth subagent is still a change to the seat's state even when the wire
      * elides it.
      *
-     * Each with its intern's `species` (card#13258, § 6.13) by a LEFT JOIN on `intern_species`'s primary key:
+     * Each with its intern's `species` (§ 6.13) by a LEFT JOIN on `intern_species`'s primary key:
      * `null` exactly when the open dispatch row has no row there, which is that section's invariant broken, and
      * the wire says so rather than inventing a body. The species never moves while the call is open, so it rides
      * the delta that announces the intern and is never a delta of its own.

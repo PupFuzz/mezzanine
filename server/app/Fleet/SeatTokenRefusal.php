@@ -3,10 +3,10 @@
 namespace App\Fleet;
 
 /**
- * Why `App\Fleet\SeatTokens::issue()` issued nothing — card#12331. Nothing was written in either
- * case: both are decided before the first insert.
+ * Why `App\Fleet\SeatTokens::issue()` issued nothing. Nothing was written in any case: each is
+ * decided before the first insert.
  *
- * `field` names the input the refusal is about (`install_id` or `seat_id`), so the console can put
+ * `field` names the input the refusal is about (`seat_id` in every case), so the console can put
  * the sentence on the form field it belongs to; `message` is the one sentence both callers print.
  */
 final readonly class SeatTokenRefusal
@@ -56,7 +56,7 @@ final readonly class SeatTokenRefusal
     }
 
     /**
-     * A seat id the floor's own routes spell (card#13033 stage 2, `docs/design/plan-13033-stage2-3d-floor.md` § 3.8): a
+     * A seat id the floor's own routes spell (`docs/design/plan-13033-stage2-3d-floor.md` § 3.8): a
      * seat named `3d` would have the drill-down address `/floor/{floor}/3d`, which is the 3-D floor's — its desk could
      * never be opened by its link, and the 3-D floor could never be told from it.
      */

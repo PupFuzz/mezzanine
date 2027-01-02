@@ -2,7 +2,7 @@
  * THE LOBBY SCREEN — `docs/design/FLOOR.md § 4.1`'s building summary over the client protocol: the drawn room and the
  * floor directory beside it, each plaque's figures, the fleet totals, the discrepancy check's words, the membership
  * stamp, the indicators, the feed status with its resync count, the client's event record — and § 4.5's ride
- * from the room's elevator. Appendix B rows 9 and 24 (card#7341 step 9; card#12113).
+ * from the room's elevator. Appendix B rows 9 and 24.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT IS A MODEL AND NOT A PAGE. Every fact is decided here or in the pure modules it composes, and asserted
@@ -46,21 +46,22 @@
  * *Fit the lobby* is `fit()`; the keyboard's focus on the elevator outside the view brings the camera to the
  * elevator's rect (`focusOn()`), and moves nothing when it is already in view.
  *
- * ⭐ THE ELEVATOR's RIDE IS THE FLOOR's (§ 4.5, card#12113): `wire/ride.js`'s `Ride`, the one state machine both screens
+ * ⭐ THE ELEVATOR's RIDE IS THE FLOOR's (§ 4.5): `wire/ride.js`'s `Ride`, the one state machine both screens
  * hold, constructed with what is the lobby's own — `endsRide()`, the sign-in prompt alone (the lobby has no redirect
  * and no floor to lose); `currentStop`, the lobby's `null` with *Lobby* as its name; and the stops, § 4.1's plaques of
  * the composed floors (`lobby-model.js`'s `floors()`), re-derived on every frame — and asked on every frame for
  * `frame.ride` (`rideFrame()`) and `scene.ride` (`sceneRide()`, the leaves and the view behind the cab's doors, with the
- * floor's model behind them attached by `floor/door-views.js`, card#12987). A press is accepted only on a frame that drew
+ * floor's model behind them attached by `floor/door-views.js`). A press is accepted only on a frame that drew
  * the room, and the arrival flag `arriveByRide()` records is consumed by
  * the first render that draws it. The page paints `rideView()` after each ride method rather than waiting on a
  * render. ⛔ NO CAB POSITION ANYWHERE: the ride is navigation, which is never state (§ 4.5).
  *
  * ⛔ NAVIGATION IS NEVER STATE (§ 4.5). A ride, a zoom and a pan draw nothing and drain nothing, and write no animation-log
  * row — a ride's press fetches the stops' maps, tilesets and theme modules for the view behind the cab's doors and nothing
- * a frame reads as a fact (`floor/door-views.js`, card#12987): the one path to the log on this screen is `render()`'s `edges()` over a drained journal
- * (`TheBuildingCameraMovesTheViewerAndNeverTheFleetTest` holds the camera acts to an unchanged log, and the lobby page's
- * whole import graph to its one path; `TheLobbysElevatorIsTheFloorsRideTest` holds the ride's acts to it).
+ * a frame reads as a fact (`floor/door-views.js`): the one path to the log on this screen is `render()`'s `edges()` over
+ * a drained journal (`TheBuildingCameraMovesTheViewerAndNeverTheFleetTest` holds the camera acts to an unchanged log, and
+ * the lobby page's whole import graph to its one path; `TheLobbysElevatorIsTheFloorsRideTest` holds the ride's acts to
+ * it).
  */
 
 import { Building } from '../wire/building.js';
@@ -142,7 +143,7 @@ export class LobbyScreen {
     /** The elevator's ride (§ 4.5) — `wire/ride.js`'s state machine, the floor screen's. */
     #ride;
 
-    /** The views behind the cab's doors (card#12987) — `floor/door-views.js`, over this screen's building and its own loader. */
+    /** The views behind the cab's doors — `floor/door-views.js`, over this screen's building and its own loader. */
     #doorViews;
 
     /** The last frame DRAWN, or `null` — what a press is asked of, what the tick and `rideView()` re-read. */
@@ -159,7 +160,7 @@ export class LobbyScreen {
      *        for the sky (`floor-screen.js`'s `local_time`, for its reason), and the lobby's own route — the cab's
      *        *Lobby* stop's `href`; `wake` the page's render request, asked each time a ride's press-time fetch answers
      * @param {object} [tilesets] a `floor/tileset.js` `TilesetLoader` of the lobby's own — it holds no map and no tileset
-     *        but a ride's, for the floor behind the cab's doors (card#12987)
+     *        but a ride's, for the floor behind the cab's doors
      */
     constructor(client, building, lastDay, clock, log, options, tilesets = null) {
         this.#client = client;
@@ -389,7 +390,7 @@ export class LobbyScreen {
 
         const answer = this.#ride.press(last);
 
-        // The press fetches every stop's data for the view behind the cab's doors (card#12987), and wakes the page as it lands.
+        // The press fetches every stop's data for the view behind the cab's doors, and wakes the page as it lands.
         if (answer !== null) {
             this.#doorViews.prefetch();
         }

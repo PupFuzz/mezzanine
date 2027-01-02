@@ -7,13 +7,13 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * `docs/design/FLEET-STATE.md § 8.2.1`'s `idle_nudge_after_s` — the install's idle horizon, resolved
- * from `MEZZANINE_IDLE_NUDGE_AFTER_S` (card#9418).
+ * from `MEZZANINE_IDLE_NUDGE_AFTER_S`.
  *
- * ⛔ A MALFORMED VALUE IS UNDECLARED, NEVER A REFUSAL. The first build threw at configuration load,
- * and with no config cache that took every web request, ingest call and daemon down over an
- * optional horizon (review r1, F1). So the config file carries the RAW value and this class decides:
- * a whole number from 1 to 86400 is the horizon; anything else is no horizon at all, which is the
- * direction that fails safe for the consumer — the key is absent, so the watchdog nudges nobody.
+ * ⛔ A MALFORMED VALUE IS UNDECLARED, NEVER A REFUSAL. A throw at configuration load would, with no
+ * config cache, take every web request, ingest call and daemon down over an optional horizon. So the
+ * config file carries the RAW value and this class decides: a whole number from 1 to 86400 is the
+ * horizon; anything else is no horizon at all, which is the direction that fails safe for the
+ * consumer — the key is absent, so the watchdog nudges nobody.
  *
  * ⚠ AND IT IS LOUD the way the board integration's keys are: a fleet-health counter,
  * `idle_horizon_malformed`, counted once per snapshot or seat response that withheld the member,

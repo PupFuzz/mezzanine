@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\DB;
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * THE GUARDS ARE PER FIELD GROUP, EACH KEYED ON A COLUMN § 6.4 ALREADY HAS — AND THAT IS A
- * READING OF § 6.5, NOT A TRANSCRIPTION OF IT. FLAGGED IN THE PR BODY.
+ * READING OF § 6.5, NOT A TRANSCRIPTION OF IT.
  *
  * § 6.5 says both "every projection row carries `applied_event_time`, `applied_seq_epoch`,
  * `applied_seq`" (one triple per ROW) and "a field group is overwritten only when the incoming
@@ -38,13 +38,13 @@ use Illuminate\Support\Facades\DB;
  * `resolved_at` for a request, `context_sampled_at` for the gauge, `started_at` for a session
  * start and for the resumed run an older `session.end` may not end — and `applied_*` is maintained
  * as the row's high-water mark. A server-inferred turn close is not an observation, so a `turn.end`
- * is ordered against the start of the turn it closed instead (`turnRecordTime()`, card#11561).
+ * is ordered against the start of the turn it closed instead (`turnRecordTime()`).
  *
  * ⚠ THE GUARDS MAKE A PAIR OF EVENTS CONVERGE; THEY DO NOT MAKE EVERY COMPOSITION CONVERGE. A group's
  * guard compares an event with what that group holds, and cannot apply the effects a NEWER event of
  * another kind would have had on it in order — a `turn.start` or `tool.start` older than a session
  * close still opens in the ended session. `docs/design/FLEET-STATE.md § 6.5` lists the known
- * cases and the upstream fix they share (card#11561).
+ * cases and the upstream fix they share.
  */
 /*
  * NOT `final`, and the reason is a test seam rather than an extension point. `Fold` takes
@@ -85,8 +85,7 @@ class Projector
 
     /**
      * § 7.2's `attention_long_wait` threshold: a request whose wait reached it is counted once, when
-     * it resolves. Visibility only — nothing resolves at it. 60 min is the ceiling card#9527 removed,
-     * so the counter reads as "how often the old ceiling would have cleared a wait that was real".
+     * it resolves. Visibility only — nothing resolves at it.
      */
     private const ATTENTION_LONG_WAIT_MS = 60 * 60 * 1000;
 
@@ -117,7 +116,7 @@ class Projector
      * as the REPORTER's own substitution for a name that failed its pattern, so reusing it here for
      * a name that never arrived would put two different facts in one value. A name that DID arrive
      * and fails § 6.5's pattern is that same fact, and is written as that literal
-     * (`FoldEvent::conforming()`'s `$refusedAs`, card#9346); a missing one still raises.
+     * (`FoldEvent::conforming()`'s `$refusedAs`); a missing one still raises.
      */
 
     public function apply(FoldEvent $e): void
@@ -257,7 +256,7 @@ class Projector
             }
         }
 
-        // D1 § 8.3 (card#11817): a `/clear` does not end a running subagent — the harness re-homes it
+        // D1 § 8.3: a `/clear` does not end a running subagent — the harness re-homes it
         // to the new session — so the reporter CARRIES its open dispatch call and names it here. Those
         // calls are the seat's still-running interns, not orphans of this session: the close below
         // leaves them open, and they close on their own `tool.end` under the new session or at the
@@ -307,14 +306,13 @@ class Projector
                 ->where('seat_ref', $e->seatRef)->whereIn('call_id', $carried)->whereNull('closed_at')->count());
         }
 
-        // Card #7337, and the asymmetry IS the rule: this ONE component of `L` is cleared while
-        // `end_reason` and the aborted count survive their session. A background subagent CAN outlive
-        // its session — a `/clear` re-homes it (D1 § 8.3, card#11817) — but it is then carried as an
-        // open call, which is rule 3's business, so the count's only remaining job (the window
-        // before a subagent's first call) is one no session boundary can straddle. Keeping it would
-        // hold a stale 1 against a genuinely quiet seat — after a `/clear`, exactly the case the card
-        // was about — and render `unknown` where *idle* is TRUE. AT-D2-2 Case β's second GREEN is
-        // this transition.
+        // The asymmetry IS the rule: this ONE component of `L` is cleared while `end_reason` and the
+        // aborted count survive their session. A background subagent CAN outlive its session — a
+        // `/clear` re-homes it (D1 § 8.3) — but it is then carried as an open call, which is rule 3's
+        // business, so the count's only remaining job (the window before a subagent's first call) is
+        // one no session boundary can straddle. Keeping it would hold a stale 1 against a genuinely
+        // quiet seat after a `/clear`, and render `unknown` where *idle* is TRUE. AT-D2-2 Case β's
+        // second GREEN is this transition.
         if (isset($update['last_turn_ended_at'])
             || ($row->last_turn_ended_at !== null && ! $sinceResume($row->last_turn_ended_at))) {
             $update['last_turn_background_tasks_open'] = 0;
@@ -327,7 +325,7 @@ class Projector
         // `attention.resolved(session_ended)` after the boundary event; if it arrives, it is an
         // ordinary re-resolution of an already-resolved row and the LWW guard makes it a no-op.
         //
-        // NOT on `inferred_silence` (card#9527): the flusher's guess that the session went quiet is
+        // NOT on `inferred_silence`: the flusher's guess that the session went quiet is
         // the same inference `isReporterInference()` keeps out of the activity exit, and a waiting
         // session is quiet because it waits. A current reporter never emits it for a waiting
         // session (D1 § 6.2); an older one does, at 90 minutes.
@@ -500,9 +498,8 @@ class Projector
         // the turn record (`last_turn_ended_at`): a start older than the newest close does not
         // re-open. The NARRATIVE — `turn_started_at`, `turn_prompt_chars` and the console link — is
         // guarded on its own time, `turn_started_at`: it describes the NEWEST turn, so a start older
-        // than the one already written leaves it alone (card#11561 — it used to be written
-        // unconditionally, so an older `turn.start` arriving after a newer one put the earlier
-        // prompt in the drill-down). A start older than the newest CLOSE but newer than the stored
+        // than the one already written leaves it alone, and the drill-down never shows an earlier
+        // prompt than the newest. A start older than the newest CLOSE but newer than the stored
         // start still lands its narrative, because in order this turn's `turn_started_at` and
         // `prompt_chars` would be on the row — the same per-group reading the `session.start` path
         // makes by guarding on `started_at`.
@@ -513,7 +510,7 @@ class Projector
         if (! $this->groupIsOlder($e, $row->turn_started_at, $row)) {
             $update['turn_started_at'] = $e->eventTime;
             $update['turn_prompt_chars'] = $e->int('prompt_chars');
-            // card#9416: the session's console URL, as of its NEWEST turn. Written on every newest
+            // The session's console URL, as of its NEWEST turn. Written on every newest
             // turn, `null` included: the reporter sends `null` when the bridge has ended, and that
             // must take the link away.
             //
@@ -620,12 +617,12 @@ class Projector
             'last_turn_tool_calls' => $e->int('tool_calls'),
             'last_turn_failed_calls' => $e->int('failed_calls'),
             // STORED AS NULL WHEN THE FIELD IS ABSENT, NOT COERCED TO 0, and the direction is the
-            // whole point. D1 § 6.4 declares `background_tasks_open` non-null and it has ridden
-            // every `turn.end` since before card #7337 — so an absent value means a producer that
-            // is not conforming, and 0 is the PERMISSIVE reading of that: it satisfies rule 4 and
-            // mints `idle` on a seat whose subagent may well be running. § 4.8's first principle is
-            // that an ABSENCE never mints a state, so an absent count leaves rule 4 unsatisfied and
-            // the seat renders `unknown` — we do not know — until a conforming event says otherwise.
+            // whole point. D1 § 6.4 declares `background_tasks_open` non-null — so an absent value
+            // means a producer that is not conforming, and 0 is the PERMISSIVE reading of that: it
+            // satisfies rule 4 and mints `idle` on a seat whose subagent may well be running. § 4.8's
+            // first principle is that an ABSENCE never mints a state, so an absent count leaves rule 4
+            // unsatisfied and the seat renders `unknown` — we do not know — until a conforming event
+            // says otherwise.
             'last_turn_background_tasks_open' => $e->int('background_tasks_open'),
             'updated_at' => $e->receivedAt,
         ];
@@ -639,10 +636,10 @@ class Projector
             $update['api_error_type'] = $e->enum('api_error_type');
         }
 
-        // A SESSION CLOSE NEWER THAN THIS EVENT HAS ALREADY BEEN APPLIED (card#11561), so in order
-        // this `turn.end` lands first and the close then acts on what it wrote. The close's
-        // effects on the turn record are applied here, as `sessionEnd()` states them: card #7337's
-        // background-task count goes to 0, and a stall this event opens is cleared by the close —
+        // A SESSION CLOSE NEWER THAN THIS EVENT HAS ALREADY BEEN APPLIED, so in order this
+        // `turn.end` lands first and the close then acts on what it wrote. The close's effects on
+        // the turn record are applied here, as `sessionEnd()` states them: the background-task
+        // count goes to 0, and a stall this event opens is cleared by the close —
         // `S` is already false through `ended_at`, and § 4.6 needs the clearer recorded. ⚠ A SECOND
         // STATEMENT OF `sessionEnd()`'s RULES, which is the per-group design's limit rather than a
         // choice: see the class docblock's composition note.
@@ -726,7 +723,7 @@ class Projector
                 'close_source' => 'post_tool_use',   // the column's default; no close observed yet
             ] + $this->triple($e));
 
-            // The row's first moment as an open dispatch: its intern's species (card#13258, § 6.13).
+            // The row's first moment as an open dispatch: its intern's species (§ 6.13).
             if ($open['is_dispatch']) {
                 InternSpecies::ensure($e->seatRef, $callId);
             }
@@ -903,7 +900,7 @@ class Projector
             $openedIn = $call->session_ref;
             $arrivingIn = $e->sessionId === null ? null : $this->ensureSession($e);
 
-            // D1 § 12.5's CROSS-SESSION EXCLUSION (card #7337 Q2): the same close arriving under a
+            // D1 § 12.5's CROSS-SESSION EXCLUSION: the same close arriving under a
             // different `session_id` is REFUSED and the abort stands. It is not a late observation
             // of that call finishing — it is the corpse signal of the kill that ended the session,
             // and on this build it is what a `/clear` emits ~370 ms after the reap. Without the
@@ -942,7 +939,7 @@ class Projector
 
         $call = $this->call($e->seatRef, $callId);
 
-        // card#13258: this spawn makes the row an OPEN DISPATCH for the first time when it inserts it, or when the
+        // This spawn makes the row an OPEN DISPATCH for the first time when it inserts it, or when the
         // row is open and its `tool.start` named a tool outside `DISPATCH_TOOLS` — the update below flips the flag.
         // Then, and only then, the intern is allocated its species (§ 6.13). A row already an open dispatch had
         // its moment; a closed row is no intern.
@@ -1046,7 +1043,7 @@ class Projector
 
     /**
      * D1 § 6.15 — the reporter's word on whether a dispatch's subagent is working or idle
-     * (card#12451, `docs/design/FLEET-STATE.md § 6.5`'s projection of `subagent.activity`).
+     * (`docs/design/FLEET-STATE.md § 6.5`'s projection of `subagent.activity`).
      *
      * ONE FACT ON ONE ROW, AND NOTHING ELSE. It writes `calls.activity_state` on the DISPATCH row
      * the event names and moves no seat state: `subagent.activity` is not in § 3.2's activity set
@@ -1062,10 +1059,10 @@ class Projector
      *
      * AN EVENT NAMING NO DISPATCH THE SEAT STILL HOLDS OPEN PROJECTS NOTHING — a call the seat closed, an
      * ordinary call, or a `call_id` no row holds. A dispatch the SERVER closed on a guess does take it: a helper
-     * that resumes reports `working` just before the command that brings it back, and does not repeat it. It is stored, it is on the drill-down's timeline, and no row is
-     * created: an upsert here would put an intern on the floor that no `tool.start` or spawn ever
-     * opened (AT-D2-32's fourth RED). No counter is minted for it — the lost `tool.start` it implies
-     * is already `seq_gap`'s or `lossy`'s business.
+     * that resumes reports `working` just before the command that brings it back, and does not repeat it. It is
+     * stored, it is on the drill-down's timeline, and no row is created: an upsert here would put an intern on the
+     * floor that no `tool.start` or spawn ever opened (AT-D2-32's fourth RED). No counter is minted for it — the
+     * lost `tool.start` it implies is already `seq_gap`'s or `lossy`'s business.
      */
     private function subagentActivity(FoldEvent $e): void
     {
@@ -1121,8 +1118,7 @@ class Projector
             // timeout is a statement about how long WE have waited." `compaction_open_since` is the
             // seat's own claim about when it started compacting — the narrative — and running the
             // ceiling off it would make a +10-minute skewed seat's compaction expire on arrival.
-            // § 6.4 declares no receipt column here; the migration that adds it says so and the PR
-            // body reports it as a D2 § 6.4 omission.
+            // § 6.4 declares the column; § 4.7 says why the ceiling is measured from it.
             'compaction_open_received_at' => $e->receivedAt,
             'updated_at' => $e->receivedAt,
         ]);
@@ -1171,19 +1167,19 @@ class Projector
     }
 
     /**
-     * D1 § 6.16 (card#12447) — tier 4's ONE SLOT PER SEAT, `seat_state.todo_*`, on `contextSample()`'s
-     * model: it reads and writes `seat_state` alone.
+     * D1 § 6.16 — tier 4's ONE SLOT PER SEAT, `seat_state.todo_*`, on `contextSample()`'s model: it
+     * reads and writes `seat_state` alone.
      *
-     * ⛔ IT RESOLVES NO SESSION ROW, AND THAT IS THE DESIGN (D2 § 6.5, design review r5). The event carries
-     * the TRIGGERING record's `session_id` — for a boundary emit the session the reporter just closed — and
+     * ⛔ IT RESOLVES NO SESSION ROW, AND THAT IS THE DESIGN (D2 § 6.5). The event carries the
+     * TRIGGERING record's `session_id` — for a boundary emit the session the reporter just closed — and
      * `ensureSession()` reopens a session the server holds closed by `inferred_silence`: the reporter's own
      * boundary `null` would reopen the session it reports the end of, a phantom open session with
      * `session_reopened` counted on every silence close.
      *
      * ⛔ GUARDED ON THE EVENT'S OWN `event_time` (`todo_event_time`), NEVER ON `todo_as_of` — the receipt —
-     * which would let a seat whose clock runs behind the server's refuse each newer title it sends (r2,
-     * MAJOR-2), and an EQUAL stamp loses, as the gauge's does: which is why the reporter emits at most one
-     * per flusher section (D1 § 6.16). And it clears on nothing of this plane's: no session close, no
+     * which would let a seat whose clock runs behind the server's refuse each newer title it sends, and an
+     * EQUAL stamp loses, as the gauge's does: which is why the reporter emits at most one per flusher
+     * section (D1 § 6.16). And it clears on nothing of this plane's: no session close, no
      * quiescence, no clock — the reporter is the one writer of the title's life (D2 § 4.6's to-do row).
      * Not an activity kind (D2 § 3.2): the task-tool call that produced it already is.
      */
@@ -1257,7 +1253,7 @@ class Projector
             ->where('seat_ref', $e->seatRef)->where('request_id', $requestId)->first();
 
         if ($request === null) {
-            // ⚠ THE RESOLVED ARRIVED BEFORE ITS REQUEST, AND THIS IS A REPORTED HOLE RATHER THAN A
+            // ⚠ THE RESOLVED ARRIVED BEFORE ITS REQUEST, AND THIS IS A KNOWN HOLE RATHER THAN A
             // HANDLED CASE. § 6.4 makes `source` and `notification_kind` NOT NULL and neither rides
             // `attention.resolved`, so the row cannot be created here without inventing two enum
             // values — and § 7.2 has no counter for the case, so it cannot even be counted without
@@ -1320,29 +1316,25 @@ class Projector
 
         $selftest = Wire::field($e->data, 'selftest');
 
-        // D1 § 6.14 declares `selftest` an OBJECT, so since card#9297 it arrives as a `stdClass`.
-        // The `(array)` cast is the one place on this method where casting is safe, and the reason
-        // is that NOTHING CAST HERE IS RE-ENCODED: only the KEYS leave this expression, as § 6.4's
-        // "names whose value was `fail`" — a list, which is what that column declares and what
-        // `[]` is the right spelling of. The array arm is kept because it is what a pre-card#9295
-        // row decodes to, and because dropping it would change what a (non-conforming) JSON array
-        // in this field folds to, which is not this card's question.
+        // D1 § 6.14 declares `selftest` an OBJECT, so it arrives as a `stdClass`. The `(array)` cast is
+        // safe here because NOTHING CAST IS RE-ENCODED: only the KEYS leave this expression, as § 6.4's
+        // "names whose value was `fail`" — a list, which is what that column declares and what `[]` is
+        // the right spelling of. The array arm takes a non-conforming JSON array in this field, which
+        // the ingest does not refuse.
         $failed = is_array($selftest) || Wire::isJsonObject($selftest)
             ? array_values(array_keys(array_filter((array) $selftest, fn ($v) => $v === 'fail')))
             : [];
 
-        // ⛔ AN EXPLICIT `null` AND A MISSING KEY MUST REACH THE SAME COLUMN VALUE, and until
-        // card#9297 they did not. D1 § 6.0: "a missing key and an explicit `null` are the same
-        // thing" — yet `array_key_exists('enabled', …)` was TRUE for an explicit null, whose
-        // `(bool)` cast is `false`, and a stored `false` is not "unknown" on this plane: § 8.2.1
-        // reads `null` as "null before the first heartbeat" and § 4.5 rule 4 renders a `false` as
-        // **disabled**. One reporter spelling of "I said nothing" therefore minted the rendered
-        // state § 4.8 exists to forbid minting, while the other correctly minted nothing.
-        // `Wire::field` collapses the two, as § 6.0 requires; the null test below is what keeps
-        // "no heartbeat has said" out of the boolean.
+        // ⛔ AN EXPLICIT `null` AND A MISSING KEY MUST REACH THE SAME COLUMN VALUE. D1 § 6.0: "a
+        // missing key and an explicit `null` are the same thing", and a stored `false` is not
+        // "unknown" on this plane: § 8.2.1 reads `null` as "null before the first heartbeat" and
+        // § 4.5 rule 4 renders a `false` as **disabled**. Casting an explicit null to `false` would
+        // therefore mint a state § 4.8 forbids minting from an absence. `Wire::field` collapses the
+        // two, as § 6.0 requires; the null test below is what keeps "no heartbeat has said" out of
+        // the boolean.
         $enabled = Wire::field($e->data, 'enabled');
 
-        // card#12447: the seat's DECLARED board user and its fingerprint (D1 § 6.14), off the seat object
+        // The seat's DECLARED board user and its fingerprint (D1 § 6.14), off the seat object
         // and read by one consumer, the board poll's link pass (`BOARD-TASK.md § 4.4`) — a REPORTED claim
         // that pass CHECKS before anything joins on it. Last heartbeat's value; an omitted key writes
         // `null` like every member of this group. Each through its own arm: the id an INTEGER in
@@ -1381,16 +1373,16 @@ class Projector
             // Through `conforming()` / `enum()` rather than raw: the ingest bounds the name and
             // refuses an out-of-set check, but checks neither the name's slug pattern nor its type,
             // so a value off the pattern — a non-ASCII one would fail the ASCII column and take the
-            // whole heartbeat with it (card#9346) — reaches the column as `null` and is counted
+            // whole heartbeat with it — reaches the column as `null` and is counted
             // `format_refused.<field>`. The pattern is `Slug::AGENT_NAME`, which carries D1 § 6.14's
             // 48 B bound.
             'protocol_agent_name' => $e->conforming('protocol_agent_name', Slug::AGENT_NAME),
             'protocol_agent_name_check' => $e->enum('protocol_agent_name_check'),
-            // card#11144: the roster entry's ROLE the reporter relays (D1 § 3.1), last heartbeat's
+            // The roster entry's ROLE the reporter relays (D1 § 3.1), last heartbeat's
             // value verbatim under the same rules as the pair above — heartbeat-only, an omitted key
             // writes `null`, and the name's own slug pattern and bound hold it (D1 § 6.14).
             'protocol_agent_role' => $e->conforming('protocol_agent_role', Slug::AGENT_NAME),
-            // card#12239: the seat's DECLARED roundtable name and its check against the same config's
+            // The seat's DECLARED roundtable name and its check against the same config's
             // `cross_project.identity` (D1 § 3.1's *`roundtable_agent_name`*), under exactly the rules
             // of the name pair above — heartbeat-only, an omitted key writes `null`, the name's slug
             // pattern and bound hold it.
@@ -1405,12 +1397,10 @@ class Projector
             // double-count, and a value that decreases means the seat lost its `state.json` and
             // began a new `seq_epoch` rather than that a counter went backwards.
             //
-            // ⭐ VERBATIM NOW INCLUDES THE OBJECT/ARRAY DISTINCTION (card#9297). These two values
-            // are `stdClass` when the seat sent an object, so a heartbeat's `counters: {}` is
-            // stored as `{}` and not as the JSON array `[]`. `reporter_degraded` below is
-            // § 6.4's "D1's 12-member ARRAY, verbatim" and is correct spelling `[]` — it is the
-            // control that proves this is a distinction being preserved rather than a cast being
-            // applied to everything in reach.
+            // ⭐ VERBATIM INCLUDES THE OBJECT/ARRAY DISTINCTION. These two values are `stdClass`
+            // when the seat sent an object, so a heartbeat's `counters: {}` is stored as `{}` and
+            // not as the JSON array `[]`. `reporter_degraded` below is § 6.4's "D1's 12-member
+            // ARRAY, verbatim" and is correct spelling `[]`.
             'heartbeat_counters' => json_encode(Wire::field($e->data, 'counters')),
             'heartbeat_predicates' => json_encode(Wire::field($e->data, 'predicates')),
             'selftest_failed' => json_encode($failed),
@@ -1448,12 +1438,12 @@ class Projector
             // harness keeps the id through a resume — so it reopens ANY close, and it is the only
             // event that reopens the seat's own: a late hook of the ended run is not a resume.
             //
-            // AND ONLY AN EVENT NEWER THAN THE CLOSE (card#11561). The close group is guarded like
+            // AND ONLY AN EVENT NEWER THAN THE CLOSE. The close group is guarded like
             // every other: an event stamped before the inference is history the seat sent while
             // the session was live, not evidence that it is alive after the close. The flusher
             // emits `session.end(inferred_silence)` from its own process, so a hook that read its
             // clock first can reach the spool after it — measured — and reopening on that event
-            // made the out-of-order run end with an open session where in-order delivery ends
+            // would end the out-of-order run with an open session where in-order delivery ends
             // with a closed one.
             $inferredSilence = $existing->end_reason === 'inferred_silence';
 
@@ -1545,7 +1535,7 @@ class Projector
      * `server_offline` from the sweeper's quiescence) has an inferred record stamped with the
      * close's own time, and nothing was observed about when that turn ended. The seat's real
      * `turn.end` for that turn is stamped EARLIER than the inference and can arrive after it
-     * (card#11561: the flusher's `session.end(inferred_silence)` and a `Stop` hook race to the
+     * (the flusher's `session.end(inferred_silence)` and a `Stop` hook race to the
      * spool), and in order it would have closed the turn before the session close found it open.
      * So against an inferred close the record's time is the start of the turn it closed: any
      * `turn.end` newer than that start ends this turn and supersedes the inference, and one older

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * `docs/design/BOARD-TASK.md § 4.4` — the board poll's LINK PASS (card#12447): the seat's own board-user
+ * `docs/design/BOARD-TASK.md § 4.4` — the board poll's LINK PASS: the seat's own board-user
  * DECLARATION (D1 § 3.1, folded into `seat_state.board_user_declared` / `board_fingerprint_declared`),
  * CHECKED against this site and the board, written into `seats.board_user_id` with
  * `board_user_source = declared`. The operator's command stays the pin (`operator`) and the refusal
@@ -55,11 +55,10 @@ final class LinkPass
     public const FAILED = 'board_link_failed';
 
     /*
-     * ⛔ NO ACCOUNT-TYPE LEG (seat ruling on card#12447, 2026-10-28, reversible). The members response carries
-     * `account_type`, and its measured values on board 14 are `human` and `service` — with this project's own
-     * agent login among the `human` ones. A gate on it would refuse the very seats the operator asked to link
-     * ("yes each PM has their own login"), so the type is not read. The control against a wrong declaration is
-     * the operator's: `mezzanine:seat-board-user --board-user` pins and `--refuse` refuses (§ 4.1).
+     * ⛔ NO ACCOUNT-TYPE LEG. The members response carries `account_type` (`human`, `service`), and an agent's
+     * own login can be a `human` one, so a gate on it would refuse seats this pass is for: the type is not
+     * read. The control against a wrong declaration is the operator's: `mezzanine:seat-board-user
+     * --board-user` pins and `--refuse` refuses (§ 4.1).
      */
 
     /**
@@ -364,7 +363,7 @@ final class LinkPass
             $user, self::label($seatRef), $held ? 'held by' : 'and declared by', self::label($other)));
     }
 
-    /** A seat as the log names it: its `seat_id`, which alone identifies it since card#13117. */
+    /** A seat as the log names it: its `seat_id`, which alone identifies it. */
     public static function label(int $seatRef): string
     {
         return DB::table('seats')->where('id', $seatRef)->value('seat_id');

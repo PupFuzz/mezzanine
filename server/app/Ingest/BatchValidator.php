@@ -28,7 +28,7 @@ final class BatchValidator
         // The claimed seat is compared and then DISCARDED. D1 § 3.3: the batch's claimed identity
         // is "validated for *equality* with the binding and never used to route, create, or
         // attribute a record". Everything downstream takes `$binding->seatRef`. The envelope's
-        // `install_id` is accepted and not read — present, absent or anything (card#13117, D1 § 4.2).
+        // `install_id` is accepted and not read — present, absent or anything (D1 § 4.2).
         if (! $binding->matches(Wire::field($batch, 'seat_id'))) {
             return Refusal::identityMismatch($binding->seatId);
         }
@@ -87,14 +87,13 @@ final class BatchValidator
             }
         }
 
-        // ⛔ A VERSION INSIDE ITS BOUND AND OFF ITS COLUMN'S FORMAT COSTS THE FIELD, NEVER THE BATCH
-        // (card#11572, the operator's D18 applied at the envelope). Both columns are ASCII
-        // (D2 § 6.4), and a non-ASCII value used to reach the `batches` INSERT and fail it under the
-        // store's strict mode: `503 store_failed`, retryable (§ 11.5), on a batch the reporter
-        // re-sends unchanged — and every batch from that seat carries the same version, so the seat
-        // went dark for good. The field is stored `null` and counted `format_refused.<field>`, inside
-        // the write's transaction, so an accepted batch counts it once and a rolled-back write or a
-        // § 10.4 replay counts nothing. A `422` refusal was the option D18 declined.
+        // ⛔ A VERSION INSIDE ITS BOUND AND OFF ITS COLUMN'S FORMAT COSTS THE FIELD, NEVER THE BATCH.
+        // Both columns are ASCII (D2 § 6.4), so a non-ASCII value would fail the `batches` INSERT
+        // under the store's strict mode: `503 store_failed`, retryable (§ 11.5), on a batch the
+        // reporter re-sends unchanged — and every batch from that seat carries the same version, so
+        // the seat would go dark for good. The field is stored `null` and counted
+        // `format_refused.<field>`, inside the write's transaction, so an accepted batch counts it
+        // once and a rolled-back write or a § 10.4 replay counts nothing.
         //
         // THE POPULATION: every `batches` column fed from the wire (D2 § 6.4). `batch_id` and
         // `seq_epoch` are ULIDs refused above, `reporter_platform` is coerced below, and these two

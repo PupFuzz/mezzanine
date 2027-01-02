@@ -1,5 +1,5 @@
 /**
- * THE INTERNS' SLOTS — `docs/design/FLOOR.md § 6.2`'s *Interns ride the elevator too*, item 13 (card#12450): the place
+ * THE INTERNS' SLOTS — `docs/design/FLOOR.md § 6.2`'s *Interns ride the elevator too*, item 13: the place
  * at the side table each intern keeps for as long as it is in `subagents[]`, and what one delta did to them.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────

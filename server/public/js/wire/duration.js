@@ -13,10 +13,8 @@
  * to agree while the document says something else.
  *
  * ⛔ IT LIVES IN `wire/` BECAUSE § 2.4 SAYS THERE IS ONE OF IT. "Shared by every rendered
- * duration on this page, with no exception and no second form." A copy beside the first screen
- * that needed one is the shape that produced the three exemplars *no single rule produces*,
- * which card#9209 was opened to retire — so it is hoisted at its FIRST caller rather than at its
- * second, on the document's own instruction rather than on the general rule.
+ * duration on this page, with no exception and no second form." A copy beside each screen that
+ * needs one would be free to spell one duration two ways.
  *
  * ⛔ THIS FILE FIXES THE FORMAT AND NO WORDING. The strings a duration is rendered INSIDE — the
  * four § 2.4 publishes verbatim, and the ones § 14 item 17 leaves to the renderer — belong to

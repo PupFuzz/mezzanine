@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Floor;
 
+use App\Floor\DeskLayer;
 use App\Floor\FloorMap;
 use Tests\Feature\Admin\FloorMapFixture;
 use Tests\Feature\Support\DrivesAShippedClientModule;
@@ -135,7 +136,7 @@ class TheFloorReadsWhichDeskAMapReservesTest extends TestCase
 
         foreach ($map['layers'] as $layer) {
             foreach ($layer['type'] === 'group' ? $layer['layers'] : [$layer] as $leaf) {
-                if ($leaf['type'] === 'objectgroup' && $leaf['name'] === FloorMap::SLOT_LAYER) {
+                if ($leaf['type'] === 'objectgroup' && $leaf['name'] === DeskLayer::NAME) {
                     $ids = array_column($leaf['objects'], 'id');
                 }
             }

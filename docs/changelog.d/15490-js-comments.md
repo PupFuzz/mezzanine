@@ -1,0 +1,1 @@
+- **card#15490** — **The comments in the browser code now describe the code as it is.** Someone reading the floor, lobby, desk and wire scripts under `server/public/js` finds what each part does and why, in plain words; the running code is the same, statement for statement.

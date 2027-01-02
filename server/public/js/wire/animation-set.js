@@ -1,6 +1,6 @@
 /**
  * The ANIMATION SET — `docs/design/FLOOR.md § 6.2`'s CLOSED SET, every row of its table, as the renderer's
- * own artifact, and the one place a § 6.2 row is started. Appendix B row 6, card#7341 step 6.
+ * own artifact, and the one place a § 6.2 row is started. Appendix B row 6.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE SET IS CLOSED, AND `FIRED_BY` BELOW IS WHAT MAKES THAT CHECKABLE. Every row of § 6.2 has
@@ -69,8 +69,8 @@ export const ANIMATION_SET = Object.freeze({
     A15: Object.freeze({ class: 'held', animation: 'catching-up — a replay marker sweeps the monitor, 4 fps loop', reduced: 'a static replay marker and the replaying label' }),
     A16: Object.freeze({ class: 'edge', animation: 'desk-move — a displaced character walks to its new desk', reduced: 'the desk appears in its new slot on the next render' }),
     A17: Object.freeze({ class: 'edge', animation: "room-tick — the wall clock's hands step to the viewer's current minute and the windows' sky is re-evaluated for that time, and with it the sunlight on the floor under them, there by day alone", reduced: 'the hands jump to position and the sky steps to its new value, the sunlight there or gone with it, with no cross-fade — the same fact, without the transition (§ 6.4)' }),
-    // card#12239: the closed set's THIRD class. A `retired` row keeps its id — never renumbered — and has
-    // no entry point here: nothing fires it and the log writes nothing for it (§ 6.2, decision 20).
+    // The closed set's THIRD class. A `retired` row keeps its id — never renumbered — and has
+    // no entry point here: nothing fires it and the log writes nothing for it (§ 6.2).
     A18: Object.freeze({ class: 'retired', animation: "thread-line — retired by the operator's ruling of 2026-10-23 (card#12239); never drawn", reduced: 'none — a retired row has no form' }),
     A19: Object.freeze({ class: 'edge', animation: 'envelope — an envelope travels the line once, from the origin desk to each destination desk', reduced: 'a still envelope at the destination desk for the moving form\'s duration, then gone — never held' }),
     A20: Object.freeze({ class: 'edge', animation: 'broadcast-pulse — one ring expands from the origin desk across the floor', reduced: 'the origin desk carries a static broadcast marker for that post' }),
@@ -95,25 +95,22 @@ export const ANIMATION_SET = Object.freeze({
  *   · `heartbeat` — an `edge` row fired by each `feed.heartbeat` RECEIVED.
  *   · `desk`      — a `held` render `desk/desk-render.js` selects for the state it draws, entered
  *                   and left by `held()` against the object that holds it: the desk's own (`held`), and
- *                   A23, its side table's (`interns_held`, card#12448), under the derived key `INTERNS`; and A25, the
- *                   snack trip's (card#12749), the seat's half (`snack_held`) under `SNACK` and its interns' half
- *                   (`snack_interns_held`) under `SNACK_INTERNS`; and A26, the restroom break's (card#12786), the
+ *                   A23, its side table's (`interns_held`), under the derived key `INTERNS`; and A25, the
+ *                   snack trip's, the seat's half (`snack_held`) under `SNACK` and its interns' half
+ *                   (`snack_interns_held`) under `SNACK_INTERNS`; and A26, the restroom break's, the
  *                   seat's half (`restroom_held`) under `RESTROOM` and its interns' (`restroom_interns_held`) under
  *                   `RESTROOM_INTERNS`.
  *   · `slot`      — A16, whose trigger is § 3.3's displacement and therefore a fact about the
  *                   SLOT FUNCTION, Appendix B row 7's artifact. `displaced()` is the entry that
- *                   row calls, and `floor/floor-screen.js` calls it (card#7341 step 7); the log row
- *                   it writes was fully specified here before there was a caller (§ 11 names A16's
- *                   own `cause`), so what row 7 owed was the trigger and not a second decision.
+ *                   row calls, and `floor/floor-screen.js` calls it; § 11 names the log row's own `cause`.
  *   · `coord`     — A19/A20/A22, whose triggers are `coord/coord-model.js`'s `roundAnimations()` and
- *                   `fleetModel()` over each applied `coord.round` (card#8300, card#12239) and are NOT
- *                   this file's to re-mint. What this file owns is the LOG ROW: `seat_id` is `null` on
- *                   all three (they are drawn BETWEEN desks or between a desk and the birdhouse, and claim
- *                   nothing about one desk), `install_id` is the room of the desk on this floor the edge
- *                   leaves or reaches, and `cause` is the post's own `post_ref`.
+ *                   `fleetModel()` over each applied `coord.round` and are NOT this file's to re-mint. What this
+ *                   file owns is the LOG ROW: `seat_id` is `null` on all three (they are drawn BETWEEN desks or
+ *                   between a desk and the birdhouse, and claim nothing about one desk), `install_id` is the room of
+ *                   the desk on this floor the edge leaves or reaches, and `cause` is the post's own `post_ref`.
  *   · `room`      — A29, a `held` row over a room's seats rather than one seat: `roomPets()` reads them, and its log
  *                   row carries the room's `install_id` and no `seat_id`.
- *   · `retired`   — A18 and A21 (card#12239): ids kept and never renumbered, which nothing fires and
+ *   · `retired` — A18 and A21: ids kept and never renumbered, which nothing fires and
  *                   for which the log writes nothing. A retired row has no entry point here at all.
  */
 export const FIRED_BY = Object.freeze({
@@ -149,7 +146,7 @@ export const FIRED_BY = Object.freeze({
 });
 
 /**
- * THE SIDE TABLE's EPISODE KEY (card#12448; FLOOR.md § 13's decision on A23): `<seat key>~interns`. `held()` holds
+ * THE SIDE TABLE's EPISODE KEY (FLOOR.md § 13's decision on A23): `<seat key>~interns`. `held()` holds
  * one open episode per key, and the desk's own key is taken by the one held row its `render_state` selects, so A23 —
  * held beside it, by the same seat object — is entered and left under this derived key. It is a key of the episode
  * map alone and never of the held seats: `held()` strips it to find the seat whose `state_version` is the entry's
@@ -158,8 +155,8 @@ export const FIRED_BY = Object.freeze({
 export const INTERNS = '~interns';
 
 /**
- * THE SNACK TRIP's TWO EPISODE KEYS (card#12749; FLOOR.md § 6.6 item 1): A25 is held by the same `idle` that holds A6, or
- * since card#12785 the `working` that holds A3 or A4 (the seat's half), and by the interns' own `idle` or `working` (their
+ * THE SNACK TRIP's TWO EPISODE KEYS (FLOOR.md § 6.6 item 1): A25 is held by the same `idle` that holds A6, or the
+ * `working` that holds A3 or A4 (the seat's half), and by the interns' own `idle` or `working` (their
  * half), so — as A23 beside the desk's row — each is entered and left
  * under a derived key of its own: `<seat key>~snack` and `<seat key>~snack-interns`, one episode per SEAT for each.
  */
@@ -168,7 +165,7 @@ export const SNACK = '~snack';
 export const SNACK_INTERNS = '~snack-interns';
 
 /**
- * THE RESTROOM BREAK's TWO EPISODE KEYS (card#12786; FLOOR.md § 6.7 item 1): A26 is held by the values that hold A25
+ * THE RESTROOM BREAK's TWO EPISODE KEYS (FLOOR.md § 6.7 item 1): A26 is held by the values that hold A25
  * (`SNACK_HELD`, one list for both rows), so — beside A25's — each half is entered and left under a derived key of its
  * own: `<seat key>~restroom` and `<seat key>~restroom-interns`, one episode per SEAT for each.
  */
@@ -177,10 +174,9 @@ export const RESTROOM = '~restroom';
 export const RESTROOM_INTERNS = '~restroom-interns';
 
 /**
- * THE VALUES THAT HOLD A25, AND A26 — one list both rows read (card#12786, § 6.7 item 1) (§ 6.2's A25 row; card#12785 —
- * the operator's ruling of 2026-11-02, *"I want all agents and
- * subagents to be able to go at random even work working"*): a seat's `render_state` and an intern's `activity_state`
- * hold the snack break while they read one of these — `idle` (the card#12749 trip) or `working` (the busy break, its walker
+ * THE VALUES THAT HOLD A25, AND A26 — one list both rows read (§ 6.7 item 1, § 6.2's A25 row), so an agent or a
+ * subagent takes a break whether idle or at work: a seat's `render_state` and an intern's `activity_state`
+ * hold the snack break while they read one of these — `idle` or `working` (the busy break, its walker
  * carrying a food thought). Every other value ends the hold, and a trip in flight walks home (§ 6.6 item 5).
  */
 export const SNACK_HELD = Object.freeze(['idle', 'working']);
@@ -193,8 +189,8 @@ export const PET = '~pet';
 
 /**
  * The held renders one desk carries — the desk's own, its side table's, the snack trip's two halves and the restroom
- * break's two (card#12786) — each with its
- * episode key's suffix, the desk model's member it is, and the member of `held()`'s `conditions` entry that is its prior.
+ * break's two — each with its episode key's suffix, the desk model's member it is, and the member of `held()`'s
+ * `conditions` entry that is its prior.
  */
 const HOLDS = Object.freeze([
     Object.freeze({ suffix: '', field: 'held', prior: 'prior' }),
@@ -331,7 +327,7 @@ const toolName = (seat) => seat.action?.tool_name ?? null;
 const callIds = (seat) => new Set((Array.isArray(seat.subagents) ? seat.subagents : []).map((s) => s.call_id));
 const badges = (seat) => new Set(Array.isArray(seat.badges) ? seat.badges : []);
 const sameMembers = (a, b) => a.size === b.size && [...a].every((v) => b.has(v));
-/** card#12451: `call_id → activity_state` over a seat's `subagents[]`. */
+/** `call_id → activity_state` over a seat's `subagents[]`. */
 const activities = (seat) => new Map((Array.isArray(seat.subagents) ? seat.subagents : []).map((s) => [s.call_id, s.activity_state]));
 /** § 6.2 A24's condition: an element present on BOTH sides changes its `activity_state`. */
 const flipped = (before, after) => {
@@ -355,7 +351,7 @@ const gained = (a, b) => [...b].some((v) => !a.has(v));
  * another and one delta satisfying two conditions writes two rows.
  *
  * ⛔ A1 AND A2 ARE EDGES BETWEEN § 7.1's *Desk* COLUMN's TWO SIDES, READ OFF THE OBJECT BEFORE AND
- * AFTER THE MERGE (card#9566, FLOOR § 6.2's walk note item 1). STAFFED is a value that column draws a
+ * AFTER THE MERGE (FLOOR § 6.2's walk note item 1). STAFFED is a value that column draws a
  * character for — `deskDrawsCharacter()` — and EMPTY is one it draws the empty chair for — `DESK`'s
  * `empty-chair` pose. ⚠ THE TWO ARE NOT COMPLEMENTS: `retired` draws neither and an unrecognised value
  * is neither, so *not staffed* is never read as *empty* — which is what keeps A2 off `working →` an
@@ -404,7 +400,7 @@ const DELTA_ROWS = Object.freeze([
     Object.freeze({ id: 'A11', changed: 'badges', fires: (before, after) => gained(badges(before), badges(after)) }),
     Object.freeze({ id: 'A12', changed: 'context', fires: () => true }),
     Object.freeze({ id: 'A13', changed: 'render_state', fires: retiring }),
-    // card#12451: a delta that only flips an element's state gains and loses no `call_id`, so it fires A24 and never A10.
+    // A delta that only flips an element's state gains and loses no `call_id`, so it fires A24 and never A10.
     Object.freeze({ id: 'A24', changed: 'subagents', fires: flipped }),
     Object.freeze({ id: 'A27', changed: 'render_state', fires: turnFinished }),
     Object.freeze({ id: 'A28', changed: 'render_state', fires: (before, after) => arrives(before, after) || departs(before, after) }),
@@ -599,14 +595,12 @@ export class AnimationSet {
      * § 3.3's displacement: an arriving seat took an incumbent's slot, so the incumbent walks to
      * its new one. `cause` is § 11's own answer for this row — the seat-set change, recorded as
      * the ARRIVING seat's key (or a departure's, § 3.5), or, where an applied delta changed which
-     * seat the reserved desk seats (§ 3.2, card#11144), that delta's `state_version` — while the row
+     * seat the reserved desk seats (§ 3.2), that delta's `state_version` — while the row
      * itself names the desk that MOVED.
      *
-     * ⚠ THE CALLER IS `floor/floor-screen.js` (card#7341 step 7), and it is the slot function's
-     * own answer rather than a diff of two renders: the screen re-assigns § 3.2's slots over the
-     * new seat set and compares each incumbent's slot with the one it held. This entry existed
-     * before that caller so that the step read § 6.4's form and § 11's `cause` off this set rather
-     * than minting a second answer.
+     * ⚠ THE CALLER IS `floor/floor-screen.js`, and it is the slot function's own answer rather than a diff of two
+     * renders: the screen re-assigns § 3.2's slots over the new seat set and compares each incumbent's slot with the
+     * one it held. The step reads § 6.4's form and § 11's `cause` off this set rather than minting a second answer.
      */
     displaced(installId, seatId, cause, at) {
         this.#edge('A16', cause, installId, seatId, at);
@@ -628,7 +622,7 @@ export class AnimationSet {
     }
 
     /**
-     * § 6.2 A22: the PORTAL BIRD (card#12239) — one row per departure from an origin desk on this floor
+     * § 6.2 A22: the PORTAL BIRD — one row per departure from an origin desk on this floor
      * toward its birdhouse (once per post), and one per arrival at a destination desk here from it.
      * `installId` is the room of the desk on THIS floor the bird leaves or reaches; `cause` is the
      * post's own `post_ref`, as A19's and A20's.
@@ -660,9 +654,9 @@ export class AnimationSet {
      * § 6.2's `held` class over one frame: enter every desk's held render against the object that
      * holds it, and leave the ones whose hold has ended with the `cause` § 11's precedence gives.
      *
-     * ⛔ A DESK CARRIES SIX HOLDS: its own, its side table's A23 under `INTERNS`'s derived key (card#12448), the
-     * snack trip's A25 under `SNACK`'s and `SNACK_INTERNS`' (card#12749), and the restroom break's A26 under `RESTROOM`'s
-     * and `RESTROOM_INTERNS`' (card#12786), each entered and left by the same rule below against the same seat object.
+     * ⛔ A DESK CARRIES SIX HOLDS: its own, its side table's A23 under `INTERNS`'s derived key, the snack trip's A25 under
+     * `SNACK`'s and `SNACK_INTERNS`', and the restroom break's A26 under `RESTROOM`'s and `RESTROOM_INTERNS`', each
+     * entered and left by the same rule below against the same seat object.
      * A ROOM CARRIES ONE: its pet's A29, under the room's `install_id` and `PET`, by the same rule against the seat it faces.
      *
      * ⛔ AN EPISODE IS ONE CONTINUOUS RUN OF ONE RENDER ON ONE SEAT (§ 11). A change of the held
@@ -670,10 +664,7 @@ export class AnimationSet {
      * identical in every field cannot say which states a desk held or for how long — AT-D3-5 reads
      * exactly that to see a lagged desk entered and drawn static.
      *
-     * ⚠ THIS MOVED HERE FROM `desk/desk-floor.js` AT STEP 6 AND IS NOT A SECOND COPY OF IT. Step 5
-     * entered and left each desk's held render in the log because the desk floor was the only
-     * renderer there was; the set is what owns a § 6.2 row, so the floor now delegates and holds
-     * no episode state of its own.
+     * ⚠ THE SET OWNS A § 6.2 ROW, so `desk/desk-floor.js` delegates to this and holds no episode state of its own.
      *
      * @param {Record<string, object>} desks the frame's desks, keyed as the client keys its seats
      * @param {Map<string, object>} seats the held seat objects the frame was derived from
@@ -686,12 +677,11 @@ export class AnimationSet {
      *        held now: `prior`, the held rendering the object held NOW draws with every client
      *        condition at the value it had in the previous render (the desk floor derives it, because
      *        the desk render is its module and not this one), `prior_interns` the same for its side
-     *        table's (A23, card#12448), and `prior_snack` and `prior_snack_interns` for the snack trip's two halves
-     *        (A25, card#12749), and `prior_restroom` and `prior_restroom_interns` for the restroom break's (A26,
-     *        card#12786); `unconfirmed`, whether § 2.3 row 5's
-     *        condition holds in this render and did not in the previous one; and `stilled`, the same
-     *        for § 9 F6's stilled floor; `recovered`, whether row 5's condition held in the previous render and does
-     *        not in this one; and `prior_pet`, the pet's rendering (A29) this seat held its room's by
+     *        table's (A23), and `prior_snack` and `prior_snack_interns` for the snack trip's two halves
+     *        (A25), and `prior_restroom` and `prior_restroom_interns` for the restroom break's (A26); `unconfirmed`,
+     *        whether § 2.3 row 5's condition holds in this render and did not in the previous one; and `stilled`,
+     *        the same for § 9 F6's stilled floor; `recovered`, whether row 5's condition held in the previous render
+     *        and does not in this one; and `prior_pet`, the pet's rendering (A29) this seat held its room's by
      * @param {Record<string, {held: object, faces: string}>} rooms `roomPets()`: each room whose pet sits up, by `install_id`
      */
     held(desks, seats, at, removed, conditions, rooms) {

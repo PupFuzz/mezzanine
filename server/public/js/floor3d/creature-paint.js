@@ -1,7 +1,7 @@
 /**
  * THE 3-D CREATURES — a key's part list (`resources/characters/creatures-3d.js`'s `bodyParts()`, through the character
  * tree's `index.js`) built with Three's geometry classes into ONE skinned mesh over ONE skeleton: the one file that
- * imports Three for characters. `docs/design/plan-13033-stage2-3d-floor.md` § 3.3 (card#13033 stage 2 slice 3).
+ * imports Three for characters. `docs/design/plan-13033-stage2-3d-floor.md` § 3.3.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ A SEAT's CREATURE IS ONE DRAW CALL AND AN INTERN's TWO (§ 6's budget, its `S + 2 I` term; § 12 item 4): every part is
@@ -17,12 +17,12 @@
  * shut — two atlases, the blink a swap of the material's map — and mapped onto a patch curved round the head's front
  * over `faceBox()`'s rectangle, its transparent ground cut by the material's alpha test so the body shows through.
  *
- * ⛔ THE BODY WEARS ITS 2-D PAINT (the operator's Q6 answer A, 2026-11-12): `paintDocument()` — the frame's body layers
- * alone, the panda's band, the fox's mask, the stripes and the spots — rasterised once and projected onto every part of
- * the creature from the front, each vertex sampling it where its rest point stands, a little inside the outline
- * (`PAINT_INSET`) so a side does not wear the outline's stroke. It is a second sampler in the SAME material, so the seat
- * stays one call; it fades out only over the surfaces that face away (`paintWeight()`), so a belly or a nose is not
- * printed on the creature's back, and it shows from the front, the sides, above and three-quarters.
+ * ⛔ THE BODY WEARS ITS 2-D PAINT: `paintDocument()` — the frame's body layers alone, the panda's band, the fox's mask,
+ * the stripes and the spots — rasterised once and projected onto every part of the creature from the front, each vertex
+ * sampling it where its rest point stands, a little inside the outline (`PAINT_INSET`) so a side does not wear the
+ * outline's stroke. It is a second sampler in the SAME material, so the seat stays one call; it fades out only over the
+ * surfaces that face away (`paintWeight()`), so a belly or a nose is not printed on the creature's back, and it shows
+ * from the front, the sides, above and three-quarters.
  *
  * ⛔ POSES STEP, NEVER BLEND: `pose(name)` sets every bone from `POSES[name]` — or from a pose map handed it, a sitter's
  * seated form — over the rest pose at once. Which pose of a clip shows at an instant (§ 3.5) is `floor3d/clip-clock.js`'s,

@@ -1,4 +1,4 @@
-// The Floors page's one script — card#13117 (plan-13117-seat-identity.md § 5.2, § 5.3). Beside each name field it
+// The Floors page's one script (docs/design/plan-13117-seat-identity.md § 5.2, § 5.3). Beside each name field it
 // shows the address the typed name will get and, before the save, which floor holds that address now — so a
 // take-over is never a surprise and a name the save will refuse says so while it is typed. It decides nothing: the
 // save is decided under the layout's lock (`App\Building\FloorEdits`) against the document it replaces, which may

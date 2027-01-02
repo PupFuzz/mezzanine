@@ -5,7 +5,7 @@ namespace App\Fleet;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Lock an existing seat's `seat_state` row and its `seats` row, in THE ONE ORDER — card#12461.
+ * Lock an existing seat's `seat_state` row and its `seats` row, in THE ONE ORDER.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE ORDER: THE SEAT'S `seat_state` ROW FIRST, THEN ITS `seats` ROW. Every transaction that locks
@@ -15,9 +15,9 @@ use Illuminate\Support\Facades\DB;
  * rule, which the ingest, the fold, the rebuild, the sweep and retirement already follow, each taking the
  * seat's `seat_state` row as its first lock. None of those takes the `seats` row before it, so a
  * transaction that took `seats` first and then needed `seat_state` would be the only one holding the
- * pair the other way round — and that is the deadlock card#12461 measured: `SeatTokens::issue()`'s
- * re-issue path held `seats` and waited on `seat_state` while `SeatRetirement` held `seat_state` and
- * waited on `seats`, and MariaDB broke the cycle with `1213`.
+ * pair the other way round — and that is a deadlock: `SeatTokens::issue()`'s re-issue would hold
+ * `seats` and wait on `seat_state` while `SeatRetirement` held `seat_state` and waited on `seats`,
+ * and MariaDB would break the cycle with `1213`.
  *
  * THE SEAT'S `ingest_tokens` ROWS COME AFTER BOTH. `SeatTokens::issue()` inserts one and `SeatRetirement` revokes
  * the active ones, each once it holds the pair, so a token racing a retirement is revoked by it or refused.
@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\DB;
  * the token's row and waits on nothing else.
  *
  * WHO CALLS THIS. `SeatTokens::issue()` (re-issue of an existing seat), `SeatRetirement` (the act) and
- * `SeatMove` (a room move, card#13117).
+ * `SeatMove` (a room move).
  * The population is re-derived, not listed: `git grep -nE "lockForUpdate|FOR UPDATE|sharedLock" --
  * server/app` lists every locking read, and `docs/design/FLEET-STATE.md § 6.5` gives the command that
  * lists every write statement. A transaction that locks or writes a seat's `seat_state` row only, or its
@@ -59,8 +59,8 @@ final class SeatLock
      * from this session rather than assumed to be the server's. `SET SESSION`, never `SET GLOBAL`.
      *
      * The callers are the two acts a person waits on: retirement (`SeatRetirement`, whose
-     * `LOCK_WAIT_TIMEOUT_S` states why a short wait) and a room move (`SeatMove`, card#13117). Extracted
-     * at that second caller so the pin and its restore exist once.
+     * `LOCK_WAIT_TIMEOUT_S` states why a short wait) and a room move (`SeatMove`), so the pin and its
+     * restore exist once.
      *
      * @template T
      *

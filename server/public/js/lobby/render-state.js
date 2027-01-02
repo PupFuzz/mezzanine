@@ -5,13 +5,14 @@
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE ORDER IS THE CONTRACT, NOT JUST THE SET. § 4.1: the lobby's per-floor summary renders
  * "a count per `render_state` member present … in § 7.1's fixed member order". A set that agrees
- * while the order has drifted renders a summary in an order nobody ratified, and a set-equality
- * check cannot see it — so `LobbyMemberSetMatchesTheDocumentTest` compares this ARRAY, position
- * by position, against § 7.1's table RE-DERIVED from `FLOOR.md` on every run, in BOTH directions.
+ * while the order has drifted renders a summary in an order § 7.1 does not publish, and a
+ * set-equality check cannot see it — so `LobbyMemberSetMatchesTheDocumentTest` compares this ARRAY,
+ * position by position, against § 7.1's table RE-DERIVED from `FLOOR.md` on every run, in BOTH
+ * directions.
  *
  * ⛔ ONE COPY. `docs/design/floor-preview/README.md`: "Copy the table, never one of the
  * derivations: **six** copies of one member set are what this replaced — four of them covering
- * only four members (card#7943) — and a second member set, in any spelling, is how the
+ * only four members — and a second member set, in any spelling, is how the
  * unrecognised case gets lost again." Every surface in this client that needs the members
  * imports this array; none of them writes a second one.
  *
@@ -21,7 +22,7 @@
  * The lobby draws no pose, so it derives nothing here: it counts what the wire said.
  *
  * ⚠ `retired` is a member of this ORDER and is not a state a snapshot's seat is ever in: the
- * read surfaces stop selecting a retired seat at `retired_at` (D2 § 4.10, card#9078). It is here
+ * read surfaces stop selecting a retired seat at `retired_at` (D2 § 4.10). It is here
  * because § 7.1 publishes ten and this array is § 7.1's, not a filtered copy of it — filtering to
  * "the ones we expect to see" is how a published member set silently becomes nine.
  */

@@ -1,14 +1,14 @@
 /**
  * THE FLOOR, COMPOSED — `docs/design/FLOOR.md § 4.2`'s rooms placed over the floor's hallway, § 3.2's desks slotted
  * inside each, the floor's one back-wall band, its extent, its overflow row and its notices; and the input every
- * caller of `floor/scene.js`'s `buildScene()` hands it beside the frame. Appendix B row 47 (card#13033 slice 1; the
- * plan is `docs/design/plan-13033-3d-view.md` § 2 item 1).
+ * caller of `floor/scene.js`'s `buildScene()` hands it beside the frame. Appendix B row 47 (the plan is
+ * `docs/design/plan-13033-3d-view.md` § 2 item 1).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * THE PURE HALF OF THE FLOOR SCREEN's COMPOSITION (`floor/floor-screen.js`'s `#drawFloor()` calls it), kept apart so
  * that *where does this desk stand* has one answer: a function of the composed floor row, the client's `Building` and the
  * held seats. Everything that reads the journal stays out: § 3.3's displacement and
- * § 5.7's coordination lines stay in the floor screen, over the `assignments` this answers, so one assignment per
+ * § 5.7's coordination edges stay in the floor screen, over the `assignments` this answers, so one assignment per
  * room per render is still what both the desks and the displacement read.
  *
  * ⛔ IT IS A MODEL AND NOT A PAGE: no document, no network, no clock. `building` is read through `room()` and
@@ -27,7 +27,7 @@ import { assignSlots, backWallBand, mapDesks, mapGrid, mapReservation, placeRoom
 /**
  * § 5.5's *floor map is short N desks* — bare on a one-room floor, whose single map needs no
  * naming, and suffixed with the room on a floor of several, because *which map is short* is the
- * question the notice exists to answer (card#9292).
+ * question the notice exists to answer.
  */
 export function shortNotice(count, installId, roomsOnFloor) {
     const bare = `floor map is short ${count} desks`;
@@ -36,7 +36,7 @@ export function shortNotice(count, installId, roomsOnFloor) {
 }
 
 /**
- * § 5.5's reserved-desk line and § 9 F22 (card#11144): the room's reserved desk seats nobody, either
+ * § 5.5's reserved-desk line and § 9 F22: the room's reserved desk seats nobody, either
  * because no seat relays its role or because two or more do — named by its Tiled `id`, never by
  * § 3.2's slot index, and the seats by their `seat_id` in § 3.2's `order`. `null` when the desk seats
  * its one holder, which is the case with nothing to say. Bare on a one-room floor and suffixed with
@@ -270,9 +270,9 @@ export function artInputs({ box, characters, registry, themes }, measure) {
         character: { w: characters?.SCENE_W ?? 0, h: characters?.SCENE_H ?? 0 },
         // The character tree's seeded draw: a departing walker's wait at the elevator is one (§ 6.2's walk note item 5).
         draw: characters?.draw ?? null,
-        // The character tree's crest of a seat's drawn head: where § 5.1's thought trail ends (card#12444).
+        // The character tree's crest of a seat's drawn head: where § 5.1's thought trail ends.
         crest: characters?.crestTop ?? null,
-        // The tree's face and pose mark over the head: what the bubble is set above (card#12446).
+        // The tree's face and pose mark over the head: what the bubble is set above.
         headClear: characters?.headClear ?? null,
         // FLOOR.md § 10.6: the registry each floor's `theme` is resolved against (item 5, § 9 F23) and
         // which themes the page holds (item 8). A registry or a theme whose import was rejected is

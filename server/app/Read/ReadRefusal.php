@@ -79,7 +79,7 @@ final class ReadRefusal
 
     /**
      * A seat the read surfaces do not select — it never existed, or an operator retired it
-     * (§ 4.10's read filter, which stops selecting it AT `retired_at`; card#9078).
+     * (§ 4.10's read filter, which stops selecting it AT `retired_at`).
      *
      * The two are ONE answer on purpose. § 4.10 is explicit that the disappearance "must be a
      * read filter and not a deletion", so the row is still there and an operator query — and the

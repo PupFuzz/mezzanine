@@ -7,7 +7,7 @@ use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Facades\DB;
 
 /**
- * **The one query that names a seat** — `docs/design/plan-13117-seat-identity.md § 3.6`, card#13117.
+ * **The one query that names a seat** — `docs/design/plan-13117-seat-identity.md § 3.6`.
  *
  * A seat is known by its `seat_id` alone (`uq_live_seat`: at most one live seat carries an id), and the
  * room it is drawn in is a console fact that may be absent: `seats.install_ref` is NULL for a seat in no

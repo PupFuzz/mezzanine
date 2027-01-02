@@ -8,18 +8,18 @@ use App\Read\SeatIdentity;
 use Illuminate\Support\Facades\DB;
 
 /**
- * **Which species an intern is** — `docs/design/FLEET-STATE.md § 6.13`'s card#13258 paragraph: the operator's
- * *"I want subagents unique too (repeat is Ok once all species have been used up)"*. An intern is an open dispatch
- * call (`calls.closed_at IS NULL AND is_dispatch = 1`, what `subagents[]` lists); its species is allocated ONCE, by
- * `CharacterAllocation::choose()` over every character in the building, and stored in `intern_species`, a durable
- * input `mezzanine:rebuild` does not delete — so a replay finds it and the intern's body never moves.
+ * **Which species an intern is** — `docs/design/FLEET-STATE.md § 6.13`: subagents are unique too, and a repeat is
+ * allowed once every species is in use. An intern is an open dispatch call (`calls.closed_at IS NULL AND
+ * is_dispatch = 1`, what `subagents[]` lists); its species is allocated ONCE, by `CharacterAllocation::choose()`
+ * over every character in the building, and stored in `intern_species`, a durable input `mezzanine:rebuild` does
+ * not delete — so a replay finds it and the intern's body never moves.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * TWO ENTRY POINTS, ONE ALLOCATION:
  *
  *  - `ensure()` — the fold's, at the three moments a `calls` row becomes an open dispatch (`App\Fold\Projector`).
  *    FIND, else allocate and insert. Called inside the fold window: it takes NO mutex and reads the population
- *    under the window's own snapshot (§ 6.13's card#13258 paragraph says why, and what that leaves reachable).
+ *    under the window's own snapshot (§ 6.13 says why, and what that leaves reachable).
  *  - `seed()` — every `is_dispatch = 1` row with no `intern_species` row, open or closed, in one transaction with
  *    the species mutex first. The migration that creates the table runs it as its backfill, and `mezzanine:fold`
  *    runs it once at startup, before its first pass, for the rows the previous release's worker inserted after
@@ -118,7 +118,7 @@ final class InternSpecies
      * The intern's species, by § 6.13's rules with rule 0 — never its seat's body. The key is `seat_id~call_id`,
      * the browser's `internKey()`, so the first preference is the body the floor would draw for the key. An
      * intern of a seat in a room has that room's floor for rule 2; one of a seat in no room has none, as a new
-     * seat has none (card#13117 Q6 (a)) — `floorOf('unassigned')` would answer the room alone and pool every
+     * seat has none — `floorOf('unassigned')` would answer the room alone and pool every
      * room-less seat as one floor. A closed call is handed an empty population: its answer is rule 0 alone.
      */
     private static function allocate(object $seat, string $callId, bool $open): string

@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Log;
  * `docs/design/FLEET-STATE.md § 6.5` — one transaction per pass, per seat.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * WHAT THE CURSOR NEEDS, AND WHAT BUYS IT — which is not gaplessness, and not a clock (card#9398).
+ * WHAT THE CURSOR NEEDS, AND WHAT BUYS IT — which is not gaplessness, and not a clock.
  *
  * `events.id` is not gapless: InnoDB burns an `AUTO_INCREMENT` value on a rolled-back transaction,
  * and interleaves values across concurrent statements to a degree `innodb_autoinc_lock_mode` decides
@@ -28,10 +28,9 @@ use Illuminate\Support\Facades\Log;
  * transaction's first statement and is the only inserter into `events` (`EventsHaveOneWriterTest`
  * checks that), so a second same-seat write cannot be assigned an id until the first has committed
  * or rolled back; and an allocated `AUTO_INCREMENT` value is never issued again. Every uncommitted
- * id for a seat is therefore above
- * every committed one, and a plain `id > cursor ORDER BY id` read — any read view, locked or not —
- * sees a prefix of the seat's ids. No time comparison enters it, so clock skew and a clock stepping
- * backwards change nothing.
+ * id for a seat is therefore above every committed one, and a plain `id > cursor ORDER BY id` read
+ * — any read view, locked or not — sees a prefix of the seat's ids. No time comparison enters it,
+ * so clock skew and a clock stepping backwards change nothing.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * PER-SEAT CURSORS, NOT ONE GLOBAL CURSOR. A single global cursor makes one unprojectable event
@@ -47,7 +46,7 @@ final class Fold
     public const CLAIM = 8;
 
     /**
-     * § 6.5, derived (card#9464): how long one window may hold its seat's `seat_state` lock, alongside
+     * § 6.5, derived: how long one window may hold its seat's `seat_state` lock, alongside
      * `BATCH` — a window stops at whichever it reaches first.
      *
      *     = IngestPipeline::IDLE_TRANSACTION_TIMEOUT_S × 1000 − IngestPipeline::PROCESSING_TARGET_MS
@@ -67,7 +66,7 @@ final class Fold
         - IngestPipeline::PROCESSING_TARGET_MS;
 
     /**
-     * Test seam (card#9464): invoked at the top of `lockSeatOrYield()`, before the lock statement, so
+     * Test seam: invoked at the top of `lockSeatOrYield()`, before the lock statement, so
      * a test can hold the seat's row from another connection at exactly one of the fold's lock
      * attempts — which is the only way to make a recovery or quarantine transaction find the seat
      * contended while the claim that selected it did not.
@@ -77,7 +76,7 @@ final class Fold
     public static $beforeLock = null;
 
     /**
-     * Test seam (card#9464): invoked in `window()` right after `readable()`, before the first
+     * Test seam: invoked in `window()` right after `readable()`, before the first
      * `$before` sample. A write another connection commits from here is the write a stale `$before`
      * would miss; with the seat lock taken first it cannot commit at all.
      *
@@ -128,13 +127,12 @@ final class Fold
      * ONE ARM OF IT. It is what makes two fold workers partition themselves — another worker's
      * seats are skipped rather than waited on. The one skip of the claim's that the suite drives is
      * `At22LockFirstIngestTest`'s: a fold pass on its own connection skips the seat an open ingest
-     * transaction holds. Two FOLD
-     * workers partitioning the claim is UNTESTED, not merely untested-here (card#7523 owns it).
+     * transaction holds. No test drives two FOLD workers partitioning the claim.
      *
-     * ⛔ A SECOND FOLD WORKER RE-OPENS ONE DECISION BEFORE IT STARTS (card#13258): `InternSpecies::ensure()`
+     * ⛔ A SECOND FOLD WORKER RE-OPENS ONE DECISION BEFORE IT STARTS: `InternSpecies::ensure()`
      * allocates an intern's species with no mutex, over the population read under its window's own snapshot. That is
      * correct only while one worker folds — its windows never overlap, so each allocation sees the one before it.
-     * Two workers' windows on two seats could allocate one free species twice (§ 6.13's card#13258 paragraph, R3 of
+     * Two workers' windows on two seats could allocate one free species twice (§ 6.13, and R3 of
      * `docs/design/plan-13258-intern-species.md`).
      *
      * @return Collection<int, object>
@@ -152,7 +150,7 @@ final class Fold
 
     /**
      * The seat's `seat_state` row lock, taken as the FIRST statement of every fold transaction that
-     * samples `$before` — the window, a one-event recovery attempt and the quarantine (card#9464).
+     * samples `$before` — the window, a one-event recovery attempt and the quarantine.
      *
      * ⛔ THIS IS WHAT MAKES `$before` INDEPENDENT OF HOW THE STORE IS CONFIGURED. `Outbox::transaction()`
      * issues nothing before its closure, and `START TRANSACTION` reads nothing; a locking read is not a
@@ -257,7 +255,7 @@ final class Fold
         foreach ($rows as $row) {
             $event = FoldEvent::fromRow($row);
 
-            // ⛔ SAMPLED BEFORE `apply()`, AND PER EVENT — card #7837. See
+            // ⛔ SAMPLED BEFORE `apply()`, AND PER EVENT. See
             // `StateRecompute::after()` for the defect: the projector writes `enabled`,
             // `context.*`, `model_label`, `selftest_failed`, the reporter badge array and the
             // `calls` rows behind `subagents`, so a fingerprint sampled after it is identical to
@@ -317,7 +315,7 @@ final class Fold
      * COMMITTED a commit landing between the two statements makes it reachable, and waiting for the
      * next pass is then right, so the branch stays.
      *
-     * `window()` reaches this with the seat lock held (card#9464), and the ingest — `events`' one
+     * `window()` reaches this with the seat lock held, and the ingest — `events`' one
      * inserter and `head_event_id`'s writer — takes that lock first, so it cannot commit between
      * `readable()`, the proof and the guarded write. The READ COMMITTED branch and the guard stay: they
      * keep this correct without resting on that.
@@ -372,15 +370,14 @@ final class Fold
     /**
      * The cursor advance, guarded on the cursor this pass actually read.
      *
-     * ⚠ THE GUARD IS AN ADDITION TO § 6.5's PSEUDOCODE, IN § 6.5's OWN IDIOM, AND IT IS FLAGGED IN
-     * THE PR BODY. The document's claim takes `FOR UPDATE SKIP LOCKED` and then opens a SEPARATE
-     * per-seat transaction — so under autocommit the claim's row locks are released at the end of
-     * the claiming statement and do not survive into the transaction that does the work. Two
-     * workers can therefore claim one seat. The projections are idempotent by construction and
-     * would survive that; THE COUNTERS ARE NOT — `duplicate_open`, `seq_collision` and the rest
-     * would double. Guarding the advance on the cursor value the pass read makes the loser's whole
-     * transaction roll back, which is the same shape the purged-window branch already uses ("the
-     * guard is about the CURSOR alone") and costs one WHERE clause.
+     * ⚠ THE GUARD IS NOT IN § 6.5's PSEUDOCODE; IT IS IN § 6.5's OWN IDIOM. The document's claim
+     * takes `FOR UPDATE SKIP LOCKED` and then opens a SEPARATE per-seat transaction — so under
+     * autocommit the claim's row locks are released at the end of the claiming statement and do not
+     * survive into the transaction that does the work. Two workers can therefore claim one seat. The
+     * projections are idempotent by construction and would survive that; THE COUNTERS ARE NOT —
+     * `duplicate_open`, `seq_collision` and the rest would double. Guarding the advance on the
+     * cursor value the pass read makes the loser's whole transaction roll back, which is the same
+     * shape the purged-window branch uses and costs one WHERE clause.
      */
     private function advance(int $seatRef, int $cursor, int $to, string $receivedAt): void
     {
@@ -419,11 +416,11 @@ final class Fold
             // replaying against a cursor that had already skipped it. Lock contention does not
             // spend an attempt at all: it yields below.
             foreach ([1, 2] as $attempt) {
-                // ⛔ ONE `FoldEvent` PER ATTEMPT, BUILT INSIDE THE LOOP (card#11573). The instance
-                // remembers which `format_refused.<field>` counts it has written, and the count is a
-                // row inside this attempt's transaction: an attempt that rolls back takes its count
-                // with it and leaves the instance's memory standing, so an instance shared with
-                // attempt 2 landed the event counted zero times.
+                // ⛔ ONE `FoldEvent` PER ATTEMPT, BUILT INSIDE THE LOOP. The instance remembers which
+                // `format_refused.<field>` counts it has written, and the count is a row inside this
+                // attempt's transaction: an attempt that rolls back takes its count with it and leaves
+                // the instance's memory standing, so an instance shared with attempt 2 would land the
+                // event counted zero times.
                 //
                 // INSIDE THE `try`: a row whose `data` is not a JSON object raises here, and outside it
                 // that raise would leave `pass()` and stop the fold of every seat.
@@ -435,7 +432,7 @@ final class Fold
                             throw new SeatLockYielded;
                         }
 
-                        // Card #7837, and sampled INSIDE the transaction rather than above the
+                        // Sampled INSIDE the transaction rather than above the
                         // retry loop: attempt 1 may have written and rolled back, so the only
                         // fingerprint this attempt can honestly call "before" is the one it reads
                         // after its own BEGIN.
@@ -535,20 +532,17 @@ final class Fold
      * The second half of § 6.5's poison-event rule: record that the event in `$row` was skipped, and
      * advance the cursor past it.
      *
-     * ⛔ NOTHING HERE DEPENDS ON THE STEP THAT JUST FAILED (card#11573). This method used to re-run
-     * `StateRecompute::after()` WITH THE POISON EVENT, so a raise that came from the recompute's own
-     * write — card#9346's non-ASCII `harness_label` was one — raised a third time in here. The error
-     * left `pass()`, the event was neither applied nor quarantined, and the seat, still the furthest
-     * behind, failed the same way on every pass and took the rest of each pass's claim with it. Two
-     * things make "a poison event is always applied or quarantined, and the cursor moves past it"
+     * ⛔ NOTHING HERE DEPENDS ON THE STEP THAT JUST FAILED. A raise that came back in here would
+     * leave `pass()` with the event neither applied nor quarantined, and the seat, still the furthest
+     * behind, would fail the same way on every pass and take the rest of each pass's claim with it.
+     * Two things make "a poison event is always applied or quarantined, and the cursor moves past it"
      * hold whatever raised:
      *
      *  1. THE EVENT IS NOT RE-APPLIED IN ANY PART. The recompute is the seat-scoped one,
      *     `StateRecompute::forSeat()` — the form the sweeper and the retirement act use — which
      *     writes none of the columns projected from an event. The event raised and was not applied,
      *     so its activity columns, its `seq` high-water mark and its batch's reporter fields have no
-     *     claim on the seat; the old call wrote them from an event this rule had just declared
-     *     unprojectable. A raise caused by the event's own data cannot recur here.
+     *     claim on the seat. A raise caused by the event's own data cannot recur here.
      *
      *  2. THE RECOMPUTE IS GUARDED, IN A SAVEPOINT. A raise the seat itself causes — a derived
      *     column that cannot be computed, which every event of the seat would hit — rolls back the
@@ -581,7 +575,7 @@ final class Fold
                 // announcement of one.
                 Outbox::transaction(function () use ($seatRef, $row) {
                     // ⛔ SAMPLED AFTER THE WRITES ABOVE AND STILL VALUE-IDENTICAL TO A SAMPLE
-                    // TAKEN BEFORE THEM, which is card #7837's rule ("before the first write of the
+                    // TAKEN BEFORE THEM, which is the rule ("before the first write of the
                     // unit of work"): none of them is a member of the fingerprint. `Badges::render()`
                     // reads the STORED `server_badges` column, and `derivation_error` reaches it only
                     // through `Badges::serverFor()` inside the recompute below. It is sampled HERE,

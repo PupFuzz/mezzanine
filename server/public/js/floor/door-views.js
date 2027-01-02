@@ -1,6 +1,6 @@
 /**
  * THE VIEWS BEHIND THE CAB's DOORS, AS A PAGE HOLDS THEM — `docs/design/FLOOR.md` § 4.5's *Through the open doors at a FLOOR is
- * that floor* (card#12987; the plan is `docs/design/plan-12987-cab-door-view.md` § 4). Both screens hold one: it fetches every
+ * that floor* (the plan is `docs/design/plan-12987-cab-door-view.md` § 4). Both screens hold one: it fetches every
  * stop's data at the press, attaches the stop's model (`floor/door-view.js`'s `doorView()`) to `scene.ride` as `view`, memoised
  * on every input the model reads so an unchanged model is the same object, and wakes the page each time a press's fetch has
  * answered so the cab repaints on the model's arrival (`wire/ride-page.js`).
@@ -22,7 +22,8 @@ import { doorView } from './door-view.js';
 import { floorTheme } from './floor-theme.js';
 import { namedTilesets } from './tileset.js';
 
-/** No theme registry and no module held: every floor's view is the bare room in the sheet's tokens (plan § 5's R3). */
+/** No theme registry and no module held: every floor's view is the bare room in the sheet's tokens
+ * (`docs/design/plan-12987-cab-door-view.md` § 5). */
 const NO_THEMES = Object.freeze({ registry: null, modules: Object.freeze({}) });
 
 export class DoorViews {

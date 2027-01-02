@@ -1,14 +1,11 @@
 /**
- * THE LIST VIEW — `docs/design/FLOOR.md` Appendix B row 15 (slice A) and § 4.5's second rule: one
+ * THE LIST VIEW — `docs/design/FLOOR.md` Appendix B row 15 and § 4.5's second rule: one
  * seat as lines of text, every fact `desk/desk-render.js`'s `deskModel()` emits, painted below the
  * room drawing at every window size — beside the drawing, never in its place (§ 4.5's first rule).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THIS IS A HEADLESS MODEL AND NOT A PAGE FUNCTION. Row 8's text render was `floor/main.js`'s
- * `deskLine()`, which carried the nameplate, the glyph, the label line, the quiet age and the badge and
- * unrecognised lists and dropped the rest — a `fold_lag` seat on it was marked only by its raw badge id,
- * § 7.4's lag line and § 7.3's note missing — and it lived in a DOM entry no harness can load. It is
- * deleted; the page paints the lines this returns and composes none.
+ * ⛔ THIS IS A HEADLESS MODEL AND NOT A PAGE FUNCTION: a harness can load it and hold it against the desk
+ * model. The page paints the lines this returns and composes none.
  *
  * ⛔ EVERY STRING IS THE MODEL's, AS THE MODEL DECIDED IT. What this file decides is the text form of
  * the members that are NOT already a string — the gauge, the side table and its *+N more*, the
@@ -18,10 +15,11 @@
  * and *+N more* — are `floor/desk-layout.js`'s `OPEN_CALLS` and `MORE`, imported rather than re-worded,
  * as the drill-down imports them: one fact, one wording on every render.
  *
- * ⛔ SINCE card#11058 THIS ROW IS A GUARANTEED HOME. The desk draws only the ruled glance set (the
- * operator's ruling of 2026-10-02, Q0 (a) + Q1 (B)); every fact it gave up — every raw unrecognised
- * string among them — is printed here AND in the drill-down, which
- * `Tests\Feature\Floor\TheNewDeskKeepsEveryLeafTest` holds of every leaf the desk drew before.
+ * ⛔ THIS ROW IS A GUARANTEED HOME. The desk draws only a glance set; every leaf in
+ * `Tests\Feature\Floor\TheNewDeskKeepsEveryLeafTest`'s recorded baseline that the desk leaves out —
+ * every raw unrecognised string among them — is printed here AND in the drill-down, and that test
+ * holds it. A member outside that baseline is held to this list alone, by
+ * `TheListViewRendersEveryDeskMemberTest`, except the paths `NOT_LISTED` names.
  *
  * ⛔ THE POPULATION IS THE MODEL's OUTPUT, NOT A LIST WRITTEN HERE. `NOT_LISTED` names, BY PATH, the
  * leaves of `deskModel()`'s output this row does not print, each with its reason; every other leaf is
@@ -40,10 +38,10 @@ import { stateGlyph } from './work-act.js';
 import { MORE, OPEN_CALLS } from '../floor/desk-layout.js';
 
 /**
- * The words this row adds for a member that carries no string of its own. ⚠ NOT RATIFIED — the
- * marks the drawing carries as a picture (the empty chair of a seat the client cannot confirm, the
- * small marker on a monitor showing a subagent's call) have no published wording, so the list view's
- * are these until the operator rules on them.
+ * The words this row adds for a member that carries no string of its own. The marks the drawing
+ * carries as a picture (the empty chair of a seat the client cannot confirm, the small marker on a
+ * monitor showing a subagent's call) have words FLOOR § 4.3 lists as the list view's and not yet
+ * ratified; they are held here.
  */
 export const UNCONFIRMED = 'unconfirmed';
 
@@ -51,14 +49,14 @@ export const SUBAGENT_CALL = "a subagent's call";
 
 /**
  * Whether the desk's held render is drawn moving — § 6.2's `motion`, `held.motion` on the model — in
- * words. ⚠ NOT RATIFIED, for the same reason. The drill-down prints them (card#11058 PR-A) and so does
- * this row's second line (card#11058 B1); a desk with no character holds no render and reads *still*.
+ * words. Chosen here, for the same reason. The drill-down prints them and so does
+ * this row's second line; a desk with no character holds no render and reads *still*.
  */
 export const MOVING = 'moving';
 
 export const STILL = 'still';
 
-/** The prefix the monitor's line is read under — ⚠ NOT RATIFIED, for the same reason. */
+/** The prefix the monitor's line is read under. Chosen here, for the same reason. */
 export const MONITOR = 'monitor';
 
 /** Row 8's cluster prefixes, kept: the words the page already carried for these lists. */
@@ -162,7 +160,7 @@ export const NOT_LISTED = Object.freeze({
     'held.frame_interval_ms': {
         reason: "a drawn loop's frame rate; the list draws no loop",
     },
-    // § 6.2 A23 (card#12448): the side table's held render — its interns typing at their laptops.
+    // § 6.2 A23: the side table's held render — its interns typing at their laptops.
     'interns_held.animation_id': {
         reason: "the interns' typing is the drawing's motion (§ 6.2 A23); the list animates nothing, and the interns it "
             + 'is held for are on the row as the stools',
@@ -177,7 +175,7 @@ export const NOT_LISTED = Object.freeze({
     'interns_held.frame_interval_ms': {
         reason: "a drawn loop's frame rate; the list draws no loop",
     },
-    // § 6.2 A25 (card#12749): the snack trip's two halves — a walk on the drawing, and nothing the list could draw.
+    // § 6.2 A25: the snack trip's two halves — a walk on the drawing, and nothing the list could draw.
     ...Object.fromEntries(['snack_held', 'snack_interns_held'].flatMap((m) => [
         [`${m}.animation_id`, {
             reason: "the snack trip is the drawing's motion (§ 6.2 A25); the list animates nothing, and the idle or working state "
@@ -189,7 +187,7 @@ export const NOT_LISTED = Object.freeze({
         [`${m}.form`, { reason: "§ 6.4's reduced-motion form of a drawn trip; the list draws no trip to reduce" }],
         [`${m}.frame_interval_ms`, { reason: "a drawn loop's frame rate; the list draws no loop" }],
     ])),
-    // § 6.2 A26 (card#12786): the restroom break's two halves — a walk and a door on the drawing, and nothing the list
+    // § 6.2 A26: the restroom break's two halves — a walk and a door on the drawing, and nothing the list
     // could draw.
     ...Object.fromEntries(['restroom_held', 'restroom_interns_held'].flatMap((m) => [
         [`${m}.animation_id`, {
@@ -228,7 +226,7 @@ function monitorLine(monitor) {
 
 /** § 8's side table, the desk's half: one line per stool, then *+N more* from the model's count. */
 function stoolLines(table) {
-    // card#12451: the intern's own state, `working` or `idle`, beside its label (FLOOR.md § 8) — never an age.
+    // The intern's own state, `working` or `idle`, beside its label (FLOOR.md § 8) — never an age.
     const lines = table.stools.map((stool) => ({ role: 'stool', text: join(stool.label, stool.type, stool.activity, stool.started_at) }));
 
     return table.more === null ? lines : [...lines, { role: 'stool-more', text: MORE(table.more) }];

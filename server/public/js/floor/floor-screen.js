@@ -1,8 +1,8 @@
 /**
  * THE FLOOR SCREEN — `docs/design/FLOOR.md § 4.2`'s floor, composed: § 4.6's rooms at their
  * origins over the floor's hallway, § 3.2's desks inside each of them, § 4.2's one wall clock and
- * windows across the whole extent, and § 5.7's coordination line drawn between two desks.
- * Appendix B row 7, card#7341 step 7.
+ * windows across the whole extent, and § 5.7's coordination edges between desks.
+ * Appendix B row 7.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT IS A MODEL AND NOT A PAGE. Every fact is decided here and asserted headlessly
@@ -23,8 +23,7 @@
  *
  * ⛔ ONE ANIMATION SET, WHICH IS THE DESK FLOOR'S. A19/A20/A22 and A16 are written through the same
  * `wire/animation-set.js` instance the desks' held renders go through, because "a second way into
- * the log is a second implementation of the one record AT-D3-1 reads" (step 6's own argument, one
- * screen up).
+ * the log is a second implementation of the one record AT-D3-1 reads".
  *
  * ⛔ THE COMPOSITION IS `lobby/lobby-model.js`'s `floors()` AND NOT A SECOND ONE. § 4.6 states its
  * one client-side rule — a room no delivered floor places, that the snapshot reports or that has an
@@ -39,44 +38,42 @@
  * segment into a one-room floor, "because deciding whether a segment is a floor's key or a room on
  * someone else's floor needs the very document that failed".
  *
- * ⛔ A LAYOUT STILL IN FLIGHT IS NOT F17 (card#11825). Every frame carries `layout` — the building
+ * ⛔ A LAYOUT STILL IN FLIGHT IS NOT F17. Every frame carries `layout` — the building
  * client's `layoutState`: `pending` until the layout request settles, then `ready` or `failed` — and
  * the uncomposed render states F17 only on `failed`. A frame drawn while the request is `pending`,
  * which the page draws on every cold load, composes nothing and states nothing: no statement and no
  * *no floor claimed* list, both of which say the request failed. A reader that needs to know whether
  * the layout has answered reads `layout`, never a missing status.
  *
- * ⛔ THE ROOM DRAWING IS THIS FRAME's `scene` (Appendix B row 14, card#7341 step 11). Once the page
- * has handed this screen the scene's inputs (`sceneInputs()` — the furniture box, its measurer, the
- * character's size and the themes the page holds) every frame carries `floor/scene.js`'s model of what is
- * drawn where, built from this frame, the maps and tilesets the client holds, the assets the painter
- * reported failed (`assetsFailed()`) and the § 6.2 rows this very render wrote. The scene's F21
- * notices join the frame's, and its F14 verdict is the status strip's `art` line — one strip, the
+ * ⛔ THE ROOM DRAWING IS THIS FRAME's `scene` (Appendix B row 14). Once the page has handed this screen the scene's
+ * inputs (`sceneInputs()` — the furniture box, its measurer, the character's size and the themes the page holds) every
+ * frame carries `floor/scene.js`'s model of what is drawn where, built from this frame, the maps and tilesets the
+ * client holds, the assets the painter reported failed (`assetsFailed()`) and the § 6.2 rows this very render wrote.
+ * The scene's F21 notices join the frame's, and its F14 verdict is the status strip's `art` line — one strip, the
  * step-8 module's, told one more thing.
  *
  * ⛔ THE CAMERA IS THIS SCREEN's TOO (Appendix B row 15, § 4.5), AND THE ROOM IS DRAWN AT EVERY SIZE.
- * There is no minimum viewport and no substitute view (§ 4.5's first rule, the operator's ruling of
- * 2026-10-01 on card#7341): whatever the drawing surface the page supplies (`resize()`), and in the
- * harness the fixture's, every frame carries the scene and the camera (`wire/camera.js`) framed on the
- * scene's whole extent, which is the floor AND the overflow strip (card#7965), and a surface smaller
- * than the room is one the viewer pans and zooms across. The camera is held
- * HERE, beside the episode state, because the render that must leave it alone is this module's: every
- * `draw()` hands the camera the scene's extent and the camera keeps the viewer's zoom and pan (the
- * first framing alone fits), and the viewer's acts — `fitFloor()` and `wire/camera.js`'s `heldCameraActs()`, which every
- * screen gives its page — move the camera and nothing else: they drain nothing, draw nothing and write no animation-log
- * row. A navigation act is never state (§ 4.5), and AT-D3-21 reds the day one of them reaches the log.
+ * There is no minimum viewport and no substitute view (§ 4.5's first rule): whatever the drawing surface the page
+ * supplies (`resize()`), and in the harness the fixture's, every frame carries the scene and the camera
+ * (`wire/camera.js`) framed on the scene's whole extent, which is the floor AND the overflow strip, and a surface
+ * smaller than the room is one the viewer pans and zooms across. The camera is held HERE, beside the episode state,
+ * because the render that must leave it alone is this module's: every `draw()` hands the camera the scene's extent and
+ * the camera keeps the viewer's zoom and pan (the first framing alone fits), and the viewer's acts — `fitFloor()` and
+ * `wire/camera.js`'s `heldCameraActs()`, which every screen gives its page — move the camera and nothing else: they
+ * drain nothing, draw nothing and write no animation-log row. A navigation act is never state (§ 4.5), and AT-D3-21 reds
+ * the day one of them reaches the log.
  *
- * ⛔ THE ELEVATOR's RIDE IS THIS SCREEN's STATE TOO (§ 4.5, card#11795), AND IT IS NEVER A FACT. The state
- * machine is `wire/ride.js`'s `Ride`, which the lobby screen holds too (card#12113: one ride, one module); this
- * screen constructs it with what is the floor's own — `endsRide()`, the departure's one ending predicate; the
- * stop the page stands at, its floor's key and name; and the stops' source, `floors()` over the building's layout,
- * re-derived on every frame, each floor's `href` its route on the page's kind (`floorRoute()`) — and asks it on every frame for `frame.ride` (`rideFrame()`) and `scene.ride`
- * (`sceneRide()`, the leaves and the view behind the cab's doors, with the floor's model behind them attached by
- * `floor/door-views.js`, whose press-time fetches wake the page as they land: card#12987). The press is accepted
- * only on a frame that drew a scene, and the arrival flag `arriveByRide()` records is consumed by the first render that draws one,
- * expiring by a clock comparison there (the head script's `t0` bound). The page paints `rideView()` after each
- * ride method rather than waiting on a render. Its leaves are `scene.ride`, never `scene.doors`, which stays
- * the walks'.
+ * ⛔ THE ELEVATOR's RIDE IS THIS SCREEN's STATE TOO (§ 4.5), AND IT IS NEVER A FACT. The state machine is
+ * `wire/ride.js`'s `Ride`, which the lobby screen holds too (one ride, one module); this screen constructs
+ * it with what is the floor's own — `endsRide()`, the departure's one ending predicate; the stop the page stands at,
+ * its floor's key and name; and the stops' source, `floors()` over the building's layout, re-derived on every frame,
+ * each floor's `href` its route on the page's kind (`floorRoute()`) — and asks it on every frame for `frame.ride`
+ * (`rideFrame()`) and `scene.ride` (`sceneRide()`, the leaves and the view behind the cab's doors, with the floor's
+ * model behind them attached by `floor/door-views.js`, whose press-time fetches wake the page as they land). The
+ * press is accepted only on a frame that drew a scene, and the arrival flag `arriveByRide()` records
+ * is consumed by the first render that draws one, expiring by a clock comparison there (the head script's `t0` bound).
+ * The page paints `rideView()` after each ride method rather than waiting on a render. Its leaves are `scene.ride`,
+ * never `scene.doors`, which stays the walks'.
  */
 
 import { Building } from '../wire/building.js';
@@ -108,7 +105,7 @@ import { keyOf } from '../wire/seat-key.js';
 /** § 9 F17: what the floors a screen still holds are labelled while the last request failed. */
 export const LAST_KNOWN_LAYOUT = 'last known layout';
 
-/** A trip's walker that carries no thought, out or home (card#13521: `trips.js`'s `tripThoughts()` shape). */
+/** A trip's walker that carries no thought, out or home (`trips.js`'s `tripThoughts()` shape). */
 const NO_THOUGHTS = Object.freeze({ thought: null, return_thought: null });
 
 /** The path segments each route kind puts between the floor's segment and the seat's (§ 4.4): the 3-D floor's `3d`. */
@@ -128,10 +125,10 @@ export function floorRoute(route, floor, seat) {
 }
 
 /**
- * § 4.4's floor segment, resolved against the composed floors by ONE precedence (card#13117, § 4.4):
+ * § 4.4's floor segment, resolved against the composed floors by ONE precedence (§ 4.4):
  * **current slug > alias > room key**. A segment equal to a floor's key opens it; else equal to a former
  * address in a floor's `aliases`, it REDIRECTS to that floor; else naming a room on a floor, it redirects to
- * the floor holding the room; else it names nothing. So a floor the operator named `sola` takes `/floor/sola`
+ * the floor holding the room; else it names nothing. So a floor an operator named `sola` takes `/floor/sola`
  * from the room `sola`'s redirect: a name somebody chose outranks a key nobody chose.
  *
  * The segment is lowered first, so an address typed from a plaque (`/floor/The-Nook`) reaches its floor; the
@@ -154,7 +151,7 @@ export function resolveRoute(segment, composed) {
 }
 
 /**
- * THE ONE PREDICATE THAT ENDS A RIDE (§ 4.5, card#11795) — the DEPARTURE's, asked of a frame drawn while a ride
+ * THE ONE PREDICATE THAT ENDS A RIDE (§ 4.5) — the DEPARTURE's, asked of a frame drawn while a ride
  * is in flight on the page the viewer is leaving: a redirect, the sign-in prompt, or the floor gone from the
  * building. A scene has been drawn there, so the layout is held and `floor === null` never means *pending*.
  * The screen hands it to its `wire/ride.js` `Ride`, which asks it at the press (the refusal: the prompt dims the
@@ -282,10 +279,10 @@ export class FloorScreen {
     /** The camera (`wire/camera.js`) — the viewer's head, never the fleet's; framed while the floor is drawn. */
     #camera;
 
-    /** The elevator's ride (§ 4.5, card#11795) — `wire/ride.js`'s state machine, over this screen's floor. */
+    /** The elevator's ride (§ 4.5) — `wire/ride.js`'s state machine, over this screen's floor. */
     #ride;
 
-    /** The views behind the cab's doors (card#12987) — `floor/door-views.js`, over this screen's building and loader. */
+    /** The views behind the cab's doors — `floor/door-views.js`, over this screen's building and loader. */
     #doorViews;
 
     /**
@@ -297,7 +294,7 @@ export class FloorScreen {
      *        `route` the page's route kind, `'2d'` or `'3d'` (`floorRoute()`); `local_time` reads the VIEWER's civil time and exists because a build host has one time
      *        zone and § 4.2's sky has four phases; the viewer's own `Date` is the default. `surface`
      *        (required) is the drawing's size in CSS px, any positive size (§ 4.5). `wake` is the
-     *        page's render request, asked each time a ride's press-time fetch answers (card#12987). `swapProps` is handed
+     *        page's render request, asked each time a ride's press-time fetch answers. `swapProps` is handed
      *        the act props a dwell's end changed, `[{ key, element }]`, each a desk's own scene element (§ 6.9).
      * @param {TilesetLoader} [tilesets] the tilesets' loader, over the page's own `fetch`
      */
@@ -675,8 +672,7 @@ export class FloorScreen {
 
         const drawn = {
             ...frame,
-            // The status strip, on every frame shape — with § 9 F14's line when the scene says art
-            // failed (Appendix B row 14: "an edit to step 8's strip module rather than a second strip").
+            // The status strip, on every frame shape — with § 9 F14's line when the scene says art failed.
             strip: statusStrip(this.#client.feed, this.#client.fleet, {
                 reduce: this.#options.reduce === true,
                 art_failed: scene?.art_failed === true,
@@ -701,14 +697,14 @@ export class FloorScreen {
      */
     #scene(frame, rows, journal, now) {
         const drawable = this.#sceneInput !== null && frame.floor !== null;
-        // card#12450: the intern walks in flight going into this render — what item 16 turns round — and each
+        // The intern walks in flight going into this render — what item 16 turns round — and each
         // intern's laptop opacity, which a departure and a flip fade from.
         const plain = drawable ? buildScene(frame, this.#sceneDocs(frame, rows, {
             interns_in_flight: this.#inFlight.interns(now),
             laptop_at: (key) => this.#inFlight.laptopAt(key, now),
-            // card#12749: the snack trips in flight — where an A2 or an A10 that lands mid-trip walks from.
+            // The snack trips in flight — where an A2 or an A10 that lands mid-trip walks from.
             trips_in_flight: this.#inFlight.trips(now),
-            // card#12466: the seat walks in flight — what an A1 over a departure, or an A2 over an arrival, turns round.
+            // The seat walks in flight — what an A1 over a departure, or an A2 over an arrival, turns round.
             walks_in_flight: this.#inFlight.walks(now),
         })) : null;
 
@@ -727,8 +723,8 @@ export class FloorScreen {
             stilled: (frame.failure?.sign_in ?? null) !== null,
             side: (key) => walkSide(frame.desks?.desks?.[key]?.render_state?.value),
             lattice_key: plain?.lattice_key ?? null,
-            // card#12450, item 17: an intern walk's anchor is its SLOT's foot in this render's scene, and the interns
-            // the arrays hold are what a walk whose intern is no longer where it was going is cancelled against.
+            // § 6.2's walk note item 17: an intern walk's anchor is its SLOT's foot in this render's scene, and the
+            // interns the arrays hold are what a walk whose intern is no longer where it was going is cancelled against.
             // The slot the intern holds NOW (a departing one's last), so a slot that moved under a walk is a moved anchor.
             slot_foot: (fx) => {
                 const key = keyOf(fx);
@@ -737,9 +733,9 @@ export class FloorScreen {
                 return plain?.slot_feet?.[key]?.[slot] ?? null;
             },
             interns: new Set(Object.entries(frame.desks?.desks ?? {}).flatMap(([key, d]) => (d.side_table?.stools ?? []).map((s) => `${key}~${s.call_id}`))),
-            // card#12705: the spots by the elevator a departure waits at (walk note item 9) — this render's scene's.
+            // The spots by the elevator a departure waits at (walk note item 9) — this render's scene's.
             queue_spot: plain?.queue_spot ?? null,
-            // card#12793: the lane in front of the doors a rider clears before the first waiting walker leaves its spot.
+            // The lane in front of the doors a rider clears before the first waiting walker leaves its spot.
             lane: plain?.lane ?? null,
         });
         this.#armWalkEnd(now);
@@ -825,9 +821,9 @@ export class FloorScreen {
             desks ??= { ...frame.desks.desks };
             const off = (key, s) => inboundInterns.has(`${key}~${s.call_id}`) || away.has(`${key}~${s.call_id}`);
 
-            // card#12450: an intern whose arrival is in flight is drawn by its walker, so its stool draws empty — its
+            // An intern whose arrival is in flight is drawn by its walker, so its stool draws empty — its
             // slot kept, the side table seated for it — until the paint-only refresh at the arrival's end seats it; and
-            // one on a snack trip (card#12749) until the refresh at the trip's end.
+            // one on a snack trip until the refresh at the trip's end.
             for (const key of Object.keys(desks)) {
                 const stools = desks[key].side_table?.stools ?? [];
 
@@ -844,17 +840,17 @@ export class FloorScreen {
             scene = buildScene({ ...frame, desks: { ...frame.desks, desks } }, this.#sceneDocs(frame, []));
         }
 
-        // card#12451: an intern walk's `seat` leg reads the intern's HELD state at each paint — the laptop of an arrival
+        // An intern walk's `seat` leg reads the intern's HELD state at each paint — the laptop of an arrival
         // whose subagent went idle on the way stays down — so each walk in flight carries it, read off the frame.
         const heldOf = (fx) => (frame.desks?.desks?.[keyOf(fx)]?.side_table?.stools ?? [])
             .find((s) => s.call_id === fx.call_id)?.activity ?? null;
-        // card#12785 (§ 6.6 item 4): a snack trip's walker carries its break's food thought while it is BUSY — its held
+        // § 6.6 item 4: a snack trip's walker carries its break's food thought while it is BUSY — its held
         // state `working` in this render's scene — and none while it is idle or walking home from a recall; read each
         // render, so a walker whose state turns working mid-trip thinks of food from that render and one that turns idle
         // stops.
         const walkers = new Map((plain.snack?.walkers ?? []).map((w) => [w.key, w]));
-        // card#12786 (§ 6.7 item 4): every restroom visitor, busy or idle, carries the restroom line from its walk out to its
-        // walk home — none on a recall's walk home, which is no break. card#13521: each trip that carries a thought out
+        // § 6.7 item 4: every restroom visitor, busy or idle, carries the restroom line from its walk out to its
+        // walk home — none on a recall's walk home, which is no break. Each trip that carries a thought out
         // carries its return line home beside it (`thoughts()`), the painters switching at the walk home's first frame.
         // § 6.6 item 4's *The chat*: two idle walkers at one corner's tables chat, read each render as `busy` is.
         const inFlight = this.#inFlight.current(now);
@@ -867,23 +863,23 @@ export class FloorScreen {
                     ? Object.freeze({ ...fx, ...(fx.leg_kind === 'restroom' ? plain.restroom.thoughts(fx) : NO_THOUGHTS) })
                     : fx));
         const current = burstsOverDesks(held, plain.desks, this.#sceneInput.box, this.#sceneInput.character);
-        // card#12786: each restroom door's leaf and field at this instant, in frames from `doors_at` — the painter's.
+        // Each restroom door's leaf and field at this instant, in frames from `doors_at` — the painter's.
         const doorsNow = this.#inFlight.restroomDoors(now);
         const closed = Object.freeze({ leaf: Object.freeze([]), occupied: Object.freeze([]), level: 0, occupied_now: false });
 
         return Object.freeze({
             ...scene,
             // The static forms this render's own rows drew (§ 6.4: frames 0 — a bead, a broadcast
-            // marker) are this paint's alone, as they always were; everything with frames to run is the
-            // holder's, this render's new ones included.
+            // marker) are this paint's alone; everything with frames to run is the holder's, this render's new ones
+            // included.
             effects: Object.freeze([...plain.effects.filter((e) => !(e.frames > 0) && !(e.still_frames > 0)), ...current]),
             doors: Object.freeze(this.#inFlight.doors(now)),
-            // card#12786 (§ 6.7 items 2 and 4): every restroom door the scene reads, with its leaf and its field from the
+            // § 6.7 items 2 and 4: every restroom door the scene reads, with its leaf and its field from the
             // holder — closed and vacant with no visit in flight — at the rects the painter draws them.
             restroom_doors: Object.freeze((plain.restroom?.doors ?? []).map((d) => Object.freeze({ ...d, ...(doorsNow.get(d.id) ?? closed) }))),
             // The instant on the page's clock `doors` is in frames from — the painter pins the leaves' motion to it, as it
             // pins every walker to its own start, so neither the scene's build nor the browser's layout of the paint
-            // that follows delays the leaves behind a walker already stepping out through them (card#12450).
+            // that follows delays the leaves behind a walker already stepping out through them.
             doors_at: now,
             // § 4.5: the elevator's leaves while a ride holds them — the painter draws them from this and
             // adds nothing for a walk's door span meanwhile; `doors` stays the walks' (AT-D3-23's instrument).
@@ -893,8 +889,8 @@ export class FloorScreen {
 
     /** The walk timer set for the next effect in flight to end (`nextEnd()`) — a paint-only refresh, never a render. */
     #armWalkEnd(now) {
-        // card#12749: the next break's second paints too, so a trip begins on its own second (card#12786: either chain's,
-        // and a deferred break's hand-over).
+        // The next break's second paints too, so a trip begins on its own second (either chain's, and a deferred
+        // break's hand-over).
         const ends = [this.#inFlight.nextEnd(now), this.#inFlight.nextBreak(now, this.#breaks?.snack, this.#breaks?.restroom, correctedNowMs(this.#client.clockOffsetMs, now))]
             .filter((v) => v !== null);
 
@@ -1052,7 +1048,7 @@ export class FloorScreen {
     }
 
     /**
-     * THE ELEVATOR's RIDE (§ 4.5, card#11795): the press on the drawn elevator, accepted only on a frame that drew
+     * THE ELEVATOR's RIDE (§ 4.5): the press on the drawn elevator, accepted only on a frame that drew
      * a scene; the rest of the press's guard — no ride in flight, and no `endsRide()` holding of the frame — is
      * `wire/ride.js`'s `press()`. Every ride method is synchronous, answers `null` out of phase and `{ phase }`
      * (the phase it left the ride in, `null` when it ended it) otherwise; the page paints `rideView()` after each
@@ -1069,7 +1065,7 @@ export class FloorScreen {
 
         const answer = this.#ride.press(last);
 
-        // The press fetches every stop's data for the view behind the cab's doors (card#12987), and wakes the page as it lands.
+        // The press fetches every stop's data for the view behind the cab's doors, and wakes the page as it lands.
         if (answer !== null) {
             this.#doorViews.prefetch();
         }
@@ -1140,10 +1136,8 @@ export class FloorScreen {
      *
      * A `seat_id` IS RESOLVED ACROSS EVERY ROOM ON THE FLOOR. The redirect from `/floor/{room}/{seat_id}`
      * keeps the seat and drops the room, so on a floor of several rooms the segment alone names the desk,
-     * in whichever room it is. ⭐ It names ONE desk: since card#13117 at most one live seat carries an id
-     * (`uq_live_seat`), so among rendered seats a match is unique. The *names a desk in more than one
-     * room* notice this used to carry guarded a state that is no longer reachable and is deleted (FLOOR
-     * § 4.4, Appendix B step 10).
+     * in whichever room it is. ⭐ It names ONE desk: at most one live seat carries an id (`uq_live_seat`), so among
+     * rendered seats a match is unique (FLOOR § 4.4).
      */
     #drillDown(frame) {
         const notices = [...frame.notices];
@@ -1163,8 +1157,7 @@ export class FloorScreen {
                     this.#seatOpened = true;
                     this.#panel.open(match.seat_id);
                 } else {
-                    // § 4.4's seat-segment notice, in the wording the operator ratified (card#7342,
-                    // 2026-09-25).
+                    // § 4.4's seat-segment notice.
                     notices.push(`no desk ${this.#seatSegment} on this floor`);
                 }
             }
@@ -1261,7 +1254,7 @@ export class FloorScreen {
 
     /**
      * One composed floor — `floor/floor-compose.js`'s `composeFloor()`: its rooms placed, its desks slotted, its band —
-     * and what only a render over the journal adds to it: § 3.3's displacement and § 5.7's lines.
+     * and what only a render over the journal adds to it: § 3.3's displacement and § 5.7's coordination edges.
      */
     #drawFloor(floor, deskFrame, failure, layout, journal, at, narration) {
         const seatsByRoom = this.#seatsByRoom();
@@ -1281,7 +1274,7 @@ export class FloorScreen {
                 key: floor.floor,
                 // § 4.6: the floor's name, as `floors()` carries it.
                 name: floor.name,
-                // § 4.6's `theme` (card#11046): the name the layout entry carries, or null — the scene
+                // § 4.6's `theme`: the name the layout entry carries, or null — the scene
                 // resolves it against the theme registry (FLOOR.md § 10.6 item 5, § 9 F23).
                 theme: floor.theme ?? null,
             }),
@@ -1298,7 +1291,7 @@ export class FloorScreen {
             desks: deskFrame,
             desk_positions: composition.desk_positions,
             coord,
-            // card#12239: the floor's FLEET-scope posts — D2 § 8.3.3 rule 1's fleet arm over every held
+            // The floor's FLEET-scope posts — D2 § 8.3.3 rule 1's fleet arm over every held
             // seat, each end a desk on this floor or on another (`coord/coord-model.js`'s `fleetModel()`).
             coord_fleet: coordFleet,
             notices: composition.notices,
@@ -1343,14 +1336,14 @@ export class FloorScreen {
      * animates nothing (§ 6.5). The row's `cause` is the seat-set change recorded as the DEPARTED
      * seat's key — whose freed slot the mover now holds, and in a cascade (the mover took a slot
      * some OTHER mover left) the departure that held the lowest slot: the stated approximation § 11
-     * makes for an arrival's cascade, read from the other side. ⚠ The departure half of `cause` is
-     * this step's reading — § 11's cell names the ARRIVING seat's key, and a departure has none.
+     * makes for an arrival's cascade, read from the other side. ⚠ § 11's cell names the ARRIVING seat's key, and a
+     * departure has none, so the departed seat's key is this function's reading of it.
      *
-     * ⛔ AND A ROOM MOVE IS A DEPARTURE FROM THE ROOM IT LEFT (card#13117): the applied delta that moved the
+     * ⛔ AND A ROOM MOVE IS A DEPARTURE FROM THE ROOM IT LEFT: the applied delta that moved the
      * seat's `install_id` is read as that room's announcement, so the desks that shared the seat's chain there
      * re-probe under A16 with the moved seat's key as `cause`, exactly as after a retirement (§ 3.5).
      *
-     * ⛔ AND A DELTA THAT CHANGES THE RESERVED DESK'S HOLDER IS THE THIRD DRIVER (§ 3.2, card#11144).
+     * ⛔ AND A DELTA THAT CHANGES THE RESERVED DESK'S HOLDER IS THE THIRD DRIVER (§ 3.2).
      * A held seat's relayed `protocol_agent_role` changing on an applied delta can seat it at the
      * reserved desk, walk it out of the desk, or make a second seat eligible so that the incumbent
      * walks out (§ 9 F22); the seats whose chain the move reaches re-probe with it. Each of those
@@ -1367,7 +1360,7 @@ export class FloorScreen {
         const relayed = new Map(applied
             .filter((entry) => entry.before?.protocol_agent_role !== entry.after?.protocol_agent_role)
             .map((entry) => [keyOf(entry), entry.state_version]));
-        // A room move's delta is the announcement for the room it LEFT (card#13117, the docblock above); in the
+        // A room move's delta is the announcement for the room it LEFT (the docblock above); in the
         // room it entered, the same delta is an arrival, through `arrived`.
         const announced = new Set([
             ...journal.filter((entry) => entry.t === 'seat.removed' && entry.cause !== 'snapshot'),
@@ -1428,7 +1421,7 @@ export class FloorScreen {
 
     /**
      * § 5.7's coordination layer over the posts THIS render applied — every coordination render is an
-     * edge fired by one `coord.round` on arrival, and nothing is held (card#12239). An install-scope post
+     * edge fired by one `coord.round` on arrival, and nothing is held. An install-scope post
      * is drawn in its own room through the install arm of the join; a fleet-scope post through the fleet
      * arm, over every held seat, each end a desk on this floor or on another (`fleetModel()`).
      */
@@ -1601,7 +1594,7 @@ export function startFloorScreen(client, fetchImpl, clock, log, draw, options = 
         focusDesk: (key, inset) => screen.focusDesk(key, inset),
         uncover: () => screen.uncover(),
         floors: () => screen.floors(),
-        // § 4.5's elevator ride (card#11795): each synchronous, each answering `null` out of phase; the page
+        // § 4.5's elevator ride: each synchronous, each answering `null` out of phase; the page
         // paints `rideView()` after each that answered.
         ride: () => screen.ride(),
         ...screen.rideActs,

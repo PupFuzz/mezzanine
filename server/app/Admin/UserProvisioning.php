@@ -9,21 +9,18 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
- * The one writer of a user account — card#9070 D1's `mezzanine:user:create` and the console's
- * create form both land here to CREATE one, and the console's edit form lands in `update()` to
- * change one's identity (its role is `App\Admin\UserRoles`'s, card#9415). Being the one writer is
- * what lets D2's "a retired record does not change" be a rule held in a single place instead of a
- * check every caller has to remember.
+ * The one writer of a user account — `mezzanine:user:create` and the console's create form both land
+ * here to CREATE one, and the console's edit form lands in `update()` to change one's identity (its
+ * role is `App\Admin\UserRoles`'s). Being the one writer is what lets "a retired record does not
+ * change" be a rule held in a single place instead of a check every caller has to remember.
  *
  * ⛔ WHY THE EMAIL IS LOWERCASED ON WRITE, AND WHY THAT IS A CORRECTNESS FIX RATHER THAN TIDINESS.
  * `config/fortify.php` sets `lowercase_usernames => true`, so `Laravel\Fortify\Actions\
  * CanonicalizeUsername` lowercases the submitted address before the credential lookup on EVERY
- * login. An account stored as `Ops@Example.com` is therefore looked up as `ops@example.com` and
- * — on any case-sensitive collation — is never
- * found. The account would be created successfully, report success, and be unable to log in:
- * exactly the "looks like a working console until somebody tries it" failure this card exists to
- * close. Canonicalising at the WRITE site is the fix, because it is the only site that can make
- * the stored value and the looked-up value the same string.
+ * login. An account stored as `Ops@Example.com` would therefore be looked up as `ops@example.com` and —
+ * on any case-sensitive collation — never found: created successfully, reported as a success, and
+ * unable to log in. Canonicalising at the WRITE site is the only place that can make the stored value
+ * and the looked-up value the same string.
  *
  * ⛔ NOTHING HERE TOUCHES A PASSWORD IN CLEAR EXCEPT TO HAND IT TO THE FRAMEWORK'S HASHER.
  * `User::$casts` declares `password => 'hashed'`, so assignment hashes it with the configured
@@ -44,7 +41,7 @@ final class UserProvisioning
      * caller's job is to obtain the value in a way that keeps it out of argv, a log and a
      * rendered page; this method's job is to make sure the only place it lands is the hasher.
      *
-     * ⛔ THE ROLE IS A REQUIRED ARGUMENT, NOT A DEFAULT (card#9415). The column's database default is
+     * ⛔ THE ROLE IS A REQUIRED ARGUMENT, NOT A DEFAULT. The column's database default is
      * `observer`, but a default is chosen by nobody; requiring the role here makes the choice visible
      * at every caller. Each caller shows its own default — `observer`, the safer tier — where the
      * person creating the account can see it.
@@ -70,61 +67,53 @@ final class UserProvisioning
     }
 
     /**
-     * ⛔ THE ONE WRITER OF AN EXISTING ACCOUNT'S IDENTITY, AND THE PLACE D2's RECORD IS MADE
-     * IMMUTABLE — added in card#9070's first review round, which measured the hole.
+     * ⛔ THE ONE WRITER OF AN EXISTING ACCOUNT'S IDENTITY, AND THE PLACE A RETIRED RECORD IS MADE
+     * IMMUTABLE.
      *
-     * A RETIRED ACCOUNT IS REFUSED HERE, AT THE WRITE, and the reason it is here rather than in the
-     * controller is the reason the hole existed: the only thing that stopped an operator rewriting
-     * a retired row was `console/users/index.blade.php`'s `@unless`, which hides the Edit link. A
-     * hidden link is a READ-TIME guard for a WRITE-SITE rule, and two authenticated requests walked
-     * straight past it — rename the retired row off its address, then create a fresh account on the
-     * freed address. That is exactly the erasure `App\Http\Controllers\Admin\UserController` says
-     * this console does not have ("never on a console button beside 'edit'"), performed by the
-     * button beside "edit".
+     * A RETIRED ACCOUNT IS REFUSED HERE, AT THE WRITE. `console/users/index.blade.php` hides the Edit
+     * link of a retired row, and a hidden link is a READ-TIME guard for a WRITE-SITE rule: two
+     * authenticated requests would walk straight past it — rename the retired row off its address, then
+     * create a fresh account on the freed address. That is exactly the erasure
+     * `App\Http\Controllers\Admin\UserController` says this console does not have ("never on a console
+     * button beside 'edit'"), performed by the button beside "edit".
      *
      * WHAT THE REFUSAL BUYS, stated as the properties it makes true rather than as a rule:
      *   · `users.email` really is unique across retired rows FOREVER, so the address of a retired
      *     account cannot be handed to a new one — the migration and `mezzanine:user:create` both
-     *     state that, and neither was true before this guard;
+     *     state that;
      *   · the record a later reader resolves an old reference against — who the account WAS, not
      *     merely who retired it — survives the act, which is the whole difference between
      *     retirement and deletion.
      *
      * ⚠ IT THROWS RATHER THAN RETURNING A VERDICT, because a caller that reaches it with a retired
      * subject has skipped a check it was supposed to make; the console refuses first and keeps its
-     * own message. If an erasure is ever genuinely wanted, D2 puts it in its own louder command —
-     * and that command changes this class, visibly, rather than slipping through a form.
+     * own message.
      *
-     * ⛔ THE SUBJECT IS RE-READ UNDER A ROW LOCK, INSIDE THE TRANSACTION THAT WRITES — added in
-     * card#9070's SECOND review round, which measured that the guard above was reading a snapshot.
+     * ⛔ THE SUBJECT IS RE-READ UNDER A ROW LOCK, INSIDE THE TRANSACTION THAT WRITES.
      * `$user` arrives from implicit route-model binding, resolved at the top of the request, so
      * `$user->isRetired()` answers a question about the past. Two operators, one retiring `alice`
      * and one saving her edit form: B binds an active `alice`, A's retirement commits, and B's
-     * `save()` lands on a retired row — the same erasure the refusal above exists to prevent,
+     * `save()` would land on a retired row — the same erasure the refusal above exists to prevent,
      * through a narrower door. Testing the STORE instead of the snapshot closes the stale read; the
      * lock closes the race, and it is the same lock `App\Admin\UserRetirement::retire()` takes over
      * the same rows, so the two acts serialise against each other rather than interleaving.
      *
      * ⚠ MariaDB HONOURS IT, BUT THE SUITE HAS NO SECOND SESSION FOR IT TO EXCLUDE (`docs/PLAN.md`
-     * D-15), exactly as `UserRetirement` records of its own lock. The suite therefore drives the stale-read leg —
+     * D-15), exactly as `UserRetirement` records of its own lock. The suite drives the stale-read leg —
      * `UserManagementTest::test_the_provisioning_act_refuses_a_subject_retired_after_the_request_bound_it`
-     * fails without this — and the race leg is reasoned, not executed. Said here rather than left
-     * to be assumed.
+     * — and the race leg is reasoned, not executed.
      *
      * ⚠ THE WRITE STILL GOES THROUGH `$user`, NOT THROUGH THE RE-READ. `save()` sends only DIRTY
      * attributes, so a snapshot cannot carry a stale `retired_at` back over the row; and the caller
      * — `App\Http\Controllers\Admin\UserController::update()` — reads `$user->email` afterwards
      * for the flash message, which must be the NEW address.
      *
-     * ⛔ A PASSWORD RESET ALSO ENDS THE SESSIONS AND THE REMEMBER-ME COOKIE THE OLD PASSWORD
-     * BOUGHT — added in card#9070's THIRD review round, which measured that this method wrote the
-     * hash and nothing else.
+     * ⛔ A PASSWORD RESET ALSO ENDS THE SESSIONS AND THE REMEMBER-ME COOKIE THE OLD PASSWORD BOUGHT.
      *
      * This console is the ONLY compromise-recovery path the product has for a PASSWORD: there is no
-     * self-service password reset (`App\Admin\UserRetirement`'s D4 block establishes that, and
-     * card#9077's emailed reset clears a second factor rather than a password), so
-     * "reset the password" is the whole of "get this account back". It did not recover it, because
-     * neither thing a live session actually runs on is the password:
+     * self-service password reset, and the emailed reset clears a second factor rather than a password,
+     * so "reset the password" is the whole of "get this account back". Writing the hash alone would not
+     * recover it, because neither thing a live session actually runs on is the password:
      *
      *   · A SIGNED-IN BROWSER'S AUTHORITY IS A ROW. `config/session.php` resolves `SESSION_DRIVER`
      *     to `database`, which is also what `.env.example` ships, and the table name to
@@ -133,13 +122,13 @@ final class UserProvisioning
      *     Nothing in the framework removes that row when the hash changes, and Laravel's opt-in for
      *     it, `Illuminate\Session\Middleware\AuthenticateSession`, is NOT on this application's
      *     stack: `bootstrap/app.php` aliases `mfa` and `fleet.read` and adds nothing to `web`.
-     *     `AccountSessions::end()` is the one mechanism that ends a session (card#12964).
+     *     `AccountSessions::end()` is the one mechanism that ends a session.
      *   · REMEMBER-ME IS LIVE END TO END. The checkbox in `resources/views/auth/login.blade.php`,
      *     `rememberToken()` on the users migration, and `App\Auth\ActiveUserProvider` resolving a
-     *     user BY that token. Since laravel/framework 13.31 `SessionGuard::userFromRecaller()`
-     *     refuses a cookie whose embedded password hash no longer matches, so a password write
-     *     already voids old remember cookies; rotating the token (`AccountSessions::end()`) is the
-     *     application's own guard for the same property, independent of that framework version.
+     *     user BY that token. `SessionGuard::userFromRecaller()` refuses a cookie whose embedded
+     *     password hash does not match, so a password write already voids old remember cookies;
+     *     rotating the token (`AccountSessions::end()`) is the application's own guard for the same
+     *     property, independent of the framework version (the check is laravel/framework 13.31's).
      *
      * ⛔ EVERY ROW GOES, INCLUDING THE ONE THIS REQUEST IS ON. "Log the other devices out but keep
      * mine" is not available to a recovery act: a stolen session cookie IS this session's id, so
@@ -147,11 +136,11 @@ final class UserProvisioning
      * holding a copy of. The cost is one sign-in, paid only on a self-reset, with the password just
      * set.
      *
-     * ⚠ `Auth::logoutOtherDevices()` IS NOT THE MECHANISM AND WOULD NOT HAVE WORKED HERE. It takes
+     * ⚠ `Auth::logoutOtherDevices()` IS NOT THE MECHANISM AND WOULD NOT WORK HERE. It takes
      * the ACTOR's password and re-authenticates the ACTOR, whereas the subject of this act is
      * normally somebody else; and what it invalidates other sessions WITH is the password hash
-     * `AuthenticateSession` compares — the middleware this application does not run. It would have
-     * been a no-op with a reassuring name.
+     * `AuthenticateSession` compares — the middleware this application does not run. It would be a
+     * no-op with a reassuring name.
      *
      * ⚠ WHAT THIS CANNOT DO is `AccountSessions`'s to state: it ends sessions only in a database
      * session store.
@@ -162,7 +151,7 @@ final class UserProvisioning
     {
         return DB::transaction(function () use ($user, $name, $email, $password): User {
             // The STORE's answer, not the request's — see the docblock. `firstOrFail()` rather than
-            // a null branch: nothing in this application deletes a user (D2 — accounts retire), so
+            // a null branch: nothing in this application deletes a user (accounts retire), so
             // a missing row is not a state to handle, it is one to fail loudly on.
             $current = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
 

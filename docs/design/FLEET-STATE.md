@@ -505,7 +505,7 @@ derive_activity(seat) -> (state, unknown_reason)
     A = open attention request for this seat            (attention_requests, resolved_at IS NULL)
     S = stalled session for this seat                   (sessions.stalled_since IS NOT NULL, ended_at IS NULL)
     C = count of open calls for this seat               (calls, closed_at IS NULL)
-    T = an open turn on the seat's current session      (sessions.turn_open = 1)
+    T = an open turn in any unended session of the seat (sessions.turn_open = 1, ended_at IS NULL)
     L = the seat's last turn record, SEAT-scoped and outliving its session:
         the row of `sessions` for this seat with the greatest `last_turn_ended_at`,
         read as (last_turn_end_reason, last_turn_aborted_count, stalled_cleared_by,
@@ -590,7 +590,7 @@ must never reach it.
 
 | Last turn's `end_reason` | `unknown_reason` |
 |---|---|
-| `stop_hook` with `aborted_call_ids` non-empty | `turn_aborted_calls` |
+| `stop_hook` — with `aborted_call_ids` non-empty, or a clean turn that ended with a background-task count that is not zero, or that the reporter did not send, the only other way it gets past rule 4 | `turn_aborted_calls` |
 | `session_cleared` | `turn_killed_by_clear` |
 | `session_ended` | `turn_ended_with_session` |
 | `api_error`, with `stalled_cleared_by = "left_live"` ([§ 4.5](#45-link-states)) | `stalled_left_live` |
@@ -615,8 +615,10 @@ which is why `sessions.last_turn_end_reason` carries the server-side member `ser
 table must be total over `L`'s *declared* domain — the five `last_turn_end_reason` members crossed with
 `stalled_cleared_by`'s three members and null — not merely over the combinations today's paths happen to
 reach, because an input no row selects is exactly as broken as a row no input reaches and is harder to
-see. Three of the five end reasons select a row regardless of `stalled_cleared_by`; `stop_hook` splits
-on the aborted count and its clean half never arrives here at all (rule 4 fires first); and
+see. Four of the five end reasons select a row regardless of `stalled_cleared_by` — a clean `stop_hook`
+turn arrives here only with a background-task count that is not zero or that the reporter did not send,
+since rule 4 fires first on any other, and
+takes the same row as an aborted one, no member saying *a background task is still open*; and
 `api_error`'s two rows are written as *`left_live`* and *anything else*, a catch-all rather than an
 enumeration, so a fourth `stalled_cleared_by` member added later cannot silently fall through. The
 combination that found this — `api_error` with `stalled_cleared_by` null, reached when a session is
@@ -1279,7 +1281,8 @@ consumer is told to expect and no path produces.
 
 So `mezzanine:retire` does the whole act in **one transaction** — the three columns, the recomputed
 `render_state`, the `cause: operator` transition row, the `state_version` bump, and the publish of both
-`seat.retired` and the delta — and it is the only producer of the last three. The sweeper's own
+`seat.retired` and the delta — and it is the only producer of `seat.retired`; a room move records
+`cause: operator` and bumps `state_version` too. The sweeper's own
 recompute then agrees with it on every later pass rather than racing it, because
 [§ 4.2](#42-render-precedence) makes `retired` a function of `retired_at`, which by then is set.
 
@@ -2019,7 +2022,9 @@ CREATE TABLE sessions (
   api_error_type ENUM('rate_limit','overloaded','server_error','authentication_failed',
                       'billing_error','invalid_request','model_not_found','max_output_tokens',
                       'oauth_org_not_allowed','account_on_hold','unknown','unrecognised') NULL,
-  compaction_open_since DATETIME(3) NULL,
+  compaction_open_since DATETIME(3) NULL,       -- the `compaction.start`'s `event_time`: what the seat says
+  compaction_open_received_at DATETIME(3) NULL, -- its receipt, which § 4.6's 15-minute ceiling is measured
+                                    -- from (§ 4.7); set and cleared with the column above
   applied_event_time DATETIME(3) NOT NULL,   -- the LWW comparator, § 6.5
   applied_seq_epoch  CHAR(26) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   applied_seq        BIGINT UNSIGNED NOT NULL,
@@ -2339,6 +2344,17 @@ CREATE TABLE global_counters (
   updated_at DATETIME(3) NOT NULL
 ) ENGINE=InnoDB;
 
+CREATE TABLE plane_state (                     -- one timestamp per name, for facts of the whole plane
+  name VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+                                    -- § 8.2.4's `sweep_last_run_at` and `stats_last_run_at`, § 6.7's
+                                    -- `purge_last_run_at` and `stats_collected_through`, and
+                                    -- `feed_outbox_gate`, the row every outbox writer locks (§ 8.3):
+                                    -- a migration inserts it once, nothing updates it and nothing
+                                    -- reads its `at`
+  at   DATETIME(3) NOT NULL         -- a name with no row has never been stamped: that absence is
+                                    -- § 8.2.4's `null`
+) ENGINE=InnoDB;
+
 CREATE TABLE seat_predicates (
   seat_ref   INT UNSIGNED NOT NULL,          -- 0 = fleet-wide predicate
   name       VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -2391,10 +2407,7 @@ CREATE TABLE feed_tokens (
 -- (§ 8.5 refuses a replay buffer, and this is not one) — so a row nobody was connected to read is
 -- purged unread at § 6.7's retention, and the state it announced reaches that reader at its next
 -- snapshot instead. Written as the LAST statement before the writer's COMMIT, and only once the writer
--- holds the COMMIT-ORDER GATE (§ 8.3): the row `feed_outbox_gate` of `plane_state`, the table that also
--- holds § 8.2.4's `sweep_last_run_at` and `stats_last_run_at`, § 6.7's `purge_last_run_at` and
--- `stats_collected_through` (`name` its primary key, `at` its stamp,
--- which nothing reads on the gate's row). A migration inserts the row once and nothing updates it.
+-- holds the COMMIT-ORDER GATE (§ 8.3): the row `feed_outbox_gate` of `plane_state` (above).
 
 CREATE TABLE feed_outbox (
   id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

@@ -1,13 +1,13 @@
-// The Agent tokens page's one script — card#12331. The issue response carries the plaintext once and is
+// The Agent tokens page's one script. The issue response carries the plaintext once and is
 // `Cache-Control: no-store`, which keeps it out of the HTTP cache; a browser may still restore the page from
 // its back/forward cache (a page held in memory, not re-fetched). When it does, `pageshow` fires with
 // `persisted` true and the token is blanked, so Back after navigating away does not show it again. The page
 // works with this script absent; this only narrows a restore from memory.
 //
-// card#12571 — the *Save token file* button (D6 § 4.2, `docs/design/REPORTER-INSTALL.md`). The server renders
+// The *Save token file* button (D6 § 4.2, `docs/design/REPORTER-INSTALL.md`). The server renders
 // it on an `https:` site's issue response only, with the ingest URL (from `app.url`, never the request) and the
-// seat id as attributes. The click builds the v3 token file here (card#13117: the seat id is the whole identity),
-// from those attributes and the token element's own text, and downloads it as `mezzanine-reporter-token`: no
+// seat id as attributes. The click builds the v3 token file here (the seat id is the whole identity), from those
+// attributes and the token element's own text, and downloads it as `mezzanine-reporter-token`: no
 // request, URL, session row or log line carries the plaintext. A restore removes the button with the token, so a
 // restored page can neither show nor save it.
 const BLANKED = '(shown once — issue again if you did not copy it)';

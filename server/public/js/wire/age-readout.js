@@ -1,6 +1,6 @@
 /**
  * Every AGE READOUT, over the clock offset the client protocol holds — `docs/design/FLOOR.md`
- * § 2.4, Appendix B row 4, card#7341 step 4. Gated by AT-D3-10's floor half.
+ * § 2.4, Appendix B row 4. Gated by AT-D3-10's floor half.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ EVERY AGE IS THE CORRECTED CLOCK MINUS A SERVER-CLOCK INSTANT, AND NOTHING ELSE. The corrected
@@ -22,13 +22,12 @@
  * ⛔ ONE STRING PER FACT, WRITTEN HERE AND NOWHERE ELSE. § 2.4's wording table fixes the words
  * three of these ages are spoken in, and both the desk and the drill-down draw them, so the words
  * live in `wire/` beside the format — the panel imports them rather than spelling them a second
- * time (hoisted from `drilldown/drilldown-model.js` at this, their second caller).
- * `Tests\Feature\Floor\TheAgeReadoutReadsTheServerClockTest` re-derives each wording from
+ * time. `Tests\Feature\Floor\TheAgeReadoutReadsTheServerClockTest` re-derives each wording from
  * § 2.4's table on every run, so a word edited here or there reds.
  *
  * ⚠ WHAT IS NOT HERE, named rather than left as a silence. § 5.3's sweep age and ingest-recency
  * age are fleet readouts with no published wording (§ 14 item 17), which the lobby draws as
- * labelled timestamps, and the floor's status strip (`floor/status-strip.js`, step 8) draws them the
+ * labelled timestamps, and the floor's status strip (`floor/status-strip.js`) draws them the
  * same way, through the lobby's own `indicators()`. The derivation lag is
  * `fetch-fresh` and never ticked (§ 7.4), so it is no 1 s readout — its WORDING is here
  * (`derivationLagLine`), and so is the receipt age's for both its surfaces (`receiptAgeAt`): the
@@ -61,11 +60,10 @@ export const SEAT_CLOCK = 'seat clock';
 
 /**
  * A seat-clock instant, LABELLED as one: `HH:MM:SS (seat clock)`, in the viewer's zone like every
- * other instant (`wire/clock.js`, card#9446) — the label names whose clock made the claim, not a
+ * other instant (`wire/clock.js`) — the label names whose clock made the claim, not a
  * zone. `null` in, `null` out — the caller draws the member's own absence.
  *
- * ⭐ THE PRECISION IS `HH:MM:SS`, ON EVERY SURFACE, AND THAT WAS DECIDED RATHER THAN INHERITED
- * (card#7341 step 5, the builder's call per comment 6246 item 3). FLOOR's worked instances write a
+ * ⭐ THE PRECISION IS `HH:MM:SS`, ON EVERY SURFACE. FLOOR's worked instances write a
  * seat-clock claim as `HH:MM` — *since 14:31 (seat clock)*, *(last event 12:47, seat clock)* —
  * and § 7.1 is explicit that a worked instance is never a rule. Every timestamp form FLOOR DOES
  * publish as a rule carries seconds — § 2.4's *as of HH:MM:SS* stamp, § 4.1's *membership as of

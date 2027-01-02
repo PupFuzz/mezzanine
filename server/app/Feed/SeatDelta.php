@@ -11,11 +11,10 @@ namespace App\Feed;
  * § 6.5's per-writer rule: "any process that changes a version-bearing field bumps `state_version`
  * and enqueues a delta in the same transaction". `App\Fold\StateRecompute` hands this message to
  * `App\Feed\Outbox::enqueue()` from inside the writer's transaction, and `Outbox::transaction()`
- * inserts the row immediately before the COMMIT (card#9300) — so a delta and the state it announces
- * commit together or not at all, and a rolled-back pass tells no client anything. The previous
- * transport's `ShouldDispatchAfterCommit` + `ShouldBroadcastNow` pair is retired with it.
+ * inserts the row immediately before the COMMIT — so a delta and the state it announces commit
+ * together or not at all, and a rolled-back pass tells no client anything.
  *
- * ORDER IS STILL THE CONTRACT (§ 8.5's `== local + 1`), and it is now the outbox's `id` order: one
+ * ORDER IS THE CONTRACT (§ 8.5's `== local + 1`), and it is the outbox's `id` order: one
  * seat is folded by one worker at a time (§ 6.5's `FOR UPDATE SKIP LOCKED` claim), each pass's row is
  * inserted in its own COMMIT's last statement, and every stream delivers rows in `id` order as a
  * visible prefix that never moves its cursor past an id still to become visible (AT-D2-25,
@@ -26,10 +25,8 @@ namespace App\Feed;
  *
  * A merged message at v6 is, to a client holding v4, byte-indistinguishable from a lost delta at
  * v5 under § 8.5's `== local + 1` rule, so every merged burst would cost that client a full seat
- * resync and the optimisation would ADD traffic. This class shipped that way on card #7827 against
- * a D2 that still promised coalescing; D2 § 8.3 withdrew the promise on card#9287 and reconciled to
- * this code, so the incoherence card #7827 reported is closed. The cost, named: a seat's outbound
- * message rate is bounded by its own version-bearing event rate, not by the 250 ms tick.
+ * resync, and merging would ADD traffic. The cost, named: a seat's outbound message rate is bounded
+ * by its own version-bearing event rate, not by the 250 ms tick.
  */
 final class SeatDelta implements FeedMessage
 {
@@ -47,7 +44,7 @@ final class SeatDelta implements FeedMessage
      *
      * `SeatObjectMatchesTheDocumentTest::test_the_delta_map_covers_every_version_bearing_member`
      * asserts this array's key set is EXACTLY `SeatFacts::versionBearing()`'s, so a fingerprint
-     * member added by a later card cannot silently stop reaching the wire — which is the one way
+     * member added later cannot silently stop reaching the wire — which is the one way
      * this map can be wrong and no test notice: a seat's state would change, `state_version` would
      * bump, a delta would be emitted, and it would not carry the thing that changed.
      *

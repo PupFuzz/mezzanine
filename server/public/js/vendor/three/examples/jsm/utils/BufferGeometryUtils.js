@@ -1,7 +1,7 @@
 // ── VENDORED — DO NOT EDIT ANYTHING BELOW THIS HEADER ─────────────────────────────────────────
 //
-// BufferGeometryUtils.js — a Three.js addon, geometry utilities; `../loaders/GLTFLoader.js` imports `toTrianglesDrawMode` from it (card#13033 stage 2;
-// docs/design/plan-13033-stage2-3d-floor.md § 2.1 and § 5).
+// BufferGeometryUtils.js — a Three.js addon, geometry utilities; `../loaders/GLTFLoader.js` imports
+// `toTrianglesDrawMode` from it (docs/design/plan-13033-stage2-3d-floor.md § 2.1 and § 5).
 // Vendored at the upstream path under `vendor/three/`, so its relative imports resolve unchanged. Its
 // `from 'three'` is a BARE specifier and is NOT rewritten: the page's import map resolves `three` to the
 // versioned URL of `../../../three.module.js` (`App\Support\PublicAsset::BARE_MODULES`).

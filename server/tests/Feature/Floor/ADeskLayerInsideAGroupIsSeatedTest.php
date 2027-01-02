@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Floor;
 
+use App\Floor\DeskLayer;
 use App\Floor\FloorMap;
 use Tests\Feature\Admin\FloorMapFixture;
 use Tests\TestCase;
@@ -59,9 +60,9 @@ class ADeskLayerInsideAGroupIsSeatedTest extends TestCase
     {
         $top = $this->servedMap()->layers;
 
-        $flat = array_filter($top, static fn (\stdClass $l): bool => $l->type === 'objectgroup' && $l->name === FloorMap::SLOT_LAYER);
+        $flat = array_filter($top, static fn (\stdClass $l): bool => $l->type === 'objectgroup' && $l->name === DeskLayer::NAME);
         $groups = array_filter($top, static fn (\stdClass $l): bool => $l->type === 'group'
-            && array_filter($l->layers, static fn (\stdClass $c): bool => $c->type === 'objectgroup' && $c->name === FloorMap::SLOT_LAYER) !== []);
+            && array_filter($l->layers, static fn (\stdClass $c): bool => $c->type === 'objectgroup' && $c->name === DeskLayer::NAME) !== []);
 
         $this->assertSame([], array_values($flat), 'the served map carries a top-level `desks` layer, so it does not exercise a group');
         $this->assertCount(1, $groups, 'the served map carries no group holding the `desks` layer');
