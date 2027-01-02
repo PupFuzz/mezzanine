@@ -101,7 +101,7 @@
 //   **stats-finger** — one finger moved up the chart scrolls the page and moves no chart, and moved across it from the ring
 //   round a bar takes the chart as far as it goes and leaves the page; and the chart and the strip leave the browser the
 //   upright way alone (`touch-action: pan-y`), which a page with nothing to scroll sideways shows in no other way.
-//   **stats-stands** — on an upright phone the chart stands in one place, however long the words over it grow as it is moved.
+//   **stats-stands** — on an upright phone the chart stands in one place while the words over it go from short to long, as they do when it is moved.
 //
 // SELFTEST: each check is planted in a copy of the stylesheet, of a module of the Stats page, or of a console page's markup
 // (never in the shipped file), and must red; the shipped files must be green under the same runs.

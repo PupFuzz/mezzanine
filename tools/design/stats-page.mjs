@@ -303,13 +303,13 @@ async function fingerDefects(b) {
   return out;
 }
 
-/** The words over the chart that change as it is moved, each as short and as long as they are written in one zone's own offset. */
+/** The words over the chart that change as it is moved, at their shortest and at their longest for a bar collected up to now. */
 const WORDS = {
   'stats-range': ['Fri 1 Jan, 11:11 — Sat 2 Jan, 11:11', 'Wed 30 Sep, 00:00 — Thu 31 Dec, 00:00 · your local time'],
-  'stats-reading': ['Fri 1 Jan, 11:11 – 11:16 · not collected', 'Wed 30 Sep, 00:00 – 01:00 · 10.8 working on average · 16 worked · 10.8 helpers running · part of this period was not collected'],
+  'stats-reading': ['Fri 1 Jan, 11:11 – 11:16 · not collected', 'Wed 30 Sep, 00:00 – 01:00 · 10.8 working on average · 16 worked · 10.8 helpers running · so far'],
 };
 
-/** The chart stands in one place on an upright phone, however long those words are: what moves it moves it under the finger. */
+/** The chart stands in one place on an upright phone from the one to the other: what moves it moves it under the finger. */
 async function standsDefects(b) {
   const heights = await b.evaluate(`Object.entries(${JSON.stringify(WORDS)}).map(([id, texts]) => {
     const line = document.getElementById(id);

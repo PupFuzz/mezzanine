@@ -3645,7 +3645,7 @@ html:has(> .page-wall) {
         flex-wrap: wrap;
     }
 
-    /* Each keeps room for its longest words, so that the chart under them stays where the finger is while they change. */
+    /* Each keeps room for the words of a long range or a busy bar, so that the chart under them stays where the finger is while they change. */
     .stats-range {
         min-height: 2.9em;
         margin-left: 0;

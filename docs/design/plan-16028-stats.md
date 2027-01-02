@@ -1391,7 +1391,8 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
 - **The line under the chart** tells a finger what a finger does (slide sideways, pinch, tap a bar), on any
   screen whose main pointer is one (`pointer: coarse`), and elsewhere names the wheel and the keyboard.
 - **The chart stands still while a finger moves it.** Under 700 px the range in words and the chart's readout
-  keep room for their longest words, two lines and three, so that the page does not shift as they change.
+  keep room for two lines and three, so that the page does not shift as their words change. A busy bar that was collected
+  only in part can take a fourth.
 - **The chart is pressed, never a shape in it** (`pointer-events`): a browser gives a touch to the shape it lands on, and
   the drag would end when the chart takes the pointer over from that shape.
 - **The tiles** are two across under 700 px and four from there on.
