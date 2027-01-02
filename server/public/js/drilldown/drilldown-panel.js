@@ -220,9 +220,12 @@ export class DrillDownPanel {
         this.#followHelpers();
     }
 
-    /** Whether the open seat has helpers the feed does not name, and they are not those of the detail answer held. */
+    /**
+     * Whether the open seat has helpers the feed does not name, and they are not those of the detail answer held. A seat
+     * retired while a render waits on a room-map request is no longer held, and has none.
+     */
     #helpersMoved(held) {
-        return this.#detail !== null && !namesEveryHelper(held) && helperSet(held) !== helperSet(this.#detail);
+        return held !== undefined && this.#detail !== null && !namesEveryHelper(held) && helperSet(held) !== helperSet(this.#detail);
     }
 
     /**

@@ -6995,7 +6995,8 @@ ended is never listed as one at work.** It is one request a change and one at a 
 or two; nothing is asked on a timer, over an intern that only falls idle or resumes, for a closed panel, for an agent of eight
 interns or fewer, or inside [§ 2.2](#22-connect-snapshot-deltas)'s reload grace, and one that failed is asked again at the
 next change or the viewer's retry. ⚠ An older intern that ends in the very delta another older one comes back in changes neither
-number nor names, and is not seen until the next change. What the response says of an intern, `working` or `idle`, is as of its read.
+number nor names, and is not seen until the next change; so is one that ends in one delta and is matched by an older one
+coming back in a later delta, where the read between the two failed. What the response says of an intern, `working` or `idle`, is as of its read.
 
 | Rendered | Source | Rule |
 |---|---|---|
