@@ -32,16 +32,13 @@ export { MODELS } from '../house/models.js';
 export const FILES = Object.freeze({
     bookcase: 'bookcaseOpen.glb',
     plant: 'pottedPlant.glb',
-    'floor-lamp': 'lampRoundFloor.glb',
     'book-pile': 'books.glb',
     'snack-table': 'table.glb',
     'snack-table-low': 'tableCoffee.glb',
     'coat-rack': 'coatRackStanding.glb',
-    monitorFrame: 'computerScreen.glb',
-    deskProps: 'lampRoundTable.glb',
 });
 
-export const BUILT = Object.freeze(['desk', 'chair', 'sideTable', 'armchair', 'cushion']);
+export const BUILT = Object.freeze(['desk', 'chair', 'sideTable', 'armchair', 'cushion', 'monitorFrame', 'deskProps', 'floor-lamp']);
 
 // `restroom-door` is the room's architecture — a doorway whose leaf and plates the scene drives — and the room is
 // first-party by the same answer; the rest are office pieces the kit does not carry.

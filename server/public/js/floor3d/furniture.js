@@ -1,8 +1,8 @@
 /**
  * THE 3-D FLOOR's FURNITURE — every standing piece and every desk's furniture set the floor world places
  * (`floor/floor-world.js`'s `pieces` and each desk's `slab` and `parts`), drawn from Kenney's Furniture Kit where the kind
- * map gives a file, from the house's own models where it lists the kind as `BUILT` (the desk, its chair and its couches, the
- * armchair and the cushion), and from the theme's `piece3d()` part lists where it lists the kind as `PIECE3D`, and a kit piece the map lists as `DRESSED` carrying
+ * map gives a file, from the house's own models where it lists the kind as `BUILT` (the whole desk set, the armchair, the
+ * cushion and the standing lamp), and from the theme's `piece3d()` part lists where it lists the kind as `PIECE3D`, and a kit piece the map lists as `DRESSED` carrying
  * the theme's `dressing3d()` part list on its top (the snack tables' coffee maker, donuts and cups). Where each placement stands is `floor3d/furniture-placements.js`'s.
  * `docs/design/plan-13033-stage2-3d-floor.md` § 3.4 and § 6 (card#13033 stage 2 slice 4).
  *
@@ -42,7 +42,7 @@
  * `place(now)` (`swim.js`'s pose) — so a piece costs a call more for its glass and one per swimmer. Under reduced
  * motion a swimmer is merged into the solid geometry at its rest pose and nothing moves (`FLOOR.md` § 6.3).
  *
- * ⛔ AFTER DARK THE LAMPS' SHADES AND THE TANK's WATER GLOW (`look.js`'s `LOOK.glow.lit`): each material it names — a kit
+ * ⛔ AFTER DARK THE LAMPS' SHADES AND THE TANK's WATER GLOW (`look.js`'s `LOOK.glow.lit`): each material it names — a built
  * kind's by its name in the kind map, a first-party piece's see-through parts as `glass`, drawn in a material of that kind's
  * own — is lit from within, its emissive the figure's colour at its strength times `glow()`'s level, set on every paint
  * from the sky's phase; a cut, as the light is. A lamp at a desk dims with its desk, since the treatment acts after it.

@@ -78,7 +78,7 @@ export const LOOK = freeze({
     }),
     /**
      * What glows after dark, each at its full strength at the darkest phase and at `glowLevel()` of it in another. `lit`:
-     * each `kind/material` drawn lit from within — a kit material by its name in the kind map, a first-party piece's
+     * each `kind/material` drawn lit from within — a built material by its name in the kind map, a first-party piece's
      * see-through parts as `glass` — in `colour`. `screen`: a lit screen's glow on its desk's top, between the monitor and
      * its sitter; `lamp`: a desk lamp's pool on its desk's top, round its foot. Each lies inside its desk's top and fades
      * over `soft` of its smaller half extent (`shade-rects.js`'s `deskGlows()`).
