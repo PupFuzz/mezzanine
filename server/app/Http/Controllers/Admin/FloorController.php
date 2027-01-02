@@ -12,6 +12,7 @@ use App\Floor\FloorMap;
 use App\Floor\Floors;
 use App\Floor\InvalidFloorMap;
 use App\Floor\TiledMap;
+use App\Http\Controllers\Concerns\ReviewsRevisions;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -20,57 +21,38 @@ use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 
 /**
- * The console's FLOORS module — card#9085, the (a) half of the operator's 2026-09-08 ruling:
- * *"add/remove floors; author the MAP — how many desk slots, where they sit, the room's shape"* —
- * and since card#9208's reversal its **revisions, diff, restore and export** as well
- * (`docs/design/FLEET-STATE.md § 6.11`, `docs/design/FLOOR.md § 10.3`).
+ * The console's ROOM MAPS module — author, replace and remove a room's map, and its **revisions, diff, restore and
+ * export** (`docs/design/FLEET-STATE.md § 6.11`, `docs/design/FLOOR.md § 10.3`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⭐ WHAT THE REVISION MODULE IS FOR, AND IT IS NOT BOOKKEEPING. § 6.11: the authored store took
- * away the four things version control gave a build artifact — a diff, a review, a revert and a
- * blame — and gives back three. This module is those three. ⚠ The fourth, REVIEW, is the one it
- * does not give back: "every account that can reach the console is an operator (the console's own
- * rule, card#9070; card#9415 keeps observers out of it), so no second person stands between a save
- * and the floor", and until the console PREVIEWS a document with the
- * floor's own renderer — which exists now (Appendix B step 7's layout and row 14's room drawing),
- * and which the console does not yet draw with — **restore is the only thing between a bad save
- * and every viewer.** That is why restore shipped in card#9208's slice and the preview did not.
- * Since row 14's slice C the WRITE also refuses a map whose desk slots intersect or are smaller
- * than the furniture box (`App\Floor\DeskSlots`, § 14 item 28(1)), at a save and at a restore
- * alike; `restore()` below renders that refusal on the revisions page like any other.
+ * ⭐ WHAT THE REVISIONS ARE FOR. § 6.11 gives back a diff, a revert and a blame for a document that version control
+ * does not hold. The fourth thing version control gave, REVIEW, it does not: no second person stands between a save
+ * and the floor, and the console does not preview a document, so **restore is the only thing between a bad save
+ * and every viewer.**
  *
  * ⛔ WHAT THIS MODULE AUTHORS IS A ROOM, NEVER A SEATING PLAN. `docs/design/FLOOR.md § 3.2`
  * assigns each seat to a desk slot by a pure function of the rendered seat set, "so two browsers,
  * two reloads and two server restarts agree without a stored position and without a server
  * field". So there is no action here that names a seat, and `App\Floor\Floors` has no column that
- * could hold one: pinning a named seat to a chosen desk is card#9071's ruling — **no**, 2026-09-12
- * — and `App\Floor\FloorMap` refuses a desk object carrying any property but `reserved_for` so
- * that a seat's name cannot arrive as one. `reserved_for` (card#11144) reserves one desk for a
- * ROLE, never for a seat: the map says which desk a role sits at, and which seat holds that role
- * is still the fleet's to say, never the map's.
+ * could hold one. `App\Floor\FloorMap` refuses a desk object carrying any property but `reserved_for`,
+ * which reserves one desk for a ROLE, never for a seat: which seat holds that role is the fleet's to say.
  *
- * ⛔ AND THERE IS NO "CREATE AN INSTALL" HERE. A floor IS an install (`§ 3.1`), and an install row
- * is written by exactly one act — issuing a seat's token (`App\Fleet\SeatTokens::issue()`, from
- * the console's *Agent tokens* module or `mezzanine:ingest-token:issue`), where issuing the
- * credential and creating the row are one step. (This paragraph used to say `card#9071`'s ruling
- * kept that on the CLI behind shell access; that was the "no add an agent" posture of card#9070,
- * which card#12331 superseded on the operator's 2026-10-25 request — card#9071's ruling is about
- * pinning a seat to a desk and is untouched.) What "add a floor" means here is therefore precise
- * and is the whole of what (a) asked for: **give a floor its map.** A map may only be authored for
- * an install the snapshot renders, so this module can never mint a floor that does not exist.
+ * ⛔ AND IT CREATES NO ROOM. A room is created in the Rooms module (`App\Building\Rooms`). A map may only be
+ * authored for a room a seat renders in, so this module can never mint a room that does not exist.
  *
- * ⚠ THE STORE'S REFUSALS ARE CAUGHT AND RENDERED, NOT LET THROUGH AS A 500. A map can be refused
- * by `App\Floor\FloorMap` at validation time (the form rule), and it can be refused by the WRITE
- * for two reasons the document alone cannot show: it is byte-identical to what is already current
- * (§ 6.11's no-op), or the room's new extent would overlap a neighbour on a planned floor (§ 4.6,
- * card#9292). Both are the operator's to fix and both name what to do, so both come back on the
- * form they were submitted from.
+ * ⚠ THE STORE'S REFUSALS ARE CAUGHT AND RENDERED, NOT LET THROUGH AS A 500. A map is refused
+ * by `App\Floor\FloorMap` at validation time (the form rule), and by the WRITE for what the document alone cannot
+ * show: it is byte-identical to what is already current (§ 6.11's no-op), its desk slots do not fit the furniture
+ * box (`App\Floor\DeskSlots`), or the room's new extent would overlap a neighbour on a planned floor (§ 4.6).
+ * Each is the operator's to fix and names what to do, so each comes back on the page it was submitted from.
  *
  * ⚠ NO `Authorize`/policy CALLS — the authorization statement is the route group's middleware,
- * whose `can:operate` admits operators only (card#9415). `routes/admin.php` carries the decision.
+ * whose `can:operate` admits operators only. `routes/admin.php` carries the decision.
  */
 class FloorController extends Controller
 {
+    use ReviewsRevisions;
+
     public function index(): View
     {
         // A stored layout a later rule refuses (docs/design/FLOOR.md § 9 F17) still lets this page list the rooms and
@@ -142,7 +124,7 @@ class FloorController extends Controller
     /**
      * § 6.11's BLAME and the way into its revert: every revision of this room's map, newest
      * first, with who authored it, when, what `S` it declares and which desk it reserves
-     * (card#11144) — both read from ONE parse of the revision (`FloorMap::readable()`).
+     * — both read from ONE parse of the revision (`FloorMap::readable()`).
      *
      * ⚠ A ROOM WITH NO REVISIONS IS A ROOM NOBODY HAS AUTHORED, and it is a legal state rather
      * than a 404: it renders the shipped default (§ 8.7), and the page says so. A 404 would be
@@ -177,15 +159,7 @@ class FloorController extends Controller
      */
     public function diff(Request $request, string $installId): View
     {
-        $validated = $request->validate([
-            'from' => ['required', 'integer', 'min:1'],
-            'to' => ['required', 'integer', 'min:1'],
-        ]);
-
-        $from = Revisions::get(Revisions::ROOM_MAP, $installId, (int) $validated['from']);
-        $to = Revisions::get(Revisions::ROOM_MAP, $installId, (int) $validated['to']);
-
-        abort_if($from === null || $to === null, 404);
+        [$from, $to] = self::compared($request, Revisions::ROOM_MAP, $installId);
 
         return view('console.floors.diff', [
             'active' => 'floors',
@@ -275,7 +249,7 @@ class FloorController extends Controller
         // desk in that room … and the console shows `S` before and after a save for exactly that
         // reason". It is what an operator needs to know they have just moved every desk, and it
         // is unreadable a line later, so it is taken here rather than reconstructed — and the
-        // reserved desk before (card#11144) with it, from the same parse.
+        // reserved desk before with it, from the same parse.
         $previous = FloorMap::readable(Floors::forInstall($installId)?->map);
         $before = $previous?->slots;
 
@@ -302,7 +276,7 @@ class FloorController extends Controller
                     $before,
                 ),
             },
-            // card#11144: the reserved desk before and after, as the revisions list names it.
+            // The reserved desk before and after, as the revisions list names it.
             match (true) {
                 $previous === null => sprintf(' Reserved desk: %s.', $map->reservationLabel()),
                 $previous->reservationLabel() === $map->reservationLabel() => sprintf(
@@ -319,12 +293,8 @@ class FloorController extends Controller
     }
 
     /**
-     * ⚠ A POST TO A NAMED ACT RATHER THAN A `DELETE` ON THE RESOURCE, which is card#9070's D2
-     * shape — and the substance differs from the user and seat cases, so it is stated rather than
-     * copied. Retirement exists because a user or a seat has a HISTORY that must survive it.
-     *
-     * ⭐ SINCE card#9208 A MAP HAS ONE TOO, and it survives this act rather than being destroyed
-     * by it: § 6.11 makes a removal a REVISION with a `document NULL`, "so a removed map is as
+     * ⚠ A POST TO A NAMED ACT RATHER THAN A `DELETE` ON THE RESOURCE, because nothing is deleted: § 6.11 makes a
+     * removal a REVISION with a `document NULL`, "so a removed map is as
      * retrievable as an edited one, and the room renders the shipped default until it is authored
      * again". What this removes is the room's CURRENT map, not its history — and it removes
      * nothing of the floor itself, which is fleet state this console does not own.
@@ -361,13 +331,5 @@ class FloorController extends Controller
     private static function filename(string $installId): string
     {
         return preg_replace('/[^a-z0-9-]/', '', strtolower($installId)) ?: 'room';
-    }
-
-    private static function download(string $document, string $filename): Response
-    {
-        return response($document, 200, [
-            'Content-Type' => 'application/json; charset=utf-8',
-            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
-        ]);
     }
 }

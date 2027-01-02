@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\Crypt;
  * ⛔ ENCRYPTED UNDER THE APPLICATION KEY, NOT HASHED, and that is the one difference from every other
  * credential this store holds. A seat token is checked by comparing hashes; an HMAC key must be
  * RECOVERED to compute the signature it verifies, so a hash would be a key nothing could use.
- * COORD-STORE.md § 10 Q4 names what encryption at rest under `APP_KEY` buys: a seat holding `APP_KEY` and the database can decrypt every secret, so
- * the issue command's discipline is transcript and argv hygiene, not secrecy from the seat.
+ * COORD-STORE.md § 10 Q4 names what encryption at rest under `APP_KEY` buys: a seat holding `APP_KEY` and the
+ * database can decrypt every secret, so the issue command's discipline is transcript and argv hygiene, not secrecy from the seat.
  */
 final class HookSecret
 {

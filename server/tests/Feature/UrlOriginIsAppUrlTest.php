@@ -180,7 +180,7 @@ class UrlOriginIsAppUrlTest extends TestCase
 
     public function test_the_controls_an_ordinary_and_a_path_prefixed_app_url_boot(): void
     {
-        foreach (['http://localhost:8000', 'https://sandboxmezzanine.neeba.com', 'https://example.org/mezzanine'] as $url) {
+        foreach (['http://localhost:8000', 'https://mezzanine.example.com', 'https://example.org/mezzanine'] as $url) {
             $this->bootWith($url);
 
             $this->assertSame($url.'/login', route('login'), "{$url} did not pin");

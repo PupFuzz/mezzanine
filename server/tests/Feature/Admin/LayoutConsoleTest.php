@@ -141,7 +141,7 @@ class LayoutConsoleTest extends TestCase
         $this->assertSame(1, Revisions::history(Revisions::LAYOUT, Revisions::LAYOUT_SUBJECT)->count());
     }
 
-    public function test_the_same_document_submitted_by_a_browser_with_CRLF_is_still_a_no_op(): void
+    public function test_the_same_document_submitted_by_a_browser_with_crl_f_is_still_a_no_op(): void
     {
         // ⭐ THE ROUND TRIP THAT WOULD OTHERWISE MINT A REVISION PER SAVE. The HTML form spec says
         // a textarea is submitted with CRLF; the document an operator pasted in has LF. Without
@@ -192,7 +192,8 @@ class LayoutConsoleTest extends TestCase
         $response = $this->actingAs($this->operator())
             ->get(route('admin.layout.export', 1))
             ->assertOk()
-            ->assertHeader('Content-Disposition', 'attachment; filename="building-layout-r1.json"');
+            ->assertHeader('Content-Disposition', 'attachment; filename="building-layout-r1.json"')
+            ->assertHeader('Content-Type', 'application/json; charset=utf-8');
 
         $this->assertSame($document, $response->getContent());
     }
@@ -207,6 +208,19 @@ class LayoutConsoleTest extends TestCase
             ->assertOk()
             ->assertSee('office')
             ->assertSee('open');
+    }
+
+    public function test_the_revisions_page_offers_the_first_revision_against_the_latest_once_there_are_two(): void
+    {
+        $page = fn (): TestResponse => $this->actingAs($this->operator())->get(route('admin.layout.revisions'));
+
+        $this->save($this->document([['name' => 'sola', 'rooms' => ['sola' => ['form' => 'office']]]]))->assertSessionHasNoErrors();
+        $page()->assertOk()->assertDontSee('Compare two revisions');
+
+        $this->save($this->document([['name' => 'sola', 'rooms' => ['sola' => ['form' => 'open']]]]))->assertSessionHasNoErrors();
+        $page()->assertOk()
+            ->assertSee('action="'.route('admin.layout.diff').'"', false)
+            ->assertSeeInOrder(['name="from"', 'value="1"', 'name="to"', 'value="2"'], false);
     }
 
     public function test_a_revision_that_was_never_written_is_a_404_rather_than_an_empty_page(): void

@@ -27,8 +27,7 @@
 
     {{-- ⭐ docs/design/FLOOR.md § 14 item 28(1)(iii): every room whose current map fails the
          furniture box it was not validated against — LISTED, never refused. The box is FLOOR.md
-         § 12's (Appendix B row 14); the on-screen text carries no design-doc citation (operator
-         ruling 2026-09-25, card#7341 comment 6585). --}}
+         § 12's (Appendix B row 14); the on-screen text carries no design-doc citation. --}}
     @php($failing = array_values(array_filter($rows, fn (array $row) => $row['fails_the_box'] !== [])))
     @if ($failing !== [])
         <section id="rooms-failing-the-box">
@@ -39,23 +38,11 @@
                 each room stays on the floor as it is, drawn with the floor's notice naming the desk
                 slots, until its author saves a map that passes.
             </p>
-            <ul>
-                @foreach ($failing as $row)
-                    <li>
-                        <strong>{{ $row['install_id'] }}</strong>, revision {{ $row['map_version'] }}
-                        — <a href="{{ route('admin.floors.edit', $row['install_id']) }}">Edit map</a>
-                        <ul>
-                            @foreach ($row['fails_the_box'] as $refusal)
-                                <li>{{ $refusal }}</li>
-                            @endforeach
-                        </ul>
-                    </li>
-                @endforeach
-            </ul>
+            @include('console.floors.rooms-to-fix', ['rooms' => $failing, 'faults' => 'fails_the_box'])
         </section>
     @endif
 
-    {{-- ⭐ docs/design/FLOOR.md § 14 item 36(5), item 28(1)(iii)'s extension (card#11046): every room whose current
+    {{-- ⭐ docs/design/FLOOR.md § 14 item 36(5), item 28(1)(iii)'s extension: every room whose current
          map names a tileset or a tile the repository no longer ships — LISTED, never refused. --}}
     @php($retired = array_values(array_filter($rows, fn (array $row) => $row['retired_art'] !== [])))
     @if ($retired !== [])
@@ -66,19 +53,7 @@
                 floor no longer has — those cells are drawn as nothing. <strong>Nothing was refused:</strong>
                 each room stays on the floor as it is until its author saves a map that names only what ships.
             </p>
-            <ul>
-                @foreach ($retired as $row)
-                    <li>
-                        <strong>{{ $row['install_id'] }}</strong>, revision {{ $row['map_version'] }}
-                        — <a href="{{ route('admin.floors.edit', $row['install_id']) }}">Edit map</a>
-                        <ul>
-                            @foreach ($row['retired_art'] as $line)
-                                <li>{{ $line }}</li>
-                            @endforeach
-                        </ul>
-                    </li>
-                @endforeach
-            </ul>
+            @include('console.floors.rooms-to-fix', ['rooms' => $retired, 'faults' => 'retired_art'])
         </section>
     @endif
 
@@ -103,7 +78,7 @@
                             @if ($unreadable !== null)
                                 —
                             @elseif ($row['floor'] === null)
-                                {{-- A retired room keeps its map as a record and is drawn nowhere (card#13117). --}}
+                                {{-- A retired room keeps its map as a record and is drawn nowhere. --}}
                                 <strong>on no floor</strong> — the room is retired, and its map is kept as a record
                             @else
                                 {{ $row['floor'] }}

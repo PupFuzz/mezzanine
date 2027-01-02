@@ -5,23 +5,24 @@ namespace App\Http\Controllers\Admin;
 use App\Building\Building;
 use App\Building\BuildingLayout;
 use App\Building\FloorEditReport;
-use App\Building\InvalidBuildingLayout;
 use App\Building\Layouts;
-use App\Building\RoomRefused;
 use App\Building\Rooms;
+use App\Http\Controllers\Concerns\AnswersConsoleActs;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
- * The console's **Rooms** module — card#13117, plan-13117-seat-identity.md § 4.2: create a named room, optionally
+ * The console's **Rooms** module: create a named room, optionally
  * on a floor of the current layout; rename it; retire it. Every act is `App\Building\Rooms`'s, and every one that
  * touches the layout goes through `Layouts::amend()` there; this controller turns their refusals into the
  * sentence the operator reads. Which seat is in which room is the Agents module's *Room* control.
  */
 class RoomController extends Controller
 {
+    use AnswersConsoleActs;
+
     public function index(): View
     {
         // A stored layout a later rule refuses (docs/design/FLOOR.md § 9 F17) still lets this page list the rooms:
@@ -49,7 +50,7 @@ class RoomController extends Controller
 
         return $this->act(function () use ($validated, $floor, $request): string {
             $report = new FloorEditReport;
-            $version = Rooms::create($validated['key'], $validated['name'], $floor, (string) $request->user()->email, $report);
+            $version = Rooms::create($validated['key'], $validated['name'], $floor, self::by($request), $report);
 
             return $version === null
                 ? sprintf('Room %s is created, on no floor. Place seats in it from the Agents page.', $validated['key'])
@@ -69,23 +70,17 @@ class RoomController extends Controller
     public function retire(Request $request, string $room): RedirectResponse
     {
         return $this->act(function () use ($room, $request): string {
-            $version = Rooms::retire($room, (string) $request->user()->email);
+            $version = Rooms::retire($room, self::by($request));
 
             return sprintf('Room %s is retired%s. It is listed here as a record; its map history is kept.', $room,
                 $version === null ? '' : sprintf(' and taken off its floor, as layout revision %d', $version));
         });
     }
 
-    /** @param  callable(): string  $act  answers the status line */
+    /** @param  callable(): string  $act */
     private function act(callable $act): RedirectResponse
     {
-        try {
-            $status = $act();
-        } catch (RoomRefused|InvalidBuildingLayout $e) {
-            return redirect()->route('admin.rooms.index')->withInput()->withErrors(['room' => $e->getMessage()]);
-        }
-
-        return redirect()->route('admin.rooms.index')->with('status', $status);
+        return self::answer($act, 'admin.rooms.index', 'room');
     }
 
     /**

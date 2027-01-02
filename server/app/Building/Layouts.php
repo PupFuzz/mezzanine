@@ -11,14 +11,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The one reader and the one writer of `building_layout` — `docs/design/FLEET-STATE.md § 6.11`'s
- * authored layout, card#9208's reversal (2026-09-12).
+ * authored layout.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⭐ THE LAYOUT MOVED OUT OF `config/building.php` AND THE READER DID NOT CHANGE. § 4.6 wrote the
- * promise down before the store existed — "the SHAPE is the contract; the store is the caller's"
- * — and `App\Building\BuildingLayout` still takes a DECODED DOCUMENT and knows nothing about
- * where it came from. This class is that caller.
- *
  * ⚠ NO ROW IS THE EMPTY BUILDING, NOT A MISSING ONE. `docs/design/FLEET-STATE.md § 8.7`:
  * "`layout_version` is `0` with an empty `floors` when no layout was ever saved: every room on
  * the Unassigned floor." So `version()` answers 0 and `document()` answers
@@ -35,9 +30,8 @@ use Illuminate\Support\Facades\DB;
  *
  * ⚠ WHAT THE LOCK DOES WHEN THERE IS NO ROW, since that is the state this deployment starts in:
  * on InnoDB, `SELECT … WHERE id = 1 FOR UPDATE` over a missing primary-key row takes a gap lock,
- * so a concurrent INSERT of that row blocks — the two writers still serialise. That is not a claim
- * this suite proves: § 6.1's concurrency cases need two connections at once and are card#7523's,
- * which `php-tests.yml` states in its own header.
+ * so a concurrent INSERT of that row blocks — the two writers still serialise. The suite does not drive
+ * that with two connections.
  */
 final class Layouts
 {
@@ -100,7 +94,7 @@ final class Layouts
     /**
      * A stored document's text, decoded — `{"floors": []}` for no row.
      *
-     * ⛔ IN OBJECT MODE, as `BuildingLayout::fromJson()` decodes the console's text (card#9322). A
+     * ⛔ IN OBJECT MODE, as `BuildingLayout::fromJson()` decodes the console's text. A
      * rule tightened after a document was written is re-asked per request (§ 4.6), and a stored
      * `"floors": {}` can only reach its refusal through a decode that kept it apart from `[]`.
      */
@@ -117,9 +111,7 @@ final class Layouts
         }
 
         if (! $decoded instanceof \stdClass) {
-            // No JSON error to report — the decode succeeded and answered with an array or a scalar. Saying
-            // so is the news; a `json_last_error_msg()` here would print *(No error)* beside a
-            // sentence that says something went wrong (card#9295's shape, one surface over).
+            // The decode succeeded and answered with an array or a scalar, so there is no JSON error to report.
             throw new InvalidBuildingLayout(self::storedDocumentIsNot('a document at all, but a JSON '.get_debug_type($decoded)));
         }
 
@@ -141,9 +133,8 @@ final class Layouts
     }
 
     /**
-     * The current layout, READ. It throws exactly as the deploy-time reader threw, and for § 4.6's
-     * own reason: "a bad layout is a refusal and never a repair", reaching the author per REQUEST
-     * on the surfaces that read it. A document the console accepted can still be refused later if
+     * The current layout, READ. "A bad layout is a refusal and never a repair" (§ 4.6), reaching the author per
+     * REQUEST on the surfaces that read it. A document the console accepted can still be refused later if
      * a rule tightens, and a reader that repaired it would hide that from the only person who can
      * fix it.
      */
@@ -180,9 +171,9 @@ final class Layouts
      */
     public static function serialise(callable $write): mixed
     {
-        // `Outbox::transaction()` rather than `DB::transaction()` (card#9300): § 6.11's "on commit
-        // … publish" is the `room.map` / `building.layout` row each write enqueues, inserted as this
-        // transaction's LAST statement, so the message commits with the revision it announces.
+        // `Outbox::transaction()` rather than `DB::transaction()`: § 6.11's "on commit … publish" is the
+        // `room.map` / `building.layout` row each write enqueues, inserted as this transaction's LAST
+        // statement, so the message commits with the revision it announces.
         return Outbox::transaction(function () use ($write) {
             // The row is READ for the lock and the result deliberately discarded: what the
             // callers need is the lock, and each of them re-reads exactly the state it checks so
@@ -215,7 +206,7 @@ final class Layouts
     }
 
     /**
-     * ⭐ § 4.6's `theme` refusal, at BOTH of § 6.11's write sites (card#11046, docs/design/FLOOR.md § 10.6
+     * § 4.6's `theme` refusal, at BOTH of § 6.11's write sites (docs/design/FLOOR.md § 10.6
      * item 5): a floor naming a theme the build does not ship is refused by name — at the save, and at the
      * restore of a revision written while that theme shipped. The READ refuses nothing for it: a layout
      * already stored is drawn in the house theme under § 9 F23's notice, because a refusal there would take
@@ -243,7 +234,7 @@ final class Layouts
     /**
      * Save an authored layout document — the console's textarea. Answers the new `layout_version`.
      *
-     * ⛔ `$base` IS THE COMPARE-AND-SWAP (card#13117, `docs/design/FLEET-STATE.md § 6.11`): the
+     * ⛔ `$base` IS THE COMPARE-AND-SWAP (`docs/design/FLEET-STATE.md § 6.11`): the
      * `layout_version` the author's form was rendered from, compared with the current one under the
      * lock. The textarea replaces the WHOLE document, so a save from a stale base would silently undo
      * whatever `amend()` — a console action — or another save wrote in between; unequal is refused,
@@ -254,7 +245,7 @@ final class Layouts
      */
     public static function save(string $document, string $by, int $base): int
     {
-        $version = self::serialise(function () use ($document, $by, $base) {
+        return self::serialise(function () use ($document, $by, $base) {
             $current = self::versionOf(self::lockedCurrent());
 
             if ($current !== $base) {
@@ -272,12 +263,10 @@ final class Layouts
 
             return self::write($document, null, $by);
         });
-
-        return $version;
     }
 
     /**
-     * ⭐ THE ONE WRITER EVERY CONSOLE ACTION USES (card#13117, `docs/design/FLEET-STATE.md § 6.11`).
+     * ⭐ THE ONE WRITER EVERY CONSOLE ACTION USES (`docs/design/FLEET-STATE.md § 6.11`).
      * Inside `serialise()`'s lock it reads the CURRENT document, hands it to `$edit` — which returns
      * the new document or throws a named refusal — validates the result exactly as `save()` does,
      * refuses a no-op, and writes one revision. Answers the new `layout_version`.
@@ -376,7 +365,7 @@ final class Layouts
     }
 
     /**
-     * ⭐ A PLACED ROOM THE STORE HOLDS AS RETIRED IS REFUSED AT THE WRITE (card#13117,
+     * ⭐ A PLACED ROOM THE STORE HOLDS AS RETIRED IS REFUSED AT THE WRITE (
      * `docs/design/FLEET-STATE.md § 6.11`). Retiring a room removes it from the layout in the same act
      * (`App\Building\Rooms::retire()`), so no stored layout places one, and this is what keeps that
      * true against the raw textarea and a restore of a revision written before the retirement. The
@@ -384,15 +373,9 @@ final class Layouts
      */
     private static function refuseRetiredRooms(BuildingLayout $layout): void
     {
-        $placed = [];
-
-        foreach ($layout->floors as $floor) {
-            foreach ($floor['rooms'] as $room) {
-                $placed[] = (string) $room['install'];
-            }
-        }
-
-        $retired = DB::table('installs')->whereIn('install_id', $placed)->whereNotNull('retired_at')
+        $retired = DB::table('installs')
+            ->whereIn('install_id', array_map(strval(...), array_keys($layout->floorByRoom)))
+            ->whereNotNull('retired_at')
             ->orderBy('install_id')->pluck('install_id')->all();
 
         if ($retired !== []) {
@@ -417,7 +400,7 @@ final class Layouts
      */
     public static function restore(int $revision, string $by): int
     {
-        $version = self::serialise(function () use ($revision, $by) {
+        return self::serialise(function () use ($revision, $by) {
             $row = Revisions::get(Revisions::LAYOUT, Revisions::LAYOUT_SUBJECT, $revision);
 
             if ($row === null) {
@@ -437,8 +420,6 @@ final class Layouts
 
             return self::write($document, $revision, $by);
         });
-
-        return $version;
     }
 
     /**

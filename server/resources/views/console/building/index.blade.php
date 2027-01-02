@@ -45,7 +45,7 @@
                 <select id="new-floor-room" name="room" required>
                     @foreach ($rooms as $room)
                         <option value="{{ $room['key'] }}" @selected(old('room') === $room['key'])>
-                            {{ \App\Building\Rooms::label($room['key'], $room['name'], $room['floor'] === null ? 'on no floor' : 'now on /floor/'.$room['floor']) }}
+                            {{ $room['label'] }}
                         </option>
                     @endforeach
                 </select>
@@ -129,7 +129,7 @@
                             <select id="place-{{ $floor['key'] }}" name="room" required>
                                 @foreach ($placeable as $room)
                                     <option value="{{ $room['key'] }}">
-                                        {{ \App\Building\Rooms::label($room['key'], $room['name'], $room['floor'] === null ? 'on no floor' : 'now on /floor/'.$room['floor']) }}
+                                        {{ $room['label'] }}
                                     </option>
                                 @endforeach
                             </select>

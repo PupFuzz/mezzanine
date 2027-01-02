@@ -12,8 +12,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The one reader and the one writer of the `floors` table — card#9085's authored room maps, and
- * since card#9208's reversal the CURRENT-ROW half of `docs/design/FLEET-STATE.md § 6.11`'s
+ * The one reader and the one writer of the `floors` table — the authored room maps, and the
+ * CURRENT-ROW half of `docs/design/FLEET-STATE.md § 6.11`'s
  * authored building store.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  *
  * ⛔ THE TRANSACTION IS `App\Building\Layouts::serialise()`'s AND NOT ONE OPENED HERE, because
  * § 6.11 requires the `building_layout` current row to be taken `FOR UPDATE` **first** on both
- * write paths. A room map's write changes that room's EXTENT (§ 4.6, card#9292), so it has to be
+ * write paths. A room map's write changes that room's EXTENT (§ 4.6), so it has to be
  * checked against the plan in the same transaction as a layout write that could be replacing it —
  * this is the second write site § 6.11 names as "the one an implementer misses".
  *
@@ -37,7 +37,7 @@ use Illuminate\Support\Facades\DB;
  *
  * ⚠ IT HOLDS THE AUTHORED ARTIFACT AND NOTHING DERIVED. `S` is not stored (see
  * `App\Floor\FloorMap`), and no seat is named anywhere: which seat sits at which desk is
- * `docs/design/FLOOR.md § 3.2`'s pure function, and storing it is card#9071's ruling — no.
+ * `docs/design/FLOOR.md § 3.2`'s pure function.
  *
  * ⚠ THE TIMESTAMPS ARE `App\Fold\Clock::sql()`'s, the same server-clock spelling every other
  * write in this application uses, rather than Eloquent's automatic ones — the table is a plain
@@ -60,12 +60,12 @@ final class Floors
      * `docs/design/FLEET-STATE.md § 8.7`'s `rooms[]`, which a client fetches on every connect. A map
      * is up to 512 KiB (§ 12), so `all()` here would read every one to answer three columns.
      *
-     * ⛔ A RETIRED ROOM'S MAP IS LEFT OUT (card#13117). Retiring a room keeps its current map as a record, and both
+     * ⛔ A RETIRED ROOM'S MAP IS LEFT OUT. Retiring a room keeps its current map as a record, and both
      * composers draw every authored room no floor places on the Unassigned floor (`docs/design/FLOOR.md § 4.6`), so a
-     * retired room listed here would be drawn there — where § 4.1 of the plan says a retired room is drawn nowhere.
+     * retired room listed here would be drawn there, and a retired room is drawn nowhere.
      *
      * `updated_at` IS the current revision's `authored_at`: both writers stamp the row and the
-     * revision from one `$at` (`writeCurrent()`), and the migration that added `map_version` seeded
+     * revision from one `$at` (`makeCurrent()`), and the migration that added `map_version` seeded
      * revision 1 from the row's own `updated_at` (§ 6.11).
      *
      * @return Collection<int, object{install_id: string, map_version: int, updated_at: string}>
@@ -126,14 +126,7 @@ final class Floors
                 ));
             }
 
-            // § 14 item 28(1)(i)/(ii): the slots against each other and against the box, at the
-            // write — `App\Floor\DeskSlots` says why it is the write's rule and not the parser's.
-            $box = app(FurnitureBox::class);
-            DeskSlots::refuse($map, $box);
-
-            Layouts::refuseOverlaps(Layouts::layout(), [$installId => $map]);
-
-            return self::writeCurrent($installId, $map->document, null, $by, $box);
+            return self::makeCurrent($installId, $map, null, $by);
         });
     }
 
@@ -143,8 +136,8 @@ final class Floors
      * restoring it puts the room back on the shipped default.
      *
      * ⛔ THE DOCUMENT IS RE-VALIDATED, not trusted because it was valid once. The rules a map is
-     * held to can TIGHTEN between two saves — card#9292 added two of them — and a restore is a
-     * write like any other: `App\Floor\FloorInventory` already surfaces a stored map this parser
+     * held to can TIGHTEN between two saves, and a restore is a
+     * write like any other: `App\Floor\FloorInventory` surfaces a stored map this parser
      * refuses, and restoring one would be storing it again as current.
      *
      * @throws InvalidFloorMap when revision K is not there, is a no-op, is a document this store no longer holds, or holds desk slots § 14 item 28(1) refuses against today's box
@@ -188,17 +181,7 @@ final class Floors
                 return null;
             }
 
-            $map = FloorMap::parse((string) $row->document);
-
-            // ⛔ § 14 item 28(1): "at a save AND at a restore". A restore is how a revision stored
-            // before the refusal existed — or validated against an earlier box — would become
-            // current again, so it is held to TODAY's box exactly as a save is.
-            $box = app(FurnitureBox::class);
-            DeskSlots::refuse($map, $box);
-
-            Layouts::refuseOverlaps(Layouts::layout(), [$installId => $map]);
-
-            return self::writeCurrent($installId, $map->document, $revision, $by, $box);
+            return self::makeCurrent($installId, FloorMap::parse((string) $row->document), $revision, $by);
         });
     }
 
@@ -227,23 +210,32 @@ final class Floors
     }
 
     /**
-     * The revision, then the current row pointed at it. Called only inside `serialise()`. Answers
-     * the revision written. Its instant is read once, so that the revision, the row and the message
-     * cannot disagree.
+     * Make `$map` the room's current map: the checks a save and a restore are both held to, then the revision, then
+     * the current row pointed at it. Called only inside `serialise()`. Answers the revision written. Its instant is
+     * read once, so that the revision, the row and the message cannot disagree.
+     *
+     * ⛔ § 14 item 28(1)(i)/(ii): the slots are held to each other and to TODAY's box, "at a save AND at a restore".
+     * A restore is how a revision validated against an earlier box, or against none, would become current again.
+     * `App\Floor\DeskSlots` says why it is the write's rule and not the parser's.
      */
-    private static function writeCurrent(string $installId, string $document, ?int $restoredFrom, string $by, FurnitureBox $validatedAgainst): int
+    private static function makeCurrent(string $installId, FloorMap $map, ?int $restoredFrom, string $by): int
     {
+        $box = app(FurnitureBox::class);
+        DeskSlots::refuse($map, $box);
+
+        Layouts::refuseOverlaps(Layouts::layout(), [$installId => $map]);
+
         $at = Clock::sql(now());
 
         // § 14 item 28(1)(iii): the box this document was just validated against, recorded beside
         // it — the room index re-validates a current map only when the box has moved since.
-        $revision = Revisions::insert(Revisions::ROOM_MAP, $installId, $document, $restoredFrom, $by, $at, $validatedAgainst->signature());
+        $revision = Revisions::insert(Revisions::ROOM_MAP, $installId, $map->document, $restoredFrom, $by, $at, $box->signature());
 
         // The document as authored. Storing the document rather than a re-encoding of the parsed
         // structure is what makes the bytes the renderer reads the bytes Tiled wrote — a re-encode
         // would silently drop every property this parser does not read.
         $written = [
-            'map' => $document,
+            'map' => $map->document,
             // § 6.4: "= authored_revisions.revision of the row this IS".
             'map_version' => $revision,
             'updated_by' => $by,
@@ -263,7 +255,7 @@ final class Floors
         }
 
         // § 8.7's `room.map`, carrying the version the revision just minted and the instant it
-        // records. Enqueued inside `Layouts::serialise()`, whose last statement inserts it (card#9300).
+        // records. Enqueued inside `Layouts::serialise()`, whose last statement inserts it.
         Outbox::enqueue(new RoomMapChanged($installId, $revision, (string) Clock::wire($at)));
 
         return $revision;

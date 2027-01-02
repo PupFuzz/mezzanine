@@ -58,6 +58,22 @@ class BuildingLayoutTest extends TestCase
         $this->assertNull($layout->floorOf('aimla'));
     }
 
+    /** A document with more than one fault names the first, in document order and then in the order the rules are asked. */
+    public function test_the_first_fault_is_the_one_named(): void
+    {
+        $sound = ['name' => 'sola', 'rooms' => ['sola' => ['form' => 'open']]];
+        $noRooms = ['name' => 'sola', 'rooms' => []];
+
+        $this->refuses(['floors' => [$noRooms, 'not a floor']], 'Floor #0 declares no rooms');
+        $this->refuses(['floors' => [$sound, 'not a floor', $noRooms]], 'Floor #1 is not a mapping');
+        $this->refuses(['floors' => [['label' => 'x', 'id' => 'y']]], 'Floor #0 declares `label`');
+        $this->refuses(['floors' => [['id' => 'y', 'plan' => 'z']]], 'declares the members `id`, `plan`');
+        $this->refuses(['floors' => [['rooms' => []]]], 'Floor #0 declares no rooms');
+        $this->refuses(['floors' => [['theme' => 1, 'rooms' => ['sola' => ['form' => 'loft']]]]], 'Floor #0 declares no `name`');
+        $this->refuses(['floors' => [$sound, ['name' => 'Sola', 'rooms' => ['sola' => ['form' => 'loft']]]]], 'Room `sola` is on floor `sola` and again');
+        $this->refuses(['floors' => [$sound, ['name' => 'Sola', 'rooms' => ['zeta' => ['form' => 'open']], 'hallway' => []]]], 'would both be at the address');
+    }
+
     // ── § 4.6: a floor's key is the slug of its NAME (card#13117) ────────────────────────────
 
     public function test_a_floors_key_is_the_slug_of_its_name_and_never_its_rooms(): void

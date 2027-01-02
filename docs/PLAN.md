@@ -146,8 +146,8 @@ its date, its decider and the scope of what it moved. The original row above sta
 - **D-08 · the target is named — operator, 2026-09-14.**
   D-08 reads *"App deploys to a **separate host** (operator provisions; target TBD)"*. The
   operator named the target on the 2026-09-14 Decision Docket: the production host is
-  **`mezzanine.neeba.com`**, a clean Virtualmin install. **What moves:** *target TBD* only — the
-  host is identified, and how the application gets onto it is stated: the operator runs the
+  **`mezzanine.example.com`** (a placeholder for the host's own name), a clean Virtualmin install.
+  **What moves:** *target TBD* only — the host is identified, and how the application gets onto it is stated: the operator runs the
   install, from commands this project's build agent supplies (D-13). **What does NOT move, and
   each is load-bearing:** the host is still *separate* and still the operator's to provision.
   Nothing has been deployed to it, so `bin/deploy.sh` has still never run against a host and every

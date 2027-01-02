@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Building\Layouts;
+use App\Building\Revisions;
 use App\Building\RoomRefused;
 use App\Building\Rooms;
 use App\Coord\HookBinding;
@@ -111,6 +112,7 @@ class RoomConsoleTest extends TestCase
         $this->create(['key' => 'nook', 'name' => 'The Nook', 'floor' => 'ground'])->assertSessionHasNoErrors();
 
         $this->assertSame(2, Layouts::version());
+        $this->assertSame('ops@example.com', DB::table('authored_revisions')->where('kind', Revisions::LAYOUT)->where('revision', 2)->value('authored_by'));
         $this->assertCount(1, $wire->ofType('building.layout'));
         $this->assertSame(['aimla' => ['aimla', 'nook']], $this->placement());
         // The rest of the floor's entry is the operator's and stays as authored.
@@ -158,6 +160,17 @@ class RoomConsoleTest extends TestCase
             $this->assertSame($rows, DB::table('installs')->count());
         }
 
+    }
+
+    public function test_a_key_already_used_is_refused_by_name_and_the_form_keeps_what_was_typed(): void
+    {
+        Rooms::create('aimla', 'Aimla', null, 'suite');
+
+        $this->create(['key' => 'aimla', 'name' => 'Again'])
+            ->assertRedirect(route('admin.rooms.index'))
+            ->assertSessionHasErrors(['room' => 'A room keyed aimla already exists, live or retired. A room key is never '
+                .'reused: its map history is kept under it. Choose another key; nothing was created.'])
+            ->assertSessionHasInput(['key' => 'aimla', 'name' => 'Again']);
     }
 
     /** The bound is the column's: a name of exactly NAME_MAX multibyte characters is stored whole. */
