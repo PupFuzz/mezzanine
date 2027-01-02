@@ -57,7 +57,7 @@ class FleetController extends Controller
         return $this->serve(function () {
             $snapshot = Snapshot::build($this->nowMs());
 
-            // card#9418: a malformed horizon was withheld from every seat above; say so on health.
+            // A malformed horizon was withheld from every seat above; say so on health.
             IdleHorizon::reportIfMalformed();
 
             return $snapshot;
@@ -204,9 +204,9 @@ class FleetController extends Controller
             Log::error('mezzanine.read: the fleet store could not be read on /api/fleet/health', ExceptionFacts::of($e));
 
             // § 8.2.4 declares `db: "down"` with `counters: null` reachable ON THIS OBJECT, and
-            // declares five of its other members non-null while every one of them is read from
-            // the store that is down. `FleetHealth::down()` therefore carries only what is
-            // knowable, on a `503` — see that class for the reported gap.
+            // declares other members of it non-null that are read from the store that is down.
+            // `FleetHealth::down()` therefore carries only what is knowable, on a `503` — see that
+            // class.
             return ReadRefusal::fleetUnavailable()->response(['fleet' => FleetHealth::down(withCounters: true)]);
         }
 
@@ -248,41 +248,32 @@ class FleetController extends Controller
      * the open attention request if any, and the current session's turn statistics".
      *
      * ⚠ `predicates` IS THIS PLANE'S `seat_predicates`, AND § 8.2.3's LIST DOES NOT NAME IT.
-     * REPORTED, NOT INVENTED SILENTLY. Appendix A's obligation S11 requires the server's
-     * predicate-constant alarms to be "surfaced PER SEAT, PER PREDICATE", and § 5 requires every
-     * predicate to report both branch counts — yet the only per-seat surface D2 defines lists the
-     * REPORTER's `heartbeat_predicates` and this plane's `seat_counters` while omitting this
-     * plane's `seat_predicates`, which is the fourth term of an otherwise symmetric sentence. It
-     * is added here because § 8.1 makes an additive REST member free ("additive changes are free
-     * and a consumer must ignore unknown fields") and because without it `Predicates::alarm()`'s
-     * outcome reaches no consumer at all. § 8.2.4 was NOT its home: that object's nine members are
-     * enumerated and closed, and none of them is a predicate. Card #7827's PR body carries the gap.
+     * Appendix A's obligation S11 requires the server's predicate-constant alarms to be "surfaced PER
+     * SEAT, PER PREDICATE", and § 5 requires every predicate to report both branch counts — yet the
+     * only per-seat surface D2 defines lists the REPORTER's `heartbeat_predicates` and this plane's
+     * `seat_counters` while omitting this plane's `seat_predicates`, which is the fourth term of an
+     * otherwise symmetric sentence. It is here because § 8.1 makes an additive REST member free
+     * ("additive changes are free and a consumer must ignore unknown fields") and because without it
+     * `Predicates::alarm()`'s outcome reaches no consumer at all: `Sweep::pass()` discards its return.
+     * § 8.2.4 is not its home: that object is fleet-level and carries no seat data.
      *
-     * ⭐ AND SINCE CARD #7833 THIS MEMBER CARRIES THE WHOLE VERDICT, which it previously could not.
-     * `Sweep::pass()` discards `Predicates::alarm()`'s return, so `alarm_since` below is the only
-     * thing an operator ever sees — and while four criteria answered `cannot_evaluate`, a predicate
-     * NOBODY WAS CHECKING rendered here identically to a healthy one, because both carried a null
-     * `alarm_since`. Card #7833 removed the third outcome rather than plumbing it: every criterion
-     * now answers, and `alarm_since !== null` after a pass holds if and only if the outcome was
-     * `FIRES`. No field is added for a state that no longer exists.
+     * ⭐ `alarm_since` CARRIES THE WHOLE VERDICT. Every criterion answers on every pass, so after one
+     * `alarm_since !== null` holds if and only if the outcome was `FIRES`.
      *
-     * `sweep_seat_error` (card #7832) needs no new home and gets none: it is a `seat_counters`
-     * row, and "this plane's `seat_counters` rows" is already what this member returns.
+     * `sweep_seat_error` needs no member of its own: it is a `seat_counters` row, and "this plane's
+     * `seat_counters` rows" is what `counters` returns.
      *
-     * ⛔ EVERY TIMESTAMP THIS MEMBER CARRIES IS THE WIRE'S SPELLING, AND UNTIL card#7342 SOME OF
-     * THEM WERE THE STORE'S. `open_calls`, `attention` and `session` were selected and handed
-     * out as raw rows, so `opened_at`, `turn_started_at` and `last_turn_ended_at` reached
-     * a consumer as `2026-08-23 14:23:31.004` — `DATETIME(3)`, § 6.3's stored form — while every other timestamp on this read plane is § 8.2.1's
-     * `rfc3339_ms`. One response carried BOTH spellings of one fact: `blocked_since` is the
-     * promotion of `attention.opened_at` (§ 8.2.1) and goes through `Clock::wire()`, so the
-     * drill-down could read the same instant twice and get two different strings.
+     * ⛔ EVERY TIMESTAMP THIS MEMBER CARRIES IS THE WIRE'S SPELLING (`onTheWire()`), § 8.2.1's
+     * `rfc3339_ms`, and never `DATETIME(3)`'s stored form, § 6.3's. A raw row would put BOTH spellings
+     * of one fact in one response: `blocked_since` is the promotion of `attention.opened_at` (§ 8.2.1)
+     * and goes through `Clock::wire()`, so the drill-down would read the same instant twice and get
+     * two different strings.
      *
-     * ⛔ AND THE CONSUMER'S FAILURE IS SILENT, WHICH IS WHY THIS IS FIXED AT THE EMIT SITE
-     * RATHER THAN HANDLED AT THE READ. `Date.parse("2026-08-23 14:23:31.004")` does not refuse:
-     * V8 reads a space-separated datetime as a LOCAL time, so an intern's start time would draw
-     * an age off by the viewer's UTC offset with no error anywhere. A client-side tolerance for
-     * the second spelling is exactly the read-time fallback for two formats of one thing that
-     * this project refuses everywhere else; the write site is here, and so is the fix.
+     * ⛔ AND THE CONSUMER'S FAILURE WOULD BE SILENT, WHICH IS WHY THE EMIT SITE OWNS THE SPELLING.
+     * `Date.parse("2026-08-23 14:23:31.004")` does not refuse: V8 reads a space-separated datetime as
+     * a LOCAL time, so an intern's start time would draw an age off by the viewer's UTC offset with no
+     * error anywhere. A client-side tolerance for the second spelling would be a read-time fallback
+     * for two formats of one thing.
      *
      * @return array<string, mixed>
      */
@@ -291,18 +282,17 @@ class FleetController extends Controller
         $state = DB::table('seat_state')->where('seat_ref', $seatRef)->first();
 
         return $this->console($state, $operator) + [
-            // ⛔ ASSOCIATIVE DECODE IS OFF HERE FOR THE SAME REASON IT IS OFF IN `FoldEvent`
-            // (card#9297), and this site is the one a consumer actually sees. These two members are
-            // decoded out of the store and RE-ENCODED into the response, so `json_decode(…, true)`
-            // mapped a stored `{}` onto `[]` and served the JSON ARRAY `[]` — undoing the fold's
-            // fix one plane further downstream, and contradicting § 6.4's "verbatim" on the only
+            // ⛔ ASSOCIATIVE DECODE IS OFF HERE FOR THE SAME REASON IT IS OFF IN `FoldEvent`, and this
+            // site is the one a consumer actually sees. These two members are decoded out of the store
+            // and RE-ENCODED into the response, so `json_decode(…, true)` would map a stored `{}` onto
+            // `[]` and serve the JSON ARRAY `[]`, contradicting § 6.4's "verbatim" on the only
             // surface that publishes these columns. They are the REPORTER's objects passed through;
             // `stdClass` is what keeps the spelling the seat sent.
             'heartbeat_counters' => json_decode((string) ($state->heartbeat_counters ?? 'null'), false),
             'heartbeat_predicates' => json_decode((string) ($state->heartbeat_predicates ?? 'null'), false),
             // ⛔ A NAME → VALUE MAP THIS PLANE BUILDS FROM ITS OWN ROWS, SO IT IS ALWAYS A JSON
             // OBJECT. PHP encodes an EMPTY associative array as `[]`, so without the cast a seat
-            // with no `seat_counters` rows was served `[]` and every other seat `{…}` (card#7342).
+            // with no `seat_counters` rows would be served `[]` and every other seat `{…}`.
             // The cast is right HERE and wrong for the two members above: those are the
             // reporter's values passed through, whose spelling is the seat's; this one is ours.
             'counters' => (object) DB::table('seat_counters')->where('seat_ref', $seatRef)
@@ -346,7 +336,7 @@ class FleetController extends Controller
     }
 
     /**
-     * card#12451 — `activity_state` is the INTERN's fact (§ 8.2.1's `subagents[].activity_state`), so
+     * `activity_state` is the INTERN's fact (§ 8.2.1's `subagents[].activity_state`), so
      * the uncapped list carries it on every dispatch call, where it agrees with the capped array
      * element by element, and `null` on an ordinary call, whose column holds the default and is read
      * by nothing (§ 6.4): a seat's own `Bash` is not an intern, and a `working` on it would claim one.
@@ -361,7 +351,7 @@ class FleetController extends Controller
     }
 
     /**
-     * The `operate` gate (card#9415), asked of the signed-in account. A machine read token
+     * The `operate` gate, asked of the signed-in account. A machine read token
      * (`mzr_`) carries no account, so it is never an operator — the watchdog reads the fleet, it
      * does not open a seat's console.
      */
@@ -371,7 +361,7 @@ class FleetController extends Controller
     }
 
     /**
-     * § 8.2.3's `detail.console_url` (card#9416) — the current session's claude.ai console address,
+     * § 8.2.3's `detail.console_url` — the current session's claude.ai console address,
      * PUBLISHED TO AN OPERATOR ONLY. The member is ABSENT from every other response, not `null`: an
      * observer learns nothing about whether a link exists, and an operator's `null` means the
      * current session reported none (no session, a reporter that predates the field, a seat whose

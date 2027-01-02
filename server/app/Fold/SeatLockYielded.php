@@ -4,7 +4,7 @@ namespace App\Fold;
 
 /**
  * The fold could not take the seat's `seat_state` row lock for a one-event recovery transaction,
- * because another transaction holds it (card#9464).
+ * because another transaction holds it.
  *
  * The sibling of `CursorRaced`, thrown rather than returned for the same reason: it has to leave the
  * `Outbox::transaction()` closure, and the transaction it leaves has written nothing. Caught in

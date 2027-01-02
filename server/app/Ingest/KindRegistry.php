@@ -8,8 +8,8 @@ namespace App\Ingest;
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * WHAT STEP 10 ACTUALLY DOES, because "per-kind `data` validation" reads as more than it is.
  *
- * D1 specifies exactly four behaviours for this step, and this class carries exactly the data
- * those four need:
+ * D1 specifies four behaviours for this step that turn on the kind, and this class carries exactly
+ * the data those four need:
  *
  *   1. An UNKNOWN KIND skips the step entirely, is ignored, and counts `ignored_unknown_kinds`
  *      (step 10; `docs/VERSIONING.md` rule 7). So `KINDS`' key set is the "known" set.
@@ -19,10 +19,10 @@ namespace App\Ingest;
  *      an inference: D1 § 6.0 says it outright — "A value outside a reporter-minted set is a
  *      reporter bug, not a harness change, and the ingest refuses it as `422 invalid_event`."
  *   4. A `data` field OVER THE BYTE BOUND § 6 publishes for it is `422 invalid_event` (`bounds`
- *      below). Ruled by the operator on card#9283 against truncating and against accepting-and-
- *      counting: the server never silently edits telemetry — D1 § 7's sanitize-at-the-reporter
- *      rule keeps that in one place — and a bound nothing checks is a suggestion that every
- *      consumer sized to it (D2 § 8.3's worst-case construction) is exposed by.
+ *      below), never truncated and never accepted and counted: the server never silently edits
+ *      telemetry — D1 § 7's sanitize-at-the-reporter rule keeps that in one place — and a bound
+ *      nothing checks is a suggestion that every consumer sized to it (D2 § 8.3's worst-case
+ *      construction) is exposed by.
  *
  * The two sides are distinguished by ONE property, `unknown`: non-null means harness-sourced
  * (coerce), null means reporter-minted (refuse). D1 § 6.0's classification table is the source
@@ -31,26 +31,23 @@ namespace App\Ingest;
  * classification exists."
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * WHAT STEP 10 DELIBERATELY DOES NOT DO — the decision this card had to make, stated rather than
- * left implicit.
+ * WHAT STEP 10 DELIBERATELY DOES NOT DO.
  *
  * It does NOT type-check the non-enum `data` fields, it does NOT check their PATTERNS, and it
  * does NOT require the declared fields to be present. D1 specifies no such rule anywhere, and
- * inventing one is the exact failure D1 § 12.1's own note on step 9 and this card's brief both
- * warn against: a validation rule stricter than the schema turns a benign field into a permanent
- * seat outage, because § 12.4 rejects the whole batch and § 11.5 quarantines it forever. The
- * `harness_label` incident recorded in § 6.1 is that failure having already happened once, on
- * paper, from a pattern one character too narrow.
+ * inventing one is the exact failure D1 § 12.1's own note on step 9 warns against: a validation rule
+ * stricter than the schema turns a benign field into a permanent seat outage, because § 12.4 rejects
+ * the whole batch and § 11.5 quarantines it forever. § 6.1 records what a pattern one character too
+ * narrow would do to `harness_label`.
  *
- * ⛔ `bounds` IS NOT A HOLE IN THAT, AND THE DISTINCTION IS THE WHOLE OF CARD#9283. A byte bound
- * is a number D1 PUBLISHES per field and that every consumer is entitled to rely on; a type or a
- * pattern is a shape D1 leaves to the producer. So the check below refuses a value that is over a
- * PUBLISHED BOUND and refuses nothing else: a field of an unexpected type is measured by no rule
- * here and passes through exactly as it did before, because widening the refusal beyond the
- * bound is the permanent-outage trade above, taken for a rule D1 never wrote. Field-level
- * projection into typed columns is the fold's, and card #7339 owns it. A field's PATTERN is applied
- * there too, where the store keeps the field in an ASCII column: a value off it stores `null` and is
- * counted, and the batch is not refused (`App\Fold\FoldEvent::conforming()`, card#9346).
+ * ⛔ `bounds` IS NOT A HOLE IN THAT. A byte bound is a number D1 PUBLISHES per field and that every
+ * consumer is entitled to rely on; a type or a pattern is a shape D1 leaves to the producer. So the
+ * check below refuses a value that is over a PUBLISHED BOUND and refuses nothing else: a field of an
+ * unexpected type is measured by no rule here and passes through, because widening the refusal beyond
+ * the bound is the permanent-outage trade above, taken for a rule D1 does not state. Field-level
+ * projection into typed columns is the fold's. A field's PATTERN is applied there too, where the
+ * store keeps the field in an ASCII column: a value off it stores `null` and is counted, and the
+ * batch is not refused (`App\Fold\FoldEvent::conforming()`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * WHY THE FIELD SETS ARE HERE AT ALL, given the above. They are the population
@@ -68,7 +65,7 @@ namespace App\Ingest;
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * THIS TABLE IS A RESTATEMENT, SO IT IS GUARDED. Every value below is transcribed from
- * `docs/design/EVENT-SCHEMA.md` § 6.1–6.14 and § 9.3, and a transcription of another document's
+ * `docs/design/EVENT-SCHEMA.md` § 6.1–6.16 and § 9.3, and a transcription of another document's
  * declarations is the exact defect shape D1 § 6.0 records paying for twice. A pointer is not
  * available — a PHP request path cannot follow a link to a markdown table — so the restatement
  * is guarded instead: `tests/Feature/Ingest/EventSchemaDriftTest` re-derives every field name,
@@ -172,8 +169,7 @@ final class KindRegistry
             'fields' => [
                 'call_id', 'tool_name', 'descriptor', 'descriptor_truncated', 'agent_scope',
                 'parent_call_id', 'harness_call_ref', 'open_calls_before',
-                // `synthesized` is mandated by § 6.6's synthesized-pair rule and was missing from
-                // § 6.5's own field table until this card added it. See the PR round.
+                // `synthesized` is mandated by § 6.6's synthesized-pair rule.
                 'synthesized', 'purpose', 'purpose_truncated',
             ],
             'bounds' => [
@@ -387,15 +383,15 @@ final class KindRegistry
                 'counters_omitted', 'predicates', 'selftest', 'config_fingerprint',
             ],
             'bounds' => [
-                // card#12239: D1 § 6.14 states the roundtable name's bound as the same figure as the
+                // D1 § 6.14 states the roundtable name's bound as the same figure as the
                 // protocol agent name's, for the same reason — a longer declaration could join nothing.
                 'roundtable_agent_name' => 48,
-                // card#9296 round 3: § 6.14 states this as a figure precisely so this step can
-                // refuse it. A name over it is a reporter bug — § 3.1's own config row carries the
-                // same bound, so a conforming reporter cannot load one — and without the refusal it
-                // would pass the ingest and fail at the fold against D2's 48 B column instead.
+                // § 6.14 states this as a figure precisely so this step can refuse it. A name over
+                // it is a reporter bug — § 3.1's own config row carries the same bound, so a
+                // conforming reporter cannot load one — and without the refusal it would pass the
+                // ingest and fail at the fold against D2's 48 B column instead.
                 'protocol_agent_name' => 48,
-                // card#11144: § 6.14 states the relayed role's bound as a figure for the same reason —
+                // § 6.14 states the relayed role's bound as a figure for the same reason —
                 // a conforming reporter relays only a slug within it (D1 § 3.1) and sends `null`
                 // otherwise, so a value over it is a reporter bug and never reaches D2's column.
                 'protocol_agent_role' => 48,
@@ -404,7 +400,7 @@ final class KindRegistry
                 'selftest' => 256,
             ],
             'enums' => [
-                // card#12239: D1 § 3.1's four states, applied to the same config's
+                // D1 § 3.1's four states, applied to the same config's
                 // `cross_project.identity` (§ 6.0's row). Reporter-minted, so no unknown member.
                 'roundtable_agent_name_check' => [
                     'members' => ['checked', 'unchecked', 'disagreed', 'undeclared'],
@@ -437,7 +433,7 @@ final class KindRegistry
             ],
         ],
 
-        // ── § 6.15 (card#12451) — the reporter's own reading of a subagent's silence ─────────
+        // ── § 6.15 — the reporter's own reading of a subagent's silence ──────────────────────
         'subagent.activity' => [
             'fields' => ['call_id', 'activity_state'],
             'bounds' => [],
@@ -452,7 +448,7 @@ final class KindRegistry
             ],
         ],
 
-        // ── § 6.16 (card#12447) — the seat's in-progress to-do, the flusher's one emit per section ─
+        // ── § 6.16 — the seat's in-progress to-do, the flusher's one emit per section ────────
         // No enum: `tool_name` is a string by § 6.16's own reasoning (the `dispatch_tool_name.<name>`
         // precedent), and the title's bound is § 7.4's one title bound.
         'todo.progress' => [
