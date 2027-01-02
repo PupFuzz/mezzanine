@@ -1,8 +1,8 @@
 # Plan — rounder furniture on the 3-D floor, the desk and the chair first (card#15491)
 
-**Status:** a design and a build plan. Slice 1, the desk and the chair, and slice 2, the couch, the armchair and the
-cushion, are built to option A of [§ 11](#11-questions-for-the-operator)'s first question; the second's answer is B, so
-slice 3 follows and slice 4 does not. Figures and sentences about *today* are of the tree before slice 1. It answers the operator's choice of 2026-12-23 on
+**Status:** a design and a build plan. Slice 1, the desk and the chair, slice 2, the couch, the armchair and the
+cushion, and slice 3, the lamps and the monitor, are built to option A of [§ 11](#11-questions-for-the-operator)'s first
+question; the second's answer is B, so slice 4 is not built and the plan is complete. Figures and sentences about *today* are of the tree before slice 1. It answers the operator's choice of 2026-12-23 on
 card#15491 (comment 22957): *"Rounder 3D furniture: YES (large; design first)."* The card's rule holds for every
 slice below: proposals come with before-and-after pictures, and nothing ships until the operator picks it.
 
@@ -443,7 +443,9 @@ rebuild, the median of 60 in each of three runs:
 | slice 2 | 0.9 to 1.0 ms | 1.2 to 1.3 ms |
 
 The first stand pays for it once: building and marking the built models of those desks took 164 to 199 ms of
-processor time after slice 1 and 254 to 323 ms after slice 2, cold and on the same host.
+processor time after slice 1 and 254 to 323 ms after slice 2, cold and on the same host. Slice 3 makes three more kinds
+there: in a later run, six desks with two couches each took 187 to 231 ms on slice 2's tree and 235 to 295 ms on
+slice 3's, fifteen cold runs of each, turn about, so it adds about a fifth.
 
 **How it is checked.** [§ 8](#8-tests-and-checks-each-able-to-fail) row 8a holds the rule in `ink-probe.mjs`
 with a planted defect for the continuation and for each of its guards, and row 8b holds every stood mesh to the
@@ -476,6 +478,16 @@ table's cylinder drawn oval, taller than it is wide: the `COUCH` record gives an
 round one that thin would stand clear of the base. The couch is authored at the size the floor stands it, its figures
 the record's by fractions of its box as the chair's are ([§ 3.4](#34-the-chair)), so no value of `COUCH` changes. The
 cushion leans back 15° inside the box the kit's stood in.
+
+**As built in slice 3.** The two lamps are one shape (`models.js`'s `lamp()`) at two sizes: a tapered shade with a closed
+top and a turned-in foot. The shade is three lathes of one step each, not one of three: a lathe shades its whole profile
+round, which leaves no crease for the line of [§ 3.2](#32-what-rounder-is-as-rules) rule 5, and apart they carry one at each
+rim for the same triangles. Its underside is open, because the camera never goes below the floor. The desk lamp's box keeps
+the kit's depth for its width, so `ON_DESK_DEPTH` does not change, and the round shade stands clear of the box's front and
+back; the standing lamp's box is as deep as it is wide. The monitor is a shell leaning back 20° on a post and an oval foot,
+and the material `metal` is a flat plate set into its front, 12 triangles over the estimate. The plate's front is the screen's
+face, `monitor-screen.js`'s `MONITOR`. Its square corners stand inside the shell's round ones, so the screen is 0.91 by 0.20
+units where the kit's was 0.93 by 0.23.
 
 **Slice 5 carries one decision that is the operator's and is not asked now.** With no `.glb` left, the asset gate's
 admission of `.glb` (`FLOOR.md` § 10.1) protects nothing. Removing a format the gate accepts changes what the
@@ -606,11 +618,11 @@ what its slice's allowance holds once multiplied by how many of the kind the cap
 | 2 | armchair | 2 | 128 | 640 | 2 × 512 = 1,024 | 628, measured |
 | 2 | cushion | 1 | 50 | 240 | 1 × 190 = 190 | 236, measured |
 | | **slice 2** | | | | **7,358, allowance 7,400** | **+ 7,186, measured** |
-| 3 | monitor | 6 | 72 | 320 | 6 × 248 = 1,488 | 300, estimate |
-| 3 | desk lamp | 6 | 76 | 320 | 6 × 244 = 1,464 | 304, estimate |
-| 3 | floor lamp | 2 | 76 | 320 | 2 × 244 = 488 | 304, estimate |
-| | **slice 3** | | | | **3,440, allowance 3,450** | **+ 3,192, estimate** |
-| | **slices 1 to 3** | | | | **16,882, allowances 16,950, room 17,138** | **+ 16,078** |
+| 3 | monitor | 6 | 72 | 320 | 6 × 248 = 1,488 | 312, measured |
+| 3 | desk lamp | 6 | 76 | 320 | 6 × 244 = 1,464 | 304, measured |
+| 3 | floor lamp | 2 | 76 | 320 | 2 × 244 = 488 | 304, measured |
+| | **slice 3** | | | | **3,440, allowance 3,450** | **+ 3,264, measured** |
+| | **slices 1 to 3** | | | | **16,882, allowances 16,950, room 17,138** | **+ 16,150, measured** |
 | 4 | bookcase, plant, two tables, coat rack, book pile | 8 in all | 1,256 in all | none | **no allowance is left: 188** | + 3,220, estimate |
 
 Read down the last two columns:
@@ -619,13 +631,15 @@ Read down the last two columns:
 |---|---|---|---|---|
 | slice 1 | 25,946 | 25,562 | 11,438 | 123,472 |
 | slice 2 | 33,304 | 32,748 | 4,252 | 130,658 |
-| slice 3 | 36,744 | 35,940 | 1,060, or 256 at the caps | 133,850 |
-| slice 4 | — | 39,160 | **over by 2,160** | 137,070 |
+| slice 3 | 36,744 | 36,012 | 988, or 256 at the caps | 133,922 |
+| slice 4 | — | 39,232 | **over by 2,232** | 137,142 |
 
 **Read on the drawn cap floor after slice 2** (`--row budget`, passing): the furniture 32,748 triangles in 39 draw calls,
 the floor 130,658 in 159, the `.glb` transfer 0.078 MB in 9 files, and the placements those of [§ 5](#5-the-population).
+**After slice 3** (the same row, passing): the furniture 36,012 triangles in 39 draw calls, the floor 133,922 in 159, the
+`.glb` transfer 0.059 MB in 6 files, and the same placements.
 
-**The full scope does not fit under the stop figure.** Slices 1 to 3 do, by estimate, with 1,060 triangles to
+**The full scope does not fit under the stop figure.** Slices 1 to 3 do, with 988 triangles to
 spare — 3 % of the figure — and only with the couch drawn coarsely. Slice 4 on top of them is expected to pass it
 by about 2,200. This is what question 2 of [§ 11](#11-questions-for-the-operator) now puts to the operator.
 
@@ -644,8 +658,8 @@ caps derived as the others are, every *expected* figure an estimate:
 | 4 | book pile | 1 | 62 | 430 | 1 × 368 = 368 | 420 |
 | | **slice 4** | | | | **3,304, allowance 3,350** | **+ 3,220** |
 
-After slice 4 the furniture is then 40,048 at the caps, 152 under 40,200, and 39,160 as expected, 1,040 under; the
-floor's total is expected at 137,070. The `budget` row's comparison stays at 37,000 through slices 1 to 3 under
+After slice 4 the furniture is then 40,048 at the caps, 152 under 40,200, and 39,232 as expected, 968 under; the
+floor's total is expected at 137,142. The `budget` row's comparison stays at 37,000 through slices 1 to 3 under
 either answer and is raised to 40,200 in slice 4's pull request, with the operator's answer on the card as its
 reason. Under B or C these caps and that figure are not adopted and slice 4 is not built.
 
@@ -665,7 +679,7 @@ way and agree with the facet counts in `part-geometry.js:37`:
 
 So a couch at 640 is a base, a back and a seat slab at two chords a corner (420), two arm cylinders (160) and
 four box feet (48): 628. A lamp at 320 is a shade lathed in three steps (144), a stem and a foot (160): 304. A
-monitor at 320 is a shell slab at two chords (140), a stand and a foot (160): 300. Slice 4's estimate is a
+monitor at 320 is a shell slab at two chords (140), a stand and a foot (160), and a screen plate (12): 312. Slice 4's estimate is a
 bookcase of six slabs at two chords (840), a plant of a pot and three leaves (432), a table of a top at four
 chords and four legs (556), a coat rack (400) and a book pile of three slabs at two chords (420).
 
@@ -674,12 +688,11 @@ on the circle a two-chord corner is inked as a hard upright line — **measured*
 where the even-turn corner has none — so that shape is not offered at any cap. The even-turn corner costs the same
 140 triangles, so no cap, allowance or total above moves for it. A rounder corner does not fit: three chords on
 the couch's and the armchair's slabs are 48 triangles a slab more, 144 a piece and 2,016 over the fourteen stood,
-which takes the furniture expected after slice 3 from 35,940 to 37,956, over the stop figure by 956.
+which takes the furniture after slice 3 from 36,012 to 38,028, over the stop figure by 1,028.
 
 **Which of these are estimates.** Measured: today's terms, the kit's triangles, the desk, the chair, the couch, the
-armchair, the cushion, the unit costs. Estimates: every *expected* figure of slices 3 and 4, since no lamp, monitor or
-standing piece has been modelled; slice 4's caps and the stop figure of 40,200, which rest on those; and whether a lamp
-or a monitor drawn within its cap — the monitor at two-chord corners — still reads as round, which only its slice's pictures show. The populations the caps rest on are measured, on a drawn floor
+armchair, the cushion, the monitor, the two lamps, the unit costs. Estimates: every *expected* figure of slice 4, whose
+pieces have not been modelled, and slice 4's caps and the stop figure of 40,200, which rest on those. The populations the caps rest on are measured, on a drawn floor
 ([§ 5](#5-the-population)).
 
 **How it is checked.**
@@ -691,8 +704,8 @@ or a monitor drawn within its cap — the monitor at two-chord corners — still
    against 37,000**, reported as a failure of the row. It also prints how many placements of each kind it drew,
    the population the caps rest on. The planted defect that turns the new comparison red: the round corners
    of the built slabs (`CHORDS` in `models.js`: the desk's, the chair's and the loose cushion's) raised from 4 to 12.
-   Each such slab goes from 236 to 620 triangles, and the furniture term to 42,348 (read in the row's `--selftest` after
-   slice 2) — over 37,000, and over the 40,200 of answer A — while the floor's total, 140,258, stays under 150,000: so
+   Each such slab goes from 236 to 620 triangles, and the furniture term to 45,612 (read in the row's `--selftest` after
+   slice 3) — over 37,000, and over the 40,200 of answer A — while the floor's total, 143,522, stays under 150,000: so
    the plant reds this comparison and no older one, whichever figure the row holds.
 3. The row asserts its other terms and totals as today, with `k` read as the most primitives a kit file carries or
    materials a built model carries, whichever is more.
@@ -879,8 +892,9 @@ sandbox's checkout is the live one.
    marking changes on furniture that is not replaced can be seen ([§ 3.8](#38-the-edge-line-on-a-rounded-edge)). Six
    sheets. The *today* rows are drawn from the pull request's base commit by the same tool. Slice 2 adds
    a sheet for each theme and phase of a couch at each length a row makes it, the armchair and the cushion
-   (`lounge-<theme>-<phase>.png`), and its close sheet a couch's corner, from above and from the side; slice 3's adds
-   the monitor's: the two-chord corner is the
+   (`lounge-<theme>-<phase>.png`), and its close sheet a couch's corner, from above and from the side; slice 3 adds
+   the standing lamp to the lounge sheets and a second close sheet (`monitor-lamp-close.png`) of the monitor from both sides
+   and the two shades: the two-chord corner is the
    coarsest shape in this plan, and whether it reads as round is the eye's
    ([§ 3.2](#32-what-rounder-is-as-rules) rule 1).
 2. **The whole floor** — `node tools/design/floor3d.browser.mjs --row look --out <dir>`, run once on the base
@@ -1079,8 +1093,8 @@ request's head must not move between the pictures and the merge; if it does, the
 - **`seated-body-probe.mjs` against the built chair.** Not run. Its `chair`, `seated` and `empty` legs are
   rewritten in slice 1 ([§ 8](#8-tests-and-checks-each-able-to-fail) rows 4 and 4a); as they stand, the `chair`
   leg would red on the model's size and the `seated` leg would pass against boxes smaller than the chair drawn.
-- **Every later slice's figures.** No couch, lamp, monitor or standing piece was modelled; their triangle counts
-  are estimates.
+- **Every later slice's figures.** The prototype modelled the desk and the chair alone. Slices 1 to 3 are measured since
+  ([§ 6](#6-budgets)); slice 4's pieces are not modelled, and their triangle counts are estimates.
 - **The chair authored at a desk's own chair size.** The prototype is in the record's raw units, and what was
   measured is that the same model fitted to another placement stays inside that placement's boxes; the 0.54 width
   of an empty chair is computed from an assumed 2-D chair width, not read from a built world.

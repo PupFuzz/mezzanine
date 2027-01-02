@@ -151,7 +151,10 @@ const CUSHION = Object.freeze({
 /** How far a monitor leans back from upright, degrees. */
 const LEAN = 20;
 
-/** A point of an upright monitor's shell, `y` up from the shell's foot and `z` in front of its back, leant back about that foot at height `lift`. */
+/**
+ * A point of an upright monitor's shell, `y` up from the shell's foot and `z` in front of its back, leant back about that
+ * foot, which stands `lift` up and `back` from the box's middle.
+ */
 const leant = (x, y, z, { lift, back }) => {
     const [, up, out] = tilted([0, y, z], -LEAN);
 
@@ -161,8 +164,8 @@ const leant = (x, y, z, { lift, back }) => {
 /**
  * A desk's monitor: a round-cornered shell leaning back on a post and an oval foot, its screen a flat plate standing
  * `proud` of the shell's front, `edge` in from the shell's sides — far enough that the plate's square corners stay on the
- * shell's flat front, inside its bevel and its round corners. The plate's front is the screen's face: `server/public/js/floor3d/monitor-screen.js`'s `MONITOR` is its
- * record, which lays the desk's screen picture on it.
+ * shell's flat front, inside its bevel and its round corners. The plate's front is the screen's face, which
+ * `server/public/js/floor3d/monitor-screen.js`'s `MONITOR` records.
  */
 const MONITOR = (() => {
     const shell = { w: 0.96, h: 0.254, d: 0.055, r: 0.05, b: 0.012 };
@@ -183,8 +186,9 @@ const MONITOR = (() => {
 /**
  * A lamp — the desk's or the standing one: a round shade on a stem and a round foot.
  *
- * `w`, `h` and `d` are its box; `shade` the height its shade hangs to, the shade as wide as the box just above its foot and
- * `crown` of that at its top, its underside open: the floor is never seen from below; `foot` the foot's radius and `footH` its height; `stem` the stem's radius.
+ * `w`, `h` and `d` are its box. `shade` is the height of its shade's lower rim; the shade is as wide as the box just above
+ * that rim and `crown` of it at the top, and open underneath, since the floor is never seen from below. `foot` and `footH`
+ * are the foot's radius and height, `stem` the stem's radius.
  */
 const lamp = ({ w, h, d, shade, crown, foot, footH, stem }) => {
     const [rim, top] = [w / 2, (w / 2) * crown];
@@ -202,7 +206,10 @@ const lamp = ({ w, h, d, shade, crown, foot, footH, stem }) => {
     });
 };
 
-/** The lamp on a desk, as deep for its width as `furniture-placements.js`'s `ON_DESK_DEPTH` says: its round shade stands clear of that box's front and back. */
+/**
+ * The lamp on a desk, its box as deep for its width as `furniture-placements.js`'s `ON_DESK_DEPTH` says: the round shade
+ * stands clear of that box's front and back.
+ */
 const DESK_LAMP = lamp({ w: 0.272, h: 0.4, d: 0.272 * 1.154701, shade: 0.175, crown: 0.68, foot: 0.095, footH: 0.026, stem: 0.014 });
 
 /** The standing lamp, at its tile's size. */
