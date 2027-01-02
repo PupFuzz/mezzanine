@@ -100,6 +100,16 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
         }
     }
 
+    /** A page that draws no floor (the 3-D page in a browser with no WebGL 2, § 4.4) has no desk to bring out, so a roster card opens the panel and moves nothing. */
+    public function test_a_roster_card_moves_nothing_where_no_floor_is_drawn(): void
+    {
+        $moves = fn (?string $dir = null): array => $this->steps(
+            ['the page loads', 'the page can draw no 3-D floor', 'the desk is opened from the roster'], '/floor/aimla/3d', $dir)[2]['moves'];
+
+        $this->assertSame([], $moves());
+        $this->assertNotSame([], $moves($this->mutatedModules(['floor-page.js', "if (root.dataset.webgl !== 'none') {", 'if (true) {'])), 'CONTROL: the unguarded page moved nothing either');
+    }
+
     /** The list is below the drawing, out of the window by then: a close to a row brings it into view, one to a desk moves nothing. */
     #[DataProvider('routes')]
     public function test_a_close_scrolls_to_a_row_and_never_to_a_drawn_desk(string $suffix): void

@@ -527,10 +527,16 @@ class ADeskPropIsDrawnTest extends TestCase
         }
     }
 
-    /** The floor's strip names a strap's missing drawing (§ 9 F14), which the scene lists as failed only for a desk that stands one. */
-    public function test_green_the_scene_names_the_straps_missing_drawing(): void
+    /** The floor's strip names a strap's or a pennant's missing drawing (§ 9 F14), which the scene lists as failed only for a desk that stands one. */
+    public function test_green_the_scene_names_the_missing_drawing_of_what_a_desk_stands(): void
     {
-        $this->assertSame(['prop:strap'], $this->stuckScene(null, ['prop:strap', 'prop:pennant'])['failed']);
+        $failed = ['prop:strap', 'prop:pennant'];
+
+        $this->assertSame(['prop:strap'], $this->stuckScene(null, $failed)['failed']);
+        $this->assertSame(['prop:pennant'], $this->waitingScene(null, $failed)['failed']);
+
+        $silent = $this->mutatedModules(['../floor/scene.js', "            used.add(propAsset('pennant'));\n", '']);
+        $this->assertSame([], $this->waitingScene($silent, $failed)['failed'], 'CONTROL: a scene that never asks for the pennant named it all the same');
     }
 
     /** Each prop is its state's colour, which a drawing behind an image cannot read from the page. */

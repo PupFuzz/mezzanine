@@ -3,8 +3,7 @@
 @section('console')
     <p>
         A <strong>room</strong> is an install and a <strong>floor</strong> is an
-        operator-composed set of rooms (<code>docs/design/FLOOR.md § 3.1</code>, § 4.6 — operator
-        ruling, card#9267). Each row below is a ROOM, and its map declares how many desks it has
+        operator-composed set of rooms (<code>docs/design/FLOOR.md § 3.1</code>, § 4.6). Each row below is a ROOM, and its map declares how many desks it has
         and where they sit. <strong>Which seat sits at which desk is not stored anywhere</strong>
         — it is derived from the seats the room renders (§ 3.2), so two browsers and two restarts
         agree without anyone placing anybody.
@@ -13,7 +12,7 @@
     <p>
         <strong>Which rooms share a floor is not authored here.</strong> It is the
         <a href="{{ route('admin.layout.edit') }}">building layout</a> — its own module, with its
-        own revisions, since card#9208's reversal moved it out of a deploy-time file (§ 4.6). Rooms
+        own revisions (§ 4.6). Rooms
         sharing a <em>Floor</em> value below are drawn on one screen; a room the layout does not
         place is drawn on the <em>unassigned</em> floor until it is placed.
     </p>
