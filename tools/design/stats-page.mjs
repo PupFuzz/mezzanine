@@ -36,11 +36,13 @@ const GAP = [9 * HOUR, 5 * HOUR];
 
 /** What the server answers a read of the Stats page's, `null` for any other address. */
 export function statsAnswer({ pathname, searchParams }, now = Date.now()) {
-  if (pathname === '/api/stats/agents') return { agents: AGENTS };
-  if (pathname !== '/api/stats/series') return null;
+  if (!['/api/stats/agents', '/api/stats/series'].includes(pathname)) return null;
 
   const [step, by] = [searchParams.get('step'), searchParams.get('by')];
   const [from, to] = ['from', 'to'].map((end) => Date.parse(searchParams.get(end)));
+  // The last agent came with the record: a range from before it has none of it.
+  if (pathname === '/api/stats/agents') return { agents: to < now - BEGAN ? AGENTS.slice(0, -1) : AGENTS };
+
   const ms = STEP[step];
   const at = (time) => new Date(time).toISOString();
   const collected = (start) => {
@@ -101,7 +103,10 @@ export const statsPlants = ([upright, side]) => {
     'stats-keys stop': ['js/stats/stats-moves.js', 'others.timed.forEach(', 'others.timed.slice(1).forEach('],
     'stats-keys': ['js/stats/stats-moves.js', 'step: (by) => pointAt(number() + by),', 'step: (by) => on.svg === chart && pointAt(number() + by),'],
     'stats-keys sight': ['js/stats/stats-card.js', "            el('plot').scrollIntoView({ block: 'nearest' });\n", ''],
-    'stats-kept': ['js/wire/page-element.js', "if (!on.isConnected || on.closest('[hidden]') !== null) {", 'if (false) {'],
+    'stats-kept': ['js/wire/page-element.js', "if (!on.isConnected || on.disabled || on.closest('[hidden]') !== null) {", 'if (false) {'],
+    'stats-kept disabled': ['js/wire/page-element.js', ' || on.disabled', ''],
+    'stats-kept agent': ['js/stats/stats-page.js', "keepKeyboard(doc, () => paint(rows, picture), () => el('filter-words').parentElement);", 'paint(rows, picture);'],
+    'stats-ring': [css, '.stats-card :focus-visible {\n    outline-color: var(--stats-helpers);', '.stats-card :focus-visible {'],
     'stats-turned': ['js/stats/stats-sheet.js', "    [narrow, short].forEach((size) => size.addEventListener('change', shutCard));\n", '', [upright, side]],
   };
 };
@@ -324,6 +329,21 @@ async function turnedDefects(b, { w, h, isNarrow }) {
   return out;
 }
 
+/** The outline of what has the keyboard, where that stands on a card's cream, is at least 3:1 against it. */
+async function ringDefects(b) {
+  const ring = await b.evaluate(`(() => {
+    const e = document.activeElement;
+    const card = e.closest('.stats-card');
+    if (card === null) return null;
+    const { outlineColor, outlineStyle } = getComputedStyle(e);
+    const light = (colour) => colour.match(/[\\d.]+/g).slice(0, 3).map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const [dark, pale] = [outlineColor, getComputedStyle(card).backgroundColor].map(light).sort((a, z) => a - z);
+    return { what: (card.getAttribute('aria-label') ?? card.id) + ' ' + (e.id || e.className.baseVal || e.className || e.localName), outlineStyle, ratio: (pale + 0.05) / (dark + 0.05) };
+  })()`);
+
+  return ring === null || (ring.outlineStyle === 'solid' && ring.ratio >= 3) ? [] : [['stats-ring', `${ring.what}: the outline of the keyboard is ${ring.outlineStyle}, ${ring.ratio.toFixed(1)}:1 on its card`]];
+}
+
 /**
  * Every chart walked to by Tab from the first: each is met once, ArrowLeft puts its readout on another bucket, and Enter on a
  * smaller one shows the bucket's card, from which Escape leads back to it. What was met is a chart's `aria-label`.
@@ -338,8 +358,11 @@ async function keyDefects(b) {
   await b.page('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await b.evaluate(DRAWN);
   await focusOn(b, '#stats-chart');
+  // One table open, whose box is then a stop too.
+  await b.evaluate(`document.querySelector('.stats-table').open = true`);
   for (let i = 0; i < charts.length * 4; i += 1) {
     const chart = await on();
+    out.push(...await ringDefects(b));
     // After the last stop of the page Tab starts again at its first.
     if (met.length > 0 && chart?.name === met[0]) break;
     if (chart !== null) {
@@ -349,6 +372,7 @@ async function keyDefects(b) {
     }
     await key(b, 'Tab');
   }
+  await b.evaluate(`document.querySelector('.stats-table').open = false`);
   if (met.join() !== charts.join()) out.push(['stats-keys', `Tab meets ${met.length} charts of ${charts.length}: ${met.join('; ')}`]);
 
   // The second chart from the end is the last over time: the page is scrolled far below the main chart.
@@ -366,7 +390,8 @@ async function keyDefects(b) {
 
 /**
  * What has the keyboard once the browser's Back and Forward keys, or a press that goes with what it mends, have hidden what had
- * it: the line that says why there is no chart, the sentence in a smaller chart's place, or the chart that came.
+ * it, disabled it or taken it off the page: the line that says why there is no chart, the sentence in a smaller chart's place,
+ * the chart that came, the filter's line where its agent has gone, or the step in use where *later* has come to the present.
  */
 async function keptDefects(b) {
   const out = [];
@@ -384,6 +409,7 @@ async function keptDefects(b) {
   await click('#stats-none');
   await until(b, nothing, 'that no agent is chosen');
   await focusOn(b, '#stats-offers button');
+  out.push(...await ringDefects(b));
   await key(b, 'Enter', '\r');
   await expect('every agent shown again', charts, '#stats-chart');
   for (const chart of ['#stats-chart', '[aria-label="Helpers by type"] svg.stats-chart']) {
@@ -405,6 +431,22 @@ async function keptDefects(b) {
   await expect('Tab from a smaller chart', 'true', '[aria-label="Helpers by type"] summary');
   await b.evaluate('history.back()');
   await expect('Back from a chart\'s table to a range without it', `${charts} && ${helpers}.querySelector('.stats-plot').getClientRects().length === 0`, '[aria-label="Helpers by type"] .stats-said');
+
+  // The list of that range lacks the last agent.
+  const agents = (count) => `${charts} && document.querySelectorAll('#stats-agents li').length === ${count}`;
+  await b.evaluate('history.forward()');
+  await until(b, agents(AGENTS.length), 'every agent in the filter');
+  await setFilter(b, true);
+  await focusOn(b, '#stats-agents li:last-child input');
+  await b.evaluate('history.back()');
+  await expect('Back from an agent in the filter to a range without it', agents(AGENTS.length - 1), '#stats-filter > summary');
+  await setFilter(b, false);
+
+  await click('#stats-ranges button');
+  await click('#stats-earlier');
+  await focusOn(b, '#stats-later');
+  await key(b, 'Enter', '\r');
+  await expect('a press on later that reaches the present', `document.getElementById('stats-later').disabled`, '#stats-steps [aria-pressed="true"]');
 
   return out;
 }
