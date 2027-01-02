@@ -431,7 +431,7 @@ export class FloorScreen {
         return this.#panel.retry();
     }
 
-    /** § 4.3's timeline page: "paginated with `before` on scroll". */
+    /** § 4.3's *Older activity*. */
     morePanel() {
         return this.#panel.more();
     }
