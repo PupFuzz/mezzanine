@@ -16,10 +16,16 @@
 // (`furniture.js`'s `lengthened()`), so every vertex stands at one arm or the other and a seat slab runs its whole length.
 // `server/tests/Feature/Floor/floor-world-probe.mjs`'s `seating` leg measures the model and reds when one drifts.
 //
+// THE MONITOR AND THE DESK LAMP ARE HELD TO WHAT STANDS ON A DESK: each box is as deep for its width as
+// `server/public/js/floor3d/furniture-placements.js`'s `ON_DESK_DEPTH`, which a sitter is seated clear of, and the
+// monitor's screen plate is where `server/public/js/floor3d/monitor-screen.js`'s `MONITOR` lays the screen's picture. The
+// seated-body probe and the world probe's `screens` leg measure the models. A lamp's shade is the material `lamp`, which
+// `server/public/js/floor3d/look.js`'s `LOOK.glow.lit` lights after dark by that name.
+//
 // `tools/floor-models/selftest.mjs` holds every model to its box, its triangle cap, three materials at most, and corners
 // that turn too little at each joint to be inked as an upright line.
 
-import { block, part, post } from '../../themes/parts-3d.js';
+import { block, part, post, tilted } from '../../themes/parts-3d.js';
 
 const DEG = Math.PI / 180;
 
@@ -142,4 +148,73 @@ const CUSHION = Object.freeze({
     parts: Object.freeze([of('cover', part('extrude', slab(0.24, 0.1615, 0.064, 0.06, 0.027, ROUND), [0, 0.0784, -0.0048], undefined, [-15, 0, 0]))]),
 });
 
-export const MODELS = Object.freeze({ desk: DESK, chair: CHAIR, sideTable: COUCH, armchair: ARMCHAIR, cushion: CUSHION });
+/** How far a monitor leans back from upright, degrees. */
+const LEAN = 20;
+
+/**
+ * A point of an upright monitor's shell, `y` up from the shell's foot and `z` in front of its back, leant back about that
+ * foot, which stands `lift` up and `back` from the box's middle.
+ */
+const leant = (x, y, z, { lift, back }) => {
+    const [, up, out] = tilted([0, y, z], -LEAN);
+
+    return [x, lift + up, back + out];
+};
+
+/**
+ * A desk's monitor: a round-cornered shell leaning back on a post and an oval foot, its screen a flat plate standing
+ * `proud` of the shell's front, `edge` in from the shell's sides — far enough that the plate's square corners reach the
+ * edge of the shell's flat front with no margin to spare (they pass it by about 0.0015). The plate's front is the screen's face, which
+ * `server/public/js/floor3d/monitor-screen.js`'s `MONITOR` records.
+ */
+const MONITOR = (() => {
+    const shell = { w: 0.96, h: 0.254, d: 0.055, r: 0.05, b: 0.012 };
+    const at = { lift: 0.022, back: -0.02 };
+    const [edge, proud, plate] = [0.026, 0.004, 0.02];
+
+    return Object.freeze({
+        box: Object.freeze({ w: 0.96, h: 0.276, d: 0.25426 }),
+        parts: Object.freeze([
+            of('metalDark', part('cylinder', { radius: 0.126, height: 0.018 }, [0, 0.009, 0], undefined, [0, 0, 0], [1.4, 1, 1])),
+            of('metalDark', post(0.03, 0.12, 0, 0.01, at.back - 0.035)),
+            of('metalDark', part('extrude', slab(shell.w, shell.h, shell.d, shell.r, shell.b, COARSE), leant(0, shell.h / 2, shell.b, at), undefined, [-LEAN, 0, 0])),
+            of('metal', part('box', { size: [shell.w - 2 * edge, shell.h - 2 * edge, plate] }, leant(0, shell.h / 2, shell.d + proud - plate / 2, at), undefined, [-LEAN, 0, 0])),
+        ]),
+    });
+})();
+
+/**
+ * A lamp — the desk's or the standing one: a round shade on a stem and a round foot.
+ *
+ * `w`, `h` and `d` are its box. `shade` is the height of its shade's lower rim; the shade is as wide as the box just above
+ * that rim and `crown` of it at the top, and open underneath with no inner wall, which a camera near floor level sees through. `foot` and `footH`
+ * are the foot's radius and height, `stem` the stem's radius.
+ */
+const lamp = ({ w, h, d, shade, crown, foot, footH, stem }) => {
+    const [rim, top] = [w / 2, (w / 2) * crown];
+    const drop = h - shade;
+
+    return Object.freeze({
+        box: Object.freeze({ w, h, d }),
+        parts: Object.freeze([
+            of('metal', post(foot, footH, 0, 0, 0)),
+            of('metal', post(stem, shade + drop / 2 - footH, 0, footH, 0)),
+            // a lathe a surface, so each rim between two is a crease and carries a line: one profile is shaded round as one
+            ...[[0, h], [top, h - drop * 0.06], [rim, shade + drop * 0.1], [rim * 0.9, shade]]
+                .flatMap((to, i, profile) => (i === 0 ? [] : [of('lamp', part('lathe', { points: [profile[i - 1], to] }, [0, 0, 0]))])),
+        ]),
+    });
+};
+
+/**
+ * The lamp on a desk, its box as deep for its width as `furniture-placements.js`'s `ON_DESK_DEPTH` says: the round shade
+ * stands clear of that box's front and back.
+ */
+const DESK_LAMP = lamp({ w: 0.272, h: 0.4, d: 0.272 * 1.154701, shade: 0.175, crown: 0.68, foot: 0.095, footH: 0.026, stem: 0.014 });
+
+/** The standing lamp, at its tile's size. */
+const FLOOR_LAMP = lamp({ w: 0.4, h: 1.28, d: 0.4, shade: 1, crown: 0.68, foot: 0.15, footH: 0.035, stem: 0.02 });
+
+export const MODELS = Object.freeze({
+    desk: DESK, chair: CHAIR, sideTable: COUCH, armchair: ARMCHAIR, cushion: CUSHION, monitorFrame: MONITOR, deskProps: DESK_LAMP, 'floor-lamp': FLOOR_LAMP,
+});

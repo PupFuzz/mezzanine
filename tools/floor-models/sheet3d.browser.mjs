@@ -15,9 +15,11 @@
 //                                  home tilt, close from the room's side, and from the sitter's side
 //   furniture-chair-fit.png        the chair fitted round bodies of different build
 //   lounge-<theme>-<phase>.png     each theme by day and at night: a couch at each length a row of interns makes it, two
-//                                  interns on the longest, the armchair and the loose cushion
+//                                  interns on the longest, the armchair, the loose cushion and the standing lamp
 //   furniture-edge-close.png       the edge line close: a corner of an empty chair's cushion, the desk's long edge, and a
 //                                  couch's corner from above and from the side
+//   monitor-lamp-close.png         the edge line close: the monitor's corner from the room's side, its screen from the
+//                                  sitter's, the desk lamp and the standing lamp's shade
 //
 // THE ROWS ARE TREES. *Today* is every module, model and theme read out of the base commit by git; *new* is the same read
 // from this checkout. The *new* row is drawn when `resources/floor/models` differs from the base. The close sheet has one
@@ -79,6 +81,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
   const { ART_W, deskSlab } = await js('floor/desk-geometry.js');
   const { UNIT, chairSolids, floorWorld } = await js('floor/floor-world.js');
   const { createFurniture, loadKitMap } = await js('floor3d/furniture.js');
+  const { onDesk } = await js('floor3d/furniture-placements.js');
   const { floorBodies } = await js('floor3d/body-paint.js');
   const { deskScreens } = await js('floor3d/desk-screens.js');
   const { groundShade } = await js('floor3d/ground-shade.js');
@@ -96,7 +99,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 
   /**
    * A lounge's elements and standing pieces in front of the desk, scene px from its box's foot: a couch of each length,
-   * the longest nearest with two interns on it, and the armchair and the cushion beside the shortest.
+   * the longest nearest with two interns on it, and the armchair, the cushion and the standing lamp beside the shortest.
    */
   const LOUNGE = (() => {
     const [per, gap, left] = [STOOL_CAP / STOOL_ROWS, 90, 0];
@@ -107,7 +110,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
     const piece = (kind, x, foot, w, h) => ({ kind, room: 'sheet', x, y: foot - h, w, h, decoration: null, doc: { asset: kind } });
     return {
       elements: [{ kind: 'side-table', ...table, seat, seat_at: rows }, stool('fox', 0), stool('owl', per - 1)],
-      scenery: [piece('armchair', left + 130, table.y + 20, 72, 64), piece('cushion', left + 145, table.y + 75, 24, 16)],
+      scenery: [piece('armchair', left + 130, table.y + 20, 72, 64), piece('cushion', left + 145, table.y + 75, 24, 16), piece('floor-lamp', left + 225, table.y + 20, 40, 128)],
     };
   })();
 
@@ -209,20 +212,20 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
     }
     return pictures;
   };
-  /** One theme and phase's lounge: every length of couch from the front at the floor's home tilt, close from one side, and the armchair and cushion. */
+  /** One theme and phase's lounge: every length of couch from the front at the floor's home tilt, close from one side, and the armchair, the cushion and the standing lamp. */
   window.lounge = async (size, theme, phase) => {
     const s = await stood(stage(size.width, size.height, { phase }), { theme, phase, species: null, lounge: true });
     const couches = s.world.desks[0].parts.sideTable;
-    const [chair, cushion] = s.world.pieces;
+    const [chair, cushion, lamp] = s.world.pieces;
     const longest = couches.reduce((a, b) => (b.w > a.w ? b : a));
     const middle = { x: longest.at.x + 0.1, y: 0.2, z: (Math.min(...couches.map((c) => c.at.z)) + longest.at.z) / 2 };
     return [
       orbitCamera(middle, HOME_POLAR, 0, 4.6),
       orbitCamera({ ...middle, z: middle.z + 0.5 }, 62 * DEG, 32 * DEG, 3.6),
-      orbitCamera({ x: (chair.at.x + cushion.at.x) / 2, y: 0.22, z: (chair.at.z + cushion.at.z) / 2 }, 60 * DEG, 28 * DEG, 2),
+      orbitCamera({ x: (chair.at.x + lamp.at.x) / 2, y: 0.5, z: (chair.at.z + cushion.at.z) / 2 }, 60 * DEG, 28 * DEG, 3),
     ].map((camera) => s.shoot(camera));
   };
-  /** The edge line close: a front corner of an empty chair's cushion, its chair drawn back from its desk, the desk's long edge on the room's side, and a couch's end from above and from the side. */
+  /** The edge line close: a front corner of an empty chair's cushion, its chair drawn back from its desk, the desk's long edge on the room's side, and a couch's end from above and from the side; then the monitor from the room's side and the sitter's, the desk lamp and the standing lamp's shade. */
   window.close = async (size) => {
     const back = (w) => ({ ...w, desks: w.desks.map((d) => ({ ...d, chair: { ...d.chair, at: { ...d.chair.at, z: d.chair.at.z - 1.5 } } })) });
     const s = await stood(stage(size.width, size.height, { phase: 'day' }), { theme: 'studio', phase: 'day', species: null, lounge: true, edit: back });
@@ -230,11 +233,17 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
     const end = { x: couch.at.x + couch.w / 2 - 0.1, y: couch.h * 0.6, z: couch.at.z };
     const { chair, slab } = s.world.desks[0];
     const { max } = chairSolids(chair).seat;
+    const { monitorFrame: monitor, deskProps: lamp } = onDesk(s.world.desks[0]);
+    const standing = s.world.pieces.find((p) => p.kind === 'floor-lamp');
     return [
       orbitCamera({ x: max.x - 0.06, y: max.y - 0.02, z: max.z - 0.04 }, 52 * DEG, 30 * DEG, 0.45),
       orbitCamera({ x: slab.left + (slab.right - slab.left) * 0.6, y: slab.top, z: slab.front }, 55 * DEG, 30 * DEG, 0.6),
       orbitCamera(end, 22 * DEG, 20 * DEG, 1),
       orbitCamera(end, 72 * DEG, 40 * DEG, 1),
+      orbitCamera({ x: monitor.at.x + monitor.w * 0.3, y: monitor.at.y + monitor.h * 0.65, z: monitor.at.z }, 58 * DEG, 30 * DEG, 0.75),
+      orbitCamera({ x: monitor.at.x, y: monitor.at.y + monitor.h / 2, z: monitor.at.z }, 62 * DEG, 155 * DEG, 1.3),
+      orbitCamera({ x: lamp.at.x, y: lamp.at.y + lamp.h / 2, z: lamp.at.z }, 62 * DEG, 30 * DEG, 0.75),
+      orbitCamera({ x: standing.at.x, y: standing.at.y + standing.h * 0.85, z: standing.at.z }, 62 * DEG, 30 * DEG, 0.85),
     ].map((camera) => s.shoot(camera));
   };
 
@@ -309,16 +318,18 @@ try {
       return cells;
     }));
   }
-  const row = (key) => (tree) => ({ label: tree.label, note: tree.note, cells: drawn.get(tree.id)[key] });
+  const row = (key, from = 0, to = undefined) => (tree) => ({ label: tree.label, note: tree.note, cells: drawn.get(tree.id)[key].slice(from, to) });
   const sheets = THEMES.flatMap((theme) => PHASES.map((phase) => [`furniture-${theme}-${phase}.png`, CELL, `The desk, its chair, its monitor and its lamp — the ${theme} theme, ${phase}`,
     'Each view framed on the desk, so the pieces stand larger than on a whole floor.', ['from the front, at the floor\'s home tilt', 'close, from the room\'s side', 'from the sitter\'s side'], rows.map(row(`${theme}-${phase}`))]));
-  sheets.push(...THEMES.flatMap((theme) => PHASES.map((phase) => [`lounge-${theme}-${phase}.png`, CELL, `A couch at each length, the armchair and the cushion — the ${theme} theme, ${phase}`,
-    'Couches of one to four places; two interns on the longest.', ['from the front, at the floor\'s home tilt', 'close, from one side', 'the armchair and the cushion'], rows.map(row(`lounge-${theme}-${phase}`))])));
+  sheets.push(...THEMES.flatMap((theme) => PHASES.map((phase) => [`lounge-${theme}-${phase}.png`, CELL, `A couch at each length, the armchair, the cushion and the standing lamp — the ${theme} theme, ${phase}`,
+    'Couches of one to four places; two interns on the longest.', ['from the front, at the floor\'s home tilt', 'close, from one side', 'the armchair, the cushion and the standing lamp'], rows.map(row(`lounge-${theme}-${phase}`))])));
   const fits = rows.map((tree) => drawn.get(tree.id).fitted);
   sheets.push(['furniture-chair-fit.png', CELL, 'The chair fitted round bodies of different build — the studio theme, day', 'Each column names the width of its chair, in world units.',
     fits[0].map(({ label, w }) => `${label} — chair ${w.toFixed(2)} wide`), rows.map((tree, k) => ({ label: tree.label, note: tree.note, cells: fits[k].map((f) => f.picture) }))]);
   sheets.push(['furniture-edge-close.png', CLOSE, 'The edge line close — the studio theme, day', 'The chair stands empty and drawn back from its desk.',
-    ['a corner of the chair\'s cushion', 'the desk\'s long edge, on the room\'s side', 'a couch\'s end, from above', 'a couch\'s end, from the side'], closeRows.map(row('close'))]);
+    ['a corner of the chair\'s cushion', 'the desk\'s long edge, on the room\'s side', 'a couch\'s end, from above', 'a couch\'s end, from the side'], closeRows.map(row('close', 0, 4))]);
+  sheets.push(['monitor-lamp-close.png', CLOSE, 'The edge line close, the monitor and the lamps — the studio theme, day', 'The desk stands empty.',
+    ['the monitor\'s corner, from the room\'s side', 'its screen, from the sitter\'s side', 'the desk lamp', 'the standing lamp\'s shade'], closeRows.map(row('close', 4))]);
 
   mkdirSync(out, { recursive: true });
   await onTree(TODAY, async (call) => {

@@ -12,11 +12,11 @@ use Tests\TestCase;
  * harness's own — the floor screen run over the shipped default with `fx-snapshot-4`'s seats, its overflowing run,
  * the interns' cap, a planned floor with a hallway, and the intern-walk, snack and turn-back runs whose walkers are in
  * flight — and `floor-world-probe.mjs` reads the world off each, the interns' seats on their couches included (the
- * couch measured off the kit's file, at one intern and at the cap), and each intern walker's rise onto its seat as it
+ * couch measured off its model, at one intern and at the cap), and each intern walker's rise onto its seat as it
  * steps back and fall off it as it steps off (card#13033), each piece stood against the wall its tile touches, its
  * model's plan inside its obstacle rect (rule W, the plan's § 15.3), and the couches, the interns and an intern's step
  * read along the way each desk declares its seats face — as drawn, and declared sideways (the plan's § 15.7) — and each desk's
- * screen picture on its monitor's screen face, the face measured off the kit's file.
+ * screen picture on its monitor's screen face, the face measured off the monitor's model.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE SCENES ARE BUILT ONCE PER TREE. The world is a pure function of a scene, so a plant in `floor-world.js` is read
@@ -261,8 +261,8 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
                 'return new Matrix4().makeTranslation(desk.parts.monitor.at.x, desk.slab.top + desk.parts.monitor.h * 0.34, desk.parts.monitor.at.z - 0.06).multiply(new Matrix4().makeRotationY(Math.PI)).multiply(new Matrix4().makeScale(desk.parts.monitor.w * 0.82, desk.parts.monitor.h * 0.38, 1));', 'screens', false],
             'a desk\'s screen lifted a hair off its monitor\'s face' => ['../floor3d/monitor-screen.js',
                 '.setPosition(centre);', '.setPosition(centre.addScaledVector(out, 0.004));', 'screens', false],
-            'the monitor\'s screen face recorded wider than its file\'s' => ['../floor3d/monitor-screen.js',
-                'bottomRight: [0.38591232895851135,', 'bottomRight: [0.40591232895851135,', 'screens', false],
+            'the monitor\'s screen face recorded wider than its model\'s' => ['../floor3d/monitor-screen.js',
+                'bottomRight: [0.454,', 'bottomRight: [0.474,', 'screens', false],
             'the birdhouse\'s picture row read as depth, not height' => ['../floor/floor-world.js',
                 'const onWall = (p) => Object.freeze({ x: at(p).x, y: (top - p.y + BIRD_LIFT) / UNIT, z: slab.box.z + BIRD_DEPTH });',
                 'const onWall = (p) => Object.freeze({ x: at(p).x, y: DESK_H_U + BIRD_LIFT / UNIT, z: at(p).z });', 'birds', false],
