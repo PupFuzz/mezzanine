@@ -181,7 +181,7 @@ the resync counter, the event log — outside the rule that exists to catch exac
 | # | Computed | From | Why it is presentation and not state |
 |---|---|---|---|
 | 1 | **`clock_offset_ms`** = `server_time − browser_now` | every REST response and every feed message ([D2 § 3.3](FLEET-STATE.md#33-the-two-ages-and-the-arithmetic-each-one-is-computed-by)) | D2 **requires** it: "the browser's own clock is never used for an age either… it is the layer nobody controls" |
-| 2 | **Durations** — **a kind of computation, not a list of instances**: any D2 timestamp subtracted from the corrected clock and rendered through [§ 2.4](#24-the-clock-and-every-age-on-the-page)'s duration format. Three of that section's four wordings are of this kind (*last activity 4m 12s ago*, *no data for 11m*, *running for 2m 05s*) and so are every other age this document renders — [§ 5.3](#53-the-fleet-on-both-screens)'s sweep and ingest-recency ages, the context sample's own age, the timeline row's age. ⚠ This cell read **three** until card#9209, which is a **closed list of instances** where the row means a kind, and it was already false of § 5.3's two. What is genuinely not of this kind is § 2.4's fourth row, *this state is 1m 57s behind*: `derivation.fold_lag_ms` (**`named-not-rendered`** — this row names the member and draws nothing from it; [§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy) owns its render) is a duration **D2 computes at read time and sends**, and formatting a delivered number into a string is not computing one. Nor is a currency label's parenthetical, which carries a labelled seat-clock timestamp rather than a duration, nor the fleet banner's `fleet.max_fold_lag_ms` | a D2 timestamp subtracted from the corrected clock | The timestamps are the wire's; the subtraction is a rendering of them, and D2 states which basis each age takes ([D2 § 3.3](FLEET-STATE.md#33-the-two-ages-and-the-arithmetic-each-one-is-computed-by)) |
+| 2 | **Durations** — **a kind of computation, not a list of instances**: any D2 timestamp subtracted from the corrected clock and rendered through [§ 2.4](#24-the-clock-and-every-age-on-the-page)'s duration format. Three of that section's four wordings are of this kind (*last activity 4m 12s ago*, *no data for 11m*, *running for 2m 05s*) and so are every other age this document renders — [§ 5.3](#53-the-fleet-on-both-screens)'s sweep and ingest-recency ages, the context sample's own age, the timeline row's age. ⚠ This cell read **three** until card#9209, which is a **closed list of instances** where the row means a kind, and it was already false of § 5.3's two. What is genuinely not of this kind is § 2.4's fourth row, *this state is 1m 57s behind*: `derivation.fold_lag_ms` (**`named-not-rendered`** — this row names the member and draws nothing from it; [§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy) owns its render) is a duration **D2 computes at read time and sends**, and formatting a delivered number into a string is not computing one. Nor is a currency label's parenthetical, which carries a labelled seat-clock timestamp rather than a duration | a D2 timestamp subtracted from the corrected clock | The timestamps are the wire's; the subtraction is a rendering of them, and D2 states which basis each age takes ([D2 § 3.3](FLEET-STATE.md#33-the-two-ages-and-the-arithmetic-each-one-is-computed-by)) |
 | 3 | **Desk slot** | `seat_id` and the map's slot count ([§ 3.2](#32-the-desk-slot-function)) | A layout function of identity. It reads no state field, so it cannot change when a seat's state does |
 | 4 | **Animation selection** and its reduced-motion form | `render_state`, the delta's `changed[]`, and [§ 6.2](#62-the-animation-table--the-closed-set) | A pure function of a delivered field and a published table |
 | 5 | **Per-floor counts** — and, since card#12113, the directory plaque's other per-floor readings: the agents-and-desks pair, the three summed totals, the floor's latest activity, and the attention line's three picks (the earliest `blocked_since` or `stalled_since`, the highest `context.used_pct` at or over its threshold, the longest open call at or over its) — and, over every held seat, the count of those that need a person ([§ 4.4](#44-routes-and-what-each-one-fetches), card#15935) and the lobby's building line's state chips and last activity | the seat objects the client already holds for every install the floor's rooms name ([§ 4.6](#46-the-building-layout)) — for the last three, every seat it holds — and for the two ages the corrected clock (row 2) | The wire has no per-install count ([D2 § 8.2.4](FLEET-STATE.md#824-the-fleet-health-object)'s counts are fleet-wide), so this is the only place it can come from. It is labelled as a count of the seats the client holds, and [§ 4.1](#41-the-lobby--the-building-summary) requires the client to **render the disagreement** rather than pick a winner when the floors do not sum to `fleet.seats_total`. The plaque's other readings are the same kind of thing: each is a count, a sum, a maximum or a minimum over delivered members of held objects, labelled as held, with every null member excluded by name in [§ 4.1](#41-the-lobby--the-building-summary)'s rows rather than read as a value; none stands in for a fleet-wide number the wire carries, and none smooths, extrapolates or infers a state |
@@ -585,8 +585,7 @@ omission.
   same function and its own section's wording: [§ 5.3](#53-the-fleet-on-both-screens)'s sweep age and
   ingest-recency age, the context sample's own age and the reporter's uptime in the panel, the
   spool's oldest-unsent age and the timeline row's age
-  ([§ 4.3](#43-the-desk-drill-down-panel), [§ 5.2](#52-the-drill-down)), and the fleet banner's
-  figure ([§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy)). A surface that needs a
+  ([§ 4.3](#43-the-desk-drill-down-panel), [§ 5.2](#52-the-drill-down)). A surface that needs a
   duration and finds no wording published for it has found a **wording** gap and never a format one;
   those are named in [§ 14](#14-open-questions-for-the-review-loop) item 17 rather than filled by
   whichever surface reaches them first. **Two rendered quantities are outside the rule and are named
@@ -612,21 +611,13 @@ omission.
   | **action elapsed** | `action.started_received_at` | ***running for 2m 05s*** | the desk list, wherever the open action is drawn; the drill-down, under the condition of [§ 4.3](#43-the-desk-drill-down-panel)'s *current action* row; and the roster, under that of [§ 4.2](#42-the-floor)'s table — not the desk, since the operator's ruling of 2026-10-02 (card#11058, Q5 b); version-bearing, so it ticks. **Both ends are the server clock**, which is what makes it the one honest duration over an action ([§ 5.1](#51-the-desk)) — `action.started_at` is the seat's own claim and is rendered as a labelled timestamp beside it, never subtracted from anything |
   | **derivation lag** | `derivation.fold_lag_ms` | ***this state is 1m 57s behind*** | **`fetch-fresh`**, so never ticked on any surface — and *which* surfaces is [§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy)'s to say, not this table's. This row fixes the string, which the desk draws as [§ 7.1](#71-the-render-per-state)'s glance words write it; that section owns where it appears and under what condition. **`named-not-rendered`** — this row draws no value from the member either, for the same reason: the marker it names is the one the render-map row that draws it carries |
 
-  **Two rendered figures look like a fifth row and are neither.** *(a)* A **currency label's
+  **One rendered figure looks like a fifth row and is not.** A **currency label's
   parenthetical** — *was: working (last event 12:47, seat clock)* — carries a labelled seat-clock
   **timestamp**, not a duration ([§ 7.3](#73-currency-labels-what-a-non-live-desk-may-claim),
   [§ 7.6](#76-the-three-remaining-member-sets-published-so-membership-is-testable)); an earlier
   revision wrote *(3h 12m ago)* there, which subtracted a seat clock from the server's and is exactly
-  what the rule below forbids. *(b)* The **fleet banner**'s *these desks show what seats were doing N
-  ago* renders `fleet.max_fold_lag_ms` — a **fleet-scoped** figure, over a different field from the
-  per-seat lag above ([§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy)). Its figure
-  **does** take the duration format above, like every rendered duration on this page, and that is
-  what retired its *N minutes ago* phrasing at card#9209. ⚠ **The words are this document's, not
-  D2's**: an earlier revision of this paragraph said they were in words
-  [D2 § 2.3](FLEET-STATE.md#23-a-frozen-fold-is-the-dangerous-degradation) fixes, and that section
-  fixes the banner's **trigger** and its **threshold** — *"fleet health is degraded; D3 shows a
-  fleet banner"* — and publishes no wording for it at all.
-  Neither is a second wording of one of the four.
+  what the rule below forbids. The **fleet banner** carries no duration: its line is fixed words
+  ([§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy)), and `fleet.max_fold_lag_ms` is drawn nowhere.
 
   **One rendered string on this page looks like an age and is not:** a `stale`/`offline` desk's
   ***no data since 14:18***, which is `delivery.no_data_since` rendered as a **timestamp**
@@ -3060,10 +3051,21 @@ stops leaves at its stop. **A helper can still be missing beside a waiting desk*
   overlapping requests; and, on a seat before reporter `0.11.15`, one carried across a `/clear` that ended the wait, whose running command
   the reporter closed then (from `0.11.15` that command is carried with it, card#16177);
 - the machine restarted during the wait, or, on a seat before `0.11.6`, the reporter did: it leaves for good;
-- the seat's reporting was switched off for a time during the wait, and its hour was up then.
+- the seat's reporting was switched off for a time during the wait, and its hour was up then;
+- the server was behind on the seat's reports when its hour came up, and had not yet read that it was at work or asking for a person.
+  It can stay missing after the server has caught up, until the person answers and it starts its next command.
+
+**A helper that has finished can still be shown.** Beside a waiting desk, one that finished while the seat's reporting was
+switched off stays if reporting was on again when its hour came up: until the agent that launched it next ends a turn, or its session
+ends, and at the latest an hour after the wait ends. And while the server is
+behind on a seat's reports, a finished helper stays until the server reads its stop, or until its hour is up at a desk that waits for
+nobody; as the server catches up, one it had let go can step back in and leave again several times. The desk is marked *running
+behind* meanwhile ([§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy)).
+[`plan-16149-keep-showing-wait.md` § 17](plan-16149-keep-showing-wait.md#17-what-the-floor-shows-for-helpers-while-the-server-is-behind-and-after-it-catches-up)
+lists every case and how long it lasts.
 
 **A seat that is out of contact for 15 minutes loses its helpers, and one that is back still waiting has them back within a minute**, each on the
-terms above. One that stopped while the seat was out of contact, or died in a restart of its machine, is seen to step out of the elevator
+terms above, or once the server has read its reports if the server is behind on them. One that stopped while the seat was out of contact, or died in a restart of its machine, is seen to step out of the elevator
 and walk back in, because the seat's first word is that it is there and the helper's end comes behind it.
 
 ⭐ **The strap — a stop that prompting the agent again will not end.** A stalled desk — `isStuck()` in
@@ -3373,7 +3375,7 @@ seat did and when, and nothing is guessed onto it.
 | Rendered element | Source | Rule |
 |---|---|---|
 | store indicator | `fleet.db` | `down` ⇒ [§ 9](#9-failure-paths-and-their-observables)'s store-unavailable render, which is a full statement, not a red dot |
-| derivation indicator | `fleet.fold`, `fleet.max_fold_lag_ms` | `lagging` ⇒ indicator, and [§ 5.5](#55-the-clients-own-narration)'s notice on the floor; `stalled` ⇒ **a fleet banner**, which is [D2 § 2.3](FLEET-STATE.md#23-a-frozen-fold-is-the-dangerous-degradation)'s stated obligation on this document: on the floor pages the problem line ***The state calculation has stopped. What each agent is shown doing may be out of date.*** (card#15935) |
+| derivation indicator | `fleet.fold` | `lagging` ⇒ indicator, and [§ 5.5](#55-the-clients-own-narration)'s notice on the floor; `stalled` ⇒ **a fleet banner**, which is [D2 § 2.3](FLEET-STATE.md#23-a-frozen-fold-is-the-dangerous-degradation)'s stated obligation on this document: on the floor pages the problem line ***The state calculation has stopped. What each agent is shown doing may be out of date.*** (card#15935) |
 | sweep indicator | `fleet.sweep`, `fleet.sweep_last_run_at` | `stalled` ⇒ indicator plus the age; a dead sweep is what leaves a dead seat rendering `working`, so the banner text says so: on the floor pages the problem line ***The idle-agent check has stopped (last run 13:02:40). An agent that has died may still be shown as working.*** (card#15935), without the bracket while `sweep_last_run_at` is null |
 | stats indicator (card#16028) | `fleet.stats`, `fleet.stats_last_run_at` | `stalled` ⇒ indicator plus the last run's time, and on the lobby and the floor pages the problem line ***Stats collection has stopped (last run 14:05:03). No history has been recorded since, and old reports are being kept until it resumes.***; `not_started` ⇒ the notice *Live · stats collection has not started*. Nothing drawn about a desk depends on it |
 | ingest recency | `fleet.ingest_last_receipt_at` | rendered as an age; it is the fleet-wide reading that separates *every seat died* from *our pipe is broken* |
@@ -6801,10 +6803,9 @@ places on this document by name:
    outside the fade.
 2. **Fleet-wide**, `fleet.fold == "lagging"`: the derivation indicator changes, no banner.
 3. **Fleet-wide**, `fleet.fold == "stalled"` — any seat past 300 s: **a fleet banner** — D2 requires
-   the banner and this document writes it ([§ 2.4](#24-the-clock-and-every-age-on-the-page)) —
-   reading *derivation is behind: these desks show what seats were doing N ago*, with
-   `fleet.max_fold_lag_ms` in it, rendered through § 2.4's duration format like every other duration
-   on this page.
+   the banner and this document writes it — reading *The state calculation has stopped. What each agent
+   is shown doing may be out of date.* ([§ 5.3](#53-the-fleet-on-both-screens)). It says so while the fold is behind and still
+   catching up as well, and it names no age: how far behind a desk is, that desk says.
 
 ### 7.5 What a degraded desk may never look like
 
